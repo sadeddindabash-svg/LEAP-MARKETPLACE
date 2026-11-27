@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { KeyRound } from "lucide-react";
-import { changeMyPassword, getStoredToken } from "./auth";
+import { changeMyPassword, getStoredToken, saveToken } from "./auth";      // patch-portal-password: saveToken
 import { useLang } from "./langContext";
 
 // Shown BEFORE anything else when someone signed in with a TEMPORARY password (a new hub staff account, or one an admin reset): they must choose their
@@ -32,7 +32,8 @@ export default function ChangePasswordPage({ onDone, onLogout }) {
     if (next === current) return setError(p.same);
     setIsSaving(true);
     try {
-      await changeMyPassword(getStoredToken(), current, next);
+      const result = await changeMyPassword(getStoredToken(), current, next);
+      if (result && result.token) saveToken(result.token);      // patch-portal-password: the old sign-in is ended by the server
       onDone();
     } catch (err) {
       setError(err.message);

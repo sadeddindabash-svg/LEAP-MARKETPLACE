@@ -20,6 +20,7 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
+import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -4418,12 +4419,17 @@ export default function LeapSupplierPortalApp() {
         </div>
       )}
       {authState.status === "loggedOut" && <LoginPage onLoginSuccess={handleLoginSuccess} />}
+      {/* patch-portal-password: a temporary password: choose your own before anything else */}
+      {authState.status === "loggedIn" && authState.user.mustChangePassword && (
+        <NewPassword token={getStoredToken()} lang={lang} onLogout={handleLogout}
+          onDone={(token) => { saveToken(token); getCurrentUser(token).then((user) => loadProfile(token, user)).catch(handleLogout); }} />
+      )}
       {/* patch-portals-mfa: two-step sign-in is required for suppliers; until it is on, only the setup */}
-      {authState.status === "loggedIn" && needsTwoStepSetup(authState.user) && (
+      {authState.status === "loggedIn" && !authState.user.mustChangePassword && needsTwoStepSetup(authState.user) && (
         <TwoStepSetup token={getStoredToken()} lang={lang} onLogout={handleLogout}
           onDone={() => { const token = getStoredToken(); getCurrentUser(token).then((user) => loadProfile(token, user)).catch(handleLogout); }} />
       )}
-      {authState.status === "loggedIn" && !needsTwoStepSetup(authState.user) && (
+      {authState.status === "loggedIn" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
         <SupplierContext.Provider value={{ profile: authState.profile, currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout }}>
           <PortalShell />
         </SupplierContext.Provider>
