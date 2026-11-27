@@ -97,6 +97,7 @@ The new marketplace goes live on its own subdomains first, and `www.leapautopart
    nano /etc/leap/api.env
    ```
 2. Fill in the database password, the two keys, and SMTP. **Leave `PAYMENTS_ONLINE=off`.**
+   Never copy `RATE_LIMITS=off` or any `ALLOW_TEST_...` line from your PC's `.env`: the API refuses to start with them.
 3. Later you can move to Infisical: `deploy/start-api.sh` uses it as soon as `/etc/leap/infisical.env` exists. See `docs/SECURITY-OPERATIONS.md`.
 
 ## Step 5: first deploy (as leap)

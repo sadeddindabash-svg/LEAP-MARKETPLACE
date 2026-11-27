@@ -58,6 +58,15 @@ function assertRequiredEnvInProduction() {
   if (env.credentialsEncryptionKey.length < 32) {
     throw new Error('CREDENTIALS_ENCRYPTION_KEY is too short in production (at least 32 characters). Generate a random one (e.g. `openssl rand -hex 32`).');
   }
+  // patch-rate-limit-server: settings for your PC and the automated tests only. On the live server they would switch off protections.
+  const testOnly = [];
+  if (process.env.RATE_LIMITS === 'off') testOnly.push('RATE_LIMITS=off');
+  if (process.env.ALLOW_TEST_SHORTCUTS === 'true') testOnly.push('ALLOW_TEST_SHORTCUTS');
+  if (process.env.ALLOW_TEST_MANUAL_DELIVERY === 'true') testOnly.push('ALLOW_TEST_MANUAL_DELIVERY');
+  if (process.env.REQUIRE_MFA_ROLES === 'off') testOnly.push('REQUIRE_MFA_ROLES=off');
+  if (testOnly.length) {
+    throw new Error(`Test-only settings are on in production: ${testOnly.join(', ')}. Remove them from the server's settings (they switch off protections).`);
+  }
 }
 
 module.exports = { env, assertRequiredEnvInProduction };

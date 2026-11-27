@@ -36,6 +36,21 @@ function tooMany(key, tries, windowMs, now) {
 // patch-security-baseline: every address also has an overall limit on the API (pictures and /health are not counted): RATE_LIMIT_PER_MINUTE,
 // 600 by default (10 a second on average; a busy shop page makes about 20-40). Phones behind one mobile network share an address, so it is generous.
 const ALL_PER_MINUTE = () => Math.max(60, parseInt(process.env.RATE_LIMIT_PER_MINUTE, 10) || 600);
+// patch-rate-limit-server: the storefront builds its pages ON the server, so all those requests reach the API from the server's own address,
+// for every buyer at once. They are not counted in the overall limit (each buyer's own browser and phone still are, and the sign-in, order,
+// code ... limits below still apply to everyone). "Own address" = this machine's network addresses (read once a minute) + RATE_LIMIT_EXEMPT_IPS.
+const ownAddresses = { at: 0, set: new Set() };
+const bare = (ip) => String(ip || '').replace(/^::ffff:/, '');
+function isOwnAddress(ip) {
+  const now = Date.now();
+  if (now - ownAddresses.at > MIN) {
+    const set = new Set(['127.0.0.1', '::1']);
+    try { for (const list of Object.values(require('os').networkInterfaces())) for (const a of list || []) set.add(bare(a.address)); } catch (_) { /* keep loopback */ }
+    for (const x of String(process.env.RATE_LIMIT_EXEMPT_IPS || '').split(',')) if (x.trim()) set.add(bare(x.trim()));
+    ownAddresses.at = now; ownAddresses.set = set;
+  }
+  return ownAddresses.set.has(bare(ip));
+}
 function tooManyAnswer(req, res, wait, name) {
   require('../modules/security/log').logSecurityEvent(req, 'rate_limited', { detail: { limit: name } });
   res.set('Retry-After', String(wait));
@@ -45,7 +60,7 @@ function tooManyAnswer(req, res, wait, name) {
 function publicLimits(req, res, next) {
   if (off()) return next();
   const p = req.path;
-  if (!p.startsWith('/uploads') && p !== '/health') {
+  if (!p.startsWith('/uploads') && p !== '/health' && !isOwnAddress(req.ip)) {
     const waitAll = tooMany(`all|${req.ip}`, ALL_PER_MINUTE(), MIN, Date.now());
     if (waitAll) return tooManyAnswer(req, res, waitAll, 'all requests');
   }
@@ -65,4 +80,4 @@ setInterval(() => {
   for (const [k, list] of hits) { const keep = list.filter((t) => now - t < 60 * MIN); if (keep.length) hits.set(k, keep); else hits.delete(k); }
 }, 10 * MIN).unref();
 
-module.exports = { publicLimits, RULES };
+module.exports = { publicLimits, RULES, isOwnAddress };

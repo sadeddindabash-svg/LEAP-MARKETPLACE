@@ -56,3 +56,11 @@ services/api/backups/
 hs_err_pid*.log
 # written by scripts\start-leap and scripts\check-mobile
 logs/
+
+private-uploads
+uploads
+backups
+.env
+.env.*
+!.env.example
+*.pem
