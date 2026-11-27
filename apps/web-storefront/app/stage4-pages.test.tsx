@@ -160,10 +160,15 @@ describe("account hub", () => {
   it("CRITICAL: shows the buyer, their numbers (vehicles, orders, wishlist), the unread notifications and the loyalty card", async () => {
     show(<AccountPage />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sam");
-    expect(await screen.findByText("3")).toBeInTheDocument();                                              // 3 orders
-    expect(screen.getByText("Vehicles").previousElementSibling).toHaveTextContent("2");
-    expect(screen.getByText("Orders").previousElementSibling).toHaveTextContent("3");
-    expect(screen.getByText("Wishlist").previousElementSibling).toHaveTextContent("1");
+    const stats = within(screen.getByTestId("account-stats"));      // patch-account-circles: the phone's 3 boxes
+    expect(await stats.findByText("3")).toBeInTheDocument();                                              // 3 orders
+    expect(stats.getByText("Vehicles").previousElementSibling).toHaveTextContent("2");
+    expect(stats.getByText("Orders").previousElementSibling).toHaveTextContent("3");
+    expect(stats.getByText("Wishlist").previousElementSibling).toHaveTextContent("1");
+    const circles = within(screen.getByTestId("account-circles"));      // the computer and the iPad: the circles in the name card
+    expect(circles.getByRole("link", { name: "Vehicles: 2" }).getAttribute("href")).toBe("/garage");
+    expect(circles.getByRole("link", { name: "Orders: 3" }).getAttribute("href")).toBe("/orders");
+    expect(circles.getByRole("link", { name: "Wishlist: 1" }).getAttribute("href")).toBe("/wishlist");
     expect(screen.getByRole("link", { name: "Notifications (4)" }).getAttribute("href")).toBe("/notifications");
     expect(await screen.findByRole("heading", { name: "Silver Member" })).toBeInTheDocument();
     expect(screen.getByText("5% off every order")).toBeInTheDocument();

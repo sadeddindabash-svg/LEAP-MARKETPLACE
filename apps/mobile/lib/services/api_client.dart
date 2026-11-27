@@ -1224,6 +1224,20 @@ class ApiClient {
 
   /// Real profile photo save/remove -- calls the new real
   /// PATCH /auth/me/avatar. Pass null to remove the real photo.
+  // patch-edit-name: change the name on the account. The server's reason comes back with its code (name_too_short, name_too_long, name_invalid).
+  Future<void> updateName(String token, String name) async {
+    final response = await _client.patch(
+      Uri.parse('$baseUrl/auth/me/name'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'name': name}),
+    );
+    if (response.statusCode != 200) {
+      Map<String, dynamic>? body;
+      try { body = jsonDecode(response.body) as Map<String, dynamic>; } catch (_) {}
+      throw ApiException(body?['error'] as String? ?? 'Failed to update your name (${response.statusCode})', code: body?['code'] as String?);
+    }
+  }
+
   Future<void> updateAvatar(String token, String? avatarUrl) async {
     final response = await _client.patch(
       Uri.parse('$baseUrl/auth/me/avatar'),
@@ -1256,15 +1270,31 @@ class ApiClient {
 
   /// Real account deletion (#147) -- calls the new real backend
   /// endpoint, which anonymizes rather than hard-deletes.
-  Future<void> deleteAccount(String token, String password) async {
+  // patch-account-delete-steps: what has to be finished before deleting (orders on their way, open returns, refunds not paid),
+  // and whether the authenticator code is needed.
+  Future<Map<String, dynamic>> fetchDeleteCheck(String token) async {
+    final response = await _client.get(Uri.parse('$baseUrl/auth/me/delete-check'), headers: _authHeaders(token));
+    final body = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      throw ApiException((body is Map ? body['error'] as String? : null) ?? 'Failed to check your account (${response.statusCode})');
+    }
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  Future<void> deleteAccount(String token, String password, {String? code, String? reason, String? note}) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/auth/me/delete'),
       headers: _authHeaders(token),
-      body: jsonEncode({'password': password}),
+      body: jsonEncode({
+        'password': password,
+        if (code != null && code.isNotEmpty) 'code': code,
+        if (reason != null) 'reason': reason,
+        if (note != null && note.isNotEmpty) 'note': note,
+      }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
-      throw ApiException(body['error'] as String? ?? 'Failed to delete account (${response.statusCode})');
+      throw ApiException(body['error'] as String? ?? 'Failed to delete account (${response.statusCode})', code: body['code'] as String?, details: body);
     }
   }
 

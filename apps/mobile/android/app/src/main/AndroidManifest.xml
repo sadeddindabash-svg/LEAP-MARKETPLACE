@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Real RECORD_AUDIO permission (#13), required by speech_to_text for voice search. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- patch-location-permission: the delivery address can use the phone's location -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <application
         android:label="leap_mobile"
         android:name="${applicationName}"

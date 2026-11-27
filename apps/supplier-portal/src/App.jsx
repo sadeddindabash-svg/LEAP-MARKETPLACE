@@ -42,7 +42,8 @@ import PartShippingBlock from "./PartShippingBlock";
 import { partShippingOf } from "./partShipping";
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
-import VerificationPage from "./VerificationPage";      // patch-supplier-verification
+import VerificationPage from "./VerificationPage";
+import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
 
@@ -2192,6 +2193,9 @@ function DraftsPanel({ onCancel }) {
   const [loadState, setLoadState] = useState('loading');
   const [editingId, setEditingId] = useState(null);
   const [filter, setFilter] = useState('all');      // all | rejected | incomplete
+  const [draftQuery, setDraftQuery] = useState('');      // patch-supplier-draft-cards: search by name or OEM number
+  const [draftCats, setDraftCats] = useState({});      // the category names for the cards (a draft keeps the category id)
+  useEffect(() => { fetchCategories().then((list) => setDraftCats(Object.fromEntries((Array.isArray(list) ? list : []).map((c) => [c.id, c])))).catch(() => {}); }, []);
 
   const load = () => {
     setLoadState('loading');
@@ -2208,7 +2212,9 @@ function DraftsPanel({ onCancel }) {
 
   // What a draft still needs, in the portal's language (weight and size are set by Leap, so never listed).
   const rejectedCount = drafts.filter((d) => d.rejected).length;
-  const shown = drafts.filter((d) => filter === 'all' || (filter === 'rejected' ? d.rejected : !d.rejected));
+  const draftNeedle = draftQuery.trim().toLowerCase();
+  const shown = drafts.filter((d) => filter === 'all' || (filter === 'rejected' ? d.rejected : !d.rejected))
+    .filter((d) => !draftNeedle || [d.name, d.nameZh, d.oemNumber].some((s) => s && String(s).toLowerCase().includes(draftNeedle)));
   const draftMissingText = (m) => ({ category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
 
   return (
@@ -2216,40 +2222,66 @@ function DraftsPanel({ onCancel }) {
       <div style={{ padding: 6 }}>
         {/* All, the products Leap rejected (with why), and the drafts still missing something */}
         {loadState === 'ready' && drafts.length > 0 && (
-          <div data-testid="drafts-filter" style={{ display: 'flex', gap: 6, padding: '6px 8px 10px' }}>
-            {[['all', cascadeLabel('全部', 'All'), drafts.length], ['rejected', cascadeLabel('被拒绝', 'Rejected'), rejectedCount], ['incomplete', cascadeLabel('待完善', 'Needs completion'), drafts.length - rejectedCount]].map(([key, label, n]) => (
-              <button key={key} onClick={() => setFilter(key)} style={{ ...font, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${filter === key ? C.navy : C.line}`, background: filter === key ? C.ink : '#fff', color: filter === key ? '#fff' : (key === 'rejected' && n > 0 ? C.red : C.ink) }}>{label} ({n})</button>
-            ))}
+          <div data-testid="drafts-filter" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '6px 8px 12px' }}>
+            <span role="group" style={{ display: 'inline-flex', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 999, padding: 3, gap: 2 }}>
+              {[['all', cascadeLabel('全部', 'All'), drafts.length], ['rejected', cascadeLabel('被拒绝', 'Rejected'), rejectedCount], ['incomplete', cascadeLabel('待完善', 'Needs completion'), drafts.length - rejectedCount]].map(([key, label, n]) => (
+                <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} style={{ ...font, padding: '5px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap', background: filter === key ? C.navy : 'transparent', color: filter === key ? '#fff' : (key === 'rejected' && n > 0 ? C.red : C.muted) }}>{label} ({n})</button>
+              ))}
+            </span>
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
+              <Search size={14} color={C.muted} />
+              <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', background: 'none', fontSize: 12.5, width: '100%', color: C.ink }} />
+            </span>
           </div>
         )}
         {loadState === 'loading' && <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('加载中…', 'Loading…')}</div>}
         {loadState === 'ready' && drafts.length === 0 && (
           <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有待完善的商品。', 'No drafts need completion right now.')}</div>
         )}
-        {loadState === 'ready' && shown.map((d, i) => (
-          <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderBottom: i < shown.length - 1 ? `1px solid ${C.line}` : 'none' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ ...font, fontWeight: 700, fontSize: 13 }}>{d.name}</span>
-                {d.rejected && <span style={{ ...font, fontSize: 11, fontWeight: 700, color: C.red, background: C.redBg, borderRadius: 6, padding: '2px 7px' }}>{cascadeLabel('已拒绝', 'Rejected')}</span>}
-              </div>
-              <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 2 }}>
-                {d.oemNumber}{d.rejected
-                  ? <> · {cascadeLabel('拒绝于 ', 'Rejected on ')}{d.rejectedAt ? new Date(d.rejectedAt).toLocaleDateString(uiLocale()) : ''}</>
-                  : d.missing.filter((m) => m !== 'dimensions' && m !== 'position').length > 0 && <> · {cascadeLabel('缺少：', 'Needs: ')}{d.missing.filter((m) => m !== 'dimensions' && m !== 'position').map(draftMissingText).join(cascadeLabel('、', ', '))}</>}
-              </div>
-              {d.rejected && (
-                <div style={{ ...font, fontSize: 12.5, color: C.ink, marginTop: 6 }}>
-                  <b style={{ color: C.red }}>{cascadeLabel('拒绝原因：', 'Why: ')}</b>{rejectionReasonsText(d.rejectionReasons, lang)}
+        {loadState === 'ready' && drafts.length > 0 && shown.length === 0 && (
+          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有符合条件的草稿。', 'No draft matches.')}</div>
+        )}
+        {/* patch-supplier-draft-cards: the drafts as cards (photo, name, what it still needs or why it was rejected, Complete / Fix and resubmit) */}
+        {loadState === 'ready' && shown.length > 0 && (
+          <div data-testid="drafts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14, padding: '0 8px 8px' }}>
+            {shown.map((d) => {
+              const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
+              const img = d.images && d.images[0];
+              const catRow = draftCats[d.category];
+              const cat = [d.category && (catRow ? (lang === 'zh' ? catRow.nameZh || catRow.nameEn : catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
+              return (
+                <div key={d.id} data-testid="draft-card" style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${d.rejected ? '#F3C9C5' : C.line}`, borderRadius: 14, boxShadow: '0 1px 2px rgba(11,49,70,0.05)' }}>
+                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                      : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
+                    <span style={{ ...font, position: 'absolute', left: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: d.rejected ? C.redInk : C.amberInk, background: d.rejected ? C.redBg : C.amberBg }}>{d.rejected ? cascadeLabel('已拒绝', 'Rejected') : cascadeLabel('待完善', 'Needs completion')}</span>
+                  </div>
+                  <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
+                    {cat && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cat}</div>}
+                    <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>
+                      {d.oemNumber}{d.rejected
+                        ? <> · {cascadeLabel('拒绝于 ', 'Rejected on ')}{d.rejectedAt ? new Date(d.rejectedAt).toLocaleDateString(uiLocale()) : ''}</>
+                        : needs.length > 0 && <> · {cascadeLabel('缺少：', 'Needs: ')}{needs.map(draftMissingText).join(cascadeLabel('、', ', '))}</>}
+                    </div>
+                    {d.rejected && (
+                      <div style={{ fontSize: 12, color: C.ink, marginTop: 6, background: C.redBg, borderRadius: 8, padding: '6px 8px' }}>
+                        <b style={{ color: C.redInk }}>{cascadeLabel('拒绝原因：', 'Why: ')}</b>{rejectionReasonsText(d.rejectionReasons, lang)}
+                        {d.rejectionNote && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>{cascadeLabel('说明：', 'Note: ')}{d.rejectionNote}</div>}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: '0 0 14px 14px' }}>
+                    {Number(d.price) > 0 && <span style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, whiteSpace: 'nowrap' }}>{d.currencyCode === 'CNY' ? '¥' : '$'}{Number(d.price).toFixed(2)} <span style={{ fontSize: 10.5, color: C.muted }}>{d.currencyCode === 'CNY' ? 'RMB' : d.currencyCode}</span></span>}
+                    <button onClick={() => setEditingId(d.id)} style={{ ...font, marginLeft: 'auto', padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.signalDark}`, background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                      {d.rejected ? cascadeLabel('修改并重新提交', 'Fix and resubmit') : cascadeLabel('完善', 'Complete')}
+                    </button>
+                  </div>
                 </div>
-              )}
-              {d.rejected && d.rejectionNote && <div style={{ ...font, fontSize: 12, color: C.muted, marginTop: 3 }}>{cascadeLabel('说明：', 'Note: ')}{d.rejectionNote}</div>}
-            </div>
-            <button onClick={() => setEditingId(d.id)} style={{ ...font, padding: '7px 14px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              {d.rejected ? cascadeLabel('修改并重新提交', 'Fix and resubmit') : cascadeLabel('完善', 'Complete')}
-            </button>
+              );
+            })}
           </div>
-        ))}
+        )}
       </div>
     </Card>
   );
@@ -2570,78 +2602,10 @@ function ProductsPage() {
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
         {loadState === "ready" && (
-          <Card>
-            {/* Fitment and product icon columns from the original mock are
-                dropped here — the real backend doesn't track per-product
-                fitment mappings for supplier-submitted listings yet, and
-                there's no icon/category-image field, so showing either
-                would be fake data with nothing real behind it. */}
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  <Th>
-                    <input
-                      type="checkbox"
-                      checked={visibleProducts.length > 0 && visibleProducts.every((p) => selectedIds.has(p.id))}
-                      onChange={(e) => {
-                        setSelectedIds((prev) => {
-                          const next = new Set(prev);
-                          visibleProducts.forEach((p) => (e.target.checked ? next.add(p.id) : next.delete(p.id)));
-                          return next;
-                        });
-                      }}
-                    />
-                  </Th>
-                  <Th>{t.products.thProduct}</Th><Th>{t.products.thCategory}</Th><Th>{t.products.thClass}</Th><Th align="right">{t.products.thPrice}</Th><Th align="right">{t.products.thStock}</Th><Th>{t.products.thStatus}</Th><Th></Th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleProducts.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{lang === "zh" ? "暂无商品" : "No products yet."}</td></tr>
-                )}
-                {visibleProducts.map(p => (
-                  <tr key={p.id}>
-                    <Td>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(p.id)}
-                        onChange={(e) => {
-                          setSelectedIds((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(p.id); else next.delete(p.id);
-                            return next;
-                          });
-                        }}
-                      />
-                    </Td>
-                    <Td style={{ fontWeight: 700 }}>{lang === "zh" ? p.nameZh || p.name : p.name}</Td>
-                    <Td style={{ color: C.muted }}>{categoryById[p.category] ? (lang === "zh" ? categoryById[p.category].nameZh || categoryById[p.category].nameEn : categoryById[p.category].nameEn) : (p.category || "—")}</Td>
-                    <Td style={{ color: C.muted }}>{(lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "—"}</Td>
-                    <Td align="right" style={{ fontWeight: 700 }}>{p.currencyCode === 'CNY' ? '¥' : '$'}{Number(p.price).toFixed(2)} {p.currencyCode}</Td>
-                    {/* REAL BUG FOUND AND FIXED HERE: this used to hardcode
-                        `< 20` for every product, ignoring each product's own
-                        real, configurable lowStockThreshold (migration 037,
-                        set via EditProductModal below) -- a product with a
-                        threshold of 50 and 30 in stock (genuinely low, per
-                        that supplier's own real setting) showed as normal
-                        black text; a product with a threshold of 5 and 15
-                        in stock (genuinely fine) showed as a false amber
-                        warning. The separate low-stock analytics card
-                        already used the real per-product threshold
-                        correctly -- this table just hadn't been. */}
-                    <Td align="right" style={{ color: p.stockQuantity === 0 ? C.red : p.stockQuantity < p.lowStockThreshold ? C.amber : C.ink, fontWeight: p.stockQuantity < p.lowStockThreshold ? 700 : 400 }}>{p.stockQuantity}</Td>
-                    <Td><Badge label={t.statusProduct[p.rejected ? "rejected" : p.status] || p.status} statusKey={p.status} /></Td>
-                    <Td align="right">
-                      <button
-                        onClick={() => setEditingProduct(p)}
-                        style={{ padding: "5px 12px", borderRadius: 6, border: `1px solid ${C.line}`, background: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}
-                      >{lang === "zh" ? "编辑" : "Edit"}</button>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+          /* patch-supplier-product-cards: the products as cards, with filters (the list was a table) */
+          <ProductBrowser products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
+            selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
+            reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)} />
         )}
       </div>
       {editingProduct && (

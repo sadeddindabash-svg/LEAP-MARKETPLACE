@@ -39,7 +39,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
         </div>
       </div>
       <div className="bg-navy text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-x-6 gap-y-3 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-x-2 max-md:px-3 max-md:py-2 sm:px-8 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:transition-[padding] lg:group-data-[scrolled=true]:py-1.5">
+        <div className="mx-auto grid max-w-7xl items-center gap-x-6 gap-y-3 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-x-2 md:max-lg:relative md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:gap-x-3 md:max-lg:gap-y-2 max-md:px-3 max-md:py-2 sm:px-8 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:transition-[padding] lg:group-data-[scrolled=true]:py-1.5">
           <Link href="/" aria-label={t(lang, "logo_home_label")} className={`flex items-center gap-3 text-[22px] font-bold ${lang === "ar" ? "tracking-normal" : "tracking-tight"}`}>
             {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
             {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
@@ -47,6 +47,22 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
             <span className="max-md:sr-only">{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
           </Link>
           <HeaderSearch />
+          {/* patch-ipad-header: the iPad upright (768-1023 px) has Home, Products and Sections here, beside the icons (the white menu row is hidden there) */}
+          <div className="hidden items-center gap-1 md:max-lg:flex">
+            <Link href="/" className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-white hover:bg-white/10">{t(lang, "nav_home")}</Link>
+            <Link href="/search" className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-white hover:bg-white/10">{t(lang, "nav_products")}</Link>
+            <NavDropdown
+              rootClassName=""
+              trigger={<>{t(lang, "nav_sections")}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="transition-transform group-data-[open=true]:rotate-180"><path d="M6 9l6 6 6-6" /></svg></>}
+              triggerClassName="flex min-h-10 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-white hover:bg-white/10"
+              panelClassName="absolute inset-x-4 top-full z-30 mt-1 grid max-h-[70vh] grid-cols-5 gap-1 overflow-auto rounded-xl border border-line bg-white p-3 text-ink shadow-lg sm:inset-x-8"
+            >
+              {categories.map((c) => (
+                <Link key={c.id} href={`/search?category=${encodeURIComponent(c.id)}`} className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium hover:bg-chalk"><PhotoBox src={c.photoUrl} className="size-10" sizes="40px" /><span className="min-w-0 [overflow-wrap:anywhere]">{pickName(lang, c.nameEn, c.nameAr)}</span></Link>
+              ))}
+              <Link href="/search" className="rounded-lg px-3 py-2.5 text-sm font-bold text-navy underline hover:bg-chalk">{t(lang, "all_sections")}</Link>
+            </NavDropdown>
+          </div>
           {/* a phone: only the gold quotation icon, so the search is wider (the cart, the account and the alerts are in the bottom menu; the wishlist in Account) */}
           <nav aria-label={t(lang, "account_menu")} className="flex items-center justify-end gap-1 max-md:gap-0 max-md:[&>a>span:not([class])]:sr-only">
             {/* Get a quotation, car first (a phone: the gold icon) */}
@@ -54,6 +70,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
               <span className="max-md:sr-only">{t(lang, "get_quotation")}</span>
             </Link>
+            <span aria-hidden="true" className="me-1 hidden h-8 w-px bg-white/20 md:max-lg:block" />
             <span className="contents max-md:hidden"><AccountMenu /></span>
             <Link href="/wishlist" className={`${actionClass} max-md:hidden`}>
               <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
@@ -64,7 +81,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           </nav>
         </div>
       </div>
-      <nav aria-label="Main" className="border-b border-line bg-white text-ink max-md:hidden">
+      <nav aria-label="Main" className="border-b border-line bg-white text-ink max-md:hidden md:max-lg:hidden">
         <div className="relative mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-4 sm:px-8 lg:flex-nowrap">
           <Link href="/" className="flex min-h-12 items-center rounded-lg px-4 text-[15px] font-semibold hover:bg-chalk">{t(lang, "nav_home")}</Link>
           <Link href="/search" className="flex min-h-12 items-center rounded-lg px-4 text-[15px] font-semibold hover:bg-chalk">{t(lang, "nav_products")}</Link>

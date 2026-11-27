@@ -126,7 +126,7 @@ export default function MobileTabBar({ sections }: { sections: Section[] }) {
           {itemCount > 0 && <span className={`leap-liquid-icon absolute top-1.5 start-[calc(50%+4px)] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#d93025] px-1 text-[10.5px] font-extrabold text-white ring-2 ring-navy transition-transform duration-[164ms] ${active === 3 ? "-translate-y-[13px]" : ""}`}>{itemCount}</span>}
         </Link>
         {user ? (
-          <button type="button" aria-expanded={acct} aria-controls="mobile-account-menu" data-testid="tab-account" onClick={() => { setOpen(false); setAcct(!acct); }} className={`${tab} ${color(active === 4)}`}>{lift(active === 4, ICONS.account)}<span>{t("account")}</span></button>
+          <Link href="/account" data-testid="tab-account" data-patch="account-page" aria-current={is("/account") ? "page" : undefined} onClick={() => { setOpen(false); setAcct(false); }} className={`${tab} ${color(active === 4)}`}>{lift(active === 4, ICONS.account)}<span>{t("account")}</span></Link>
         ) : (
           <Link href={accountHref} className={`${tab} ${color(active === 4)}`}>{lift(active === 4, ICONS.account)}<span>{t("account")}</span></Link>
         )}

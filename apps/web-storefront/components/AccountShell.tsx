@@ -33,7 +33,8 @@ const SPACING_CSS = `:is(.account-body > :not(.account-frame), .account-frame > 
 .account-body :is(ul, ol)[class*="space-y-"] > * { margin-block: 0 !important; }
 .account-body :is(ul, ol)[class*="space-y-"] > * + * { margin-top: 12px !important; }`;
 
-const PAGE_PLACE_CSS = `@media (min-width: 1024px) { .account-page > *, .account-body > *, .account-sub > * { margin-inline-start: 0 !important; margin-inline-end: auto !important; max-width: 64rem !important; } }
+// patch-account-ipad-menu: the menu is beside the pages from an iPad up (768 px), as on a computer
+const PAGE_PLACE_CSS = `@media (min-width: 768px) { .account-page > *, .account-body > *, .account-sub > * { margin-inline-start: 0 !important; margin-inline-end: auto !important; max-width: 64rem !important; } }
 .account-body h1, .account-body [data-page-lead] { display: none !important; }
 .account-body > * { padding-top: 12px !important; }
 ${SPACING_CSS}`;
@@ -144,21 +145,21 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   const marked = menuPageOf(here);
   // ☰ Menu (a phone or a tablet): at the end of the page's title box; on a page with no title box (an order, a return) in its own slim bar
   const menuButton = (
-    <button type="button" aria-expanded={open} aria-controls="account-menu" data-testid="account-menu-button" onClick={() => setOpen(true)} className="flex flex-none items-center gap-1.5 rounded-[9px] bg-signal px-2.5 py-1.5 text-[13px] font-extrabold text-navy lg:hidden">
+    <button type="button" aria-expanded={open} aria-controls="account-menu" data-testid="account-menu-button" onClick={() => setOpen(true)} className="flex flex-none items-center gap-1.5 rounded-[9px] bg-signal px-2.5 py-1.5 text-[13px] font-extrabold text-navy md:hidden">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>{lang === "ar" ? "القائمة" : "Menu"}
       {unread > 0 && <span aria-hidden="true" className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-navy px-1 text-[10.5px] text-white">{unread > 99 ? "99+" : unread}</span>}
     </button>
   );      // the menu's page to mark: this page, or the one it belongs to      // the header box: on the menu's own pages (an order or a return keeps its own title)
   return (
-    <div className="lg:flex lg:items-start">
+    <div className="md:flex md:items-start">
       <style>{`${PAGE_PLACE_CSS}\n${THEME_CSS}`}</style>
-      {open && <button type="button" aria-label={t("cancel")} data-testid="account-menu-backdrop" onClick={() => setOpen(false)} className="fixed inset-0 z-[55] bg-[#07202f]/45 lg:hidden" />}
-      <nav id="account-menu" aria-label={t("account_sidebar")} className={`max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[60] max-lg:w-[min(85vw,320px)] max-lg:overflow-y-auto max-lg:bg-white max-lg:px-3 max-lg:pb-6 max-lg:pt-4 max-lg:shadow-[0_0_30px_rgba(7,32,47,0.3)] max-lg:transition-[transform,visibility] max-lg:duration-200 ${open ? "" : "max-lg:invisible max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full"} lg:sticky lg:top-[calc(var(--header-h,0px)+1rem)] lg:w-[256px] lg:shrink-0 lg:self-start lg:pe-0 lg:ps-4 lg:pt-10`}>
-        <div className="mb-2 flex items-center justify-between px-2 lg:hidden">
+      {open && <button type="button" aria-label={t("cancel")} data-testid="account-menu-backdrop" onClick={() => setOpen(false)} className="fixed inset-0 z-[55] bg-[#07202f]/45 md:hidden" />}
+      <nav id="account-menu" aria-label={t("account_sidebar")} className={`max-md:fixed max-md:inset-y-0 max-md:start-0 max-md:z-[60] max-md:w-[min(85vw,320px)] max-md:overflow-y-auto max-md:bg-white max-md:px-3 max-md:pb-6 max-md:pt-4 max-md:shadow-[0_0_30px_rgba(7,32,47,0.3)] max-md:transition-[transform,visibility] max-md:duration-200 ${open ? "" : "max-md:invisible max-md:ltr:-translate-x-full max-md:rtl:translate-x-full"} md:sticky md:top-[calc(var(--header-h,0px)+1rem)] md:w-[256px] md:shrink-0 md:self-start md:pe-0 md:ps-4 md:pt-10`}>
+        <div className="mb-2 flex items-center justify-between px-2 md:hidden">
           <span className="text-lg font-extrabold text-ink">{t("account_hub_title")}</span>
           <button type="button" aria-label={t("cancel")} onClick={() => setOpen(false)} className="grid size-10 place-items-center rounded-full text-[#6b7a86] hover:bg-chalk"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
         </div>
-        <ul className="grid gap-1 rounded-[14px] border border-line bg-white p-2 max-lg:border-0 max-lg:p-0">
+        <ul className="grid gap-1 rounded-[14px] border border-line bg-white p-2 max-md:border-0 max-md:p-0">
           {ITEMS.map(([href, key]) => (
             <li key={href}>
               <Link href={href} aria-current={here === href ? "page" : marked === href ? "true" : undefined} className={`relative flex min-h-11 items-center gap-2.5 rounded-[10px] px-3 text-[15px] font-semibold ${marked === href ? "bg-gradient-to-br from-navy to-[#173f57] text-white" : "text-ink hover:bg-chalk"}`}>
@@ -174,7 +175,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
       <div className={`account-page min-w-0 flex-1${item && item[0] === TIER ? "" : " account-themed"}`}>
         {/* a phone or a tablet, on a page with no title box (an order, a return): one slim bar, the page it belongs to and ☰ Menu */}
         {!item && (
-          <div className="px-4 pt-3 sm:px-8 lg:hidden">
+          <div className="px-4 pt-3 sm:px-8 md:hidden">
             <div className="flex min-h-12 w-full items-center gap-2.5 rounded-[12px] border border-line bg-white px-3">
               <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-[8px] bg-gradient-to-br from-navy to-[#173f57] text-signal"><Icon href={markedItem ? markedItem[0] : "/account"} size={16} /></span>
               <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-ink">{t(markedItem ? markedItem[1] : "account_hub_title")}</span>
@@ -183,7 +184,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
           </div>
         )}
         {item && item[0] !== TIER && (
-          <div className="px-4 pt-3 sm:px-8 lg:pt-10">
+          <div className="px-4 pt-3 sm:px-8 md:pt-10">
             <header data-testid="account-page-header" className={`relative flex flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden rounded-[16px] bg-gradient-to-br from-navy to-[#173f57] px-6 py-5 text-white max-md:flex-nowrap max-md:gap-x-3 max-md:rounded-[14px] max-md:px-3.5 max-md:py-2 sm:px-7${item[0] === "/garage" ? " max-xl:flex-nowrap max-xl:gap-x-3 max-xl:rounded-[14px] max-xl:px-3.5! max-xl:py-2!" : ""}`}>
               <span aria-hidden="true" className={`grid size-14 flex-none place-items-center rounded-full bg-white text-navy ring-4 ring-signal max-md:size-8 max-md:ring-[3px] [&>svg]:max-md:size-4${item[0] === "/garage" ? " max-xl:size-8 max-xl:ring-[3px] [&>svg]:max-xl:size-4" : ""}`}><Icon href={item[0]} size={26} /></span>
               <div className="min-w-0 flex-1">
@@ -199,7 +200,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
           </div>
         )}
         {item && item[0] === TIER && (
-          <div className="px-4 pt-3 sm:px-8 lg:pt-10">
+          <div className="px-4 pt-3 sm:px-8 md:pt-10">
             <header data-testid="account-page-header" className="relative flex flex-wrap items-center gap-x-6 gap-y-3 overflow-hidden rounded-[16px] border border-line bg-white px-6 py-5 max-md:flex-nowrap max-md:rounded-[14px] max-md:px-4 max-md:py-2.5 sm:px-7">
               <span aria-hidden="true" className="absolute inset-y-4 start-0 w-1 rounded-full bg-signal" />
               <div className="min-w-0 flex-1">

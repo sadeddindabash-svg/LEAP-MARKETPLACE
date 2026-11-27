@@ -172,6 +172,19 @@ async function refreshBgnFromEurPeg() {
 
 const SECONDARY_SOURCE_URL = 'https://open.er-api.com/v6/latest/USD';
 const SECONDARY_SOURCE_CURRENCIES = ['ARS', 'CLP', 'DOP', 'JOD', 'KWD', 'PEN', 'PYG', 'UYU'];
+// patch-countries-currencies: the currencies of the original 40 markets keep their sources; any other currency switched on in
+// Admin > Countries & currencies is refreshed from the secondary source (it carries every currency).
+const ORIGINAL_MARKET_CURRENCIES = new Set(['SAR', 'AED', 'OMR', 'KWD', 'BHD', 'QAR', 'JOD', 'EUR', 'BGN', 'CZK', 'DKK', 'HUF', 'PLN', 'RON', 'SEK', 'GBP', 'USD', 'MXN', 'DOP', 'ARS', 'BRL', 'CLP', 'PEN', 'PYG', 'UYU', 'VES']);
+async function shownOrOriginal() {
+  try { const shown = await require('../markets/settings').shownCurrencyCodes(); if (shown) return shown; } catch (err) { /* before migration 155 */ }
+  return ORIGINAL_MARKET_CURRENCIES;
+}
+async function frankfurterCurrencies() {
+  return [...(await shownOrOriginal())].filter((c) => c !== 'USD' && ORIGINAL_MARKET_CURRENCIES.has(c) && !FRANKFURTER_UNSUPPORTED.has(c));
+}
+async function secondaryCurrencies() {
+  return [...new Set([...SECONDARY_SOURCE_CURRENCIES, ...[...(await shownOrOriginal())].filter((c) => c !== 'USD' && !ORIGINAL_MARKET_CURRENCIES.has(c))])];
+}
 
 // Real, single-call refresh for the 8 real currencies Frankfurter
 // doesn't carry -- open.er-api.com returns every real currency's rate
@@ -203,7 +216,7 @@ async function refreshFromSecondarySource() {
     if (body?.result !== 'success' || typeof body?.rates !== 'object') {
       throw new Error('Secondary FX source response missing a real, valid rates object');
     }
-    for (const code of SECONDARY_SOURCE_CURRENCIES) {
+    for (const code of await secondaryCurrencies()) {
       const rate = body.rates[code];
       if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) {
         console.error(`[fx-rate] Secondary source missing a real rate for ${code}, keeping the existing rate (non-fatal)`);
@@ -222,8 +235,8 @@ async function refreshFromSecondarySource() {
 }
 
 function startScheduledDisplayCurrencyRefresh() {
-  const currencyCodes = [...new Set(LAUNCH_MARKETS.map((m) => m.currencyCode))].filter((c) => c !== 'USD' && !FRANKFURTER_UNSUPPORTED.has(c));
   const tick = async () => {
+    const currencyCodes = await frankfurterCurrencies();      // patch-countries-currencies: the shown currencies (was every market's)
     for (const code of currencyCodes) {
       // Sequential, not parallel -- a real, deliberate choice: Frankfurter
       // is a free, no-API-key service, and hammering it with 25+

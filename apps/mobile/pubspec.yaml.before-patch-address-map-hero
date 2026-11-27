@@ -1,0 +1,87 @@
+name: leap_mobile
+description: Leap Auto Parts Marketplace — buyer-facing mobile app.
+publish_to: "none"
+version: 0.1.0
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Real image caching (new) -- product images were previously
+  # Image.network everywhere, meaning the SAME product's thumbnail
+  # re-fetched from the network on every scroll back into view (home
+  # feed, category browse, search results all rebuild product_card.dart
+  # repeatedly). Caches to disk after the first real fetch.
+  cached_network_image: ^3.4.1
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.5
+  firebase_crashlytics: ^4.1.5
+  package_info_plus: ^8.1.2
+  in_app_review: ^2.0.9
+  speech_to_text: ^7.0.0
+  quick_actions: ^1.0.7
+  flutter_local_notifications: ^18.0.1
+  custom_refresh_indicator: ^4.0.1
+  device_info_plus: ^11.2.0
+  url_launcher: ^6.3.3
+  csc_picker_plus: ^0.0.3
+  # Explicit (was already a transitive dep of `http`) -- needed directly
+  # to set a real MediaType/content-type on photo uploads; see
+  # api_client.dart's _mediaTypeFor for why that's required on web.
+  http_parser: ^4.1.0
+  cupertino_icons: ^1.0.6
+  go_router: ^14.2.0          # declarative routing between screens
+  provider: ^6.1.2            # simple state management for the MVP
+  http: ^1.2.1                # API client to services/api
+  intl: ^0.19.0                # currency / date formatting per locale
+  flutter_secure_storage: ^9.2.2  # auth token storage (never plain SharedPreferences for tokens)
+  local_auth: ^2.3.0  # real biometric app lock (Face ID / fingerprint) -- no web platform support at all; gracefully hides the setting there (see widgets/app_lock.dart's own header comment)
+  google_fonts: ^6.2.1  # real Manrope typeface, part of the confirmed design refresh (see core/theme.dart)
+  uuid: ^4.4.0                     # generates a persistent per-device cart ID
+  geolocator: ^13.0.1              # real device location, for the guest post-order address suggestion (migration 030)
+  image_picker: ^1.1.2             # real photo selection for review photos (migration 031)
+  share_plus: ^10.1.2               # real native share sheet for shareable product links (new)
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  # Real Android/iOS launcher icon generation from one source image (new)
+  # -- see the mobile README's "Real device builds (Android, iOS,
+  # Huawei)" section for the full real setup.
+  flutter_launcher_icons: ^0.14.1
+  flutter_native_splash: ^2.4.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+
+# Real config for flutter_launcher_icons (new) -- run
+# `flutter pub run flutter_launcher_icons` after `flutter create .` has
+# generated the real android/ (and ios/) platform folders, and after
+# placing the real source icon at assets/icon/icon.png (1024x1024).
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icon/icon.png"
+  min_sdk_android: 21
+
+# Real splash screen config for flutter_native_splash (new) -- the
+# real logo centered, on each real theme's own already-established
+# background color (light: LeapColors.chalk #F5F6F8, dark:
+# LeapColorsDark.background #131313), not an arbitrary new color.
+# Run `dart run flutter_native_splash:create` after `flutter pub get`
+# to generate the real native splash assets for both platforms.
+flutter_native_splash:
+  color: "#F2CA50"
+  image: "assets/images/leap_splash_wordmark.png"
+  color_dark: "#F2CA50"
+  image_dark: "assets/images/leap_splash_wordmark.png"
+  android_12:
+    color: "#F2CA50"
+    image: "assets/images/leap_splash_wordmark.png"
+    color_dark: "#F2CA50"
+    image_dark: "assets/images/leap_splash_wordmark.png"

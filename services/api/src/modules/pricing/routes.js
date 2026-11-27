@@ -266,8 +266,10 @@ router.get('/display-rates', async (req, res, next) => {
   try {
     const { rows } = await db.query("SELECT currency_pair, rate FROM fx_rates WHERE currency_pair LIKE 'USD\\_%' ESCAPE '\\'");
     const rates = {};
+    const shown = await require('../markets/settings').shownCurrencyCodes();      // patch-countries-currencies
     for (const row of rows) {
       const currencyCode = row.currency_pair.split('_')[1];
+      if (shown && !shown.has(currencyCode)) continue;
       rates[currencyCode] = Number(row.rate);
     }
     res.json({ rates });

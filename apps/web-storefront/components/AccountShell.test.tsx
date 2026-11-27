@@ -67,7 +67,7 @@ describe("the account menu stays on the pages it lists", () => {
   it("the menu sits at the start side: first in the row (the far left in English, the far right in Arabic), and stays in view while the page scrolls", () => {
     m.path.current = "/ar/garage"; show("ar");
     const nav = screen.getByRole("navigation"); expect(nav.parentElement!.firstElementChild).toBe(nav);
-    for (const c of ["lg:sticky", "lg:ps-4", "lg:shrink-0"]) expect(nav.className.split(" "), c).toContain(c);
+    for (const c of ["md:sticky", "md:ps-4", "md:shrink-0"]) expect(nav.className.split(" "), c).toContain(c);
     expect(screen.getByRole("link", { name: "مركبتي" }).getAttribute("aria-current")).toBe("page");
   });
   it("the pages under /account keep the frame they had beside the menu", () => {

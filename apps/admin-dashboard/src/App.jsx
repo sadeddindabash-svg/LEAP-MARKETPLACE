@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, createContext, useContext } from "react";
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import ExcelJS from "exceljs";
+import MarketsPage from "./MarketsPage";      // patch-countries-currencies
 import LoginPage from "./LoginPage";
 import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
@@ -27,7 +28,8 @@ import VehicleExportPanel from "./VehicleExportPanel";
 import ProductDeleteDialog, { ProductSelectionBar, SelectBox, SelectAllBox, useProductSelection, ProductViewSwitch, ProductReviewDialog, ProductPageDelete } from "./ProductDeleteDialog";
 import CategoryInUseDialog from "./CategoryInUseDialog";
 import CategoriesTabs from "./CategoriesTabs";
-import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";      // patch-categories-redesign
+import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
+import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
@@ -2820,6 +2822,11 @@ function ModerationPage({ onSessionExpired }) {
     }
   };
 
+  // patch-product-cards: the review (or the reject reasons) opens under the cards: bring it into view
+  const reviewPanelRef = useRef(null);
+  useEffect(() => {
+    if ((reviewingId || rejectingId) && reviewPanelRef.current && reviewPanelRef.current.scrollIntoView) reviewPanelRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [reviewingId, rejectingId]);
   const toggleSelected = (id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -2980,46 +2987,29 @@ function ModerationPage({ onSessionExpired }) {
           </Card>
         )}
 
-        {bulkMode === "none" && loadState === "ready" && queue.map(m => {
+        {bulkMode === "none" && loadState === "ready" && queue.length > 0 && (
+          <div data-testid="moderation-grid" style={productGrid}>
+            {queue.map((m) => (
+              <ModerationCard key={m.id} m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
+                onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
+                busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
+            ))}
+          </div>
+        )}
+        {bulkMode === "none" && loadState === "ready" && queue.filter((m) => m.id === reviewingId || m.id === rejectingId).map(m => {
           const isReviewing = reviewingId === m.id;
           return (
             <Card key={m.id}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 16 }}>
-                <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-                  <input type="checkbox" checked={selectedIds.has(m.id)} onChange={() => toggleSelected(m.id)} style={{ marginRight: 2 }} />
-                  {m.images && m.images.length > 0 ? (
-                    <img src={`${API_BASE_URL}${m.images[0]}`} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}` }} />
-                  ) : (
-                    <div style={{ width: 44, height: 44, borderRadius: 9, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <PackageSearch size={19} color={C.ink} />
-                    </div>
-                  )}
-                  <div>
-                    <div style={{ ...body, fontWeight: 700, fontSize: 13.5, color: C.ink }}>{m.nameZh || m.name}</div>
-                    <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>
-                      {m.supplierName} · {m.category} · {m.part} · OEM {m.oemNumber} · submitted {new Date(m.submittedAt).toLocaleDateString()}
-                    </div>
-                    {m.flags.length > 0 && (
-                      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                        {m.flags.map(f => <Badge key={f} label={f} color={C.amber} bg={C.amberBg} />)}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {!isReviewing && rejectingId !== m.id && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      disabled={actioningId === m.id}
-                      onClick={() => openReview(m)}
-                      style={{ ...body, display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", borderRadius: 8, border: "none", background: C.gaugeBg, color: C.gauge, fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id ? "default" : "pointer", opacity: actioningId === m.id ? 0.5 : 1 }}
-                    ><Check size={13} />Review &amp; Approve</button>
-                    <button
-                      disabled={actioningId === m.id}
-                      onClick={() => { setReviewingId(null); setRejectingId(m.id); }}
-                      style={{ ...body, display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", borderRadius: 8, border: "none", background: C.redBg, color: C.red, fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id ? "default" : "pointer", opacity: actioningId === m.id ? 0.5 : 1 }}
-                    ><X size={13} />Reject</button>
-                  </div>
+              <div ref={reviewPanelRef} style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 16px 12px" }}>
+                {m.images && m.images.length > 0 ? (
+                  <img src={`${API_BASE_URL}${m.images[0]}`} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}` }} />
+                ) : (
+                  <div style={{ width: 44, height: 44, borderRadius: 9, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}><PackageSearch size={19} color={C.ink} /></div>
                 )}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{isReviewing ? "Review" : "Reject"}: {m.nameZh || m.name}</div>
+                  <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>{m.supplierName} · {m.category} · {m.part} · OEM {m.oemNumber} · submitted {new Date(m.submittedAt).toLocaleDateString()}</div>
+                </div>
               </div>
 
               {rejectingId === m.id && (
@@ -3751,48 +3741,57 @@ function ProductRequirementsSettings({ onSessionExpired }) {
 
   const numberInputStyle = { ...body, fontSize: 13, border: `1px solid ${C.line}`, borderRadius: 6, padding: "6px 10px", width: 70 };
 
-  return (
-    <Card title="Product requirements" style={{ marginBottom: 20 }}>
-      <div style={{ padding: 16 }}>
-        {isLoading ? (
-          <div style={{ ...body, fontSize: 13, color: C.muted }}>Loading…</div>
-        ) : (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 24 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ ...body, fontSize: 12.5, color: C.muted }}>Photos required</span>
-              <input type="number" min="1" style={numberInputStyle} value={minPhotos} onChange={(e) => setMinPhotos(e.target.value)} />
-            </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-              <input type="checkbox" checked={photosRequired} onChange={(e) => setPhotosRequired(e.target.checked)} />
-              <span style={{ ...body, fontSize: 12.5, color: C.ink }}>Photos mandatory</span>
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-              <input type="checkbox" checked={videoRequired} onChange={(e) => setVideoRequired(e.target.checked)} />
-              <span style={{ ...body, fontSize: 12.5, color: C.ink }}>Video mandatory</span>
-            </label>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ ...body, fontSize: 12.5, color: C.muted }}>Max video length (seconds)</span>
-              <input type="number" min="1" style={numberInputStyle} value={maxVideoDuration} onChange={(e) => setMaxVideoDuration(e.target.value)} />
-            </div>
-            <div data-testid="name-minimums" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ ...body, fontSize: 12.5, color: C.muted }}>Minimum product name length (characters)</span>
-              <label style={{ display: "flex", alignItems: "center", gap: 5 }}><span style={{ ...body, fontSize: 12.5, color: C.ink }}>English</span><input type="number" min="1" max="100" aria-label="Minimum name length in English" style={numberInputStyle} value={nameMinEn} onChange={(e) => setNameMinEn(e.target.value)} /></label>
-              <label style={{ display: "flex", alignItems: "center", gap: 5 }}><span style={{ ...body, fontSize: 12.5, color: C.ink }}>Chinese</span><input type="number" min="1" max="100" aria-label="Minimum name length in Chinese" style={numberInputStyle} value={nameMinZh} onChange={(e) => setNameMinZh(e.target.value)} /></label>
-              <label style={{ display: "flex", alignItems: "center", gap: 5 }}><span style={{ ...body, fontSize: 12.5, color: C.ink }}>Arabic</span><input type="number" min="1" max="100" aria-label="Minimum name length in Arabic" style={numberInputStyle} value={nameMinAr} onChange={(e) => setNameMinAr(e.target.value)} /></label>
-            </div>
-            <button
-              onClick={handleSave}
-              disabled={isSaving}
-              style={{ ...body, fontSize: 12.5, fontWeight: 700, color: "#fff", background: isSaving ? "#D1D5DB" : C.signal, border: "none", borderRadius: 8, padding: "8px 16px", cursor: isSaving ? "default" : "pointer" }}
-            >
-              {isSaving ? "Saving…" : "Save"}
-            </button>
-            {saveSuccess && <span style={{ ...body, fontSize: 12.5, color: "#1E7A34" }}>Saved.</span>}
-          </div>
-        )}
-        {error && <div style={{ ...body, fontSize: 12.5, color: C.red, marginTop: 10 }}>{error}</div>}
+  // patch-product-cards: the same settings, one card per topic (Photos, Video, Name length), one Save for all
+  const reqCard = (icon, title, sub, rows) => (
+    <div style={{ ...cardStyle, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 14px 10px" }}>
+        <span style={{ width: 40, height: 40, borderRadius: 11, background: C.goldTint, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
+        <span><span style={{ ...disp, display: "block", fontSize: 15, fontWeight: 800, color: C.ink }}>{title}</span><span style={{ ...body, display: "block", fontSize: 11.5, color: C.muted }}>{sub}</span></span>
       </div>
-    </Card>
+      {rows.map(([label, control]) => (
+        <label key={label} style={{ ...body, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 14px", borderTop: `1px dashed ${C.line}`, fontSize: 12.5, color: C.ink, cursor: "pointer" }}>{label}{control}</label>
+      ))}
+    </div>
+  );
+  const box = (checked, onChange, aria) => <input type="checkbox" aria-label={aria} checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ width: 18, height: 18, accentColor: C.gauge, cursor: "pointer" }} />;
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+        <div>
+          <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>Product requirements</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>What a supplier's product must have before it can be sent for review</div>
+        </div>
+        <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 10 }}>
+          {saveSuccess && <span style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.gaugeInk }}>Saved.</span>}
+          <button onClick={handleSave} disabled={isSaving || isLoading}
+            style={{ ...body, height: 38, padding: "0 18px", fontSize: 13, fontWeight: 800, color: C.onSignal, background: isSaving || isLoading ? "#D1D5DB" : C.signal, border: `1px solid ${isSaving || isLoading ? "#D1D5DB" : C.signalDark}`, borderRadius: 10, cursor: isSaving || isLoading ? "default" : "pointer" }}>
+            {isSaving ? "Saving…" : "Save"}
+          </button>
+        </span>
+      </div>
+      {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{error}</div>}
+      {isLoading ? (
+        <div style={{ ...body, fontSize: 13, color: C.muted }}>Loading…</div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
+          {reqCard(<ImagePlus size={19} color={C.amberInk} />, "Photos", "What the supplier must upload", [
+            ["Photos mandatory", box(photosRequired, setPhotosRequired, "Photos mandatory")],
+            ["Photos required (at least)", <input type="number" min="1" aria-label="Photos required" style={numberInputStyle} value={minPhotos} onChange={(e) => setMinPhotos(e.target.value)} />],
+          ])}
+          {reqCard(<Send size={18} color={C.amberInk} />, "Video", "A short video of the real part", [
+            ["Video mandatory", box(videoRequired, setVideoRequired, "Video mandatory")],
+            ["Max video length (seconds)", <input type="number" min="1" aria-label="Max video length (seconds)" style={numberInputStyle} value={maxVideoDuration} onChange={(e) => setMaxVideoDuration(e.target.value)} />],
+          ])}
+          <div data-testid="name-minimums" style={{ display: "contents" }}>
+            {reqCard(<Tag size={18} color={C.amberInk} />, "Name length", "The shortest product name allowed (characters)", [
+              ["English", <input type="number" min="1" max="100" aria-label="Minimum name length in English" style={numberInputStyle} value={nameMinEn} onChange={(e) => setNameMinEn(e.target.value)} />],
+              ["Chinese", <input type="number" min="1" max="100" aria-label="Minimum name length in Chinese" style={numberInputStyle} value={nameMinZh} onChange={(e) => setNameMinZh(e.target.value)} />],
+              ["Arabic", <input type="number" min="1" max="100" aria-label="Minimum name length in Arabic" style={numberInputStyle} value={nameMinAr} onChange={(e) => setNameMinAr(e.target.value)} />],
+            ])}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -3930,57 +3929,38 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
       <ProductSelectionBar count={selection.picked.size} onDelete={() => setDeleting([...selection.picked])} onClear={selection.clear} onReview={view === "hidden" ? () => setReviewing([...selection.picked]) : undefined} />
       {reviewing && <ProductReviewDialog ids={reviewing} onClose={() => setReviewing(null)} onChanged={() => { selection.clear(); load(); }} onSessionExpired={onSessionExpired} />}
       {deleting && <ProductDeleteDialog ids={deleting} onClose={() => setDeleting(null)} onChanged={() => { selection.clear(); load(); }} onSessionExpired={onSessionExpired} />}
-      <Card title={data ? `Products (${data.total})` : "Products"}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <Th><SelectAllBox ids={(data?.products || []).map((x) => x.id)} picked={selection.picked} onToggleAll={selection.toggleAll} /></Th>
-              <Th></Th>
-              <Th>Name</Th>
-              <Th>Category / Part</Th>
-              <Th>OEM #</Th>
-              <Th align="right">Price</Th>
-              <Th align="right">Stock</Th>
-              <Th>Supplier</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data?.products || []).map((p) => {
-              const groupValue = groupBy ? groupValueFor(p) : null;
-              const showGroupHeader = groupBy && groupValue !== lastGroupValue;
-              if (showGroupHeader) lastGroupValue = groupValue;
-              return (
-                <React.Fragment key={p.id}>
-                  {showGroupHeader && (
-                    <tr>
-                      <td colSpan={8} style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, background: C.canvas, padding: "8px 16px", borderBottom: `1px solid ${C.line}`, textTransform: "uppercase", letterSpacing: "0.03em" }}>
-                        {groupLabels[groupBy]}: {groupValue}
-                      </td>
-                    </tr>
-                  )}
-                  <tr onClick={() => onSelect(p.id)} style={{ cursor: "pointer" }}>
-                    <td onClick={(e) => e.stopPropagation()} style={{ padding: "0 8px", width: 28 }}><SelectBox id={p.id} name={p.name} picked={selection.picked} onToggle={selection.toggle} /></td>
-                    <Td>
-                      {p.firstImage ? (
-                        <img src={p.firstImage.startsWith("http") ? p.firstImage : `${API_BASE_URL}${p.firstImage}`} alt="" style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.line}`, display: "block" }} />
-                      ) : (
-                        <div style={{ width: 36, height: 36, borderRadius: 6, border: `1px solid ${C.line}`, background: C.canvas }} />
-                      )}
-                    </Td>
-                    <Td>{p.name}{view === "all" && p.status && p.status !== "active" && <span style={{ marginLeft: 8 }}><Badge label={p.status === "inactive" ? "Hidden" : "Waiting for review"} color={p.status === "inactive" ? C.muted : C.amber} bg={p.status === "inactive" ? "#EEF0F3" : C.amberBg} /></span>}</Td>
-                    <Td>{p.category}{p.part ? ` / ${p.part}` : ""}</Td>
-                    <Td>{p.oemNumber || "—"}</Td>
-                    <Td align="right">{p.price.toFixed(2)} {p.currencyCode}</Td>
-                    <Td align="right">{p.stockQuantity}</Td>
-                    <Td>{p.supplierName || "—"}</Td>
-                  </tr>
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+      {/* patch-product-cards: the products as cards (photo, name, category / part, supplier; the buyer price, the stock, the supplier's price) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0 12px" }}>
+        <div>
+          <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>{data ? `Products (${data.total})` : "Products"}</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>Click a card to open and edit it · tick cards to act on several{data && data.buyerCountry ? ` · buyer price: what a buyer in ${data.buyerCountry} pays now, before a discount` : ""}</div>
+        </div>
+        <label style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
+          <SelectAllBox ids={(data?.products || []).map((x) => x.id)} picked={selection.picked} onToggleAll={selection.toggleAll} /> Select all on this page
+        </label>
+      </div>
+      <div data-testid="product-grid" style={productGrid}>
+        {(data?.products || []).map((p) => {
+          const groupValue = groupBy ? groupValueFor(p) : null;
+          const showGroupHeader = groupBy && groupValue !== lastGroupValue;
+          if (showGroupHeader) lastGroupValue = groupValue;
+          return (
+            <React.Fragment key={p.id}>
+              {showGroupHeader && (
+                <div style={{ ...body, gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, fontSize: 11.5, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginTop: 4 }}>
+                  {groupLabels[groupBy]}: {groupValue}<span style={{ flex: 1, height: 1, background: C.line }} />
+                </div>
+              )}
+              <ProductCard p={p} apiBase={API_BASE_URL} showStatus={view === "all"} buyerCountry={data && data.buyerCountry} picked={selection.picked.has(p.id)}
+                onToggle={() => selection.toggle(p.id)} onOpen={() => onSelect(p.id)}
+                onReview={p.status === "inactive" ? () => setReviewing([p.id]) : undefined} onDelete={() => setDeleting([p.id])} />
+            </React.Fragment>
+          );
+        })}
+      </div>
+      <div>
         {data && data.products.length === 0 && (
-          <div style={{ padding: 24, textAlign: "center" }}>
+          <div style={{ padding: 24, textAlign: "center", border: `1px dashed ${C.lineStrong}`, borderRadius: 12 }}>
             <span style={{ ...body, fontSize: 13, color: C.muted }}>No products match this search.</span>
           </div>
         )}
@@ -3995,7 +3975,7 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
             </button>
           </div>
         )}
-      </Card>
+      </div>
     </div>
   );
 }
@@ -11341,6 +11321,7 @@ const NAV = [
   { id: "supplierMessages", label: "Supplier Messages", icon: MessageSquare },
   { id: "hubs", label: "Hubs", icon: Warehouse },
   { id: "deliveryRules", label: "Delivery Rules", icon: Globe },
+  { id: "markets", label: "Countries & Currencies", icon: Globe },      // patch-countries-currencies
   { id: "paymentMethods", label: "Payment Methods", icon: CreditCard },
   { id: "paymentProviders", label: "Payment Providers", icon: Key },
   { id: "payouts", label: "Payouts", icon: Wallet },
@@ -11514,6 +11495,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   else if (page === "hubs") content = <HubsPage onSessionExpired={onLogout} />;
   else if (page === "pricing") content = <PricingPage onSessionExpired={onLogout} />;
   else if (page === "paymentMethods") content = <PaymentMethodsPage onSessionExpired={onLogout} />;
+  else if (page === "markets") content = <MarketsPage onSessionExpired={onLogout} TopBar={TopBar} />;      // patch-countries-currencies
   else if (page === "paymentProviders") content = <PaymentProvidersPage onSessionExpired={onLogout} />;
   else if (page === "flagged") content = <FlaggedShipmentsPage onOpenOrder={setOpenOrder} onSessionExpired={onLogout} onCountChange={setFlaggedCount} />;
   else if (page === "payouts") content = <PayoutsPage onSessionExpired={onLogout} />;

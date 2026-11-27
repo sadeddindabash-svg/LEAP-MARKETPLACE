@@ -48,8 +48,13 @@ const router = express.Router();
 // real 40-country LAUNCH_MARKETS list the admin portal's own country-
 // toggle UI needs, so that frontend doesn't need its own separate,
 // duplicate country list that could drift out of sync with this one.
-router.get('/available-countries', requireAuth, requireRole('admin'), requirePageAccess('paymentMethods'), async (req, res) => {
-  res.json(LAUNCH_MARKETS.map((m) => ({ countryCode: m.countryCode, countryName: m.countryName })));
+router.get('/available-countries', requireAuth, requireRole('admin'), requirePageAccess('paymentMethods'), async (req, res, next) => {
+  try {
+    const closed = await require('../markets/settings').closedCountryCodes();      // patch-countries-currencies: only the countries LEAP sells to
+    res.json(LAUNCH_MARKETS.filter((m) => !closed.has(m.countryCode)).map((m) => ({ countryCode: m.countryCode, countryName: m.countryName })));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /payment-methods/available-providers -- real, exposes the same

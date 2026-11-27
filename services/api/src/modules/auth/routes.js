@@ -244,6 +244,23 @@ router.patch('/me/password', requireAuth, async (req, res, next) => {
 // as two real, separate steps (upload, then save) rather than one
 // combined multipart PATCH, matching the exact same real pattern
 // already established for product images and return-case photos.
+// patch-edit-name: PATCH /auth/me/name { name } -- the person changes the name shown on their account, receipts and messages.
+// Trimmed, inner spaces made single, 2 to 60 characters; no '@', no web address and no < > (so it cannot pass for an email or a link).
+router.patch('/me/name', requireAuth, async (req, res, next) => {
+  try {
+    const raw = (req.body || {}).name;
+    if (typeof raw !== 'string') return res.status(400).json({ error: 'Enter your name.', code: 'name_required' });
+    const name = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+    if (name.length < 2) return res.status(400).json({ error: 'Your name must be at least 2 characters.', code: 'name_too_short' });
+    if (name.length > 60) return res.status(400).json({ error: 'Your name can be at most 60 characters.', code: 'name_too_long' });
+    if (/[@<>]|https?:|www\./i.test(name)) return res.status(400).json({ error: 'Use letters only for your name, not an email or a link.', code: 'name_invalid' });
+    await db.query('UPDATE users SET name = $1 WHERE id = $2', [name, req.user.sub]);
+    res.json({ name });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/me/avatar', requireAuth, async (req, res, next) => {
   try {
     const { avatarUrl } = req.body || {};
@@ -268,16 +285,42 @@ router.patch('/me/avatar', requireAuth, async (req, res, next) => {
 // for reuse by someone signing up fresh later, and naturally blocks
 // any future real login attempt with the original email (the row no
 // longer matches it at all).
+// patch-account-delete-steps: what has to be finished first (step 1 of deleting an account in the app), and whether a code is needed.
+router.get('/me/delete-check', requireAuth, async (req, res, next) => {
+  try {
+    const { deletionBlockers } = require('./deletionCheck');
+    const { rows } = await db.query('SELECT two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
+    res.json({ blockers: await deletionBlockers(req.user.sub), twoFactorEnabled: Boolean(rows[0]?.two_factor_enabled) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/me/delete', requireAuth, async (req, res, next) => {
   try {
-    const { password } = req.body || {};
+    const { password, code, reason, note } = req.body || {};
     if (!password) return res.status(400).json({ error: 'password is required to confirm deletion' });
 
-    const { rows } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.sub]);
+    const { rows } = await db.query('SELECT password_hash, two_factor_enabled, two_factor_secret FROM users WHERE id = $1', [req.user.sub]);
     if (rows.length === 0 || !rows[0].password_hash) return res.status(401).json({ error: 'Incorrect password' });
 
     const passwordMatches = await bcrypt.compare(password, rows[0].password_hash);
     if (!passwordMatches) return res.status(401).json({ error: 'Incorrect password' });
+
+    // patch-account-delete-steps: with two-step login on, the authenticator code too (step 3 asks for it)
+    if (rows[0].two_factor_enabled && rows[0].two_factor_secret) {
+      if (!code || !String(code).trim()) return res.status(400).json({ error: 'Enter the 6-digit code from your authenticator app.', code: 'two_factor_code_required' });
+      const { verify } = require('otplib');
+      const result = await verify({ secret: rows[0].two_factor_secret, token: String(code).trim() });
+      if (!result || !result.valid) return res.status(401).json({ error: 'Incorrect authenticator code. Please try again.', code: 'two_factor_code_wrong' });
+    }
+
+    // patch-account-delete-steps: nothing may still be on its way or waiting for a refund (checked here too, not only in the app)
+    const { deletionBlockers, REASONS } = require('./deletionCheck');
+    const blockers = await deletionBlockers(req.user.sub);
+    if (blockers.length > 0) {
+      return res.status(409).json({ error: 'Finish your open orders and refunds before deleting your account.', code: 'deletion_blocked', blockers });
+    }
 
     const anonymizedEmail = `deleted-${req.user.sub}@leap.invalid`;
     await db.query(
@@ -289,6 +332,12 @@ router.post('/me/delete', requireAuth, async (req, res, next) => {
     // Real device-token cleanup -- a real deleted account should
     // never keep receiving real push notifications.
     await db.query('DELETE FROM device_tokens WHERE user_id = $1', [req.user.sub]);
+
+    // patch-account-delete-steps: the optional reason (best effort: never stops the deletion)
+    if (REASONS.includes(reason)) {
+      const cleanNote = typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : null;
+      await db.query('INSERT INTO account_deletion_feedback (user_id, reason, note) VALUES ($1, $2, $3)', [req.user.sub, reason, cleanNote]).catch(() => {});
+    }
 
     res.json({ deleted: true });
   } catch (err) {

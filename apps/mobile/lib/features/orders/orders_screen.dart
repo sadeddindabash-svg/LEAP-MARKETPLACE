@@ -41,7 +41,9 @@ const List<({String key, String labelKey})> kOrderTabs = [
 ];
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  // patch-account-design-a: the tab to open on ('to_ship', 'shipped', 'delivered', 'returns'), from /orders?tab=...; null = All
+  final String? initialTab;
+  const OrdersScreen({super.key, this.initialTab});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -90,7 +92,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   void initState() {
     super.initState();
+    _applyInitialTab();
     _refresher.start();
+  }
+
+  // patch-account-design-a: /orders?tab=shipped opens the Shipped tab; going there again with another tab switches to it.
+  void _applyInitialTab() {
+    final t = widget.initialTab;
+    if (t != null && kOrderTabs.any((tab) => tab.key == t)) _selectedTab = t;
+  }
+
+  @override
+  void didUpdateWidget(covariant OrdersScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab && widget.initialTab != null) setState(_applyInitialTab);
   }
 
   /// Every 5 seconds while the app is open: the orders are read again quietly (no spinner; the list stays until the new one arrives; an error keeps the list).

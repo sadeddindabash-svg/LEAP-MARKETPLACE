@@ -77,5 +77,7 @@
 		<string>Leap uses Face ID to unlock the app when App Lock is turned on in Settings.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
-	</dict>
+		<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LEAP uses your location only to fill in your delivery address.</string>
+</dict>
 </plist>

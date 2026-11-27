@@ -13,6 +13,17 @@
  *   that are safe to show in full (e.g. a Merchant Identifier).
  */
 const PROVIDER_FIELD_SCHEMAS = {
+  // patch-payment-methods-network: LEAP's card and wallet gateway (a Jordanian company). Network runs two gateways; the
+  // account is on one of them -- ask the Network account manager which, and fill the fields from what they send.
+  network_international: {
+    label: 'Network International (Jordan)',
+    fields: [
+      { key: 'gateway', label: 'Gateway: type ngenius (N-Genius Online) or mpgs (Mastercard Gateway)', secret: false },
+      { key: 'merchantId', label: 'Outlet reference (N-Genius) or Merchant ID (MPGS)', secret: false },
+      { key: 'apiKey', label: 'API key (N-Genius) or API password (MPGS)', secret: true },
+      { key: 'apiBaseUrl', label: 'Gateway URL (test or live, from Network)', secret: false },
+    ],
+  },
   stripe: {
     label: 'Stripe',
     fields: [

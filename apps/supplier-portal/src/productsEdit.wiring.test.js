@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 describe("Products list and edit windows", () => {
   const app = readFileSync("src/App.jsx", "utf8");
   const auth = readFileSync("src/auth.js", "utf8");
-  it("the list shows Product, Category, Classification, Price, Stock, Status and Edit", () => {
-    expect(app).toContain('<Th>{t.products.thProduct}</Th><Th>{t.products.thCategory}</Th><Th>{t.products.thClass}</Th><Th align="right">{t.products.thPrice}</Th>');
+  it("the list shows the products as cards, with filters and Edit (patch-supplier-product-cards)", () => {
+    expect(app).toContain("<ProductBrowser products={visibleProducts}");
+    expect(app).toContain("onEdit={setEditingProduct}");
   });
   it("the edit window changes price, category, classification, stock and threshold", () => {
     expect(app).toContain('<select id="edit-category"');

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { COUNTRIES, countryName, findCountry } from "@/lib/countries";
 import { SAUDI_NATIONAL_ADDRESS, isSaudi, type AddressFields } from "@/lib/address";
 import { currentPosition, reverseGeocode } from "@/lib/nominatim";
@@ -21,6 +21,19 @@ export default function AddressForm({ value, onChange, withLabel = false, idPref
   const t = useT();
   const [located, setLocated] = useState<Located>("idle");
   const [foreign, setForeign] = useState(false);          // the lookup found a country we do not serve
+  // patch-countries-currencies: the countries LEAP sells to (every country but the ones blocked in the admin); until known, all of them
+  const [openCodes, setOpenCodes] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    let live = true;
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+    Promise.resolve()
+      .then(() => fetch(`${base}/config/markets`))
+      .then((r) => (r && r.ok ? r.json() : null))
+      .then((d) => { if (live && d && Array.isArray(d.markets)) setOpenCodes(new Set(d.markets.map((m: { countryCode: string }) => m.countryCode))); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const serves = (code: string) => !openCodes || openCodes.has(code);
   // The fields "Use my location" filled, lightly green so the buyer checks them; a field the buyer then edits is theirs again.
   const [filled, setFilled] = useState<ReadonlySet<keyof AddressFields>>(new Set());
   const set = (patch: Partial<AddressFields>) => {
@@ -33,7 +46,8 @@ export default function AddressForm({ value, onChange, withLabel = false, idPref
     const position = await currentPosition();
     const found = position ? await reverseGeocode(position.latitude, position.longitude, fetch, lang === "ar" ? "ar" : "en") : null;
     if (!found) return setLocated("failed");
-    const country = findCountry(found.countryCode) ?? findCountry(found.country);
+    const anyCountry = findCountry(found.countryCode) ?? findCountry(found.country);
+    const country = anyCountry && serves(anyCountry.code) ? anyCountry : undefined;
     setForeign(!country && !!(found.country || found.countryCode));
     // Each piece in its own field; a piece the map does not have leaves what the buyer typed.
     const next: AddressFields = { ...value, streetAddress: found.streetAddress || value.streetAddress, city: found.city || value.city, state: found.state || value.state, postalCode: found.postalCode || value.postalCode, country: country?.en ?? "" };
@@ -69,7 +83,7 @@ export default function AddressForm({ value, onChange, withLabel = false, idPref
         <label htmlFor={`${idPrefix}-country`} className={labelClass}>{t("country_field")}</label>
         <select id={`${idPrefix}-country`} className={`${input} ${filled.has("country") ? "border-[#1e9d6b] bg-[#f0faf5]" : ""}`} data-filled={filled.has("country") || undefined} value={value.country} disabled={disabled} onChange={(e) => { setForeign(false); set({ country: e.target.value }); }}>
           <option value="">{t("choose_country")}</option>
-          {COUNTRIES.map((c) => <option key={c.code} value={c.en}>{countryName(lang, c.en)}</option>)}
+          {COUNTRIES.filter((c) => serves(c.code) || c.en === value.country).map((c) => <option key={c.code} value={c.en}>{countryName(lang, c.en)}</option>)}
         </select>
         {foreign && <p role="alert" className="mt-1.5 text-sm font-semibold text-[#a12a21]">{t("country_not_served")}</p>}
       </div>

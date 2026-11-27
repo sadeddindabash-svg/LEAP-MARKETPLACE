@@ -820,7 +820,8 @@ export interface SubmittedReview {
 
 /** An error from the server that keeps its machine-readable `code` (when it sends one), so the page can word the problem in the buyer's language. */
 export class ApiError extends Error {
-  constructor(message: string, public code?: string, public status?: number) { super(message); this.name = "ApiError"; }
+  // patch-storefront-delete-steps: `blockers` is what is still open when deleting the account is refused (409 deletion_blocked)
+  constructor(message: string, public code?: string, public status?: number, public blockers?: DeletionBlocker[]) { super(message); this.name = "ApiError"; }
 }
 
 export async function submitReview(
@@ -1410,6 +1411,22 @@ export const changeEmail = (token: string, newEmail: string, currentPassword: st
 export const updateAvatar = (token: string, avatarUrl: string | null) => authedJson<{ avatarUrl: string | null }>(token, "/auth/me/avatar", "PATCH", "Failed to update your photo", { avatarUrl });
 /** Deletes the account (the password confirms it): personal info goes, the order history is kept. */
 export const deleteAccount = (token: string, password: string) => authedJson<void>(token, "/auth/me/delete", "POST", "Failed to delete the account", { password });
+// patch-storefront-delete-steps: the same steps as the app. What is still open (an order not delivered, a return or a refund), and whether
+// two-factor sign-in is on (then the code is asked for too).
+export interface DeletionBlocker { kind: "order" | "return"; id: string | number; shipped?: boolean; orderId?: string | number; refundPending?: boolean }
+export const fetchDeleteCheck = (token: string) => authedJson<{ blockers: DeletionBlocker[]; twoFactorEnabled: boolean }>(token, "/auth/me/delete-check", "GET", "Failed to check your account");
+/** Deletes the account: the password, the authenticator code (two-factor on), and the optional reason. Throws ApiError with the server's code
+ *  (two_factor_code_required, two_factor_code_wrong, deletion_blocked with its blockers; 401 for a wrong password). */
+export async function deleteAccountSteps(token: string, password: string, opts: { code?: string; reason?: string; note?: string } = {}): Promise<void> {
+  const res = await netFetch(`${API_BASE_URL}/auth/me/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ password, ...(opts.code ? { code: opts.code } : {}), ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.note ? { note: opts.note } : {}) }),
+  });
+  if (res.ok) return;
+  const body = await res.json().catch(() => ({}));
+  throw new ApiError(apiMessage(body.error) || `Failed to delete the account (${res.status})`, body.code, res.status, Array.isArray(body.blockers) ? body.blockers : undefined);
+}
 
 export const setupTwoFactor = (token: string) => authedJson<{ secret: string; qrCodeDataUrl: string }>(token, "/auth/2fa/setup", "POST", "Failed to start two-factor setup");
 export const confirmTwoFactor = (token: string, code: string) => authedJson<unknown>(token, "/auth/2fa/confirm", "POST", "Failed to turn on two-factor authentication", { code });

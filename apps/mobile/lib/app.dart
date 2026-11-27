@@ -54,6 +54,7 @@ import 'features/account/referrals_screen.dart';
 import 'features/account/address_form_screen.dart';
 import 'features/account/change_email_screen.dart';
 import 'features/account/two_factor_setup_screen.dart';
+import 'features/account/delete_account_screen.dart';
 import 'features/support/chat_screen.dart';
 import 'features/support/new_ticket_screen.dart';
 import 'features/support/ticket_detail_screen.dart';
@@ -74,7 +75,7 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
         GoRoute(path: '/categories', builder: (context, state) => const CategoryBrowseScreen()),
         GoRoute(path: '/cart', builder: (context, state) => const CartScreen()),
-        GoRoute(path: '/orders', builder: (context, state) => const OrdersScreen()),
+        GoRoute(path: '/orders', builder: (context, state) => OrdersScreen(initialTab: state.uri.queryParameters['tab'])),
         GoRoute(path: '/account', builder: (context, state) => const AccountScreen()),
       ],
     ),
@@ -115,6 +116,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/addresses/add', builder: (context, state) => const AddressFormScreen()),
     GoRoute(path: '/account/change-email', builder: (context, state) => const ChangeEmailScreen()),
     GoRoute(path: '/account/two-factor', builder: (context, state) => const TwoFactorSetupScreen()),
+    GoRoute(path: '/account/delete', builder: (context, state) => const DeleteAccountScreen()),      // patch-account-delete-steps
     GoRoute(
       path: '/account/loyalty',
       builder: (context, state) => LoyaltyDetailScreen(status: state.extra as Map<String, dynamic>),

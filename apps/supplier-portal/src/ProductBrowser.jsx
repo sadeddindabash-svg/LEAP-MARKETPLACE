@@ -1,0 +1,226 @@
+import React, { useMemo, useState } from "react";
+import { Search, Check, X, AlertTriangle, Store } from "lucide-react";
+import { C, mono } from "./theme";
+
+// patch-supplier-product-cards: Products (All / Low stock) as cards (the same look as the admin's product cards), with filters:
+// search (name or OEM number), sort, status, stock, category, part, car brand and a price range. Every product of the supplier is
+// already loaded, so the filters work in the page and update at once. The price is the supplier's own price (RMB).
+
+const TEXT = {
+  en: {
+    search: "Search by name or OEM number…", sort: "Sort", status: "Status", stock: "Stock", category: "Category", part: "Part", car: "Car brand", price: "Price ¥",
+    min: "min", max: "max", all: "All", clear: "Clear filters",
+    statuses: { all: "All", active: "Live", translating: "In review", rejected: "Rejected", inactive: "Hidden" },
+    stocks: { all: "All", in: "In stock", low: "Low", out: "Out" },
+    sorts: { newest: "Newest first", oldest: "Oldest first", name: "Name", priceUp: "Price: low to high", priceDown: "Price: high to low", stockUp: "Stock: low to high" },
+    showing: (n, total) => `Showing ${n} of ${total}`, selectShown: "Select all shown", edit: "Edit", fits: "Fits", more: (n) => `+${n} more`,
+    inStock: (n) => `${n} in stock`, outOfStock: "Out of stock", rejected: "Rejected", none: "No products yet.", noMatch: "No product matches these filters.",
+  },
+  zh: {
+    search: "按名称或 OEM 编号搜索…", sort: "排序", status: "状态", stock: "库存", category: "类别", part: "配件", car: "车型品牌", price: "价格 ¥",
+    min: "最低", max: "最高", all: "全部", clear: "清除筛选",
+    statuses: { all: "全部", active: "上架中", translating: "审核中", rejected: "已拒绝", inactive: "已下架" },
+    stocks: { all: "全部", in: "有货", low: "偏低", out: "缺货" },
+    sorts: { newest: "最新优先", oldest: "最早优先", name: "名称", priceUp: "价格：从低到高", priceDown: "价格：从高到低", stockUp: "库存：从少到多" },
+    showing: (n, total) => `显示 ${total} 个中的 ${n} 个`, selectShown: "全选当前结果", edit: "编辑", fits: "适配", more: (n) => `+${n} 更多`,
+    inStock: (n) => `${n} 件库存`, outOfStock: "缺货", rejected: "已拒绝", none: "暂无商品", noMatch: "没有符合筛选条件的商品",
+  },
+};
+
+const STATUS_LOOK = {
+  active: [C.gaugeInk, C.gaugeBg], translating: [C.amberInk, C.amberBg], rejected: [C.redInk, C.redBg], inactive: [C.muted, "#EEF0F3"],
+};
+export const statusOf = (p) => (p.rejected ? "rejected" : p.status);
+const thresholdOf = (p) => (p.lowStockThreshold == null ? 5 : Number(p.lowStockThreshold));
+export const stockOf = (p) => (Number(p.stockQuantity) <= 0 ? "out" : Number(p.stockQuantity) < thresholdOf(p) ? "low" : "in");
+
+/** "Changan CS55 · 2020–2024" and how many other cars it fits. */
+export function fitsSummary(fitment) {
+  const groups = new Map();
+  for (const f of fitment || []) {
+    const key = [f.brand, f.model].filter(Boolean).join(" ");
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    if (f.year) groups.get(key).push(Number(f.year));
+  }
+  if (groups.size === 0) return null;
+  const [name, years] = [...groups.entries()][0];
+  const lo = years.length ? Math.min(...years) : null;
+  const hi = years.length ? Math.max(...years) : null;
+  return { first: lo == null ? name : `${name} · ${lo === hi ? lo : `${lo}–${hi}`}`, more: groups.size - 1 };
+}
+
+const money = (n) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pill = (label, color, bg) => <span style={{ fontSize: 11, fontWeight: 800, color, background: bg, borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>{label}</span>;
+
+function Seg({ label, value, options, onChange, font }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      <span style={{ ...font, fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.05em", textTransform: "uppercase" }}>{label}</span>
+      <span role="group" aria-label={label} style={{ display: "inline-flex", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 999, padding: 3, gap: 2 }}>
+        {options.map(([id, text, count]) => (
+          <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
+            style={{ ...font, border: "none", cursor: "pointer", padding: "5px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", background: value === id ? C.navy : "transparent", color: value === id ? "#fff" : C.muted }}>
+            {text}{count != null && <b style={{ fontWeight: 800, opacity: 0.7, marginLeft: 4 }}>{count}</b>}
+          </button>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function Pick({ label, value, onChange, options, font, allText }) {
+  const on = value !== "";
+  return (
+    <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, height: 34, boxSizing: "border-box", padding: "0 6px 0 12px", borderRadius: 999, border: `1px solid ${on ? C.navy : C.line}`, background: on ? C.navy : "#fff", color: on ? "#fff" : C.ink, fontSize: 12, fontWeight: 700 }}>
+      {label}
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+        style={{ ...font, border: "none", outline: "none", background: "transparent", color: "inherit", fontSize: 12, fontWeight: 800, cursor: "pointer", maxWidth: 170 }}>
+        <option value="" style={{ color: C.ink }}>{allText}</option>
+        {options.map(([id, text]) => <option key={id} value={id} style={{ color: C.ink }}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export default function ProductBrowser({ products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", ") }) {
+  const L = TEXT[lang === "zh" ? "zh" : "en"];
+  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Manrope', 'Noto Sans SC', sans-serif" };
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [status, setStatus] = useState("all");
+  const [stock, setStock] = useState("all");
+  const [category, setCategory] = useState("");
+  const [part, setPart] = useState("");
+  const [brand, setBrand] = useState("");
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
+
+  const catName = (id) => { const c = categoryById[id]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : c.nameEn) : id || "—"; };
+  const partName = (p) => (lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "";
+  const nameOf = (p) => (lang === "zh" ? p.nameZh || p.name : p.name || p.nameZh) || "—";
+
+  const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))].map((id) => [id, catName(id)]).sort((a, b) => a[1].localeCompare(b[1])), [products, categoryById, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const parts = useMemo(() => {
+    const seen = new Map();
+    for (const p of products) if (p.part && (!category || p.category === category)) seen.set(p.part, partName(p));
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [products, category, partZhByKey, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const brands = useMemo(() => [...new Set(products.flatMap((p) => (p.fitment || []).map((f) => f.brand)).filter(Boolean))].sort().map((b) => [b, b]), [products]);
+
+  const needle = q.trim().toLowerCase();
+  const lo = priceMin === "" ? null : Number(priceMin);
+  const hi = priceMax === "" ? null : Number(priceMax);
+  // every filter but the status (so the status counts show what each status would give)
+  const base = products.filter((p) => {
+    if (needle && ![p.name, p.nameZh, p.oemNumber].some((s) => s && String(s).toLowerCase().includes(needle))) return false;
+    if (stock !== "all" && stockOf(p) !== stock) return false;
+    if (category && p.category !== category) return false;
+    if (part && p.part !== part) return false;
+    if (brand && !(p.fitment || []).some((f) => f.brand === brand)) return false;
+    if (lo != null && !Number.isNaN(lo) && Number(p.price) < lo) return false;
+    if (hi != null && !Number.isNaN(hi) && Number(p.price) > hi) return false;
+    return true;
+  });
+  const count = (s) => base.filter((p) => statusOf(p) === s).length;
+  const shown = base.filter((p) => status === "all" || statusOf(p) === status).sort((a, b) => {
+    if (sort === "name") return nameOf(a).localeCompare(nameOf(b));
+    if (sort === "priceUp") return Number(a.price) - Number(b.price);
+    if (sort === "priceDown") return Number(b.price) - Number(a.price);
+    if (sort === "stockUp") return Number(a.stockQuantity) - Number(b.stockQuantity);
+    const t = (p) => new Date(p.createdAt || 0).getTime();
+    return sort === "oldest" ? t(a) - t(b) : t(b) - t(a);
+  });
+  const filtered = needle || stock !== "all" || status !== "all" || category || part || brand || priceMin !== "" || priceMax !== "";
+  const clear = () => { setQ(""); setStatus("all"); setStock("all"); setCategory(""); setPart(""); setBrand(""); setPriceMin(""); setPriceMax(""); };
+  const allShownPicked = shown.length > 0 && shown.every((p) => selectedIds.has(p.id));
+  const toggle = (id) => setSelectedIds((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const priceInput = (value, set, label) => (
+    <input type="number" min="0" inputMode="decimal" aria-label={`${L.price} ${label}`} placeholder={label} value={value} onChange={(e) => set(e.target.value)}
+      style={{ ...font, width: 70, height: 26, border: `1px solid ${C.line}`, borderRadius: 7, padding: "0 7px", fontSize: 12, boxSizing: "border-box" }} />
+  );
+  const row = { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" };
+  const sep = { ...row, marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${C.line}` };
+
+  return (
+    <div data-testid="supplier-product-browser">
+      <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
+        <div style={row}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 360, maxWidth: "100%" }}>
+            <Search size={14} color={C.muted} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: C.ink }} />
+          </span>
+          <span style={{ marginLeft: "auto" }}>
+            <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest}
+              options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
+          </span>
+        </div>
+        <div style={sep}>
+          <Seg label={L.status} value={status} onChange={setStatus} font={font}
+            options={[["all", L.statuses.all, base.length], ...["active", "translating", "rejected", "inactive"].map((s) => [s, L.statuses[s], count(s)])]} />
+          <Seg label={L.stock} value={stock} onChange={setStock} font={font} options={["all", "in", "low", "out"].map((s) => [s, L.stocks[s]])} />
+        </div>
+        <div style={sep}>
+          <Pick label={L.category} value={category} onChange={(v) => { setCategory(v); setPart(""); }} options={categories} font={font} allText={L.all} />
+          <Pick label={L.part} value={part} onChange={setPart} options={parts} font={font} allText={L.all} />
+          <Pick label={L.car} value={brand} onChange={setBrand} options={brands} font={font} allText={L.all} />
+          <span style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, height: 34, boxSizing: "border-box", padding: "0 8px 0 12px", borderRadius: 999, border: `1px solid ${priceMin !== "" || priceMax !== "" ? C.navy : C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink }}>
+            {L.price} {priceInput(priceMin, setPriceMin, L.min)} – {priceInput(priceMax, setPriceMax, L.max)}
+          </span>
+          {filtered && <button type="button" onClick={clear} style={{ ...font, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", color: C.torque, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}><X size={13} /> {L.clear}</button>}
+        </div>
+      </div>
+
+      <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: C.muted }}>
+        <span data-testid="products-showing">{L.showing(shown.length, products.length)}</span>
+        {shown.length > 0 && (
+          <label style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: C.ink, cursor: "pointer" }}>
+            <input type="checkbox" checked={allShownPicked}
+              onChange={(e) => setSelectedIds((prev) => { const next = new Set(prev); shown.forEach((p) => (e.target.checked ? next.add(p.id) : next.delete(p.id))); return next; })} />
+            {L.selectShown}
+          </label>
+        )}
+      </div>
+
+      {shown.length === 0 && (
+        <div style={{ ...font, padding: 32, textAlign: "center", fontSize: 13, color: C.muted, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{products.length === 0 ? L.none : L.noMatch}</div>
+      )}
+      <div data-testid="supplier-product-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 14 }}>
+        {shown.map((p) => {
+          const st = statusOf(p);
+          const look = STATUS_LOOK[st] || [C.muted, "#EEF0F3"];
+          const picked = selectedIds.has(p.id);
+          const fits = fitsSummary(p.fitment);
+          const sk = stockOf(p);
+          const img = p.images && p.images[0];
+          return (
+            <div key={p.id} data-testid="supplier-product-card" style={{ position: "relative", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.line}`, boxShadow: picked ? `0 0 0 2px ${C.signal}` : "0 1px 2px rgba(11,49,70,0.05)" }}>
+              <div style={{ position: "relative", aspectRatio: "4 / 3", background: C.canvas, borderRadius: "14px 14px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {img ? <img src={img.startsWith("http") ? img : `${apiBase}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={28} color={C.muted} />}
+                <span style={{ position: "absolute", left: 10, bottom: 8 }}>{pill(L.statuses[st] || st, look[0], look[1])}</span>
+                {p.oemNumber && <span style={{ ...mono, position: "absolute", right: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
+              </div>
+              <label title={nameOf(p)} style={{ position: "absolute", left: 10, top: 10, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
+                <input type="checkbox" aria-label={nameOf(p)} checked={picked} onChange={() => toggle(p.id)} style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", margin: 0, cursor: "pointer" }} />
+                {picked && <Check size={14} color={C.onSignal} strokeWidth={3} />}
+              </label>
+              <div style={{ ...font, padding: "10px 12px", flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", minHeight: 35 }}>{nameOf(p)}</div>
+                <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{catName(p.category)}{partName(p) ? ` / ${partName(p)}` : ""}</div>
+                {fits && <div style={{ display: "inline-block", maxWidth: "100%", marginTop: 6, fontSize: 11, color: C.torqueInk, background: C.torqueBg, borderRadius: 6, padding: "2px 7px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", boxSizing: "border-box" }}>{L.fits}: {fits.first}{fits.more > 0 ? ` ${L.more(fits.more)}` : ""}</div>}
+                {st === "rejected" && (p.rejectionNote || (p.rejectionReasons && p.rejectionReasons.length > 0)) && (
+                  <div style={{ display: "flex", gap: 4, alignItems: "flex-start", marginTop: 6, fontSize: 11, color: C.redInk }}><AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{L.rejected}: {[reasonsText(p), p.rejectionNote].filter(Boolean).join(" · ")}</span></div>
+                )}
+              </div>
+              <div style={{ ...font, display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
+                <span style={{ fontSize: 14.5, fontWeight: 800, color: C.ink, whiteSpace: "nowrap" }}>{p.currencyCode === "CNY" ? "¥" : "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.muted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
+                <span style={{ marginLeft: "auto" }}>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
+                <button type="button" onClick={() => onEdit(p)} style={{ ...font, height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 800, color: C.navy, cursor: "pointer" }}>{L.edit}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

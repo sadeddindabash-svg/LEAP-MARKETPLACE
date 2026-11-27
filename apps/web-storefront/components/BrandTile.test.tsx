@@ -18,5 +18,5 @@ describe("the brand tile", () => {
   });
   it("the border turns gold when the tile is hovered", () => { show(); expect(screen.getByTestId("brand-tile-photo").className).toContain("group-hover:border-signal"); expect(screen.getByTestId("brand-tile").className).toContain("group"); });
   it("with no photo the circle shows the grey picture icon", () => { show({ photo: null }); expect(screen.queryByTestId("photo")).not.toBeInTheDocument(); expect(screen.getByTestId("brand-tile-photo").querySelector("svg")).not.toBeNull(); });
-  it("a long name is cut after two lines", () => { show({ name: "An extremely long brand name that wraps" }); expect(screen.getByText(/An extremely long/).className).toContain("line-clamp-2"); });
+  it("a long name stays on one line and ends with ... (patch-brand-name-one-line)", () => { show({ name: "An extremely long brand name that wraps" }); const n = screen.getByText(/An extremely long/); expect(n.className).toContain("truncate"); expect(n.className).toContain("whitespace-nowrap"); expect(n.getAttribute("title")).toBe("An extremely long brand name that wraps"); });
 });

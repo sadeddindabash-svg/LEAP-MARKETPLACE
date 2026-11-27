@@ -1162,7 +1162,7 @@ router.get('/admin/products', requireAuth, requireRole('admin'), requirePageAcce
     const { rows: countRows } = await db.query(`SELECT COUNT(*) AS total ${baseFrom} ${where}`, params);
     params.push(pageSize, offset);
     const { rows } = await db.query(
-      `SELECT p.id, p.name, p.status, p.category, p.part, p.oem_number, p.price, p.currency_code, p.stock_quantity,
+      `SELECT p.id, p.name, p.status, p.category, p.part, p.oem_number, p.price, p.currency_code, p.stock_quantity, p.supplier_id,
               ${eff('weight_kg')} AS weight_kg, ${eff('length_cm')} AS length_cm, ${eff('width_cm')} AS width_cm, ${eff('height_cm')} AS height_cm,
               s.name AS supplier_name, pf.brand_name, pf.fitment_year,
               (SELECT url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS first_image
@@ -1172,8 +1172,34 @@ router.get('/admin/products', requireAuth, requireRole('admin'), requirePageAcce
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
+    // patch-product-cards: what a buyer pays for each product of the page now (before a discount), for the default delivery country --
+    // worked out by the same pricing code as the storefront. When it cannot be worked out, the reason (the card shows it).
+    const { getDeliverySettings } = require('../deliveryEstimate/settings');
+    const buyerCountry = String((await getDeliverySettings()).fallbackCountryIso || 'JO').toUpperCase();
+    const buyerPrices = await Promise.all(rows.map(async (r) => {
+      const cost = Number(r.price);
+      if (!(cost > 0)) return { buyerPrice: null, buyerCurrency: null, buyerPriceProblem: 'no_price' };
+      if (r.currency_code !== 'CNY') return { buyerPrice: cost, buyerCurrency: r.currency_code, buyerPriceProblem: null };
+      const num = (v) => (v === null || v === undefined ? null : Number(v));
+      try {
+        const result = await calculateBuyerPriceUsd({
+          supplierCostCny: cost, weightKg: num(r.weight_kg), lengthCm: num(r.length_cm), widthCm: num(r.width_cm), heightCm: num(r.height_cm),
+          destinationIsoCode: buyerCountry, supplierId: r.supplier_id,
+        });
+        return { buyerPrice: Number(Number(result.buyerPriceUsd).toFixed(2)), buyerCurrency: 'USD', buyerPriceProblem: null };
+      } catch (err) {
+        if (err instanceof MissingShippingDataError) {
+          const noSize = [r.weight_kg, r.length_cm, r.width_cm, r.height_cm].some((v) => v === null || v === undefined);
+          return { buyerPrice: null, buyerCurrency: null, buyerPriceProblem: noSize ? 'no_size' : 'no_rule' };
+        }
+        console.warn(`[admin products] buyer price of ${r.id} not worked out: ${err.message}`);
+        return { buyerPrice: null, buyerCurrency: null, buyerPriceProblem: 'error' };
+      }
+    }));
     res.json({
-      products: rows.map((r) => ({
+      buyerCountry,
+      products: rows.map((r, n) => ({
+        ...buyerPrices[n],
         id: r.id, name: r.name, status: r.status, category: r.category, part: r.part, oemNumber: r.oem_number,
         price: Number(r.price), currencyCode: r.currency_code, stockQuantity: r.stock_quantity, supplierName: r.supplier_name,
         weightKg: r.weight_kg === null ? null : Number(r.weight_kg),

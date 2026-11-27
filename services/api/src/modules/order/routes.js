@@ -127,6 +127,22 @@ router.post('/', async (req, res, next) => {
     }
   }
 
+  // patch-countries-currencies: no order to a country LEAP does not sell to (Admin > Countries & currencies)
+  try {
+    const { isoCodeForName } = require('../shared/countries');
+    let destination = address && address.country ? String(address.country) : null;
+    if (!destination && addressId && userId) {
+      const { rows } = await db.query('SELECT country FROM buyer_addresses WHERE id = $1 AND buyer_id = $2', [addressId, userId]);
+      destination = rows[0] ? rows[0].country : null;
+    }
+    const iso = destination ? isoCodeForName(destination) || (destination.trim().length === 2 ? destination.trim().toUpperCase() : null) : null;
+    if (iso && (await require('../markets/settings').isCountryClosed(iso))) {
+      return res.status(400).json({ error: 'We do not deliver to that country yet.', code: 'country_closed' });
+    }
+  } catch (err) {
+    console.warn('[order] the country check failed (the order goes on):', err.message);
+  }
+
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');

@@ -220,6 +220,7 @@ app.use('/platform-settings', platformSettingsRoutes);
 app.use('/quote-requests', quoteRequestsRoutes);
 app.use('/delivery-rules', deliveryRulesRoutes);
 app.use('/payouts', payoutsRoutes);
+app.use('/admin/markets', require('./modules/markets/routes'));      // patch-countries-currencies
 app.use('/admin-counts', require('./modules/adminCounts/routes')); // the admin portal's side-menu numbers
 app.use('/supplier-counts', require('./modules/supplierCounts/routes')); // the supplier portal side-menu numbers
 app.use('/parcel-costs', require('./modules/parcelCosts/routes')); // parcel shipping costs (migration 127)

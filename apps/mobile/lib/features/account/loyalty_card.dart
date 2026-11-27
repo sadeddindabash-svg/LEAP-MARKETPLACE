@@ -75,11 +75,11 @@ class _LoyaltyCardState extends State<LoyaltyCard> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),      // patch-account-top-shorter (was 16, 16, 16, 12)
                   child: Row(
                     children: [
-                      LoyaltyTierBadge(name: currentTier['icon'] as String, color: tierColor, photoUrl: currentTier['photoUrl'] as String?, size: 55),      // the admin's photo, else the icon (as on the storefront)
-                      const SizedBox(width: 12),
+                      LoyaltyTierBadge(name: currentTier['icon'] as String, color: tierColor, photoUrl: currentTier['photoUrl'] as String?, size: 42),      // the admin's photo, else the icon (as on the storefront)
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,7 +101,7 @@ class _LoyaltyCardState extends State<LoyaltyCard> {
                 ),
                 if (nextTier != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -112,12 +112,12 @@ class _LoyaltyCardState extends State<LoyaltyCard> {
                             Text('${formatPrice(context, amountToNextTier!.toDouble())} ${tr(context, 'loyalty_to_next_tier')} ${resolveLoyaltyName(nextTier, isAr)}', style: TextStyle(fontSize: 11.5, color: palette.muted)),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(4),
                           child: LinearProgressIndicator(
                             value: progressPercent.clamp(0, 1),
-                            minHeight: 6,
+                            minHeight: 5,
                             backgroundColor: palette.line,
                             valueColor: AlwaysStoppedAnimation(palette.signal),
                           ),

@@ -1,4 +1,6 @@
+import 'dart:math' as math;      // patch-product-sliver-bar
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../widgets/premium.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -144,8 +146,8 @@ class _ProductScreenState extends State<ProductScreen> {
     final language = context.watch<LanguageState>().language;
     _ensureLoaded(language);
 
-    return Scaffold(
-      appBar: AppBar(
+    // patch-product-sliver-bar: this plain bar only while the product loads or when it cannot be shown; a loaded product has its own bar (_ProductSliverBar)
+    final plainBar = AppBar(
         title: Text(language == 'ar' ? 'تفاصيل المنتج' : 'Item details'),
         actions: [
           // The cart, with its number: where an added part lands ("fly to cart"), and a way to the cart from here.
@@ -163,24 +165,25 @@ class _ProductScreenState extends State<ProductScreen> {
           ),
           IconButton(icon: const Icon(Icons.share_outlined), onPressed: _shareProduct, tooltip: language == 'ar' ? 'مشاركة' : 'Share'),
         ],
-      ),
+      );
+    return Scaffold(
       body: FutureBuilder<Product>(
         future: _productFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return Scaffold(appBar: plainBar, body: const Center(child: CircularProgressIndicator()));
           }
           // deleted by the admin: an old order, a notification or a shared link can still lead here
           if (snapshot.hasError && ProductGoneView.isGone(snapshot.error)) {
-            return ProductGoneView(language: language);
+            return Scaffold(appBar: plainBar, body: ProductGoneView(language: language));
           }
           if (snapshot.hasError) {
-            return Center(
+            return Scaffold(appBar: plainBar, body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text('${tr(context, 'could_not_load_product')}\n${snapshot.error}', textAlign: TextAlign.center, style: TextStyle(color: LeapPalette.of(context).muted)),
               ),
-            );
+            ));
           }
           final product = snapshot.data!;
           return _ProductDetailBody(
@@ -192,6 +195,7 @@ class _ProductScreenState extends State<ProductScreen> {
             onQtyChanged: (q) => setState(() => _qty = q),
             onAddToCart: () => _addToCart(product),
             photoKey: _photoKey,
+            onShare: _shareProduct,
           );
         },
       ),
@@ -208,6 +212,7 @@ class _ProductDetailBody extends StatelessWidget {
   final ValueChanged<int> onQtyChanged;
   final VoidCallback onAddToCart;
   final GlobalKey photoKey;
+  final VoidCallback onShare;
 
   const _ProductDetailBody({
     required this.product,
@@ -218,6 +223,7 @@ class _ProductDetailBody extends StatelessWidget {
     required this.onQtyChanged,
     required this.onAddToCart,
     required this.photoKey,
+    required this.onShare,
   });
 
   bool get _isAr => language == 'ar';
@@ -269,9 +275,13 @@ class _ProductDetailBody extends StatelessWidget {
 
     return Stack(
       children: [
-        ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-          children: [
+        CustomScrollView(
+          slivers: [
+            _ProductSliverBar(product: product, isAr: _isAr, isConfirmedFit: isConfirmedFit, photoKey: photoKey, onShare: onShare),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
             // B (confirmed with the person via mockup): the photo and the part's details (name, stock and delivery, seller, price) in ONE raised card, with the
             // same 3D look as every card in the app.
             Container(
@@ -280,29 +290,7 @@ class _ProductDetailBody extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-            Stack(
-              children: [
-                KeyedSubtree(key: photoKey, child: _PhotoGallery(images: product.images)),
-                if (isConfirmedFit)
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: palette.gauge, borderRadius: BorderRadius.circular(20)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.check_circle, size: 14, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text(tr(context, 'confirmed_fit'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.5)),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            // patch-product-sliver-bar: the photos (and the confirmed-fit badge) are in the top bar now
             ProductTitle(title: product.fitTitle, name: product.name, full: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: palette.ink)),
             FitVersionNote(verdict: fitResult, vehicle: defaultVehicle, versionNames: product.fitVersionNames, onChooseVersion: () => context.push('/garage')),
             const SizedBox(height: 12),
@@ -469,6 +457,9 @@ class _ProductDetailBody extends StatelessWidget {
             AlternativesSection(productId: product.id, isAr: _isAr),
             SameBrandSection(productId: product.id, isAr: _isAr),
             NewestProductsSection(productId: product.id, isAr: _isAr),
+                ]),
+              ),
+            ),
           ],
         ),
         Positioned(
@@ -522,6 +513,263 @@ class _ProductDetailBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// patch-product-sliver-bar (confirmed with the person via a mockup and a motion preview): the product page's top bar.
+// The page opens with the photos big under a see-through bar (round white back, cart and share buttons); scrolling up,
+// the photos move up slower than the page, shrink and fade, the bar fills with navy, and a slim bar stays pinned at the
+// top: back, a small photo, the name, the price, the cart (with its number; where "fly to cart" lands) and share.
+class _ProductSliverBar extends StatelessWidget {
+  final Product product;
+  final bool isAr;
+  final bool isConfirmedFit;
+  final GlobalKey photoKey;
+  final VoidCallback onShare;
+  const _ProductSliverBar({required this.product, required this.isAr, required this.isConfirmedFit, required this.photoKey, required this.onShare});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LeapPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final navy = dark ? LeapColorsDark.surface : const Color(0xFF0B3146);
+    final media = MediaQuery.of(context);
+    final top = media.padding.top;
+    final expanded = math.min(media.size.width, 460.0);
+    return SliverAppBar(
+      pinned: true,
+      automaticallyImplyLeading: false,
+      expandedHeight: expanded,
+      toolbarHeight: kToolbarHeight,
+      backgroundColor: palette.chalk,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      shadowColor: Colors.transparent,
+      flexibleSpace: LayoutBuilder(builder: (context, box) {
+        final range = math.max(1.0, expanded - kToolbarHeight);
+        // 0: open (big photo) .. 1: closed (slim navy bar)
+        final double t = (1 - (box.maxHeight - top - kToolbarHeight) / range).clamp(0.0, 1.0).toDouble();
+        double between(double from, double to) => ((t - from) / (to - from)).clamp(0.0, 1.0).toDouble();
+        final navyIn = between(0.35, 0.85);
+        final buttonsOnNavy = between(0.4, 0.8);
+        final titleIn = between(0.75, 1.0);
+        final onNavy = buttonsOnNavy > 0.5;
+        final iconColor = onNavy ? Colors.white : const Color(0xFF0B3146);
+        Widget roundButton({required Widget child}) => Stack(
+              alignment: Alignment.center,
+              children: [
+                Opacity(
+                  opacity: 1 - buttonsOnNavy,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.94), shape: BoxShape.circle, boxShadow: const [BoxShadow(color: Color(0x2E000000), blurRadius: 8, offset: Offset(0, 2))]),
+                  ),
+                ),
+                child,
+              ],
+            );
+        final cartCount = context.watch<CartState>().itemCount;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: onNavy || dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // the photos: move up slower than the page, shrink and fade
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -t * expanded * 0.25,
+                height: expanded + top,
+                child: Opacity(
+                  opacity: (1 - t * 0.95).clamp(0.0, 1.0).toDouble(),
+                  child: Transform.scale(
+                    scale: 1 - 0.2 * t,
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: top),
+                      child: KeyedSubtree(key: photoKey, child: _HeroGallery(images: product.images, isConfirmedFit: isConfirmedFit, hideExtras: t > 0.15)),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(child: IgnorePointer(child: Opacity(opacity: navyIn, child: DecoratedBox(decoration: BoxDecoration(color: navy, boxShadow: [if (navyIn > 0.9) const BoxShadow(color: Color(0x5907202F), blurRadius: 10, offset: Offset(0, 3))]))))),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: top,
+                height: kToolbarHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    children: [
+                      roundButton(child: IconButton(
+                        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                        icon: Icon(Icons.adaptive.arrow_back, color: iconColor, size: 20),
+                        onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+                      )),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: IgnorePointer(
+                          ignoring: titleIn < 0.5,
+                          child: Opacity(
+                            opacity: titleIn,
+                            child: Transform.translate(
+                              offset: Offset(0, 8 * (1 - titleIn)),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      color: Colors.white,
+                                      child: product.images.isEmpty
+                                          ? Icon(Icons.album_outlined, size: 18, color: palette.muted)
+                                          : CachedNetworkImage(imageUrl: ApiClient.resolveMediaUrl(product.images.first), fit: BoxFit.cover, errorWidget: (c, u, e) => const SizedBox()),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                                        Text(formatPrice(context, product.price), maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF2CA50))),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      roundButton(child: FlyCartTarget(
+                        child: IconButton(
+                          tooltip: tr(context, 'nav_cart'),
+                          onPressed: () => context.go('/cart'),
+                          icon: FlyCartCount(
+                            itemCount: cartCount,
+                            builder: (context, count) => count > 0
+                                ? Badge(label: Text(count > 99 ? '99+' : '$count'), child: Icon(Icons.shopping_cart_outlined, color: iconColor, size: 20))
+                                : Icon(Icons.shopping_cart_outlined, color: iconColor, size: 20),
+                          ),
+                        ),
+                      )),
+                      const SizedBox(width: 6),
+                      roundButton(child: IconButton(icon: Icon(Icons.share_outlined, color: iconColor, size: 20), onPressed: onShare, tooltip: isAr ? 'مشاركة' : 'Share')),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// The photos under the product page's top bar: full width, swipe between them, the dots and "2 / 5", and the "confirmed fit" badge.
+class _HeroGallery extends StatefulWidget {
+  final List<String> images;
+  final bool isConfirmedFit;
+  final bool hideExtras;      // scrolling: the badge, the counter and the dots step aside
+  const _HeroGallery({required this.images, required this.isConfirmedFit, this.hideExtras = false});
+
+  @override
+  State<_HeroGallery> createState() => _HeroGalleryState();
+}
+
+class _HeroGalleryState extends State<_HeroGallery> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = LeapPalette.of(context);
+    final n = widget.images.length;
+    return Container(
+      color: Colors.white,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (n == 0)
+            Center(child: Icon(Icons.album_outlined, size: 72, color: palette.ink))
+          else
+            PageView.builder(
+              itemCount: n,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, i) => CachedNetworkImage(
+                fadeInDuration: const Duration(milliseconds: 300),
+                imageUrl: ApiClient.resolveMediaUrl(widget.images[i]),
+                fit: BoxFit.contain,
+                placeholder: (context, url) => Container(color: Colors.white),
+                errorWidget: (context, url, error) => Center(child: Icon(Icons.broken_image_outlined, size: 40, color: palette.muted)),
+              ),
+            ),
+          AnimatedOpacity(
+            opacity: widget.hideExtras ? 0 : 1,
+            duration: const Duration(milliseconds: 180),
+            child: IgnorePointer(
+              child: Stack(
+                children: [
+                  if (widget.isConfirmedFit)
+                    PositionedDirectional(
+                      start: 14,
+                      bottom: 30,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(color: palette.gauge, borderRadius: BorderRadius.circular(20)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.check_circle, size: 14, color: Colors.white),
+                            const SizedBox(width: 4),
+                            Text(tr(context, 'confirmed_fit'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.5)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (n > 1)
+                    PositionedDirectional(
+                      end: 14,
+                      bottom: 30,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: const Color(0xB807202F), borderRadius: BorderRadius.circular(8)),
+                        child: Text('${_index + 1} / $n', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                    ),
+                  if (n > 1)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 12,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          n,
+                          (i) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: i == _index ? 20 : 6,
+                            height: 5,
+                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: i == _index ? palette.signal : palette.line),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

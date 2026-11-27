@@ -48,6 +48,8 @@ class CurrencyState extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isManualOverride => _isManualOverride;
   bool get hasConversion => _currencyCode != 'USD' && _rates.containsKey(_currencyCode);
+  // patch-countries-currencies: the currencies switched on in Admin > Countries & currencies (GET /pricing/display-rates sends only those)
+  List<String> get availableCurrencies => _rates.keys.where((c) => c != 'USD').toList();
 
   String? _currencyForCountryName(String countryName) {
     for (final market in AppConfig.launchMarkets) {
@@ -139,7 +141,7 @@ class CurrencyState extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (currencyCode != 'USD' && !AppConfig.launchMarkets.any((m) => m.currencyCode == currencyCode)) return;
+    if (currencyCode != 'USD' && !AppConfig.launchMarkets.any((m) => m.currencyCode == currencyCode) && !_rates.containsKey(currencyCode)) return;
     _currencyCode = currencyCode;
     _isManualOverride = true;
     await _secureStorage.write(key: _currencyKey, value: currencyCode);

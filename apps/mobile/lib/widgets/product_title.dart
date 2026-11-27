@@ -85,6 +85,9 @@ class _Look {
   TextStyle get sep => base.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFFC9A24A));
   Paint get chip => Paint()..color = dark ? const Color(0xFF2A2414) : const Color(0xFFF1ECE0);
   TextStyle get pnLabel => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, color: dark ? const Color(0xFFC9A24A) : const Color(0xFF8A7440), background: chip);
+  // patch-product-title-fit: every line of the card title is exactly fontSize x height tall, whatever mix of fonts is in it
+  // (bold name, the smaller monospace part number, Arabic, the years). Without it 2 lines came out ~2.8 px taller than their box.
+  StrutStyle get strut => StrutStyle(fontSize: base.fontSize, height: base.height, forceStrutHeight: base.height != null, leading: base.height != null ? 0 : null);
   TextStyle get pn => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, fontFamily: 'monospace', color: dark ? const Color(0xFFE9CF8A) : const Color(0xFF5B4A1D), background: chip);
 }
 
@@ -139,7 +142,7 @@ class _CardTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final all = _spans(toks, look, isAr);
     if (!maxWidth.isFinite || toks.length < 2 || _lines(context, toks, maxWidth) <= 2) {
-      return Text.rich(all, maxLines: 2, overflow: TextOverflow.ellipsis);
+      return Text.rich(all, maxLines: 2, overflow: TextOverflow.ellipsis, strutStyle: look.strut);
     }
     // the words that fill the first row, as the browser would wrap them
     var first = 1;
@@ -150,7 +153,7 @@ class _CardTitle extends StatelessWidget {
     final restSpan = _spans(rest, look, isAr);
     final p = TextPainter(text: restSpan, textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
     final restWidth = p.width;
-    final rowHeight = p.height;
+    final rowHeight = look.base.height != null ? (look.base.fontSize ?? 14) * look.base.height! : p.height;
     p.dispose();
     final distance = restWidth - maxWidth + 6;
     return Semantics(
@@ -160,14 +163,14 @@ class _CardTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text.rich(_spans(toks.sublist(0, first), look, isAr), maxLines: 1, softWrap: false, overflow: TextOverflow.clip),
+          Text.rich(_spans(toks.sublist(0, first), look, isAr), maxLines: 1, softWrap: false, overflow: TextOverflow.clip, strutStyle: look.strut),
           _SlidingRow(
             key: ValueKey('${restSpan.toPlainText()}|${maxWidth.round()}'),
             width: maxWidth,
             height: rowHeight,
             distance: distance > 6 ? distance : 0,
             rtl: Directionality.of(context) == TextDirection.rtl,
-            child: Text.rich(restSpan, maxLines: 1, softWrap: false),
+            child: Text.rich(restSpan, maxLines: 1, softWrap: false, strutStyle: look.strut),
           ),
         ],
       ),

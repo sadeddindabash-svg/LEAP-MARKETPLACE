@@ -15,7 +15,7 @@ describe("countries", () => {
   it("CRITICAL: they are exactly the server's launch markets (so an address always names a country the server can resolve), each with real Arabic", () => {
     const markets = fs.readFileSync(path.resolve(__dirname, "../../../services/api/src/config/markets.js"), "utf8");
     const server = [...markets.matchAll(/countryCode:\s*'([A-Z]{2})',\s*countryName:\s*"([^"]+)"/g)].map((m) => ({ code: m[1], en: m[2] }));
-    expect(server).toHaveLength(40);
+    expect(server).toHaveLength(249);      // patch-countries-currencies: every country of the world
     expect(COUNTRIES.map(({ code, en }) => ({ code, en }))).toEqual(server);
     for (const c of COUNTRIES) expect(/[\u0600-\u06FF]/.test(c.ar), c.en).toBe(true);
   });

@@ -317,7 +317,15 @@ class _ProductCardState extends State<ProductCard> {
               SizedBox(
                 height: 12 * 1.3 * 2 + 2,
                 // name · car · version · part number in 2 rows; the second row slides when it does not fit (patch-name-car-part)
-                child: ProductTitle(title: p.fitTitle, name: _truncatedName(p.name), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.3)),
+                // patch-product-title-clip: the title may measure a few px taller than its 2 lines on some fonts; it is clipped, never a yellow stripe
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: AlignmentDirectional.topStart,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: ProductTitle(title: p.fitTitle, name: _truncatedName(p.name), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.3)),
+                  ),
+                ),
               ),
               const SizedBox(height: 4),
               SizedBox(

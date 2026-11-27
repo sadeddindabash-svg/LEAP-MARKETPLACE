@@ -8,11 +8,22 @@ const { LAUNCH_MARKETS, COMPLIANCE_HOLD_COUNTRY_CODES, getMarketByCountryCode } 
 const router = express.Router();
 
 // GET /config/markets -> the confirmed 40-country Phase 1 launch list
-router.get('/markets', (req, res) => {
-  res.json({
-    markets: LAUNCH_MARKETS,
-    complianceHoldCountryCodes: Array.from(COMPLIANCE_HOLD_COUNTRY_CODES),
-  });
+// patch-countries-currencies: only the countries LEAP sells to (Admin > Countries & currencies), each with displayCurrencyCode
+// (its own currency when that one is shown, else USD), and the currencies buyers may see.
+router.get('/markets', async (req, res, next) => {
+  try {
+    const settings = require('../markets/settings');
+    const closed = await settings.closedCountryCodes();
+    const shown = await settings.shownCurrencyCodes();
+    res.json({
+      markets: LAUNCH_MARKETS.filter((m) => !closed.has(m.countryCode)).map((m) => ({ ...m, displayCurrencyCode: !shown || shown.has(m.currencyCode) ? m.currencyCode : 'USD' })),
+      closedCountryCodes: Array.from(closed),
+      shownCurrencies: shown ? Array.from(shown) : null,
+      complianceHoldCountryCodes: Array.from(COMPLIANCE_HOLD_COUNTRY_CODES),
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /config/markets/:countryCode -> a single market's currency/locale

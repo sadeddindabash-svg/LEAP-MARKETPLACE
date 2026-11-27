@@ -7,6 +7,7 @@ export const SERVER_MESSAGES_AR: Record<string, string> = {
   "Invalid login attempt": "محاولة تسجيل دخول غير صالحة",
   "email and password are required": "البريد الإلكتروني وكلمة المرور مطلوبان",
   "password is required": "كلمة المرور مطلوبة",
+  "We do not deliver to that country yet.": "لا نوصّل إلى هذه الدولة بعد.",      // patch-countries-currencies
   "password is required to confirm deletion": "كلمة المرور مطلوبة لتأكيد الحذف",
   "currentPassword is required": "كلمة المرور الحالية مطلوبة",
   "Current password is incorrect": "كلمة المرور الحالية غير صحيحة",
