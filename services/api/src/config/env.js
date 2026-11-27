@@ -34,7 +34,7 @@ const env = {
 
 function assertRequiredEnvInProduction() {
   if (env.nodeEnv !== 'production') return;
-  const required = ['databaseUrl', 'stripeSecretKey', 'jwtSecret', 'credentialsEncryptionKey'];
+  const required = ['databaseUrl', 'jwtSecret', 'credentialsEncryptionKey'];      // patch-deploy-phase1: Stripe is not used (it blocked the start)
   const missing = required.filter((key) => !env[key]);
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables in production: ${missing.join(', ')}`);

@@ -1,0 +1,71 @@
+# LEAP marketplace -- Caddy (https certificates are obtained and renewed by itself).
+# Copy to /etc/caddy/Caddyfile, then: sudo systemctl reload caddy
+# Phase 3 (closed beta): every site except the API asks for a user name ("beta") and a password. Put the HASH of the password below:
+#   make the hash with:   caddy hash-password --plaintext 'a-long-password'
+# At the switch (phase 7): the www / root block at the bottom is turned on and the beta password removed.
+{
+	email it@leapautoparts.com
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	encode zstd gzip
+}
+
+(beta_lock) {
+	basic_auth {
+		beta REPLACE_WITH_THE_HASH
+	}
+	header X-Robots-Tag "noindex, nofollow"
+}
+
+(portal) {
+	import security
+	import beta_lock
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} /index.html
+	file_server
+}
+
+# the API (no beta password: the app and the portals call it; it has its own sign-in, limits and logs)
+api.leapautoparts.com {
+	import security
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy localhost:4000
+}
+
+# the new storefront (closed beta)
+beta.leapautoparts.com {
+	import security
+	import beta_lock
+	reverse_proxy localhost:3000
+}
+
+admin.leapautoparts.com {
+	root * /srv/leap/app/apps/admin-dashboard/dist
+	import portal
+}
+supplier.leapautoparts.com {
+	root * /srv/leap/app/apps/supplier-portal/dist
+	import portal
+}
+hub.leapautoparts.com {
+	root * /srv/leap/app/apps/hub-portal/dist
+	import portal
+}
+
+# PHASE 7 ONLY (the switch): uncomment, point www and the root domain to this server, reload.
+# www.leapautoparts.com, leapautoparts.com {
+# 	import security
+# 	import /etc/caddy/odoo-redirects.caddy
+# 	reverse_proxy localhost:3000
+# }
