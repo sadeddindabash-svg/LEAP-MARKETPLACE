@@ -57,9 +57,10 @@ hs_err_pid*.log
 # written by scripts\start-leap and scripts\check-mobile
 logs/
 
-private-uploads
-uploads
-backups
+# patch-gitignore-paths: only these folders (a bare "uploads" also hid the code in services/api/src/modules/uploads)
+/services/api/private-uploads/
+/services/api/uploads/
+/backups/
 .env
 .env.*
 !.env.example

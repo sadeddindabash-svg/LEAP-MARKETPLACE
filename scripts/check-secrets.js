@@ -58,7 +58,8 @@ for (const f of files) {
 const gi = path.join(root, '.gitignore');
 const ignore = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
 for (const need of ['.env', 'private-uploads', 'uploads', '*.pem', 'backups']) {
-  if (!ignore.split(/\r?\n/).some((l) => l.trim().replace(/^\//, '').replace(/\/$/, '').startsWith(need.replace(/\/$/, '')))) found.push(`.gitignore: add a line "${need}"`);
+  // patch-gitignore-paths: a path ending with the name counts too (/services/api/uploads/): a bare "uploads" would also hide code folders
+  if (!ignore.split(/\r?\n/).some((l) => { const x = l.trim().replace(/^\//, '').replace(/\/$/, ''); const n = need.replace(/\/$/, ''); return x.startsWith(n) || x.endsWith('/' + n); })) found.push(`.gitignore: add a line "${need}"`);
 }
 if (found.length === 0) { console.log(`No secrets found (${files.length} files checked${viaGit ? ', the ones git tracks' : ''}).`); process.exit(0); }
 console.log(`Found ${found.length} thing(s) to fix (${files.length} files checked):\n`);
