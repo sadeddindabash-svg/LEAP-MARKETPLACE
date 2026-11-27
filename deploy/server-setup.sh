@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LEAP marketplace -- one-time setup of a NEW Ubuntu 24.04 server (run as root, once).   bash server-setup.sh
+# LEAP marketplace -- one-time setup of a NEW Ubuntu 24.04 or 26.04 server (run as root, once).   bash server-setup.sh
 # Before running: in the provider's panel, create the server WITH your SSH key (no password log-in).
 # What it does (each step is safe to run again):
 #   1. a user "leap" that runs the shop (your SSH key copied to it); password log-in over SSH switched OFF (keys only, also for root)
@@ -52,7 +52,7 @@ if ! command -v node >/dev/null || ! node -v | grep -q '^v22'; then curl -fsSL h
 npm install -g pm2@latest
 env PATH=$PATH:/usr/bin pm2 startup systemd -u leap --hp /home/leap >/dev/null
 
-log "7. PostgreSQL 16 (local only)"
+log "7. PostgreSQL (local only)"
 apt-get install -y postgresql postgresql-contrib
 mkdir -p /etc/leap && chmod 750 /etc/leap && chown root:leap /etc/leap
 if [ ! -f /etc/leap/db-password ]; then openssl rand -hex 24 > /etc/leap/db-password; chmod 640 /etc/leap/db-password; chown root:leap /etc/leap/db-password; fi
@@ -60,7 +60,8 @@ DBPW="$(cat /etc/leap/db-password)"
 sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='leap'" | grep -q 1 || sudo -u postgres psql -c "CREATE ROLE leap LOGIN PASSWORD '$DBPW'"
 sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='leap'" | grep -q 1 || sudo -u postgres psql -c "CREATE DATABASE leap OWNER leap"
 sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='leap_backup'" | grep -q 1 || sudo -u postgres psql -c "CREATE ROLE leap_backup LOGIN PASSWORD '$DBPW' IN ROLE pg_read_all_data"
-grep -q "^listen_addresses = 'localhost'" /etc/postgresql/16/main/postgresql.conf || echo "listen_addresses = 'localhost'" >> /etc/postgresql/16/main/postgresql.conf
+PGCONF="$(ls -d /etc/postgresql/*/main | sort -V | tail -1)/postgresql.conf"   # patch-server-setup-pg: 16 on Ubuntu 24.04, 18 on 26.04
+grep -q "^listen_addresses = 'localhost'" "$PGCONF" || echo "listen_addresses = 'localhost'" >> "$PGCONF"
 systemctl restart postgresql
 
 log "8. Caddy"

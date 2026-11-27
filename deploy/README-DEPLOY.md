@@ -41,8 +41,8 @@ The new marketplace goes live on its own subdomains first, and `www.leapautopart
    | Setting | Value |
    |---|---|
    | Location | **Nuremberg** or **Falkenstein** (Germany) |
-   | Image | **Ubuntu 24.04** |
-   | Type | **Shared vCPU AMD, 4 vCPU / 8 GB / 160 GB** (CPX31 or its current equal) |
+   | Image | **Ubuntu 24.04 or 26.04** |
+   | Type | Cost-Optimized **CX33** / **CAX21** (4 vCPU / 8 GB) if available; otherwise **CPX22** (2 vCPU / 4 GB) for the beta, then **Rescale** before real customers |
    | Networking | IPv4 + IPv6 |
    | SSH key | paste the contents of `id_ed25519.pub` |
    | Backups | **on** (a daily copy of the whole server; extra to our own encrypted backups) |
