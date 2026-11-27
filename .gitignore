@@ -64,3 +64,5 @@ backups
 .env.*
 !.env.example
 *.pem
+
+*.before-patch-*
