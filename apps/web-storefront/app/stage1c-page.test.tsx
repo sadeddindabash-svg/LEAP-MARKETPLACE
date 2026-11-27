@@ -65,7 +65,7 @@ describe("the full product page", () => {
   const ROW = ["ProductDetails", "OemComparison", "ReviewsSection", "LazyProductRow", "LazyProductRow", "LazyProductRow"];
   const content = (els: El[]) => els.filter((e) => !["ProductGallery", "NotifyWhenInStock", "ShareButton"].includes((e.type as { name: string }).name));
 
-  it("CRITICAL: the sections come in this order: the details under the photos, other listings, reviews (their photos are inside each review; no separate "Customer photos" section), more parts of the same model, of the same brand, the newest", async () => {
+  it("CRITICAL: the sections come in this order: the details under the photos, other listings, reviews (their photos are inside each review; no separate 'Customer photos' section), more parts of the same model, of the same brand, the newest", async () => {
     expect(names(content(await render()))).toEqual(ROW);
   });
 

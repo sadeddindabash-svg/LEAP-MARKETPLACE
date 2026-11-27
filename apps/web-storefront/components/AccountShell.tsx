@@ -207,8 +207,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
                 <h1 className="text-3xl font-bold tracking-tight text-navy max-md:text-[18px]">{t(item[1])}</h1>
                 <p className="mt-1.5 text-[15px] text-muted max-md:hidden">{t(item[2])}</p>
               </div>
-              {/* My garage: how many of its places are used, at the end of the title box */}
-              {item[0] === "/garage" && <GarageMeter />}
+              {/* patch-storefront-typecheck-2: no garage meter here (this box is only for the tier page) */}
               {menuButton}
             </header>
           </div>

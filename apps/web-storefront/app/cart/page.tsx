@@ -136,7 +136,7 @@ export default function CartPage() {
       {/* The title and "Select all" on one line, as wide as the parts (on a PC the summary is beside them). */}
       <div className="mb-2 flex items-center justify-between gap-2 md:w-[calc((100%-0.5rem)*1.6/2.6)]">
         <h1 className="min-w-0 text-lg font-bold tracking-tight text-navy sm:text-3xl">{t("cart_title")} <span className="text-[13px] font-semibold text-muted sm:text-lg">({t("cart_items", { n: itemCount })})</span></h1>
-        {ctx.toggleSelected && (
+        {typeof ctx.toggleSelected === "function" && (      /* patch-storefront-typecheck: the build's type check refused a plain truth test */
           <div className="flex flex-none items-center gap-1.5 text-[12.5px] font-bold sm:gap-3 sm:text-base">
             <Tick checked={unselected.size === 0} mixed={unselected.size > 0 && unselected.size < cart.items.length} label={t("cart_select_all", { n: cart.items.length })} onChange={() => ctx.setAllSelected(unselected.size > 0)} />
             <span aria-hidden="true">{t("cart_select_all", { n: cart.items.length })}</span>
