@@ -25,7 +25,7 @@ const { getLoyaltyDiscountPercentage } = require('../loyalty/helpers');
 const { findMatchingDiscountRule } = require('../pricing/discountRules');
 const discountHold = require('../discountHold/rules');      // Pricing > Discount rules > Rules, step 6: the order keeps the checkout prices
 const { sendTransactionalEmail } = require('../email/client');
-const { orderConfirmationEmail, wrapEmailBody } = require('../email/templates');
+const { orderConfirmationEmail, wrapEmailBody, escapeHtml } = require('../email/templates');      // patch-security-baseline: escapeHtml
 const { createNotification } = require('../notifications/helpers');
 const cancellation = require('./cancellation');      // buyer / admin cancellations and their refund (migration 145)
 const { buildTrackingTimeline } = require('../tracking/liveTracking');
@@ -88,8 +88,13 @@ async function nextOrderId(client) {
 }
 
 // POST /order  { items: [{productId, quantity}], userId?, guestEmail?, address?, addressId? }
-router.post('/', async (req, res, next) => {
+router.post('/', optionalAuth, async (req, res, next) => {
   const { items, userId, guestEmail, promoCode, address, addressId, waitForAllShipments, idempotencyKey, displayCurrency } = req.body || {};
+  // patch-security-fixes: an order placed for an account must come from that account's own sign-in (the app and the storefront send it).
+  // Before, anyone who knew or guessed an account id could order in its name, with its saved address, loyalty discount and quotations.
+  if (userId && (!req.user || req.user.sub !== userId)) {
+    return res.status(401).json({ error: 'Please sign in again to place this order.', code: 'sign_in_required' });
+  }
   // Real idempotency check (#60) -- if a real order with this exact
   // key already exists (an earlier attempt that actually succeeded
   // server-side before the client lost track of the real response,
@@ -290,7 +295,8 @@ router.post('/', async (req, res, next) => {
     let appliedPromoCode = null;
     let freeShippingPromo = false;      // a free-shipping promo code also waives the shipping fee of a small order
     if (promoCode) {
-      const validation = await validatePromoCode(promoCode, userId || null);
+      await client.query('SELECT 1 FROM promo_codes WHERE code = $1 FOR UPDATE', [promoCode]);      // patch-race-fixes: one order at a time per code
+      const validation = await validatePromoCode(promoCode, userId || null, client);
       if (!validation.valid) {
         throw Object.assign(new Error(validation.reason), { status: 400 });
       }
@@ -498,7 +504,7 @@ router.post('/', async (req, res, next) => {
                 subject: `Low stock: ${alert.name}`,
                 html: wrapEmailBody({
                   heading: 'Low stock alert',
-                  bodyHtml: `Hi${supplierRows[0].name ? ` ${supplierRows[0].name}` : ''},<br><br><strong>${alert.name}</strong> is down to <strong>${alert.newStock}</strong> unit${alert.newStock === 1 ? '' : 's'} — at or below your alert threshold of ${alert.threshold}.<br><br>Update your stock levels in the supplier portal to keep this listing accurate.`,
+                  bodyHtml: `Hi${supplierRows[0].name ? ` ${escapeHtml(supplierRows[0].name)}` : ''},<br><br><strong>${escapeHtml(alert.name)}</strong> is down to <strong>${alert.newStock}</strong> unit${alert.newStock === 1 ? '' : 's'} — at or below your alert threshold of ${alert.threshold}.<br><br>Update your stock levels in the supplier portal to keep this listing accurate.`,
                 }),
                 fallbackLogLabel: 'low-stock',
               });
@@ -538,6 +544,11 @@ router.post('/', async (req, res, next) => {
     })();
   } catch (err) {
     await client.query('ROLLBACK');
+    // patch-race-fixes: the same order sent twice at the same moment (a retry): the second one finds the first instead of an error
+    if (err.code === '23505' && idempotencyKey && String(err.constraint || err.message || '').includes('idempotency')) {
+      const { rows: firstRows } = await db.query('SELECT id FROM orders WHERE idempotency_key = $1', [idempotencyKey]);
+      if (firstRows.length > 0) return res.status(200).json({ id: firstRows[0].id, alreadyProcessed: true });
+    }
     if (err.status) return res.status(err.status).json({ error: err.message, ...(err.apiCode ? { code: err.apiCode, ...err.apiDetails } : {}) });
     next(err);
   } finally {

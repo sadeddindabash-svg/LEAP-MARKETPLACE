@@ -72,7 +72,32 @@ async function apsRefund(tx, amount) {
   return { ok, reference: data.fort_id || null, error: ok ? null : `Amazon Payment Services: ${data.response_message || data.status || 'no answer'}` };
 }
 
-async function refundPart({ orderId, amountUsd }) {
+// patch-race-fixes: `key` names what is refunded ('sub:<id>' a cancelled part, 'return:<id>' a return). It is claimed in refund_claims
+// (migration 157) BEFORE the money is sent: a second attempt at the same time, or after a successful one, sends nothing and answers
+// { ok: false, busy: true } (the caller then leaves the status as it is). A failed attempt frees the claim so it can be retried.
+// A claim left by a crash is freed after 10 minutes.
+async function claimRefund(key) {
+  const { rows } = await db.query(
+    `INSERT INTO refund_claims (key) VALUES ($1)
+     ON CONFLICT (key) DO UPDATE SET claimed_at = now() WHERE refund_claims.done = false AND refund_claims.claimed_at < now() - interval '10 minutes'
+     RETURNING key`, [key]);
+  if (rows.length > 0) return null;
+  const { rows: [c] } = await db.query('SELECT done FROM refund_claims WHERE key = $1', [key]);
+  return c && c.done ? 'This refund was already sent.' : 'This refund is being sent right now. Refresh in a minute.';
+}
+async function refundPart({ orderId, amountUsd, key }) {
+  if (key) {
+    const busy = await claimRefund(key);
+    if (busy) return { ok: false, busy: true, error: busy };
+    const r = await sendRefund({ orderId, amountUsd });
+    if (r.ok) await db.query('UPDATE refund_claims SET done = true, reference = $2 WHERE key = $1', [key, r.reference || null]);
+    else await db.query('DELETE FROM refund_claims WHERE key = $1 AND done = false', [key]);
+    return r;
+  }
+  return sendRefund({ orderId, amountUsd });
+}
+
+async function sendRefund({ orderId, amountUsd }) {
   try {
     const tx = await paymentFor(orderId);
     if (!tx) return { ok: true, reference: 'no-payment-taken', provider: null, note: 'No payment was taken for this order, so nothing had to be given back.' };

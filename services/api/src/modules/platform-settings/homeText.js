@@ -3,7 +3,9 @@
 // A text that is empty means "use the website's own wording", so nothing is lost if the admin clears it. Anyone may READ them (the website needs them); only an admin may change them.
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../auth/middleware');
+// patch-security-fixes-2: an admin-only route here also needs the admin's page permission (settings); before, any admin could use it.
+const requireRole = adminRoleWithPages(roleOnly, ['settings']);
 const { logAdminAction } = require('../audit/helpers');
 
 const SETTING_KEY = 'storefront_home_text';

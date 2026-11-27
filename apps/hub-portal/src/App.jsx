@@ -9,6 +9,7 @@ import {
   fetchMyShipments, fetchMyShipmentById, recordShipmentEvent, uploadEvidencePhoto, confirmDelivery,
 } from "./auth";
 import LoginPage from "./LoginPage";
+import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { HubMenu, HubBoard, HubStepBar, HubEmptyPane, useHubShipments, menuCounts, shipmentIdFromScan } from "./HubWorkspace";      // the new frame: side menu, Board, Shipments workbench
 import ChangePasswordPage from "./ChangePasswordPage";
 import HubReturns, { useIncomingReturns } from "./HubReturns";
@@ -1169,7 +1170,12 @@ export default function LeapHubPortalApp() {
       {authState.status === "loggedIn" && authState.user.mustChangePassword && (
         <ChangePasswordPage onDone={handlePasswordChanged} onLogout={handleLogout} />
       )}
-      {authState.status === "loggedIn" && !authState.user.mustChangePassword && (
+      {/* patch-portals-mfa: two-step sign-in is required for hub staff; until it is on, only the setup */}
+      {authState.status === "loggedIn" && !authState.user.mustChangePassword && needsTwoStepSetup(authState.user) && (
+        <TwoStepSetup token={getStoredToken()} lang={lang} onLogout={handleLogout}
+          onDone={() => getCurrentUser(getStoredToken()).then((user) => setAuthState({ status: "loggedIn", user })).catch(handleLogout)} />
+      )}
+      {authState.status === "loggedIn" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
         <HubContext.Provider value={{ currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout }}>
           <HubShell />
         </HubContext.Provider>

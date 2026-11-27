@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole, hasPageAccess } = require('../auth/middleware');      // patch-security-fixes-2
 
 /**
  * Real admin global search (new) -- closes a real, confirmed gap: the
@@ -28,6 +28,8 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res, next) => {
     if (q.length < 2) return res.json({ orders: [], suppliers: [], tickets: [] });
 
     const likeParam = `%${q}%`;
+    // patch-security-fixes-2: each kind of result only for an admin who has its page (Orders / Suppliers / Support); the owner sees all
+    const [canOrders, canSuppliers, canTickets] = await Promise.all(['orders', 'suppliers', 'tickets'].map((p) => hasPageAccess(req.user.sub, p)));
 
     const { rows: orderRows } = await db.query(
       `SELECT id, status, total, currency_code FROM orders WHERE id ILIKE $1 ORDER BY placed_at DESC LIMIT 5`,
@@ -42,6 +44,9 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res, next) => {
       [likeParam]
     );
 
+    if (!canOrders) orderRows.length = 0;
+    if (!canSuppliers) supplierRows.length = 0;
+    if (!canTickets) ticketRows.length = 0;
     res.json({
       orders: orderRows.map((r) => ({ id: r.id, label: r.id, sublabel: `${r.currency_code} ${Number(r.total).toFixed(2)} · ${r.status.replace(/_/g, ' ')}` })),
       suppliers: supplierRows.map((r) => ({ id: r.id, label: r.name, sublabel: r.verification_status })),

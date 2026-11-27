@@ -77,7 +77,7 @@ router.post('/', requireAuth, requireRole('admin'), requireOwner, async (req, re
 
     await client.query('BEGIN');
     const passwordHash = await bcrypt.hash(password, 10);
-    const userId = `u_${Date.now()}`;
+    const userId = `u_${require('crypto').randomBytes(12).toString('hex')}`;      // patch-security-fixes: random, not guessable
     await client.query(
       `INSERT INTO users (id, email, name, role, password_hash, is_owner) VALUES ($1, $2, $3, 'admin', $4, false)`,
       [userId, email, name || null, passwordHash]

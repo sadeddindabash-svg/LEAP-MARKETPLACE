@@ -1,7 +1,25 @@
 import type { NextConfig } from "next";
 
+// patch-security-fixes-3 (item 7 of the security review): protective headers on every storefront page.
+//  - no other website may show the storefront inside a frame (stops "clickjacking": a hidden page tricking a click);
+//  - the browser never guesses a file's type, and only sends the site name (not the full page address) to other websites;
+//  - Content-Security-Policy: no plugins (object), no changing the page's base address, forms only post to this site or https sites.
+//    (A strict rule for scripts needs every Next.js script to carry a one-time code: a bigger change, for later.)
+//  - in production, browsers are told to use https only for a year (Strict-Transport-Security; ignored on http://localhost).
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), usb=(), payment=(self)" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https:" },
+  ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

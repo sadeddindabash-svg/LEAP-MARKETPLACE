@@ -42,6 +42,9 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// patch-security-fixes: the 5-minute ticket POST /auth/login gives after the right password; the code step sends it back.
+let pendingTwoFactorTicket: string | null = null;
+
 function readTokenCookie(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(new RegExp(`(?:^|; )${AUTH_TOKEN_COOKIE}=([^;]*)`));
@@ -82,7 +85,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
     const body = await postJson("/auth/login", { email, password }, "Login failed");
-    if (body.requiresTwoFactor && body.userId) return { status: "two_factor", userId: body.userId };
+    if (body.requiresTwoFactor && body.userId) {
+      pendingTwoFactorTicket = typeof body.twoFactorToken === "string" ? body.twoFactorToken : null;
+      return { status: "two_factor", userId: body.userId };
+    }
     if (!body.token || !body.user) throw new Error(apiMessage("Login failed"));            // never store a session the server did not really give
     writeTokenCookie(body.token);
     setUser(body.user);
@@ -90,7 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const completeTwoFactor = useCallback(async (userId: string, code: string) => {
-    const body = await postJson("/auth/login/2fa", { userId, code }, "Login failed");
+    const body = await postJson("/auth/login/2fa", { userId, code, twoFactorToken: pendingTwoFactorTicket }, "Login failed");
+    pendingTwoFactorTicket = null;
     if (!body.token || !body.user) throw new Error(apiMessage("Login failed"));
     writeTokenCookie(body.token);
     setUser(body.user);

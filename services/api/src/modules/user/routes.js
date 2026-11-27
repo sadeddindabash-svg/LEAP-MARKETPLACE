@@ -40,7 +40,7 @@ router.post('/guest-claim', async (req, res, next) => {
       `INSERT INTO users (id, email, role) VALUES ($1, $2, 'buyer')
        ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
        RETURNING id`,
-      [`u_${Date.now()}`, normalizeEmail(guestEmail)]
+      [`u_${require('crypto').randomBytes(12).toString('hex')}`, normalizeEmail(guestEmail)]      // patch-security-fixes: random, not guessable
     );
     // Confirmed fix, closing the real gap this TODO flagged: actually
     // links the real order to the real account now -- previously this

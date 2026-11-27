@@ -101,6 +101,7 @@ app.use(cors({ exposedHeaders: ['X-Total-Count', 'Retry-After'], origin: corsOri
 // whitespace, etc. can differ) -- a common, real bug in webhook
 // implementations that this avoids from the start.
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
+app.use(require('./middleware/inputGuard').inputGuard);      // patch-security-baseline: refuses __proto__ keys and absurd shapes
 app.use(require('./modules/shared/requestContext').middleware);      // prices include the shipping to the buyer's own country (patch-delivery-prices)
 
 // REAL BUG FOUND AND FIXED HERE, reported by an actual person testing
@@ -148,6 +149,7 @@ app.use(require('./middleware/rateLimit').publicLimits);
 // own on-device CachedNetworkImage cache -- that one avoids the
 // request even reaching the network at all; this one makes any
 // request that does reach the network as cheap as possible.
+app.use('/uploads/p', require('./modules/shared/privateFiles').router);      // patch-security-fixes-2: private files, by signed link only
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
   maxAge: '365d',
   immutable: true,
@@ -212,6 +214,7 @@ app.use('/promo-codes', promoCodesRoutes);
 app.use('/admin-users', adminUsersRoutes);
 app.use('/admin/search', adminSearchRoutes);
 app.use('/admin/audit-log', auditRoutes);
+app.use('/admin/security-events', require('./modules/security/log').router);      // patch-security-baseline: the security log (owner)
 app.use('/admin/price-drop-alerts', priceDropAlertsRoutes);
 app.use('/saved-searches', savedSearchesRoutes);
 app.use('/admin/saved-searches', savedSearchesAdminRoutes);
@@ -247,6 +250,8 @@ if (require.main === module) {
   // testing (see modules/pricing/fxRateRefresh.js for the full real
   // design, including the honest limitation that this couldn't be
   // tested against the real, live Frankfurter API from this sandbox).
+  require('./modules/shared/privateFiles').moveExisting(require('../db/pool')).catch((err) => console.error('[private files] could not move the existing files:', err.message));      // patch-security-fixes-2
+  require('./modules/security/log').startCleanup();      // patch-security-baseline: security log kept 365 days
   startScheduledFxRateRefresh();
   // Real, every-day refresh of all real buyer-facing display
   // currencies (new) -- see modules/pricing/fxRateRefresh.js's

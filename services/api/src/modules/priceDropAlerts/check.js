@@ -4,7 +4,7 @@ const { withEffectiveShipping } = require('../shared/partShipping');
 const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const { sendTransactionalEmail } = require('../email/client');
-const { wrapEmailBody } = require('../email/templates');
+const { wrapEmailBody, escapeHtml } = require('../email/templates');      // patch-security-baseline: escapeHtml
 
 /**
  * Real price-drop alerts on wishlist items (migration 038). CONFIRMED
@@ -72,7 +72,7 @@ async function checkProductForPriceDrop(product) {
             subject: `Price drop: ${product.name}`,
             html: wrapEmailBody({
               heading: 'Price drop on a wishlist item',
-              bodyHtml: `Hi${buyerRows[0].name ? ` ${buyerRows[0].name}` : ''},<br><br><strong>${product.name}</strong> just dropped to <strong>$${currentPriceUsd.toFixed(2)}</strong> (was $${lastKnown.toFixed(2)}).<br><br>It's still on your wishlist — worth another look.`,
+              bodyHtml: `Hi${buyerRows[0].name ? ` ${escapeHtml(buyerRows[0].name)}` : ''},<br><br><strong>${escapeHtml(product.name)}</strong> just dropped to <strong>$${currentPriceUsd.toFixed(2)}</strong> (was $${lastKnown.toFixed(2)}).<br><br>It's still on your wishlist — worth another look.`,
             }),
             fallbackLogLabel: 'price-drop',
           });

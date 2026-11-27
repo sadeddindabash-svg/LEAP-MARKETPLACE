@@ -6,6 +6,7 @@ const { imageSize } = require('image-size');
 const db = require('../../../db/pool');
 const { publicBaseUrl } = require('../../config/publicUrl');
 const { isCloudStorageConfigured, uploadToCloud } = require('../storage/client');
+const privateFiles = require('../shared/privateFiles');      // patch-security-fixes-2
 const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const { sendTransactionalEmail } = require('../email/client');
@@ -175,9 +176,7 @@ async function savePhoto(file) {
   if (isCloudStorageConfigured()) {
     try { return await uploadToCloud(file.buffer, filename, file.mimetype); } catch (err) { console.error('Cloud storage upload failed, falling back to local disk:', err.message); }
   }
-  if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  fs.writeFileSync(path.join(UPLOAD_DIR, filename), file.buffer);
-  return `/uploads/${filename}`;
+  return privateFiles.savePrivate(filename, file.buffer);      // patch-security-fixes-2: not in the public folder
 }
 
 const clean = (value, max) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null);
@@ -297,8 +296,8 @@ async function loadProofForShipment(shipmentId, { forAdmin }, client = db) {
     receivedBy: main.received_by || null,
     deliveredAt: main.submitted_at,
     photos: rows.map((r) => (forAdmin
-      ? { url: r.photo_url, submittedAt: r.submitted_at, courierName: r.courier_name, note: r.note }
-      : { url: r.photo_url, submittedAt: r.submitted_at })),
+      ? { url: privateFiles.viewUrl(r.photo_url), submittedAt: r.submitted_at, courierName: r.courier_name, note: r.note }
+      : { url: privateFiles.viewUrl(r.photo_url), submittedAt: r.submitted_at })),
   };
   if (forAdmin) {
     // who delivered: a driver account (migration 120) or, since 121, the name / phone the courier typed (both optional)
@@ -378,7 +377,7 @@ async function loadAttemptsForShipment(shipmentId, client = db) {
      FROM delivery_attempts a LEFT JOIN delivery_drivers d ON d.id = a.driver_id WHERE a.shipment_id = $1 ORDER BY a.created_at ASC, a.id ASC`, [shipmentId]
   );
   return rows.map((r) => ({
-    reason: r.reason, reasonText: ATTEMPT_TEXT[r.reason].en, note: r.note, photoUrl: r.photo_url, createdAt: r.created_at,
+    reason: r.reason, reasonText: ATTEMPT_TEXT[r.reason].en, note: r.note, photoUrl: privateFiles.viewUrl(r.photo_url), createdAt: r.created_at,
     driver: r.driver_name ? { name: r.driver_name, company: r.driver_company } : (r.courier_name || r.courier_phone) ? { name: r.courier_name || r.courier_phone, company: r.courier_name && r.courier_phone ? r.courier_phone : null } : null,
     location: r.latitude !== null ? { latitude: r.latitude, longitude: r.longitude } : null,
   }));

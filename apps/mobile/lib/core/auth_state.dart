@@ -68,6 +68,7 @@ class AuthState extends ChangeNotifier {
   Future<LoginResult> login(String email, String password) async {
     final result = await _apiClient.login(email, password);
     if (result['requiresTwoFactor'] == true) {
+      _twoFactorTicket = result['twoFactorToken'] as String?;      // patch-security-fixes: the code step needs it
       return LoginResult.twoFactorRequired(result['userId'] as String);
     }
     _token = result['token'] as String;
@@ -80,8 +81,12 @@ class AuthState extends ChangeNotifier {
   /// Real completion of a 2FA login (new) -- called from the login
   /// screen's own second real step, after login() above already
   /// returned twoFactorRequired.
+  // patch-security-fixes: the 5-minute ticket the password step gave; the server only accepts the code with it.
+  String? _twoFactorTicket;
+
   Future<void> verifyTwoFactorLogin(String userId, String code) async {
-    final result = await _apiClient.verifyTwoFactorLogin(userId, code);
+    final result = await _apiClient.verifyTwoFactorLogin(userId, code, twoFactorToken: _twoFactorTicket);
+    _twoFactorTicket = null;
     _token = result['token'] as String;
     _user = result['user'] as Map<String, dynamic>;
     await _secureStorage.write(key: _tokenKey, value: _token);

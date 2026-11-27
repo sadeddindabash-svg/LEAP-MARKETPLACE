@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { login } from "./auth";
+import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
 
 const C = {
@@ -16,13 +17,16 @@ export default function LoginPage({ onLoginSuccess }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [twoStep, setTwoStep] = useState(null);      // patch-portals-mfa: { userId, ticket } after the right password, when the code is needed
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
     try {
-      const { token, user } = await login(email, password);
+      const data = await login(email, password);
+      if (data.requiresTwoFactor) { setTwoStep({ userId: data.userId, ticket: data.twoFactorToken }); setIsSubmitting(false); return; }      // patch-portals-mfa
+      const { token, user } = data;
       if (user.role !== "hub_staff") {
         setError(t.login.noAccess);
         setIsSubmitting(false);
@@ -34,6 +38,15 @@ export default function LoginPage({ onLoginSuccess }) {
       setIsSubmitting(false);
     }
   };
+
+  // patch-portals-mfa: the code step (same checks as a password-only sign-in once it succeeds)
+  if (twoStep) {
+    return (
+      <TwoStepCode userId={twoStep.userId} ticket={twoStep.ticket} lang={lang}
+        onSuccess={({ token, user }) => { setTwoStep(null); if (user.role !== "hub_staff") { setError(t.login.noAccess); return; } onLoginSuccess(token, user); }}
+        onBack={(message) => { setTwoStep(null); setError(message); }} />
+    );
+  }
 
   return (
     <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)" }}>

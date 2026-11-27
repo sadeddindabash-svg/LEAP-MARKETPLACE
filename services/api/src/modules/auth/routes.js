@@ -5,8 +5,12 @@ const { normalizeEmail } = require('./emailAddress');
 const { publicBaseUrl } = require('../../config/publicUrl');
 const { emailLanguageForAddress, emailSubject } = require('../email/language');
 const db = require('../../../db/pool');
-const { signToken, requireAuth } = require('./middleware');
+const { signToken, requireAuth, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode } = require('./middleware');      // patch-security-fixes
+// patch-security-fixes: a password reset code is kept only as its SHA-256 fingerprint, so a copy of the database cannot be used to reset passwords.
+const resetCodeFingerprint = (code) => crypto.createHash('sha256').update(String(code)).digest('hex');
 const { recordReferral } = require('../promotions/helpers');
+const { logSecurityEvent } = require('../security/log');      // patch-security-baseline
+const { mfaRoles } = require('./middleware');
 const { isEmailConfigured, sendEmail, sendTransactionalEmail } = require('../email/client');
 const { passwordResetEmail, welcomeEmail } = require('../email/templates');
 
@@ -54,7 +58,7 @@ router.post('/signup', async (req, res, next) => {
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-    const userId = `u_${Date.now()}`;
+    const userId = `u_${crypto.randomBytes(12).toString('hex')}`;      // patch-security-fixes: random, not guessable
     await db.query(
       `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'buyer', $4)`,
       [userId, email, name || null, passwordHash]
@@ -115,7 +119,7 @@ router.post('/login', async (req, res, next) => {
     // — do not reveal which one it was, that leaks whether an email is registered.
     const genericError = { error: 'Invalid email or password' };
 
-    if (rows.length === 0) return res.status(401).json(genericError);
+    if (rows.length === 0) { logSecurityEvent(req, 'login_failed', { email, detail: { reason: 'no_account' } }); return res.status(401).json(genericError); }
     const user = rows[0];
     if (!user.password_hash) {
       // A guest-checkout-created user with no password set yet.
@@ -123,7 +127,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const passwordMatches = await bcrypt.compare(password, user.password_hash);
-    if (!passwordMatches) return res.status(401).json(genericError);
+    if (!passwordMatches) { logSecurityEvent(req, 'login_failed', { userId: user.id, email, detail: { reason: 'wrong_password' } }); return res.status(401).json(genericError); }
 
     // A disabled account (migration 089) is refused only AFTER the password has
     // been verified, so this message never reveals whether an email exists to
@@ -137,13 +141,15 @@ router.post('/login', async (req, res, next) => {
     // authenticator code as the second real factor, rather than
     // completing the real session on a password alone.
     if (user.two_factor_enabled) {
-      return res.json({ requiresTwoFactor: true, userId: user.id });
+      return res.json({ requiresTwoFactor: true, userId: user.id, twoFactorToken: signTwoFactorTicket(user.id) });      // patch-security-fixes: the ticket proves the password was right
     }
 
     const accessInfo = await getAdminAccessInfo(user.id, user.role, user.is_owner);
+    logSecurityEvent(req, 'login_success', { userId: user.id, email, repeatable: true });
     res.json({
       token: signToken(user),
-      user: { id: user.id, email: user.email, name: user.name, role: user.role, supplierId: user.supplier_id, hubId: user.hub_id, mustChangePassword: Boolean(user.must_change_password), ...accessInfo },
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, supplierId: user.supplier_id, hubId: user.hub_id, mustChangePassword: Boolean(user.must_change_password), ...accessInfo,
+        twoFactorSetupRequired: mfaRoles().includes(user.role) },      // patch-security-baseline: the portal opens the two-step setup first
     });
   } catch (err) {
     next(err);
@@ -163,13 +169,19 @@ router.post('/login', async (req, res, next) => {
  */
 router.post('/login/2fa', async (req, res, next) => {
   try {
-    const { userId, code } = req.body || {};
-    if (!userId || !code) {
+    const { userId, code, twoFactorToken } = req.body || {};
+    if (!code) {
       return res.status(400).json({ error: 'userId and code are required' });
+    }
+    // patch-security-fixes: the code is only accepted with the ticket POST /auth/login gave after the right password (5 minutes, 5 wrong codes).
+    const ticket = readTwoFactorTicket(twoFactorToken);
+    if (!ticket || (userId && userId !== ticket.userId)) {
+      logSecurityEvent(req, '2fa_ticket_invalid', { userId: userId || null });
+      return res.status(401).json({ error: 'Your sign-in step expired. Please enter your email and password again.', code: 'two_factor_ticket_invalid' });
     }
     const { rows } = await db.query(
       'SELECT id, email, name, role, supplier_id, hub_id, is_owner, two_factor_enabled, two_factor_secret, disabled_at, must_change_password FROM users WHERE id = $1',
-      [userId]
+      [ticket.userId]
     );
     if (rows.length === 0 || !rows[0].two_factor_enabled || !rows[0].two_factor_secret) {
       return res.status(401).json({ error: 'Invalid login attempt' });
@@ -178,10 +190,15 @@ router.post('/login/2fa', async (req, res, next) => {
     const { verify } = require('otplib');
     const result = await verify({ secret: user.two_factor_secret, token: String(code).trim() });
     if (!result.valid) {
+      logSecurityEvent(req, '2fa_failed', { userId: ticket.userId, repeatable: true });
+      if (countWrongTwoFactorCode(ticket.ticketId) <= 0) {
+        return res.status(401).json({ error: 'Too many wrong codes. Please enter your email and password again.', code: 'two_factor_ticket_invalid' });
+      }
       return res.status(401).json({ error: 'Incorrect authenticator code. Please try again.' });
     }
     if (user.disabled_at) return res.status(403).json(DISABLED_ACCOUNT_ERROR);
     const accessInfo = await getAdminAccessInfo(user.id, user.role, user.is_owner);
+    logSecurityEvent(req, 'login_success', { userId: user.id, email: user.email, detail: { twoFactor: true }, repeatable: true });
     res.json({
       token: signToken(user),
       user: { id: user.id, email: user.email, name: user.name, role: user.role, supplierId: user.supplier_id, hubId: user.hub_id, mustChangePassword: Boolean(user.must_change_password), ...accessInfo },
@@ -210,7 +227,8 @@ router.get('/me', requireAuth, async (req, res, next) => {
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
     const { supplier_id, hub_id, is_owner, two_factor_enabled, avatar_url, must_change_password, ...rest } = rows[0];
     const accessInfo = await getAdminAccessInfo(rows[0].id, rows[0].role, is_owner);
-    res.json({ ...rest, supplierId: supplier_id, hubId: hub_id, twoFactorEnabled: two_factor_enabled, avatarUrl: avatar_url, mustChangePassword: Boolean(must_change_password), ...accessInfo });
+    res.json({ ...rest, supplierId: supplier_id, hubId: hub_id, twoFactorEnabled: two_factor_enabled, avatarUrl: avatar_url, mustChangePassword: Boolean(must_change_password), ...accessInfo,
+      twoFactorSetupRequired: !two_factor_enabled && mfaRoles().includes(rest.role) });      // patch-security-baseline
   } catch (err) {
     next(err);
   }
@@ -230,7 +248,11 @@ router.patch('/me/password', requireAuth, async (req, res, next) => {
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
     if (!(await bcrypt.compare(currentPassword, rows[0].password_hash))) return res.status(401).json({ error: 'The current password is not right' });
     await db.query('UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2', [await bcrypt.hash(newPassword, 10), req.user.sub]);
-    res.json({ ok: true });
+    // patch-security-fixes: every other sign-in of this account ends (someone who had it is out); this device gets a fresh one in `token`
+    await endSessions(req.user.sub);
+    logSecurityEvent(req, 'password_changed', { userId: req.user.sub, repeatable: true });
+    const { rows: fresh } = await db.query('SELECT id, email, role, supplier_id, hub_id FROM users WHERE id = $1', [req.user.sub]);
+    res.json({ ok: true, token: signToken(fresh[0]) });
   } catch (err) {
     next(err);
   }
@@ -401,6 +423,7 @@ router.post('/2fa/confirm', requireAuth, async (req, res, next) => {
       'UPDATE users SET two_factor_secret = $1, two_factor_pending_secret = NULL, two_factor_enabled = true WHERE id = $2',
       [pendingSecret, req.user.sub]
     );
+    logSecurityEvent(req, '2fa_enabled', { userId: req.user.sub, repeatable: true });      // patch-security-baseline
     res.json({ twoFactorEnabled: true });
   } catch (err) {
     next(err);
@@ -416,6 +439,7 @@ router.post('/2fa/confirm', requireAuth, async (req, res, next) => {
  */
 router.post('/2fa/disable', requireAuth, async (req, res, next) => {
   try {
+    if (mfaRoles().includes(req.user.role)) return res.status(403).json({ error: 'Two-step sign-in is required for this account and cannot be turned off.', code: 'mfa_required' });      // patch-security-baseline
     const { password } = req.body || {};
     if (!password) return res.status(400).json({ error: 'password is required' });
 
@@ -429,6 +453,7 @@ router.post('/2fa/disable', requireAuth, async (req, res, next) => {
       'UPDATE users SET two_factor_secret = NULL, two_factor_pending_secret = NULL, two_factor_enabled = false WHERE id = $1',
       [req.user.sub]
     );
+    logSecurityEvent(req, '2fa_disabled', { userId: req.user.sub, repeatable: true });      // patch-security-baseline
     res.json({ twoFactorEnabled: false });
   } catch (err) {
     next(err);
@@ -474,7 +499,7 @@ router.post('/forgot-password', async (req, res, next) => {
       const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000);
       await db.query(
         'INSERT INTO password_reset_tokens (token, user_id, expires_at) VALUES ($1, $2, $3)',
-        [token, user.id, expiresAt]
+        [resetCodeFingerprint(token), user.id, expiresAt]      // patch-security-fixes: only the fingerprint; the code itself is only in the email
       );
 
       // The button opens the reset page this backend serves (works in any browser, English and Arabic); the CODE is the same secret, for the app's screen.
@@ -504,6 +529,7 @@ router.post('/forgot-password', async (req, res, next) => {
     }
 
     // Same message regardless of whether the account exists.
+    logSecurityEvent(req, 'password_reset_requested', { userId: rows[0] ? rows[0].id : null, email });      // patch-security-baseline
     res.json({ message: 'If that email is registered, a reset link has been sent.' });
   } catch (err) {
     next(err);
@@ -521,7 +547,7 @@ router.post('/reset-password', async (req, res, next) => {
       return res.status(400).json({ error: 'newPassword must be at least 8 characters' });
     }
 
-    const { rows } = await db.query('SELECT * FROM password_reset_tokens WHERE token = $1', [token]);
+    const { rows } = await db.query('SELECT * FROM password_reset_tokens WHERE token = $1', [resetCodeFingerprint(token)]);      // patch-security-fixes
     if (rows.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired reset link' });
     }
@@ -535,7 +561,9 @@ router.post('/reset-password', async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, resetToken.user_id]);
-    await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE token = $1', [token]);
+    await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE token = $1', [resetToken.token]);
+    await endSessions(resetToken.user_id);
+    logSecurityEvent(req, 'password_reset_done', { userId: resetToken.user_id, repeatable: true });      // patch-security-baseline      // patch-security-fixes: whoever was signed in to this account is signed out
 
     res.json({ message: 'Password has been reset. You can now log in with your new password.' });
   } catch (err) {

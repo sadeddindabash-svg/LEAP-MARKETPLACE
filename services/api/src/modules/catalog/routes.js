@@ -551,6 +551,7 @@ router.get('/products/:id', async (req, res, next) => {
     if (rows.length === 0) return res.status(404).json({ error: 'Product not found' });
     // deleted by the admin (migration 119): old orders and saved links still lead here, so say so plainly
     if (rows[0].deleted_at) return res.status(410).json({ error: 'This product is no longer available', code: 'product_deleted' });
+    if (rows[0].status === 'draft') return res.status(404).json({ error: 'Product not found' });      // patch-security-baseline: an unpublished draft stays private
 
     const fitmentResult = await db.query('SELECT vehicle_id FROM product_fitment WHERE product_id = $1', [req.params.id]);
     let dto = toBuyerProductDto(rows[0], lang);

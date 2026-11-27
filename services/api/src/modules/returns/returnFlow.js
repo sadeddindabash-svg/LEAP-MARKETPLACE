@@ -164,7 +164,8 @@ async function refundReturn(caseId, { forceAuto = false, byAdmin = null } = {}) 
       await noAnswer.tellAdmins('failure', ADMIN.manual(rc.id, rc.order_id, amount), rc.order_id);
       return { ok: false, manual: true };
     }
-    const r = await refundPart({ orderId: rc.order_id, amountUsd: amount });
+    const r = await refundPart({ orderId: rc.order_id, amountUsd: amount, key: `return:${rc.id}` });      // patch-race-fixes
+    if (r.busy) return { ok: false, error: r.error };
     if (r.ok) {
       await db.query(`UPDATE return_cases SET refund_status = 'auto_done', refund_issued_at = now(), refund_reference = $2, refund_provider = $3, refund_error = NULL, refunded_by = $4, updated_at = now() WHERE id = $1`, [rc.id, r.reference, r.provider, byAdmin]);
       const text = r.reference === 'no-payment-taken' ? BUYER.notCharged(rc.id) : BUYER.refunded(rc.id, amount);

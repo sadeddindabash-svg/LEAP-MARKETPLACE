@@ -2,7 +2,7 @@ const db = require('../../../db/pool');
 const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const { sendTransactionalEmail } = require('../email/client');
-const { wrapEmailBody } = require('../email/templates');
+const { wrapEmailBody, escapeHtml } = require('../email/templates');      // patch-security-baseline: escapeHtml
 
 /**
  * Real back-in-stock alerts on wishlist items (new) -- closes a real,
@@ -42,7 +42,7 @@ async function notifyRestock(product) {
           subject: `Back in stock: ${product.name}`,
           html: wrapEmailBody({
             heading: 'Back in stock',
-            bodyHtml: `Hi${buyerRows[0].name ? ` ${buyerRows[0].name}` : ''},<br><br><strong>${product.name}</strong> is back in stock — it's still on your wishlist, so grab it before it sells out again.`,
+            bodyHtml: `Hi${buyerRows[0].name ? ` ${escapeHtml(buyerRows[0].name)}` : ''},<br><br><strong>${escapeHtml(product.name)}</strong> is back in stock — it's still on your wishlist, so grab it before it sells out again.`,
           }),
           fallbackLogLabel: 'back-in-stock',
         });

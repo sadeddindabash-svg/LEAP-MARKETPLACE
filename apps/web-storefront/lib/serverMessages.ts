@@ -30,6 +30,10 @@ export const SERVER_MESSAGES_AR: Record<string, string> = {
   "You can only view your own profile": "يمكنك فقط عرض ملفك الشخصي",
   "code is required": "الرمز مطلوب",
   "Incorrect authenticator code. Please try again.": "رمز المصادقة غير صحيح. يرجى المحاولة مرة أخرى.",
+  "Please sign in again to place this order.": "يرجى تسجيل الدخول مرة أخرى لإتمام الطلب.",      // patch-security-fixes
+  "Your sign-in step expired. Please enter your email and password again.": "انتهت صلاحية خطوة تسجيل الدخول. يرجى إدخال البريد الإلكتروني وكلمة المرور مرة أخرى.",      // patch-security-fixes
+  "Too many wrong codes. Please enter your email and password again.": "رموز خاطئة كثيرة. يرجى إدخال البريد الإلكتروني وكلمة المرور مرة أخرى.",      // patch-security-fixes
+  "Your session has ended. Please sign in again.": "انتهت جلستك. يرجى تسجيل الدخول مرة أخرى.",      // patch-security-fixes
   "Incorrect code. Please check your authenticator app and try again.": "الرمز غير صحيح. تحقق من تطبيق المصادقة وحاول مرة أخرى.",
   "No real 2FA setup is currently in progress. Start setup again.": "لا يوجد إعداد للمصادقة الثنائية قيد التنفيذ حاليًا. ابدأ الإعداد من جديد.",
   "Order not found": "الطلب غير موجود",

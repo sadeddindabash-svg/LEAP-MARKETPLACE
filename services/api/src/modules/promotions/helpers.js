@@ -72,7 +72,10 @@ async function checkAndGrantReferralReward(buyerId, client = db) {
   );
   if (Number(grantedCountRows[0].count) >= MAX_REFERRAL_REWARDS_PER_REFERRER) return; // real cap reached
 
-  const rewardCode = `REFREWARD-${Date.now()}`;
+  // patch-race-fixes: claimed in ONE step, so two orders finishing at once cannot both give the reward; the code is random, not the time.
+  const { rows: claimed } = await client.query('UPDATE referrals SET reward_granted = true WHERE id = $1 AND reward_granted = false RETURNING id', [referral.id]);
+  if (claimed.length === 0) return;
+  const rewardCode = `REFREWARD-${require('crypto').randomBytes(5).toString('hex').toUpperCase()}`;
   await client.query(
     `INSERT INTO promo_codes (code, type, value, source, max_total_uses, max_uses_per_buyer)
      VALUES ($1, $2, $3, 'referral', 1, 1)`,
@@ -91,8 +94,9 @@ async function checkAndGrantReferralReward(buyerId, client = db) {
 
 // Real, server-side validation -- never trust a client-side check
 // alone. Returns { valid: true, promoCode } or { valid: false, reason }.
-async function validatePromoCode(code, buyerId) {
-  const { rows } = await db.query('SELECT * FROM promo_codes WHERE code = $1', [code]);
+// patch-race-fixes: `q` is the order's transaction when placing an order (the code row is locked there first), else the pool.
+async function validatePromoCode(code, buyerId, q = db) {
+  const { rows } = await q.query('SELECT * FROM promo_codes WHERE code = $1', [code]);
   if (rows.length === 0) return { valid: false, reason: 'This code does not exist.' };
   const promo = rows[0];
 
@@ -104,12 +108,12 @@ async function validatePromoCode(code, buyerId) {
   if (promo.expires_at && new Date(promo.expires_at) < new Date()) return { valid: false, reason: 'This code has expired.' };
 
   if (promo.max_total_uses != null) {
-    const { rows: totalRows } = await db.query('SELECT COUNT(*) AS count FROM promo_code_redemptions WHERE promo_code = $1', [code]);
+    const { rows: totalRows } = await q.query('SELECT COUNT(*) AS count FROM promo_code_redemptions WHERE promo_code = $1', [code]);
     if (Number(totalRows[0].count) >= promo.max_total_uses) return { valid: false, reason: 'This code has reached its usage limit.' };
   }
 
   if (buyerId) {
-    const { rows: buyerRows } = await db.query(
+    const { rows: buyerRows } = await q.query(
       'SELECT COUNT(*) AS count FROM promo_code_redemptions WHERE promo_code = $1 AND buyer_id = $2',
       [code, buyerId]
     );
@@ -125,7 +129,7 @@ async function validatePromoCode(code, buyerId) {
   if (hasTargeting) {
     if (!buyerId) return { valid: false, reason: 'Please log in to use this code.' };
 
-    const { rows: statsRows } = await db.query(
+    const { rows: statsRows } = await q.query(
       `SELECT COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS total_spend, MAX(placed_at) AS last_order_at
        FROM orders WHERE buyer_id = $1`,
       [buyerId]

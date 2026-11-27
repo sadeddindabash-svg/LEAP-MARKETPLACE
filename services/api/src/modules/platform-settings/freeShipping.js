@@ -4,7 +4,9 @@
 //   PUT /platform-settings/free-shipping         { enabled, thresholdUsd, feeUsd }                    (admin; every change is in the audit log)
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../auth/middleware');
+// patch-security-fixes-2: an admin-only route here also needs the admin's page permission (settings, pricing); before, any admin could use it.
+const requireRole = adminRoleWithPages(roleOnly, ['settings', 'pricing']);
 const { logAdminAction } = require('../audit/helpers');
 const { SETTING_KEY, LIMITS, readFreeShipping } = require('../shared/freeShipping');
 

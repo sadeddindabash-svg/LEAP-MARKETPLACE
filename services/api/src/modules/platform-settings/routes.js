@@ -1,7 +1,7 @@
 const express = require('express');
 const { MAX_ANNOUNCEMENTS, validateAnnouncements, parseStored } = require('./announcements');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole, requireAnyPageAccess } = require('../auth/middleware');      // patch-security-fixes-2
 const { logAdminAction } = require('../audit/helpers');
 
 /**
@@ -27,7 +27,7 @@ router.use('/footer', require('./footer'));
 const MIN_RETURN_WINDOW_DAYS = 3;
 const MAX_RETURN_WINDOW_DAYS = 7;
 
-router.get('/return-window', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.get('/return-window', requireAuth, requireRole('admin'), requireAnyPageAccess('settings', 'returns', 'orders'), async (req, res, next) => {
   try {
     const { rows } = await db.query("SELECT value FROM platform_settings WHERE key = 'return_window_days'");
     res.json({ returnWindowDays: Number(rows[0]?.value ?? 7) });
@@ -39,7 +39,7 @@ router.get('/return-window', requireAuth, requireRole('admin'), async (req, res,
 // CONFIRMED constraint: a real return window between 3 and 7 days,
 // admin-configurable within that real range — not an arbitrary number,
 // and not unlimited (both real, deliberate decisions).
-router.patch('/return-window', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.patch('/return-window', requireAuth, requireRole('admin'), requireAnyPageAccess('settings', 'returns'), async (req, res, next) => {
   try {
     const { returnWindowDays } = req.body || {};
     const value = Number(returnWindowDays);
@@ -61,7 +61,7 @@ router.patch('/return-window', requireAuth, requireRole('admin'), async (req, re
 // patch-receipt-footer-api: the note printed at the bottom of every receipt PDF, in English and Arabic (keys receipt_footer_note_en / _ar,
 // read by GET /order/:id/receipt). Empty = no note in that language. Admin only.
 const RECEIPT_FOOTER_MAX = 500;
-router.get('/receipt-footer', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.get('/receipt-footer', requireAuth, requireRole('admin'), requireAnyPageAccess('settings', 'orders'), async (req, res, next) => {
   try {
     const { rows } = await db.query("SELECT key, value FROM platform_settings WHERE key IN ('receipt_footer_note_en', 'receipt_footer_note_ar')");
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r.value]));
@@ -71,7 +71,7 @@ router.get('/receipt-footer', requireAuth, requireRole('admin'), async (req, res
   }
 });
 
-router.patch('/receipt-footer', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.patch('/receipt-footer', requireAuth, requireRole('admin'), requireAnyPageAccess('settings'), async (req, res, next) => {
   try {
     const { footerNoteEn, footerNoteAr } = req.body || {};
     const clean = {};
@@ -97,7 +97,7 @@ router.patch('/receipt-footer', requireAuth, requireRole('admin'), async (req, r
 
 // CONFIRMED SCOPE (migration 025): whether a review requires a real
 // verified purchase is admin-decided, not hardcoded either way.
-router.get('/require-verified-purchase-for-reviews', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.get('/require-verified-purchase-for-reviews', requireAuth, requireRole('admin'), requireAnyPageAccess('settings', 'reviews'), async (req, res, next) => {
   try {
     const { rows } = await db.query("SELECT value FROM platform_settings WHERE key = 'require_verified_purchase_for_reviews'");
     res.json({ requireVerifiedPurchase: rows[0]?.value === 'true' });
@@ -106,7 +106,7 @@ router.get('/require-verified-purchase-for-reviews', requireAuth, requireRole('a
   }
 });
 
-router.patch('/require-verified-purchase-for-reviews', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.patch('/require-verified-purchase-for-reviews', requireAuth, requireRole('admin'), requireAnyPageAccess('settings', 'reviews'), async (req, res, next) => {
   try {
     const { requireVerifiedPurchase } = req.body || {};
     if (typeof requireVerifiedPurchase !== 'boolean') {
@@ -135,7 +135,7 @@ router.get('/announcements', async (req, res, next) => {
   }
 });
 
-router.patch('/announcements', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.patch('/announcements', requireAuth, requireRole('admin'), requireAnyPageAccess('settings'), async (req, res, next) => {
   try {
     const checked = validateAnnouncements((req.body || {}).announcements);
     if (!checked.ok) return res.status(400).json({ error: checked.error });

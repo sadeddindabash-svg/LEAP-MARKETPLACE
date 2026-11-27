@@ -1,4 +1,5 @@
 const db = require('../../../db/pool');
+const privateFiles = require('../shared/privateFiles');      // patch-security-fixes-2
 const { createNotification } = require('../notifications/helpers');
 
 /**
@@ -44,6 +45,8 @@ const whole = (v, min, max, label) => {
   return n;
 };
 const photoUrl = (u) => {
+  const signed = privateFiles.fromLink(u);      // patch-security-fixes-2: the signed link of a private file sent back by the form
+  if (signed) return signed;
   if (typeof u !== 'string' || !(/^\/uploads\/[A-Za-z0-9._-]+$/.test(u) || /^https:\/\/[^\s]+$/.test(u)) || u.length > 500) throw new VerificationError('A photo is not one uploaded here');
   return u;
 };
@@ -125,7 +128,7 @@ function toDto(v, photos) {
   const s = sentItems(v, photos);
   return {
     premisesType: v ? v.premises_type : null,
-    licensePhotoUrl: v ? v.license_photo_url : null,
+    licensePhotoUrl: v ? privateFiles.viewUrl(v.license_photo_url) : null,      // patch-security-fixes-2: a signed link
     creditCode: v ? v.credit_code : null,
     creditCodeCheck: creditCodeCheck(v ? v.credit_code : null),
     legalRepName: v ? v.legal_rep_name : null,
@@ -164,7 +167,7 @@ async function saveForSupplier(supplierId, value) {
     const b = before.v || {};
     const same = (x, y) => String(x === null || x === undefined ? '' : x) === String(y === null || y === undefined ? '' : y);
     const changed = {
-      license: !same(b.license_photo_url, value.licensePhotoUrl),
+      license: !same(privateFiles.key(b.license_photo_url), privateFiles.key(value.licensePhotoUrl)),      // patch-security-fixes-2: the same file, however it is written
       creditCode: !same(b.credit_code, value.creditCode),
       outsidePhotos: before.photos.outside.join('|') !== value.photos.outside.join('|'),
       insidePhotos: before.photos.inside.join('|') !== value.photos.inside.join('|'),
@@ -174,6 +177,7 @@ async function saveForSupplier(supplierId, value) {
     };
     const unchecked = CHECK_ITEMS.filter((i) => changed[i]);
     if (unchecked.length) await client.query('DELETE FROM supplier_verification_checks WHERE supplier_id = $1 AND item = ANY($2)', [supplierId, unchecked]);
+    value = { ...value, licensePhotoUrl: privateFiles.makePrivate(value.licensePhotoUrl) };      // patch-security-fixes-2: out of the public folder
     await client.query(
       `INSERT INTO supplier_verification (supplier_id, premises_type, license_photo_url, credit_code, legal_rep_name, address_text, latitude, longitude,
          contact_name, contact_role, contact_phone, year_founded, staff_count, warehouse_size_m2, main_brands, main_categories, updated_at)

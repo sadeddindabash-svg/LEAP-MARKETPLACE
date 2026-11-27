@@ -3,6 +3,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, createCon
 import ExcelJS from "exceljs";
 import MarketsPage from "./MarketsPage";      // patch-countries-currencies
 import LoginPage from "./LoginPage";
+import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
 import { PageTabsContext, useGroupTabs, FolderTabs, FilterButtons, toolbarButtonStyle, useSlidingMark, lessMotion, SLIDE_MS, SLIDE_EASE, BrandLogo } from "./components/PageChrome";      // the common page design: header, main tabs, buttons
@@ -11711,6 +11712,11 @@ export default function LeapAdminApp() {
   }
   if (authState.status === "loggedOut") {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
+  // patch-portals-mfa: two-step sign-in is required for admins; until it is on, only the setup
+  if (needsTwoStepSetup(authState.user)) {
+    return <TwoStepSetup token={getStoredToken()} lang="en" onLogout={handleLogout}
+      onDone={() => getCurrentUser(getStoredToken()).then((user) => setAuthState({ status: "loggedIn", user })).catch(handleLogout)} />;
   }
   return <AdminDashboardShell currentUser={authState.user} onLogout={handleLogout} />;
 }

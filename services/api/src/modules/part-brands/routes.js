@@ -1,6 +1,8 @@
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../auth/middleware');
+// patch-security-fixes-2: an admin-only route here also needs the admin's page permission (categories, moderation, vehicleData); before, any admin could use it.
+const requireRole = adminRoleWithPages(roleOnly, ['categories', 'moderation', 'vehicleData']);
 const { logAdminAction } = require('../audit/helpers');
 
 /**

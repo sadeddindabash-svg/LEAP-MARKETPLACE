@@ -33,9 +33,22 @@ function tooMany(key, tries, windowMs, now) {
   return 0;
 }
 
+// patch-security-baseline: every address also has an overall limit on the API (pictures and /health are not counted): RATE_LIMIT_PER_MINUTE,
+// 600 by default (10 a second on average; a busy shop page makes about 20-40). Phones behind one mobile network share an address, so it is generous.
+const ALL_PER_MINUTE = () => Math.max(60, parseInt(process.env.RATE_LIMIT_PER_MINUTE, 10) || 600);
+function tooManyAnswer(req, res, wait, name) {
+  require('../modules/security/log').logSecurityEvent(req, 'rate_limited', { detail: { limit: name } });
+  res.set('Retry-After', String(wait));
+  return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.', errorAr: 'محاولات كثيرة. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.', code: 'rate_limited', retryAfterSeconds: wait });
+}
+
 function publicLimits(req, res, next) {
   if (off()) return next();
   const p = req.path;
+  if (!p.startsWith('/uploads') && p !== '/health') {
+    const waitAll = tooMany(`all|${req.ip}`, ALL_PER_MINUTE(), MIN, Date.now());
+    if (waitAll) return tooManyAnswer(req, res, waitAll, 'all requests');
+  }
   let rule = RULES.find(([m, re]) => req.method === m && re.test(p));
   let tries, windowMs, name;
   if (rule) [, , tries, windowMs, name] = rule;
@@ -43,8 +56,7 @@ function publicLimits(req, res, next) {
   else return next();
   const wait = tooMany(`${name}|${req.ip}`, tries, windowMs, Date.now());
   if (!wait) return next();
-  res.set('Retry-After', String(wait));
-  return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.', errorAr: 'محاولات كثيرة. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.', code: 'rate_limited', retryAfterSeconds: wait });
+  return tooManyAnswer(req, res, wait, name);
 }
 
 // old counts are dropped every 10 minutes

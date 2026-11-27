@@ -169,17 +169,28 @@ router.post('/', optionalAuth, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
+    // patch-race-fixes: the part is LOCKED (two taps at once wait for each other), and checked to be the caller's own: before, anyone could
+    // open a return on any order's part by its number (the numbers simply count up).
     const subOrderCheck = await client.query(
-      `SELECT so.id, so.order_id, so.status AS sub_order_status, o.status AS order_status, hs.delivered_at
+      `SELECT so.id, so.order_id, so.status AS sub_order_status, o.status AS order_status, hs.delivered_at, o.buyer_id, o.guest_email
        FROM supplier_sub_orders so
        JOIN orders o ON o.id = so.order_id
        LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
-       WHERE so.id = $1`,
+       WHERE so.id = $1
+       FOR UPDATE OF so`,
       [subOrderId]
     );
-    if (subOrderCheck.rows.length === 0) {
+    const ownCheck = subOrderCheck.rows[0];
+    const isOwner = ownCheck && (req.user && req.user.role === 'admin' ? true : buyerId ? ownCheck.buyer_id === buyerId
+      : !ownCheck.buyer_id && ownCheck.guest_email && String(ownCheck.guest_email).trim().toLowerCase() === String(guestEmail).trim().toLowerCase());
+    if (subOrderCheck.rows.length === 0 || !isOwner) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Sub-order not found' });
+    }
+    const { rows: openCases } = await client.query("SELECT id FROM return_cases WHERE sub_order_id = $1 AND status IN ('awaiting', 'in_progress', 'approved') LIMIT 1", [subOrderId]);
+    if (openCases.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'A return is already open for this part.', code: 'return_already_open', caseId: openCases[0].id });
     }
     const orderId = subOrderCheck.rows[0].order_id;
     const deliveredAt = subOrderCheck.rows[0].delivered_at;

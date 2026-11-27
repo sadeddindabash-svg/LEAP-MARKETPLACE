@@ -94,7 +94,8 @@ async function refundCancelledPart(p, { by = 'admin' } = {}) {
     await noAnswer.tellAdmins('failure', words.adminManual(p.order.id, amount, by), p.order.id);
     return { refunded: false };
   }
-  const r = await refundPart({ orderId: p.order.id, amountUsd: p.amount });
+  const r = await refundPart({ orderId: p.order.id, amountUsd: p.amount, key: `sub:${p.subOrderId}` });      // patch-race-fixes
+  if (r.busy) return { refunded: false, busy: true };
   if (r.ok) {
     await db.query(
       `UPDATE supplier_sub_orders SET refund_status = 'auto_done', refund_issued_at = now(), refund_reference = $2, refund_provider = $3, refund_error = NULL WHERE id = $1`,
@@ -172,7 +173,8 @@ adminRouter.post('/:subOrderId/retry', ...admin, async (req, res, next) => {
       `SELECT so.*, o.buyer_id, o.replacement_of FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id
        WHERE so.id = $1 AND so.status = 'cancelled' AND so.refund_needed_amount IS NOT NULL AND so.refund_issued_at IS NULL`, [req.params.subOrderId]);
     if (!so) return res.status(409).json({ error: 'There is no refund waiting for this part.' });
-    const r = await refundPart({ orderId: so.order_id, amountUsd: Number(so.refund_needed_amount) });
+    const r = await refundPart({ orderId: so.order_id, amountUsd: Number(so.refund_needed_amount), key: `sub:${so.id}` });      // patch-race-fixes
+    if (r.busy) return res.status(409).json({ error: r.error });
     if (r.ok) {
       await db.query(`UPDATE supplier_sub_orders SET refund_status = 'auto_done', refund_issued_at = now(), refund_reference = $2, refund_provider = $3, refund_error = NULL WHERE id = $1`, [so.id, r.reference, r.provider]);
       await noAnswer.recordEvent(db, { subOrderId: so.id, orderId: so.order_id, kind: 'refunded', detail: `refunded on the admin's retry: ${r.note} (${r.reference})`, byAdmin: req.user.sub });

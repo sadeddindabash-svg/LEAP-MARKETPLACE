@@ -102,7 +102,7 @@ router.post('/', async (req, res, next) => {
 
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, 10);
-    const id = `u_${Date.now()}${crypto.randomInt(100, 1000)}`;
+    const id = `u_${crypto.randomBytes(12).toString('hex')}`;      // patch-security-fixes: random, not guessable
     await db.query(
       `INSERT INTO users (id, email, name, role, hub_id, password_hash, must_change_password) VALUES ($1, $2, $3, 'hub_staff', $4, $5, true)`,
       [id, cleanEmail, cleanName, hubId, passwordHash]
@@ -172,6 +172,7 @@ router.post('/:id/reset-password', async (req, res, next) => {
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, 10);
     await db.query(`UPDATE users SET password_hash = $1, must_change_password = true WHERE id = $2 AND role = 'hub_staff'`, [passwordHash, req.params.id]);
+    await require('../auth/middleware').endSessions(req.params.id);      // patch-security-fixes: the old sign-ins end with the old password
     // The password itself is deliberately NOT part of the audit details.
     await logAdminAction(req, 'hub_staff_password_reset', 'hub_staff', req.params.id, { email: current.email });
     res.json({ staff: current, temporaryPassword });

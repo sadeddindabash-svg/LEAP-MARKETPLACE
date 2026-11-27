@@ -3,7 +3,7 @@ const { buildProductMatchQuery } = require('../catalog/routes');
 const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const { sendTransactionalEmail } = require('../email/client');
-const { wrapEmailBody } = require('../email/templates');
+const { wrapEmailBody, escapeHtml } = require('../email/templates');      // patch-security-baseline: escapeHtml
 
 /**
  * Real saved-search matching sweep (migration 039). CONFIRMED DESIGN:
@@ -50,7 +50,7 @@ async function checkOneSavedSearch(savedSearch) {
           subject: `New results for "${savedSearch.label}"`,
           html: wrapEmailBody({
             heading: 'New results for a saved search',
-            bodyHtml: `Hi${buyerRows[0].name ? ` ${buyerRows[0].name}` : ''},<br><br>Your saved search <strong>"${savedSearch.label}"</strong> has ${newMatches.length} new match${newMatches.length === 1 ? '' : 'es'}:<br><br>${newMatches.slice(0, 5).map((m) => `• ${m.name}`).join('<br>')}${newMatches.length > 5 ? '<br>…' : ''}`,
+            bodyHtml: `Hi${buyerRows[0].name ? ` ${escapeHtml(buyerRows[0].name)}` : ''},<br><br>Your saved search <strong>"${escapeHtml(savedSearch.label)}"</strong> has ${newMatches.length} new match${newMatches.length === 1 ? '' : 'es'}:<br><br>${newMatches.slice(0, 5).map((m) => `• ${escapeHtml(m.name)}`).join('<br>')}${newMatches.length > 5 ? '<br>…' : ''}`,
           }),
           fallbackLogLabel: 'saved-search-match',
         });

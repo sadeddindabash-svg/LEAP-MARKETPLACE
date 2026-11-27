@@ -464,16 +464,18 @@ export interface PlaceOrderOptions {
 
 export async function placeOrder(
   items: Array<{ productId: string; quantity: number; quotationId?: string }>,
-  auth: { userId?: string; guestEmail?: string },
+  auth: { userId?: string; guestEmail?: string; token?: string | null },
   addressInput: { addressId: string } | { address: PlaceOrderAddress },
   promoCode?: string,
   options: PlaceOrderOptions = {}
 ): Promise<PlaceOrderResult> {
+  // patch-security-fixes: the sign-in goes in the header (the server only accepts an order for an account from that account's sign-in)
+  const { token, ...who } = auth;
   const res = await netFetch(`${API_BASE_URL}/order${options.lang === "ar" ? "?lang=ar" : ""}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({
-      items, ...auth, ...addressInput,
+      items, ...who, ...addressInput,
       ...(promoCode ? { promoCode } : {}),
       ...(options.waitForAllShipments !== undefined ? { waitForAllShipments: options.waitForAllShipments } : {}),
       ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),

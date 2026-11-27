@@ -1,5 +1,7 @@
 const express = require('express');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../auth/middleware');
+// patch-security-fixes-2: an admin-only route here also needs the admin's page permission (settings, overview); before, any admin could use it.
+const requireRole = adminRoleWithPages(roleOnly, ['settings', 'overview']);
 const { checkAllWishlistedProductsForPriceDrops } = require('./check');
 
 /**

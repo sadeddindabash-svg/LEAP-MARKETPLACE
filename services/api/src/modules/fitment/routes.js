@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
+const { requireAuth, requireRole, requirePageAccess, requireAnyPageAccess } = require('../auth/middleware');      // patch-security-fixes-2
 const { logAdminAction } = require('../audit/helpers');
 const { moveItem } = require('../../lib/reorder');
 const multer = require('multer');
@@ -955,7 +955,7 @@ const catalogUpload = multer({
 });
 
 // POST /fitment/catalog-image  (multipart/form-data, field name "image")  ->  { url, width, height, storage }
-router.post('/catalog-image', requireAuth, requireRole('admin'), (req, res, next) => {
+router.post('/catalog-image', requireAuth, requireRole('admin'), requireAnyPageAccess('vehicleData', 'categories'), (req, res, next) => {
   catalogUpload.single('image')(req, res, async (err) => {
     if (err) return res.status(400).json({ error: err.message });
     if (!req.file) return res.status(400).json({ error: 'No image file provided (expected field name "image")' });

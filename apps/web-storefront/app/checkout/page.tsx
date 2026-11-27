@@ -130,7 +130,7 @@ export default function CheckoutPage() {
     const address = payload && { recipientName: payload.recipientName, phone: payload.phone, country: payload.country, city: payload.city, streetAddress: payload.streetAddress };
     keyRef.current ??= newIdempotencyKey();
     // the basket goes with the order, so the order keeps the prices held at checkout (Pricing > Discount rules > Rules)
-    const who: { userId?: string; guestEmail?: string } = user ? { userId: user.id } : { guestEmail: guestEmail.trim() };
+    const who: { userId?: string; guestEmail?: string; token?: string | null } = user ? { userId: user.id, token: getAuthToken() } : { guestEmail: guestEmail.trim() };      // patch-security-fixes: with the sign-in
     Object.assign(who, { cartId: (wholeCart ?? cart).cartId });
     setPlacing(true);
     try {

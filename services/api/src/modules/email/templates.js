@@ -5,6 +5,10 @@
  * than inventing a separate look for email.
  */
 
+// patch-security-baseline: text that people typed (names, product names, labels) is encoded before it goes into an email's HTML, so it shows
+// as text and can never become a link, an image or anything else. The plain-text part of each email keeps the text as it is.
+const h = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 const BRAND = {
   ink: '#14171C',
   chalk: '#F5F6F8',
@@ -102,7 +106,7 @@ function passwordResetEmail({ recipientName, resetUrl, expiryMinutes, code, lang
       <div dir="ltr" style="font-family: Consolas, 'Courier New', monospace; font-size: 13px; text-align: left; background-color: ${BRAND.chalk}; border: 1px dashed ${BRAND.line}; border-radius: 8px; padding: 10px 12px; margin-top: 6px; word-break: break-all;">${code}</div>` : '';
     return {
       heading: ar ? 'إعادة تعيين كلمة المرور' : 'Reset your password',
-      bodyHtml: `${hi}<br/><br/>${body}`,
+      bodyHtml: `${greeting(l, h(recipientName))}<br/><br/>${body}`,
       ctaUrl: resetUrl,
       ctaLabel: ar ? 'إعادة تعيين كلمة المرور' : 'Reset Password',
       footerHtml: `${codeBlock}
@@ -117,7 +121,7 @@ function orderConfirmationEmail({ recipientName, orderId, items, total, shipping
   return composeEmail(lang, (l) => {
     const hi = greeting(l, recipientName);
     const ar = l === 'ar';
-    const itemsHtml = items.map((i) => `<div style="padding: 6px 0; border-bottom: 1px solid ${BRAND.line};">${i.quantity} × ${i.name} — ${money(i.price, currencyCode)}</div>`).join('');
+    const itemsHtml = items.map((i) => `<div style="padding: 6px 0; border-bottom: 1px solid ${BRAND.line};">${i.quantity} × ${h(i.name)} — ${money(i.price, currencyCode)}</div>`).join('');
     const thanks = ar ? 'شكرًا لطلبك — لقد استلمناه ونقوم بتجهيزه.' : "Thanks for your order — we've received it and it's being prepared.";
     const orderLabel = ar ? `الطلب ${orderId}` : `Order ${orderId}`;
     const totalLabel = ar ? `الإجمالي: ${money(total, currencyCode)}` : `Total: ${money(total, currencyCode)}`;
@@ -130,7 +134,7 @@ function orderConfirmationEmail({ recipientName, orderId, items, total, shipping
     return {
       heading: ar ? 'تم تأكيد طلبك' : 'Order confirmed',
       bodyHtml: `
-    ${hi}<br/><br/>
+    ${greeting(l, h(recipientName))}<br/><br/>
     ${thanks}
     <div style="margin: 16px 0; padding: 12px; background-color: ${BRAND.chalk}; border-radius: 8px;">
       <div style="font-weight: 700; margin-bottom: 8px;">${orderLabel}</div>
@@ -150,12 +154,12 @@ function shippingNotificationEmail({ recipientName, orderId, trackingNumber, lan
   return composeEmail(lang, (l) => {
     const hi = greeting(l, recipientName);
     const ar = l === 'ar';
-    const trackingLine = trackingNumber ? `<br/><br/>${ar ? 'رقم التتبع' : 'Tracking number'}: <strong dir="ltr">${trackingNumber}</strong>` : '';
+    const trackingLine = trackingNumber ? `<br/><br/>${ar ? 'رقم التتبع' : 'Tracking number'}: <strong dir="ltr">${h(trackingNumber)}</strong>` : '';
     return {
       heading: ar ? 'تم شحن طلبك' : 'Your order has shipped',
       bodyHtml: ar
-        ? `${hi}<br/><br/>أخبار سارة — تم شحن الطلب <strong>${orderId}</strong>.${trackingLine}`
-        : `${hi}<br/><br/>Good news — order <strong>${orderId}</strong> has shipped.${trackingLine}`,
+        ? `${greeting(l, h(recipientName))}<br/><br/>أخبار سارة — تم شحن الطلب <strong>${orderId}</strong>.${trackingLine}`
+        : `${greeting(l, h(recipientName))}<br/><br/>Good news — order <strong>${orderId}</strong> has shipped.${trackingLine}`,
       text: ar
         ? `${hi}\n\nأخبار سارة — تم شحن الطلب ${orderId}.${trackingNumber ? ` رقم التتبع: ${trackingNumber}` : ''}`
         : `${hi}\n\nGood news — order ${orderId} has shipped.${trackingNumber ? ` Tracking number: ${trackingNumber}` : ''}`,
@@ -172,7 +176,7 @@ function deliveryNotificationEmail({ recipientName, orderId, lang = 'en' }) {
       : `Order <strong>${orderId}</strong> has been delivered. We hope everything arrived in great shape — let us know if anything's wrong.`;
     return {
       heading: ar ? 'تم تسليم طلبك' : 'Your order has been delivered',
-      bodyHtml: `${hi}<br/><br/>${line}`,
+      bodyHtml: `${greeting(l, h(recipientName))}<br/><br/>${line}`,
       text: `${hi}\n\n${line.replace(/<\/?strong>/g, '')}`,
     };
   });
@@ -188,7 +192,7 @@ function welcomeEmail({ recipientName, lang = 'en' }) {
       : 'Welcome to Leap! Your account is ready — start browsing real, fitment-confirmed parts for your exact vehicle.';
     return {
       heading: ar ? 'مرحبًا بك في Leap' : 'Welcome to Leap',
-      bodyHtml: `${hi}<br/><br/>${line}`,
+      bodyHtml: `${greeting(l, h(recipientName))}<br/><br/>${line}`,
       ctaUrl: process.env.STOREFRONT_URL || 'http://localhost:3001',
       ctaLabel: ar ? 'ابدأ التسوق' : 'Start shopping',
       text: `${hi}\n\n${line}`,
@@ -198,7 +202,7 @@ function welcomeEmail({ recipientName, lang = 'en' }) {
 
 function payoutConfirmationEmail({ recipientName, amount, currencyCode, subOrderCount }) {
   const greeting = recipientName ? `Hi ${recipientName},` : 'Hi,';
-  const bodyHtml = `${greeting}<br/><br/>A payout of <strong>${amount.toFixed(2)} ${currencyCode}</strong> covering ${subOrderCount} order${subOrderCount === 1 ? '' : 's'} has been recorded to your account.`;
+  const bodyHtml = `${recipientName ? `Hi ${h(recipientName)},` : 'Hi,'}<br/><br/>A payout of <strong>${amount.toFixed(2)} ${currencyCode}</strong> covering ${subOrderCount} order${subOrderCount === 1 ? '' : 's'} has been recorded to your account.`;
   const html = wrapEmailBody({ heading: 'Payout recorded', bodyHtml });
   const text = `${greeting}\n\nA payout of ${amount.toFixed(2)} ${currencyCode} covering ${subOrderCount} order${subOrderCount === 1 ? '' : 's'} has been recorded to your account.`;
   return { html, text };
@@ -210,17 +214,17 @@ function payoutConfirmationEmail({ recipientName, amount, currencyCode, subOrder
 // notification, the whole flow relied on them manually re-checking
 // the supplier portal indefinitely.
 function supplierVerifiedEmail({ supplierName }) {
-  const bodyHtml = `Good news — <strong>${supplierName}</strong>'s application to sell on Leap has been verified. You can now list real products and start selling.`;
+  const bodyHtml = `Good news — <strong>${h(supplierName)}</strong>'s application to sell on Leap has been verified. You can now list real products and start selling.`;
   const html = wrapEmailBody({ heading: "You're verified!", bodyHtml, ctaUrl: process.env.SUPPLIER_PORTAL_URL || 'http://localhost:5174', ctaLabel: 'Go to your supplier portal' });
   const text = `Good news -- ${supplierName}'s application to sell on Leap has been verified. You can now list real products and start selling.`;
   return { html, text };
 }
 
 function supplierRejectedEmail({ supplierName }) {
-  const bodyHtml = `We reviewed <strong>${supplierName}</strong>'s application to sell on Leap and are unable to approve it at this time. If you believe this is a mistake or would like more detail, please reply to this email.`;
+  const bodyHtml = `We reviewed <strong>${h(supplierName)}</strong>'s application to sell on Leap and are unable to approve it at this time. If you believe this is a mistake or would like more detail, please reply to this email.`;
   const html = wrapEmailBody({ heading: 'Update on your application', bodyHtml });
   const text = `We reviewed ${supplierName}'s application to sell on Leap and are unable to approve it at this time. If you believe this is a mistake or would like more detail, please reply to this email.`;
   return { html, text };
 }
 
-module.exports = { passwordResetEmail, orderConfirmationEmail, shippingNotificationEmail, deliveryNotificationEmail, payoutConfirmationEmail, welcomeEmail, supplierVerifiedEmail, supplierRejectedEmail, wrapEmailBody };
+module.exports = { escapeHtml: h, passwordResetEmail, orderConfirmationEmail, shippingNotificationEmail, deliveryNotificationEmail, payoutConfirmationEmail, welcomeEmail, supplierVerifiedEmail, supplierRejectedEmail, wrapEmailBody };

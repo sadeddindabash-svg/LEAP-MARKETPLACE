@@ -21,6 +21,48 @@ function signToken(user) {
   );
 }
 
+// patch-security-fixes: a sign-in is checked against the account on EVERY request (one quick lookup by id), for every role:
+//  - the account was removed, deleted or disabled -> refused at once (before: its sign-in kept working for up to 7 days);
+//  - its sessions were ended (password changed or reset: users.tokens_valid_after, migration 156) -> a token signed before that is refused;
+//  - its role changed -> refused (sign in again);
+//  - a two-step sign-in ticket (purpose '2fa') is never accepted as a sign-in.
+// Hub staff keep their hub read from the database, as before.
+const SESSION_ENDED = { error: 'Your session has ended. Please sign in again.', code: 'session_ended' };
+
+/** null when the decoded token is still a valid sign-in, else the reason (an error body). Also refreshes hubId for hub staff. */
+// patch-security-baseline: two-step sign-in is REQUIRED for these roles (REQUIRE_MFA_ROLES in .env, comma separated, e.g.
+// admin,supplier,hub_staff; "off" or empty = nobody; always off while the automatic tests run). Empty until the portals can set it up
+// (patch-portals-mfa turns it on by default), so nobody is locked out before that. Such an account without it can only reach its own account and the
+// two-step setup (MFA_SETUP_PATHS); everything else answers 403 { code: 'mfa_setup_required' } and the portal shows the setup screen.
+const MFA_DEFAULT_ROLES = 'admin,supplier,hub_staff';      // patch-portals-mfa: the portals can set it up now
+function mfaRoles() {
+  if (process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return [];
+  const v = (process.env.REQUIRE_MFA_ROLES || MFA_DEFAULT_ROLES).trim();
+  return v === 'off' || v === '' ? [] : v.split(',').map((s) => s.trim()).filter(Boolean);
+}
+const MFA_SETUP_PATHS = /^\/auth\/(me(\/password|\/name|\/avatar)?|2fa\/(setup|confirm))\/?(\?|$)/;
+const MFA_SETUP_REQUIRED = { error: 'Two-step sign-in is required for this account. Please turn it on to continue.', code: 'mfa_setup_required' };
+
+async function sessionProblem(user, path = null) {
+  if (!user || typeof user !== 'object' || !user.sub || user.purpose) return SESSION_ENDED;
+  const { rows } = await db.query(
+    `SELECT role, hub_id, disabled_at, deleted_at, two_factor_enabled, FLOOR(EXTRACT(EPOCH FROM tokens_valid_after))::bigint AS valid_after FROM users WHERE id = $1`,
+    [user.sub]
+  );
+  if (rows.length === 0 || rows[0].deleted_at) return SESSION_ENDED;
+  if (rows[0].disabled_at) return { error: 'This account has been disabled. Contact your administrator.', code: 'account_disabled' };
+  if (rows[0].role !== user.role) return SESSION_ENDED;
+  if (rows[0].valid_after !== null && rows[0].valid_after !== undefined && Number(user.iat || 0) < Number(rows[0].valid_after)) return SESSION_ENDED;
+  if (user.role === 'hub_staff') user.hubId = rows[0].hub_id;
+  if (path !== null && !rows[0].two_factor_enabled && mfaRoles().includes(rows[0].role) && !MFA_SETUP_PATHS.test(path)) return { ...MFA_SETUP_REQUIRED, status: 403 };
+  return null;
+}
+
+/** Ends every sign-in of an account made before now (password changed or reset). A new token signed afterwards works. */
+async function endSessions(userId, client = db) {
+  await client.query(`UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1`, [userId]);
+}
+
 /** Rejects the request with 401 if no valid token is present. */
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -30,12 +72,17 @@ function requireAuth(req, res, next) {
   }
   try {
     req.user = jwt.verify(token, env.jwtSecret);
-    // Everyone except hub staff: unchanged -- the token alone is trusted.
-    if (req.user.role !== 'hub_staff') return next();
   } catch (err) {
     return res.status(401).json({ error: `Invalid or expired token: ${err.message}` });
   }
-  checkHubStaffAccount(req, res, next);
+  sessionProblem(req.user, req.originalUrl || req.url || '')
+    .then((problem) => {
+      if (!problem) return next();
+      const { status = 401, ...body } = problem;
+      if (body.code !== 'mfa_setup_required') require('../security/log').logSecurityEvent(req, 'session_rejected', { userId: req.user && req.user.sub, detail: { code: body.code || null } });
+      return res.status(status).json(body);
+    })
+    .catch(next);
 }
 
 /**
@@ -80,7 +127,38 @@ function optionalAuth(req, res, next) {
       req.user = null;
     }
   }
-  next();
+  // patch-security-fixes: the same check as requireAuth (an ended, removed or disabled sign-in counts as no sign-in)
+  if (!req.user) return next();
+  sessionProblem(req.user)
+    .then((problem) => { if (problem) req.user = null; next(); })
+    .catch(next);
+}
+// patch-security-fixes: the two-step sign-in ticket. After the RIGHT password (POST /auth/login), an account with two-step sign-in gets this
+// 5-minute ticket instead of a sign-in; POST /auth/login/2fa only accepts the authenticator code together with it, so the code alone is never enough.
+// A ticket allows 5 wrong codes, then the password has to be entered again.
+const TWO_FACTOR_TICKET_MINUTES = 5;
+const TWO_FACTOR_MAX_WRONG = 5;
+const wrongTwoFactorCodes = new Map();      // ticket id -> wrong codes so far (cleared when it expires)
+function signTwoFactorTicket(userId) {
+  const jti = require('crypto').randomBytes(16).toString('hex');
+  return jwt.sign({ sub: userId, purpose: '2fa' }, env.jwtSecret, { expiresIn: `${TWO_FACTOR_TICKET_MINUTES}m`, jwtid: jti });
+}
+/** The ticket's account id, or null (missing, expired, not a ticket, or used up by wrong codes). */
+function readTwoFactorTicket(ticket) {
+  if (typeof ticket !== 'string' || !ticket) return null;
+  try {
+    const t = jwt.verify(ticket, env.jwtSecret);
+    if (t.purpose !== '2fa' || !t.sub || !t.jti) return null;
+    if ((wrongTwoFactorCodes.get(t.jti) || 0) >= TWO_FACTOR_MAX_WRONG) return null;
+    return { userId: t.sub, ticketId: t.jti };
+  } catch {
+    return null;
+  }
+}
+function countWrongTwoFactorCode(ticketId) {
+  wrongTwoFactorCodes.set(ticketId, (wrongTwoFactorCodes.get(ticketId) || 0) + 1);
+  setTimeout(() => wrongTwoFactorCodes.delete(ticketId), (TWO_FACTOR_TICKET_MINUTES + 1) * 60 * 1000).unref();
+  return TWO_FACTOR_MAX_WRONG - wrongTwoFactorCodes.get(ticketId);
 }
 
 /** Restricts a route to specific roles. Use after requireAuth. */
@@ -126,7 +204,10 @@ function requirePageAccess(pageId) {
   return async (req, res, next) => {
     try {
       const allowed = await hasPageAccess(req.user.sub, pageId);
-      if (!allowed) return res.status(403).json({ error: `You don't have access to this page.` });
+      if (!allowed) {
+        require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { page: pageId } });      // patch-security-baseline
+        return res.status(403).json({ error: `You don't have access to this page.` });
+      }
       next();
     } catch (err) {
       next(err);
@@ -173,4 +254,26 @@ async function requireOwner(req, res, next) {
   }
 }
 
-module.exports = { signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess };
+// patch-security-fixes-2: an admin route that belongs to more than one admin page: allowed when the admin has ANY of them (the owner always).
+function requireAnyPageAccess(...pageIds) {
+  return async (req, res, next) => {
+    try {
+      for (const pageId of pageIds) if (await hasPageAccess(req.user.sub, pageId)) return next();
+      require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { pages: pageIds } });      // patch-security-baseline
+      return res.status(403).json({ error: `You don't have access to this page.` });
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+/** requireRole('admin') plus the page check, as ONE middleware (for files where every admin route belongs to the same page(s)). */
+function adminRoleWithPages(roleCheck, pageIds) {
+  const pageCheck = requireAnyPageAccess(...pageIds);
+  return (...roles) => {
+    const role = roleCheck(...roles);
+    if (!(roles.length === 1 && roles[0] === 'admin')) return role;
+    return (req, res, next) => role(req, res, (err) => (err ? next(err) : pageCheck(req, res, next)));
+  };
+}
+
+module.exports = { mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };

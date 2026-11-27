@@ -19,6 +19,7 @@ import { LangContext, useLang } from "./langContext";
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
+import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -4417,7 +4418,12 @@ export default function LeapSupplierPortalApp() {
         </div>
       )}
       {authState.status === "loggedOut" && <LoginPage onLoginSuccess={handleLoginSuccess} />}
-      {authState.status === "loggedIn" && (
+      {/* patch-portals-mfa: two-step sign-in is required for suppliers; until it is on, only the setup */}
+      {authState.status === "loggedIn" && needsTwoStepSetup(authState.user) && (
+        <TwoStepSetup token={getStoredToken()} lang={lang} onLogout={handleLogout}
+          onDone={() => { const token = getStoredToken(); getCurrentUser(token).then((user) => loadProfile(token, user)).catch(handleLogout); }} />
+      )}
+      {authState.status === "loggedIn" && !needsTwoStepSetup(authState.user) && (
         <SupplierContext.Provider value={{ profile: authState.profile, currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout }}>
           <PortalShell />
         </SupplierContext.Provider>

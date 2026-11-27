@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';      // patch-security-fixes: the saved sign-in for a queued order
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/config/app_config.dart';
@@ -523,11 +524,11 @@ class ApiClient {
   /// Real completion of a 2FA login (new) -- calls the new real
   /// POST /auth/login/2fa (see AuthState.verifyTwoFactorLogin, the
   /// real caller).
-  Future<Map<String, dynamic>> verifyTwoFactorLogin(String userId, String code) async {
+  Future<Map<String, dynamic>> verifyTwoFactorLogin(String userId, String code, {String? twoFactorToken}) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/auth/login/2fa'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'userId': userId, 'code': code}),
+      body: jsonEncode({'userId': userId, 'code': code, if (twoFactorToken != null) 'twoFactorToken': twoFactorToken}),      // patch-security-fixes
     );
     return _decodeAuthResponse(response);
   }
@@ -836,10 +837,14 @@ class ApiClient {
     String? displayCurrency,
     // the basket the order comes from: the order keeps the prices held at checkout (Pricing > Discount rules > Rules)
     String? cartId,
+    String? token,
   }) async {
+    // patch-security-fixes: an order for an account goes with that account's sign-in (the server requires it). Not given (e.g. a queued
+    // order sent later): the saved sign-in is used.
+    final signIn = token ?? (userId != null ? await const FlutterSecureStorage().read(key: 'leap_auth_token') : null);
     final response = await _client.post(
       Uri.parse('$baseUrl/order?lang=$lang'),
-      headers: {'Content-Type': 'application/json'},
+      headers: {'Content-Type': 'application/json', if (signIn != null) 'Authorization': 'Bearer $signIn'},
       body: jsonEncode({
         'items': items.map((i) => {'productId': i.productId, 'quantity': i.quantity, if (i.quotationId != null) 'quotationId': i.quotationId}).toList(),
         if (userId != null) 'userId': userId,

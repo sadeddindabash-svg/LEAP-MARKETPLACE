@@ -283,7 +283,8 @@ async function refundAfterCancel(result) {
     try { if (result.order.buyer_id) await createNotification({ userId: result.order.buyer_id, type: 'order_status', ...words.buyerCancelled(result.order.id, result.items, amount), linkType: 'order', linkId: result.order.id }); } catch (err) { console.error('[no-answer] buyer notice failed (non-fatal):', err.message); }
     await tellAdmins('failure', words.adminRefund(result.order.id, amount), result.order.id); return { refunded: false };
   }
-  const r = await refundPart({ orderId: result.order.id, amountUsd: result.amount });
+  const r = await refundPart({ orderId: result.order.id, amountUsd: result.amount, key: `sub:${result.subOrderId}` });      // patch-race-fixes
+  if (r.busy) return { refunded: false, busy: true };
   if (r.ok) {
     await db.query(
       `UPDATE supplier_sub_orders SET refund_status = 'auto_done', refund_issued_at = now(), refund_reference = $2, refund_provider = $3, refund_error = NULL,
