@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE_URL, login } from "./auth";
 import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
@@ -23,11 +23,48 @@ const COPY = {
     confirm: "Confirm", confirming: "Confirming…", resend: "Send a new code", resent: "A new code is on its way.", wait: (s) => `New code possible in ${s} s`, wrongEmail: "Wrong email? Go back",
   },
 };
-const COUNTRIES = [
-  ["China", "中国"], ["Hong Kong", "中国香港"], ["Taiwan", "中国台湾"], ["Japan", "日本"], ["South Korea", "韩国"], ["Thailand", "泰国"], ["Malaysia", "马来西亚"],
-  ["India", "印度"], ["Turkey", "土耳其"], ["United Arab Emirates", "阿联酋"], ["Saudi Arabia", "沙特阿拉伯"], ["Jordan", "约旦"], ["Egypt", "埃及"],
-  ["Germany", "德国"], ["Italy", "意大利"], ["Spain", "西班牙"], ["France", "法国"], ["Poland", "波兰"], ["United Kingdom", "英国"], ["United States", "美国"], ["Other", "其他"],
+// patch-supplier-countries: every country and territory (ISO 3166). The English name is what is saved; the Chinese name comes from the
+// browser (Intl.DisplayNames). The usual supplier countries are listed first.
+const COUNTRY_LIST = [
+  ["AF","Afghanistan"],["AX","Åland Islands"],["AL","Albania"],["DZ","Algeria"],["AS","American Samoa"],["AD","Andorra"],["AO","Angola"],["AI","Anguilla"],["AQ","Antarctica"],["AG","Antigua and Barbuda"],
+  ["AR","Argentina"],["AM","Armenia"],["AW","Aruba"],["AU","Australia"],["AT","Austria"],["AZ","Azerbaijan"],["BS","Bahamas"],["BH","Bahrain"],["BD","Bangladesh"],["BB","Barbados"],
+  ["BY","Belarus"],["BE","Belgium"],["BZ","Belize"],["BJ","Benin"],["BM","Bermuda"],["BT","Bhutan"],["BO","Bolivia"],["BQ","Caribbean Netherlands"],["BA","Bosnia and Herzegovina"],["BW","Botswana"],
+  ["BV","Bouvet Island"],["BR","Brazil"],["IO","British Indian Ocean Territory"],["BN","Brunei"],["BG","Bulgaria"],["BF","Burkina Faso"],["BI","Burundi"],["CV","Cape Verde"],["KH","Cambodia"],["CM","Cameroon"],
+  ["CA","Canada"],["KY","Cayman Islands"],["CF","Central African Republic"],["TD","Chad"],["CL","Chile"],["CN","China"],["CX","Christmas Island"],["CC","Cocos (Keeling) Islands"],["CO","Colombia"],["KM","Comoros"],
+  ["CG","Congo"],["CD","DR Congo"],["CK","Cook Islands"],["CR","Costa Rica"],["CI","Côte d'Ivoire"],["HR","Croatia"],["CU","Cuba"],["CW","Curaçao"],["CY","Cyprus"],["CZ","Czech Republic"],
+  ["DK","Denmark"],["DJ","Djibouti"],["DM","Dominica"],["DO","Dominican Republic"],["EC","Ecuador"],["EG","Egypt"],["SV","El Salvador"],["GQ","Equatorial Guinea"],["ER","Eritrea"],["EE","Estonia"],
+  ["SZ","Eswatini"],["ET","Ethiopia"],["FK","Falkland Islands"],["FO","Faroe Islands"],["FJ","Fiji"],["FI","Finland"],["FR","France"],["GF","French Guiana"],["PF","French Polynesia"],["TF","French Southern Territories"],
+  ["GA","Gabon"],["GM","Gambia"],["GE","Georgia"],["DE","Germany"],["GH","Ghana"],["GI","Gibraltar"],["GR","Greece"],["GL","Greenland"],["GD","Grenada"],["GP","Guadeloupe"],
+  ["GU","Guam"],["GT","Guatemala"],["GG","Guernsey"],["GN","Guinea"],["GW","Guinea-Bissau"],["GY","Guyana"],["HT","Haiti"],["HM","Heard and McDonald Islands"],["VA","Vatican City"],["HN","Honduras"],
+  ["HK","Hong Kong"],["HU","Hungary"],["IS","Iceland"],["IN","India"],["ID","Indonesia"],["IR","Iran"],["IQ","Iraq"],["IE","Ireland"],["IM","Isle of Man"],["IL","Israel"],
+  ["IT","Italy"],["JM","Jamaica"],["JP","Japan"],["JE","Jersey"],["JO","Jordan"],["KZ","Kazakhstan"],["KE","Kenya"],["KI","Kiribati"],["KP","North Korea"],["KR","South Korea"],
+  ["XK","Kosovo"],["KW","Kuwait"],["KG","Kyrgyzstan"],["LA","Laos"],["LV","Latvia"],["LB","Lebanon"],["LS","Lesotho"],["LR","Liberia"],["LY","Libya"],["LI","Liechtenstein"],
+  ["LT","Lithuania"],["LU","Luxembourg"],["MO","Macau"],["MG","Madagascar"],["MW","Malawi"],["MY","Malaysia"],["MV","Maldives"],["ML","Mali"],["MT","Malta"],["MH","Marshall Islands"],
+  ["MQ","Martinique"],["MR","Mauritania"],["MU","Mauritius"],["YT","Mayotte"],["MX","Mexico"],["FM","Micronesia"],["MD","Moldova"],["MC","Monaco"],["MN","Mongolia"],["ME","Montenegro"],
+  ["MS","Montserrat"],["MA","Morocco"],["MZ","Mozambique"],["MM","Myanmar"],["NA","Namibia"],["NR","Nauru"],["NP","Nepal"],["NL","Netherlands"],["NC","New Caledonia"],["NZ","New Zealand"],
+  ["NI","Nicaragua"],["NE","Niger"],["NG","Nigeria"],["NU","Niue"],["NF","Norfolk Island"],["MK","North Macedonia"],["MP","Northern Mariana Islands"],["NO","Norway"],["OM","Oman"],["PK","Pakistan"],
+  ["PW","Palau"],["PS","Palestine"],["PA","Panama"],["PG","Papua New Guinea"],["PY","Paraguay"],["PE","Peru"],["PH","Philippines"],["PN","Pitcairn Islands"],["PL","Poland"],["PT","Portugal"],
+  ["PR","Puerto Rico"],["QA","Qatar"],["RE","Réunion"],["RO","Romania"],["RU","Russia"],["RW","Rwanda"],["BL","Saint Barthélemy"],["SH","Saint Helena"],["KN","Saint Kitts and Nevis"],["LC","Saint Lucia"],
+  ["MF","Saint Martin"],["PM","Saint Pierre and Miquelon"],["VC","Saint Vincent and the Grenadines"],["WS","Samoa"],["SM","San Marino"],["ST","São Tomé and Príncipe"],["SA","Saudi Arabia"],["SN","Senegal"],["RS","Serbia"],["SC","Seychelles"],
+  ["SL","Sierra Leone"],["SG","Singapore"],["SX","Sint Maarten"],["SK","Slovakia"],["SI","Slovenia"],["SB","Solomon Islands"],["SO","Somalia"],["ZA","South Africa"],["GS","South Georgia and South Sandwich Islands"],["SS","South Sudan"],
+  ["ES","Spain"],["LK","Sri Lanka"],["SD","Sudan"],["SR","Suriname"],["SJ","Svalbard and Jan Mayen"],["SE","Sweden"],["CH","Switzerland"],["SY","Syria"],["TW","Taiwan"],["TJ","Tajikistan"],
+  ["TZ","Tanzania"],["TH","Thailand"],["TL","Timor-Leste"],["TG","Togo"],["TK","Tokelau"],["TO","Tonga"],["TT","Trinidad and Tobago"],["TN","Tunisia"],["TR","Turkey"],["TM","Turkmenistan"],
+  ["TC","Turks and Caicos Islands"],["TV","Tuvalu"],["UG","Uganda"],["UA","Ukraine"],["AE","United Arab Emirates"],["GB","United Kingdom"],["US","United States"],["UM","U.S. Outlying Islands"],["UY","Uruguay"],["UZ","Uzbekistan"],
+  ["VU","Vanuatu"],["VE","Venezuela"],["VN","Vietnam"],["VG","British Virgin Islands"],["VI","U.S. Virgin Islands"],["WF","Wallis and Futuna"],["EH","Western Sahara"],["YE","Yemen"],["ZM","Zambia"],["ZW","Zimbabwe"],
 ];
+const COMMON_COUNTRIES = ["CN", "HK", "TW", "JP", "KR", "TH", "MY", "IN", "TR", "AE", "SA", "JO", "DE", "IT", "US"];
+/** [{ en, label }] in the chosen language: the common ones first, then all the others in alphabetical order. */
+function countryOptions(lang) {
+  let zhName = null;
+  const ZH = { HK: "中国香港", MO: "中国澳门", TW: "中国台湾" };
+  try { const dn = new Intl.DisplayNames(["zh-Hans"], { type: "region" }); zhName = (code) => ZH[code] || dn.of(code); } catch { /* an old browser: English only */ }
+  const label = ([code, en]) => (lang === "zh" && zhName ? `${zhName(code)} ${en}` : en);
+  const byCode = new Map(COUNTRY_LIST.map((c) => [c[0], c]));
+  const common = COMMON_COUNTRIES.map((code) => byCode.get(code)).map((c) => ({ en: c[1], label: label(c) }));
+  const rest = COUNTRY_LIST.filter((c) => !COMMON_COUNTRIES.includes(c[0])).map((c) => ({ en: c[1], label: label(c), key: lang === "zh" && zhName ? zhName(c[0]) : c[1] }))
+    .sort((a, b) => a.key.localeCompare(b.key, lang === "zh" ? "zh-Hans-u-co-pinyin" : "en"));
+  return { common, rest };
+}
 const S = {
   page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", padding: 16 },
   card: { width: 420, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 28, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },
@@ -56,6 +93,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
   const [form, setForm] = useState({ companyName: "", country: "", contactName: "", email: startWithCode?.email || "", phone: "", password: startWithCode?.password || "", password2: "", agree: false });
   const [step, setStep] = useState(startWithCode ? "code" : "form");
+  const countries = useMemo(() => countryOptions(lang), [lang]);      // patch-supplier-countries
   const [minutes, setMinutes] = useState(30);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +175,12 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
         <label style={S.label} htmlFor="su-country">{c.country}</label>
         <select id="su-country" required value={form.country} onChange={set("country")} style={S.input}>
           <option value="">{c.choose}</option>
-          {COUNTRIES.map(([en, zh]) => <option key={en} value={en}>{lang === "zh" ? `${zh} ${en}` : en}</option>)}
+          <optgroup label={lang === "zh" ? "常用" : "Common"}>
+            {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+          </optgroup>
+          <optgroup label={lang === "zh" ? "全部国家和地区" : "All countries and regions"}>
+            {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+          </optgroup>
         </select>
         <label style={S.label} htmlFor="su-contact">{c.contact}</label>
         <input id="su-contact" required value={form.contactName} onChange={set("contactName")} style={S.input} autoComplete="name" />
