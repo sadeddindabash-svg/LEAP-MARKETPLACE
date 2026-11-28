@@ -1,6 +1,7 @@
 # LEAP marketplace -- Caddy (https certificates are obtained and renewed by itself).
 # Copy to /etc/caddy/Caddyfile, then: sudo systemctl reload caddy
-# Phase 3 (closed beta): every site except the API asks for a user name ("beta") and a password. Put the HASH of the password below:
+# Phase 3 (closed beta): the storefront (beta.) and admin ask for a user name ("beta") and a password; the API, supplier and hub portals
+# do not (their own accounts with two-step sign-in). Put the HASH of the password below:
 #   make the hash with:   caddy hash-password --plaintext 'a-long-password'
 # At the switch (phase 7): the www / root block at the bottom is turned on and the beta password removed.
 {
@@ -34,6 +35,16 @@
 	file_server
 }
 
+# patch-portals-open: the same, without the beta password (supplier and hub staff sign in with their own account and two-step sign-in)
+(portal_open) {
+	import security
+	header X-Robots-Tag "noindex, nofollow"
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} /index.html
+	file_server
+}
+
 # the API (no beta password: the app and the portals call it; it has its own sign-in, limits and logs)
 api.leapautoparts.com {
 	import security
@@ -56,11 +67,11 @@ admin.leapautoparts.com {
 }
 supplier.leapautoparts.com {
 	root * /srv/leap/app/apps/supplier-portal/dist
-	import portal
+	import portal_open
 }
 hub.leapautoparts.com {
 	root * /srv/leap/app/apps/hub-portal/dist
-	import portal
+	import portal_open
 }
 
 # PHASE 7 ONLY (the switch): uncomment, point www and the root domain to this server, reload.

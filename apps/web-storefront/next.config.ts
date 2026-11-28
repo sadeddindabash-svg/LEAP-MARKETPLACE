@@ -15,8 +15,20 @@ const securityHeaders = [
   ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
 ];
 
+// patch-image-sizes: the shop's pictures (the API's /uploads/...) are resized by Next.js to the size each place shows them (a 96 px brand
+// tile gets a ~5 KB WebP, not the whole photo) and kept for a year (an uploaded file never changes: new photo = new name).
+// On a PC with the API on localhost Next.js may not fetch from a local address, so there the pictures are shown as they are, as before.
+const apiBase = (() => { try { return new URL(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000"); } catch { return new URL("http://localhost:4000"); } })();
+const localApi = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/.test(apiBase.hostname);
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  images: {
+    unoptimized: localApi,
+    remotePatterns: [{ protocol: apiBase.protocol === "http:" ? "http" : "https", hostname: apiBase.hostname, port: apiBase.port, pathname: "/uploads/**" }],
+    formats: ["image/webp"],
+    minimumCacheTTL: 31536000,
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

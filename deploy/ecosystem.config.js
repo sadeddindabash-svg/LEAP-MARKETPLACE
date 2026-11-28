@@ -20,7 +20,7 @@ module.exports = {
       cwd: '/srv/leap/app/apps/web-storefront',
       script: 'node_modules/next/dist/bin/next',
       args: 'start -p 3000 -H 127.0.0.1',
-      env: { NODE_ENV: 'production' },
+      env: { NODE_ENV: 'production', NEXT_PUBLIC_API_BASE_URL: 'https://api.leapautoparts.com' },      // patch-image-sizes: next.config.ts reads it at start too
       instances: 1,
       max_memory_restart: '1200M',
       out_file: '/var/log/leap/storefront.out.log',
