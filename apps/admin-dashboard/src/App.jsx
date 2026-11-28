@@ -23,6 +23,7 @@ import LegalPagesSection from "./LegalPagesSection";
 import { PlateChip, Badge, Stars, KpiCard, Card, Th, Td, ConfirmDialog, EditDialog, EnlargeablePhoto } from "./components/ui";
 import FitmentSummary from "./FitmentSummary";
 import SupplierVerificationCard, { TrustBadge } from "./SupplierVerificationCard";      // patch-supplier-verification
+import SupplierApplications from "./SupplierApplications";      // patch-supplier-applications
 import FreeShippingSection from "./FreeShippingSection";
 import VehicleVersionsPage from "./VehicleVersionsPage";      // patch-vehicle-data-redesign: a year's versions are their own page now (was VersionsPanel under each year)
 import VehicleImportPanel from "./VehicleImportPanel";
@@ -2606,87 +2607,10 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading suppliers…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load suppliers: {errorMessage}</div></Card>}
 
-        {/* waiting for verification: one card each, with what they have sent and the decision buttons */}
-        {loadState === "ready" && pendingShown.length > 0 && (supplierFilter === "all" || supplierFilter === "pending" || supplierFilter === "more_info") && (
-          <section aria-label="Waiting for verification" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>Waiting for verification</span>
-              <Badge label={`${pendingShown.length} waiting`} color={C.amber} bg={C.amberBg} />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16 }}>
-              {pendingShown.map((s) => (
-                <div key={s.id} data-testid={`supplier-card-${s.id}`} style={{ background: C.card, border: `1px solid ${C.signal}`, borderRadius: 14, boxShadow: SHADOW.card, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                  <div style={{ height: 4, background: C.signal }} />
-                  <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
-                    <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                      <span aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 12, background: C.navy, color: C.signal, display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{initialsOf(s.name)}</span>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <button type="button" onClick={() => onOpenSupplier(s.id)} title="Open the supplier" style={{ ...body, display: "block", maxWidth: "100%", padding: 0, border: "none", background: "transparent", cursor: "pointer", textAlign: "left", fontSize: 15, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</button>
-                        <div style={{ ...body, fontSize: 12.5, color: C.muted }}>{[s.country, `applied ${new Date(s.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`].filter(Boolean).join(" · ")}</div>
-                      </div>
-                      {s.signupSource === "self" && <Badge label="Signed up" color={C.navy} bg="#EEF2F6" />}
-                    </div>
-                    {/* patch-supplier-signup: who to call, and what Leap last asked */}
-                    {(s.contactName || s.contactPhone) && <div style={{ ...body, fontSize: 12.5, color: C.ink }}>{[s.contactName, s.contactPhone].filter(Boolean).join(" · ")}</div>}
-                    {s.verificationStatus === "more_info" && (
-                      <div data-testid={`supplier-asked-${s.id}`} style={{ ...body, fontSize: 12.5, padding: "8px 10px", borderRadius: 10, background: C.amberBg, color: C.amberInk }}>
-                        <b>More info asked{s.reviewedAt ? ` ${new Date(s.reviewedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}:</b> <span style={{ whiteSpace: "pre-wrap" }}>{s.reviewMessage}</span>
-                        <div style={{ marginTop: 4, color: C.muted }}>Waiting for the supplier; it comes back here as “Pending review” when they send their details.</div>
-                      </div>
-                    )}
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {check(Boolean(s.contactEmail), "Contact email", "No contact email")}
-                      {check(Boolean(s.country), "Country set", "No country")}
-                      {s.hasPayoutMethod !== undefined && check(Boolean(s.hasPayoutMethod), "Bank account", "No bank account")}
-                    </div>
-                    {s.verification && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 10px", borderRadius: 10, background: s.verification.sent === s.verification.required ? C.gaugeBg : C.amberBg }}>
-                        <span style={{ ...body, fontSize: 12.5, fontWeight: 800, color: s.verification.sent === s.verification.required ? C.gaugeInk : C.amberInk }}>Documents: {s.verification.sent} of {s.verification.required} sent</span>
-                        <TrustBadge trust={s.verification.trust} small />
-                      </div>
-                    )}
-                    <div style={{ ...body, fontSize: 12.5, color: C.muted }}>{s.listingCount === 1 ? "1 product drafted" : `${s.listingCount.toLocaleString()} products drafted`}{s.contactEmail ? ` · ${s.contactEmail}` : ""}</div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button type="button" disabled={actioningId === s.id} onClick={() => handleVerify(s.id, "verified")}
-                        style={{ ...body, flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, height: 38, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 800, cursor: actioningId === s.id ? "default" : "pointer", opacity: actioningId === s.id ? 0.5 : 1, boxShadow: SHADOW.goldRaised }}>
-                        <Check size={14} />Approve
-                      </button>
-                      <button type="button" disabled={actioningId === s.id} onClick={() => setDecision({ id: s.id, status: "more_info", text: "" })}
-                        style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 12px", borderRadius: 10, border: `1px solid ${C.signal}`, background: decision && decision.id === s.id && decision.status === "more_info" ? C.goldTint : C.card, color: C.amberInk, fontSize: 13, fontWeight: 700, cursor: actioningId === s.id ? "default" : "pointer", opacity: actioningId === s.id ? 0.5 : 1 }}>
-                        Ask for more info
-                      </button>
-                      <button type="button" disabled={actioningId === s.id} onClick={() => setDecision({ id: s.id, status: "rejected", text: "" })}
-                        style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.lineStrong}`, background: decision && decision.id === s.id && decision.status === "rejected" ? C.redBg : C.card, color: C.redInk, fontSize: 13, fontWeight: 700, cursor: actioningId === s.id ? "default" : "pointer", opacity: actioningId === s.id ? 0.5 : 1 }}>
-                        <X size={14} />Reject
-                      </button>
-                      <button type="button" onClick={() => onOpenSupplier(s.id)} aria-label={`Open ${s.name}`}
-                        style={{ ...body, display: "inline-flex", alignItems: "center", height: 38, padding: "0 12px", borderRadius: 10, border: `1px solid ${C.lineStrong}`, background: C.card, color: C.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                        Open
-                      </button>
-                    </div>
-                    {/* patch-supplier-signup: the message to the supplier (sent in the portal and by email); required to ask for more info */}
-                    {decision && decision.id === s.id && (
-                      <div data-testid={`supplier-decision-${s.id}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <textarea value={decision.text} onChange={(e) => setDecision({ ...decision, text: e.target.value })} rows={3} autoFocus maxLength={2000}
-                          aria-label="Message to the supplier"
-                          placeholder={decision.status === "more_info" ? "What the supplier needs to send (e.g. a clearer business licence photo)…" : "Why it is not approved (optional, the supplier sees it)…"}
-                          style={{ ...body, fontSize: 13, padding: "8px 10px", borderRadius: 10, border: `1px solid ${C.lineStrong}`, resize: "vertical" }} />
-                        <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{decision.status === "rejected" ? "Rejecting takes this supplier's products off sale. " : ""}The supplier is told in the portal and by email (Chinese and English).</div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button type="button" disabled={actioningId === s.id || (decision.status === "more_info" && !decision.text.trim())}
-                            onClick={() => handleVerify(s.id, decision.status, decision.text.trim())}
-                            style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: "none", background: decision.status === "rejected" ? C.red : C.navy, color: "#fff", fontSize: 13, fontWeight: 800, cursor: "pointer", opacity: actioningId === s.id || (decision.status === "more_info" && !decision.text.trim()) ? 0.5 : 1 }}>
-                            {decision.status === "rejected" ? "Reject the supplier" : "Send the request"}
-                          </button>
-                          <button type="button" onClick={() => setDecision(null)} style={{ ...body, height: 34, padding: "0 12px", borderRadius: 10, border: `1px solid ${C.lineStrong}`, background: C.card, color: C.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+        {/* patch-supplier-applications: the applications as a table with a side panel (was one card each) */}
+        {loadState === "ready" && (supplierFilter === "pending" || supplierFilter === "more_info" || (supplierFilter === "all" && pendingShown.length > 0)) && (
+          <SupplierApplications suppliers={suppliers.filter(matches)} startTab={supplierFilter === "more_info" ? "more_info" : "ready"}
+            actioningId={actioningId} onDecide={handleVerify} onOpenSupplier={onOpenSupplier} />
         )}
 
         {loadState === "ready" && !(supplierFilter === "pending") && (
