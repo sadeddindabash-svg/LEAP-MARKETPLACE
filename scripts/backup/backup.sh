@@ -26,9 +26,9 @@ KEEP_DAYS="${KEEP_DAYS:-30}"
 for tool in pg_dump openssl tar sha256sum; do command -v "$tool" >/dev/null || { echo "$tool is not installed"; exit 1; }; done
 
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$BACKUP_DIR"
+WORK="$(mktemp -d "$BACKUP_DIR/.work-XXXXXX")"      # patch-backup-workdir: on disk; /tmp can be a small memory disk
+trap 'rm -rf "$WORK"' EXIT
 
 echo "[$(date -u +%FT%TZ)] backup $STAMP: database"
 pg_dump --format=custom --no-owner --no-privileges --dbname="$DATABASE_URL" --file="$WORK/database.dump"
