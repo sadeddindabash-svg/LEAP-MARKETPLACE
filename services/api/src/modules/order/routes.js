@@ -32,6 +32,7 @@ const { buildTrackingTimeline } = require('../tracking/liveTracking');
 const { buildSupplierLabelMap } = require('../shared/supplierAnonymize');
 const { logAdminAction } = require('../audit/helpers');
 const { recordOrderVehicles } = require('../orderVehicles/record');
+const card = require('../payment/cardOrders');      // patch-card-payments
 const { loadProofForShipment, loadAttemptsForShipment, buyerDeliveryInfo } = require('../deliveryProof/helpers');
 const { receiptItemsFor, receiptTitleFor } = require('./receiptHelpers');
 const { drawReceipt, receiptCurrency } = require('./receiptPdf');
@@ -89,7 +90,7 @@ async function nextOrderId(client) {
 
 // POST /order  { items: [{productId, quantity}], userId?, guestEmail?, address?, addressId? }
 router.post('/', optionalAuth, async (req, res, next) => {
-  const { items, userId, guestEmail, promoCode, address, addressId, waitForAllShipments, idempotencyKey, displayCurrency } = req.body || {};
+  const { items, userId, guestEmail, promoCode, address, addressId, waitForAllShipments, idempotencyKey, displayCurrency, paymentMethod } = req.body || {};
   // patch-security-fixes: an order placed for an account must come from that account's own sign-in (the app and the storefront send it).
   // Before, anyone who knew or guessed an account id could order in its name, with its saved address, loyalty discount and quotations.
   if (userId && (!req.user || req.user.sub !== userId)) {
@@ -151,6 +152,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
+    const cardPayment = await card.isCardChoice(client, paymentMethod);      // patch-card-payments: paid on Amazon's page before it goes to suppliers
 
     // Look up real cost + supplier + shipping data per product from the
     // catalog, rather than trusting client-supplied prices (never trust
@@ -377,27 +379,22 @@ router.post('/', optionalAuth, async (req, res, next) => {
       (bySupplier[supplierId] ||= []).push(item);
     }
 
-    const supplierSubOrders = [];
-    for (const [supplierId, supplierItems] of Object.entries(bySupplier)) {
-      const { rows: subOrderRows } = await client.query(
-        `INSERT INTO supplier_sub_orders (order_id, supplier_id, status) VALUES ($1, $2, 'pending') RETURNING id`,
-        [orderId, supplierId]
-      );
-      const subOrderId = subOrderRows[0].id;
-
-      const lineItems = [];
-      for (const item of supplierItems) {
-        await client.query(
-          `INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny, shipping_planned_usd, quotation_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [subOrderId, item.productId, item.quantity, buyerUnitPrices[item.productId], supplierUnitPriceCny(productById[item.productId]), shippingPlannedUnitUsd[item.productId] ?? null, quotationOf[item.productId] || null]
-        );
-        lineItems.push({ productId: item.productId, quantity: item.quantity });
-      }
-      supplierSubOrders.push({ subOrderId, supplierId, status: 'pending', items: lineItems });
-    }
+    // patch-card-payments: each supplier's lines. A card order keeps them until Amazon confirms the payment (payment/cardOrders.js):
+    // no supplier sees it, no answer timer starts. Any other order gets its parts now, exactly as before.
+    const lineGroups = Object.entries(bySupplier).map(([supplierId, supplierItems]) => ({
+      supplierId,
+      items: supplierItems.map((item) => ({
+        productId: item.productId, quantity: item.quantity, unitPrice: buyerUnitPrices[item.productId],
+        supplierUnitPriceCny: supplierUnitPriceCny(productById[item.productId]), shippingPlannedUsd: shippingPlannedUnitUsd[item.productId] ?? null,
+        quotationId: quotationOf[item.productId] || null,
+      })),
+    }));
+    const supplierSubOrders = cardPayment ? [] : await card.insertSubOrders(client, orderId, lineGroups);
+    if (cardPayment) await card.holdForPayment(client, orderId, lineGroups, paymentMethod);
 
     // Which car each part is for, read from the buyer's My Garage (the buyer does nothing new). It can never stop an order: see orderVehicles/record.js.
-    await recordOrderVehicles(client, { orderId, userId: userId || null });
+    // (a card order: when it is paid)
+    if (!cardPayment) await recordOrderVehicles(client, { orderId, userId: userId || null });
 
     await client.query('COMMIT');
     // the held prices: the event, the buyer's "you saved" message (best-effort, never blocks the order)
@@ -416,7 +413,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
     // real second. Awaited here, before the response, so a real
     // client checking immediately afterward sees correct, already-
     // credited data every time.
-    try {
+    if (!cardPayment) try {      // patch-card-payments: a card order counts once it is paid
       await checkAndGrantReferralReward(userId || null);
     } catch (err) {
       // Logged, not fatal -- the order itself is real and already
@@ -435,7 +432,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
     // reason the referral-reward check above is: a real buyer
     // checking "My Requests" immediately after placing this real
     // order should see it as ordered right away, not stale.
-    try {
+    if (!cardPayment) try {      // patch-card-payments: once paid
       const orderedProductIds = items.map((i) => i.productId);
       await db.query(
         `UPDATE quote_requests SET status = 'ordered'
@@ -470,7 +467,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
       userId: userId || null,
       guestEmail: guestEmail || null,
       isGuestOrder: !userId,
-      status: 'to_ship',
+      status: cardPayment ? 'to_pay' : 'to_ship',
+      ...(cardPayment ? { payment: { method: 'card', status: 'awaiting', minutes: card.MINUTES() } } : {}),      // patch-card-payments
       subtotal,
       discountAmount: discountUsd,
       shippingFee,
@@ -520,7 +518,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       // commit pattern as the referral check above: never blocks or rolls
       // back the real order that already succeeded. Real product names
       // fetched fresh here since the earlier SELECT never needed them.
-      try {
+      if (!cardPayment) try {      // patch-card-payments: a card order's confirmation is sent once it is paid
         let recipientEmail = guestEmail || null;
         let recipientName = null;
         if (userId) {
@@ -765,6 +763,9 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       address,
       addressEnglish, // the same address in English letters, for the inspection hub (migration 094); source 'auto' = not yet confirmed by anyone
       supplierSubOrders,
+      // patch-card-payments: how the order is paid, and (until it is) its lines
+      payment: card.paymentSummary(order, (await db.query('SELECT * FROM payment_transactions WHERE order_id = $1 ORDER BY id DESC LIMIT 1', [order.id])).rows[0]),
+      pendingItems: order.payment_status === 'awaiting' ? await card.pendingItems(order) : [],
     });
   } catch (err) {
     next(err);
@@ -821,6 +822,7 @@ async function computeDisplayStatus(orderId) {
   );
   // An order that is OVER for good: cancelled, or every one of its parts is (for example the only supplier refused it and nobody else could supply it). It has no shipment, so without this it fell through to "to_ship".
   const { rows: orderRows } = await db.query('SELECT status FROM orders WHERE id = $1', [orderId]);
+  if (orderRows[0]?.status === 'to_pay') return 'to_pay';      // patch-card-payments: waiting for the card payment
   if (orderRows[0]?.status === 'cancelled' || (subOrders.length > 0 && subOrders.every((so) => so.status === 'cancelled'))) return 'cancelled';
   const { rows: returnCases } = await db.query('SELECT id FROM return_cases WHERE order_id = $1 LIMIT 1', [orderId]);
 
@@ -1061,8 +1063,9 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         currencyCode: o.currency_code,
         placedAt: o.placed_at,
         // the order card: how many parts (lines and pieces) and up to 3 photos
-        lineCount: (partsByOrder[o.id] || {}).lineCount || 0,
-        itemCount: (partsByOrder[o.id] || {}).itemCount || 0,
+        lineCount: (partsByOrder[o.id] || {}).lineCount || (Array.isArray(o.pending_lines) ? o.pending_lines.reduce((n, g) => n + (g.items || []).length, 0) : 0),
+        itemCount: (partsByOrder[o.id] || {}).itemCount || (Array.isArray(o.pending_lines) ? o.pending_lines.reduce((n, g) => n + (g.items || []).reduce((m, i) => m + (Number(i.quantity) || 0), 0), 0) : 0),
+        payment: card.paymentSummary(o, null),      // patch-card-payments
         photos: (partsByOrder[o.id] || {}).photos || [],
         supplierNames: isAdmin ? suppliers.map((s) => s.name) : suppliers.map((s) => labelMap.get(s.supplierId)),
         // 'replaced' / 'refunded' / 'closed' once every part is done and at least one ended through a hub-found fault (patch-orders-fault-done)

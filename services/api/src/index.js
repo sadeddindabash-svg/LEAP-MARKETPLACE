@@ -280,6 +280,7 @@ if (require.main === module) {
   require('./modules/discountHold/check').startScheduledDiscountHoldCheck();
   require('./modules/returns/reminders').startScheduledReturnReminders();      // a supplier who has not answered a return in 48 hours (every 30 minutes)      // discount ended / ends soon / hold ended (every 15 minutes)
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6
+  require('./modules/payment/cardOrders').startScheduledCardPaymentCheck();      // patch-card-payments: unpaid card orders (every minute)
 }
 
 module.exports = app;

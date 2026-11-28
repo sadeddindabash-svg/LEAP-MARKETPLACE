@@ -126,6 +126,10 @@ router.post('/intent', requirePaymentsOnline, async (req, res) => {
   }
 
   if (provider === 'amazon_payment_services') {
+    // patch-card-payments: an Amazon payment always starts from an order: POST /payment/aps/start { orderId }
+    return res.status(410).json({ error: 'Use POST /payment/aps/start with the order id.', code: 'use_order_payment' });
+  }
+  if (provider === 'amazon_payment_services_old') {
     if (!(await aps.isConfigured())) {
       return res.status(503).json({
         error: 'Amazon Payment Services is not configured. Set it up in the admin portal\'s Payment Providers page.',
@@ -183,5 +187,8 @@ router.post('/paypal/capture/:orderId', requirePaymentsOnline, async (req, res) 
     return res.status(502).json({ error: `PayPal capture error: ${err.message}` });
   }
 });
+
+// patch-card-payments: Amazon Payment Services hosted checkout, tied to an order (payment/apsRoutes.js)
+router.use('/aps', require('./apsRoutes'));
 
 module.exports = router;

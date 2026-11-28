@@ -11,7 +11,7 @@ const db = require('../../../db/pool');
 async function getLifetimeSpend(buyerId) {
   if (!buyerId) return 0;
   const { rows } = await db.query(
-    `SELECT COALESCE(SUM(total), 0) AS lifetime_spend FROM orders WHERE buyer_id = $1 AND status != 'cancelled'`,
+    `SELECT COALESCE(SUM(total), 0) AS lifetime_spend FROM orders WHERE buyer_id = $1 AND status NOT IN ('cancelled', 'to_pay')`,
     [buyerId]
   );
   return Number(rows[0].lifetime_spend);

@@ -61,15 +61,8 @@ async function paypalRefund(tx, amount) {
   return { ok: ['COMPLETED', 'PENDING'].includes(refund?.status), reference: refund?.id || null, error: refund?.status ? `PayPal answered ${refund.status}.` : 'PayPal did not answer.' };
 }
 
-async function apsRefund(tx, amount) {
-  const creds = await getProviderCredentials('amazon_payment_services');
-  if (!creds?.merchantIdentifier || !creds?.accessCode || !creds?.shaRequestPhrase || !creds?.apiBaseUrl) return { ok: false, error: 'Amazon Payment Services is not fully set up in Payment Providers.' };
-  const { amount: minor } = toGatewayAmount(amount, tx.currency_code);
-  const params = { command: 'REFUND', access_code: creds.accessCode, merchant_identifier: creds.merchantIdentifier, merchant_reference: tx.gateway_reference, amount: String(minor), currency: tx.currency_code.toUpperCase(), language: 'en' };
-  const response = await timeoutFetch(`${creds.apiBaseUrl}/FortAPI/paymentApi`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...params, signature: aps.buildSignature(params, creds.shaRequestPhrase) }) });
-  const data = await response.json();
-  const ok = String(data.status) === '06' || /success/i.test(String(data.response_message || ''));      // APS: status 06 = refund success
-  return { ok, reference: data.fort_id || null, error: ok ? null : `Amazon Payment Services: ${data.response_message || data.status || 'no answer'}` };
+async function apsRefund(tx, amount) {      // patch-card-payments
+  return aps.refund({ merchantReference: tx.merchant_reference || tx.gateway_reference, amount, currency: String(tx.currency_code).toUpperCase() });
 }
 
 // patch-race-fixes: `key` names what is refunded ('sub:<id>' a cancelled part, 'return:<id>' a return). It is claimed in refund_claims
