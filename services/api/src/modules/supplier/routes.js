@@ -15,6 +15,7 @@ const { validateReturnAddress, getReturnAddress, saveReturnAddress } = require('
 const messages = require('../notifications/messages');
 const { notifyRestock } = require('../restockAlerts/notify');
 const verification = require('../supplierVerification/helpers');      // patch-supplier-verification (migration 152)
+const { sendTransactionalEmail } = require('../email/client');      // patch-supplier-signup
 
 /**
  * Supplier module — SUP-001–003 (onboarding/verification) from the
@@ -35,6 +36,12 @@ function toSupplierDto(row) {
     countryAr: row.country_ar,
     contactEmail: row.contact_email,
     verificationStatus: row.verification_status,
+    // patch-supplier-signup (migration 160): the application
+    contactName: row.contact_name || null,
+    contactPhone: row.contact_phone || null,
+    signupSource: row.signup_source || null,
+    reviewMessage: row.review_message || null,
+    reviewedAt: row.reviewed_at || null,
     listingCount: Number(row.listing_count) || 0,
     createdAt: row.created_at,
     // the admin's verification card: has the supplier entered where to be paid (only on the list, which asks for it)
@@ -83,24 +90,75 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('suppliers'
 // severe bug that would have broken every supplier's own profile
 // fetch. Caught before ever running this, not after.
 
-// PATCH /supplier/:id/verify  { status: 'verified' | 'rejected' }
+// PATCH /supplier/:id/verify  { status: 'verified' | 'more_info' | 'rejected', message? }
+// patch-supplier-signup: 'more_info' asks the supplier for more before deciding (the message says what, and is required); 'rejected' may
+// say why. The supplier is told in the portal and by email (Chinese and English). Rejecting takes the supplier's products off sale.
+const VERDICT = {
+  verified: {
+    zh: ['您的供应商账户已通过审核', '恭喜！Leap 已批准您的公司。每个商品审核通过后即会向买家展示。'],
+    en: ['Your supplier account is approved', 'Congratulations! Leap approved your company. Each of your products goes on sale once it is reviewed.'],
+  },
+  more_info: {
+    zh: ['Leap 需要更多资料', '为完成审核，Leap 需要您补充以下资料（请登录供应商门户补充）：'],
+    en: ['Leap needs more information', 'To finish reviewing your application, Leap needs the following (add it in the supplier portal):'],
+  },
+  rejected: {
+    zh: ['您的供应商申请未通过', '很抱歉，Leap 暂时无法批准您的供应商申请。'],
+    en: ['Your supplier application was not approved', 'Sorry, Leap cannot approve your supplier application at this time.'],
+  },
+};
+const CHINESE_SPEAKING = ['China', 'Hong Kong', 'Taiwan', 'Macau'];
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Tells the supplier's users (bell and email). Never throws: a failed notice must not undo the decision. */
+async function tellSupplierOfDecision(supplier, status, message) {
+  try {
+    const v = VERDICT[status];
+    const zhFirst = CHINESE_SPEAKING.includes(supplier.country);
+    const { rows: users } = await db.query("SELECT id, email FROM users WHERE supplier_id = $1 AND role = 'supplier' AND disabled_at IS NULL", [supplier.id]);
+    const title = zhFirst ? `${v.zh[0]} · ${v.en[0]}` : `${v.en[0]} · ${v.zh[0]}`;
+    const body = [v.zh[1], v.en[1], message ? `Leap: ${message}` : null].filter(Boolean).join(' | ');
+    const portal = process.env.SUPPLIER_PORTAL_URL || 'https://supplier.leapautoparts.com';
+    const block = (lang) => `<p><b>${escHtml(v[lang][0])}</b></p><p>${escHtml(v[lang][1])}</p>`;
+    const html = `<div style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:15px;line-height:1.6;color:#14171c">`
+      + (zhFirst ? block('zh') + block('en') : block('en') + block('zh'))
+      + (message ? `<p style="background:#f5f6f8;border-left:4px solid #f9b317;padding:10px 14px;white-space:pre-wrap">${escHtml(message)}</p>` : '')
+      + `<p><a href="${portal}" style="color:#0b3146;font-weight:bold">${portal}</a></p></div>`;
+    for (const u of users) {
+      try { await createNotification({ userId: u.id, type: 'supplier_verification', title, body }); } catch (err) { console.error('[supplier verification] notification failed (non-fatal):', err.message); }
+      await sendTransactionalEmail({ to: u.email, subject: title, html, text: `${title}\n\n${body}\n\n${portal}`, fallbackLogLabel: 'supplier-verification' });
+    }
+  } catch (err) {
+    console.error('[supplier verification] could not tell the supplier (non-fatal):', err.message);
+  }
+}
+
 router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
   try {
     const { status } = req.body || {};
-    if (!['verified', 'rejected'].includes(status)) {
-      return res.status(400).json({ error: "status must be 'verified' or 'rejected'" });
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 2000) : '';
+    if (!['verified', 'more_info', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: "status must be 'verified', 'more_info' or 'rejected'" });
     }
+    if (status === 'more_info' && !message) return res.status(400).json({ error: 'Write what the supplier needs to send.' });
     const { rows } = await db.query(
-      `UPDATE suppliers SET verification_status = $1 WHERE id = $2 RETURNING *`,
-      [status, req.params.id]
+      `UPDATE suppliers SET verification_status = $1, review_message = $3, reviewed_at = now() WHERE id = $2 RETURNING *`,
+      [status, req.params.id, status === 'verified' ? null : (message || null)]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
-    await logAdminAction(req, 'supplier_verification', 'supplier', req.params.id, { status, supplierName: rows[0].name });
+    let productsHidden = 0;
+    if (status === 'rejected') {
+      // not approved: nothing of this supplier stays on sale or waits for review
+      const hidden = await db.query(`UPDATE products SET status = 'inactive' WHERE supplier_id = $1 AND status IN ('active', 'translating') RETURNING id`, [req.params.id]);
+      productsHidden = hidden.rowCount;
+    }
+    await logAdminAction(req, 'supplier_verification', 'supplier', req.params.id, { status, supplierName: rows[0].name, ...(message ? { message } : {}), ...(productsHidden ? { productsHidden } : {}) });
     // Note: listingCount is intentionally omitted here (not re-joined) —
     // the client already has it from the list view and this response is
     // just confirming the status change, not a full record refresh.
-    const { id, name, country, contact_email, verification_status, created_at } = rows[0];
-    res.json({ id, name, country, contactEmail: contact_email, verificationStatus: verification_status, createdAt: created_at });
+    const { id, name, country, contact_email, verification_status, created_at, review_message, reviewed_at } = rows[0];
+    res.json({ id, name, country, contactEmail: contact_email, verificationStatus: verification_status, createdAt: created_at, reviewMessage: review_message, reviewedAt: reviewed_at, productsHidden });
+    tellSupplierOfDecision(rows[0], status, message);      // after answering: the email must not hold the admin up
   } catch (err) {
     next(err);
   }
@@ -234,6 +292,27 @@ router.get('/me', requireAuth, requireRole('supplier'), async (req, res, next) =
   }
 });
 
+// GET /supplier/me/application -- patch-supplier-signup: where the supplier's application stands (the banner in the portal until approved)
+router.get('/me/application', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT s.verification_status, s.review_message, s.reviewed_at, s.signup_source, s.agreement_version, u.email,
+         EXISTS (SELECT 1 FROM supplier_payout_methods m WHERE m.supplier_id = s.id) AS has_payout_method,
+         (SELECT COUNT(*)::int FROM products p WHERE p.supplier_id = s.id) AS product_count
+       FROM suppliers s JOIN users u ON u.id = $2 WHERE s.id = $1`, [req.user.supplierId, req.user.sub]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
+    const r = rows[0];
+    const docs = (await verification.summaries(req.user.supplierId)).get(req.user.supplierId) || null;
+    res.json({
+      status: r.verification_status, reviewMessage: r.review_message, reviewedAt: r.reviewed_at, signupSource: r.signup_source, agreementVersion: r.agreement_version,
+      email: r.email, hasPayoutMethod: r.has_payout_method, productCount: r.product_count,
+      documents: docs ? { sent: docs.sent, required: docs.required, missing: docs.missing } : null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /supplier/:id (admin) -- real gap closed: there was no way to
 // view a single specific supplier's real profile + real product
 // listings at all before this; the global search's supplier results
@@ -341,7 +420,10 @@ router.get('/me/verification', requireAuth, requireRole('supplier'), async (req,
 router.put('/me/verification', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const value = verification.validate(req.body);
-    res.json(await verification.saveForSupplier(req.user.supplierId, value));
+    const saved = await verification.saveForSupplier(req.user.supplierId, value);
+    // patch-supplier-signup: Leap had asked for more: the application is back in Leap's queue
+    await db.query(`UPDATE suppliers SET verification_status = 'pending' WHERE id = $1 AND verification_status = 'more_info'`, [req.user.supplierId]);
+    res.json(saved);
   } catch (err) {
     if (err instanceof verification.VerificationError) return res.status(400).json({ error: err.message });
     next(err);

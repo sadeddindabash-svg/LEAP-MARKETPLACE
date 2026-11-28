@@ -81,6 +81,20 @@ const RULES = [
   [/^Only the Leap Supplier account can fulfil a part request$/, () => "只有 Leap 供应商账户可以响应求购"],
   [/^bankName, accountNumber, and accountHolderName are all required\.?$/, () => "开户银行、账号和户名均为必填"],
   [/^country is required$/, () => "请填写国家"],
+  // patch-supplier-signup
+  [/^Please enter the company name\.$/, () => "请填写公司名称。"],
+  [/^Please choose the country\.$/, () => "请选择国家/地区。"],
+  [/^Please enter a contact name\.$/, () => "请填写联系人。"],
+  [/^Please enter a valid email address\.$/, () => "请输入有效的邮箱地址。"],
+  [/^The password needs at least 12 characters\.$/, () => "密码至少需要 12 个字符。"],
+  [/^Please accept the Supplier Agreement\.$/, () => "请先同意《供应商协议》。"],
+  [/^This email is already registered\./, () => "该邮箱已注册。请直接登录，或使用“忘记密码”。"],
+  [/^This code is not right/, () => "验证码不正确。"],
+  [/^This code has expired/, () => "验证码已过期，请重新获取。"],
+  [/^Too many wrong codes/, () => "错误次数过多，请重新获取验证码。"],
+  [/^Please wait a minute before asking for a new code\.$/, () => "请等待一分钟后再重新发送。"],
+  [/^Please confirm your email first/, () => "请先验证邮箱：输入我们发送给您的验证码。"],
+  [/^Too many (.+) attempts|^Too many requests/i, () => "尝试次数过多，请稍后再试。"],
 ];
 
 /** A message in the current language: the Chinese one when the portal is in Chinese, the server's words otherwise. */

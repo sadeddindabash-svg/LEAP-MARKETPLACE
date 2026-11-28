@@ -877,6 +877,11 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     // A reject says why: the reasons the admin ticked (and an optional note), shown to the supplier (migration 118).
     const rejection = action === 'reject' ? validateRejection(rejectionReasons, rejectionNote) : null;
     if (rejection?.error) return res.status(400).json({ error: rejection.error });
+    // patch-supplier-signup: a product goes on sale only once Leap has approved its supplier
+    if (action === 'approve') {
+      const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [req.params.id]);
+      if (owner && owner.verification_status !== 'verified') return res.status(409).json({ error: `Approve the supplier ${owner.name} first (Suppliers page): its products go on sale once the supplier is approved.`, code: 'supplier_not_verified' });
+    }
     // Both required, not just English — the confirmed 40-country launch
     // list includes the entire GCC plus Jordan, real markets where
     // Arabic isn't optional. Reported together so an admin doesn't have
@@ -1025,6 +1030,10 @@ router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requir
         }
       }
       try {
+        if (action === 'approve') {      // patch-supplier-signup: on sale only once Leap has approved the supplier
+          const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [productId]);
+          if (owner && owner.verification_status !== 'verified') { results.push({ productId, success: false, error: `Approve the supplier ${owner.name} first (Suppliers page)` }); continue; }
+        }
         const newStatus = action === 'approve' ? 'active' : 'inactive';
         const { rows } = await db.query(
           `UPDATE products SET

@@ -24,7 +24,7 @@ export async function login(email, password) {
     body: JSON.stringify({ email, password }),
   });
   const data = await response.json();
-  if (!response.ok) throw apiError(data.error || "Login failed");
+  if (!response.ok) { const err = apiError(data.error || "Login failed"); err.code = data.code; throw err; }      // patch-supplier-signup: the code (email_not_verified)
   return data; // { token, user }
 }
 

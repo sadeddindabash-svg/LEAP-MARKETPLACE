@@ -17,7 +17,9 @@ const RULES = [
   ['POST', /^\/order\/?$/, 30, 60 * MIN, 'orders'],
   ['PATCH', /^\/cart\/[^/]+\/promo-code\/?$/, 20, 15 * MIN, 'promo code'],
   ['POST', /^\/(support|bug-reports)(\/.*)?$/, 20, 60 * MIN, 'messages'],
-  ['POST', /^\/payment\//, 20, 15 * MIN, 'payment'],
+  ['POST', /^\/payment\/(?!aps\/(notify|return)\/?$)/, 20, 15 * MIN, 'payment'],      // the card company's answers (aps/notify, aps/return) are never limited
+  ['POST', /^\/supplier-signup\/?$/, 5, 60 * MIN, 'supplier sign-up'],      // patch-supplier-signup
+  ['POST', /^\/supplier-signup\/(verify|resend)\/?$/, 20, 15 * MIN, 'email code'],
 ];
 // a guest looking up an order with its email (GET /order/:id?guestEmail=...)
 const GUEST_LOOKUP = { tries: 30, window: 15 * MIN, name: 'order lookup' };

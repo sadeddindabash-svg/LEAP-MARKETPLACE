@@ -4,6 +4,7 @@ import { Lock } from "lucide-react";
 import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
+import SignUp from "./SignUp";      // patch-supplier-signup
 
 const C = {
   ink: "#14171C",
@@ -24,6 +25,7 @@ const LOGIN_COPY = {
     login: "登录", loggingIn: "登录中…",
     restricted: "仅限已通过认证的 Leap 供应商使用。",
     wrongRole: "该账户没有供应商门户访问权限。",
+    newSupplier: "还没有账户？注册成为供应商", confirmed: "邮箱已验证，请登录。",
   },
   en: {
     subtitle: "Supplier portal login",
@@ -31,6 +33,7 @@ const LOGIN_COPY = {
     login: "Log in", loggingIn: "Logging in…",
     restricted: "Access is restricted to verified Leap suppliers.",
     wrongRole: "This account doesn't have supplier portal access.",
+    newSupplier: "New supplier? Create an account", confirmed: "Email confirmed. Please sign in.",
   },
 };
 
@@ -43,6 +46,8 @@ export default function LoginPage({ onLoginSuccess }) {
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [twoStep, setTwoStep] = useState(null);      // patch-portals-mfa: { userId, ticket } after the right password, when the code is needed
+  const [signUp, setSignUp] = useState(null);      // patch-supplier-signup: null | { codeFor: null | { email, password } }
+  const [note, setNote] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -59,10 +64,19 @@ export default function LoginPage({ onLoginSuccess }) {
       }
       onLoginSuccess(token, user);
     } catch (err) {
-      setError(err.message);
       setIsSubmitting(false);
+      if (err.code === "email_not_verified") { setSignUp({ codeFor: { email, password } }); return; }      // patch-supplier-signup
+      setError(err.message);
     }
   };
+
+  // patch-supplier-signup: the sign-up page (or only its email code step); back here with the email filled in once it is confirmed
+  if (signUp) {
+    return (
+      <SignUp startWithCode={signUp.codeFor} onSignedIn={onLoginSuccess}
+        onBack={(confirmedEmail) => { setSignUp(null); setError(null); setNote(confirmedEmail ? c.confirmed : null); if (confirmedEmail) { setEmail(confirmedEmail); setPassword(""); } }} />
+    );
+  }
 
   // patch-portals-mfa: the code step (same checks as a password-only sign-in once it succeeds)
   if (twoStep) {
@@ -133,7 +147,11 @@ export default function LoginPage({ onLoginSuccess }) {
           <Lock size={14} /> {isSubmitting ? c.loggingIn : c.login}
         </button>
 
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 16, textAlign: "center" }}>{c.restricted}</div>
+        {note && !error && <div style={{ background: "#E3F4EA", color: "#1E7A4F", fontSize: 12, padding: "8px 10px", borderRadius: 8, marginTop: 12 }}>{note}</div>}
+        <div style={{ marginTop: 16, textAlign: "center" }}>
+          <button type="button" data-testid="open-signup" onClick={() => { setError(null); setSignUp({ codeFor: null }); }} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0B3146", fontWeight: 700, fontSize: 13, textDecoration: "underline", fontFamily: "inherit" }}>{c.newSupplier}</button>
+        </div>
+        <div style={{ fontSize: 11, color: C.muted, marginTop: 12, textAlign: "center" }}>{c.restricted}</div>
       </form>
     </div>
   );

@@ -251,13 +251,14 @@ async function saveNotes(supplierId, notes, adminId) {
 }
 
 // For the Suppliers list: per supplier, how many required items were sent and the trust level. Map(supplierId -> summary).
-async function summaries() {
+async function summaries(onlySupplierId = null) {      // patch-supplier-signup: one supplier (its application banner), or all
   const { rows } = await db.query(
     `SELECT s.id, v.premises_type, v.license_photo_url, v.credit_code, v.latitude, v.address_text,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'outside') AS outside_n,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'inside') AS inside_n,
        ARRAY(SELECT c.item FROM supplier_verification_checks c WHERE c.supplier_id = s.id) AS checked
-     FROM suppliers s LEFT JOIN supplier_verification v ON v.supplier_id = s.id`);
+     FROM suppliers s LEFT JOIN supplier_verification v ON v.supplier_id = s.id
+     WHERE $1::text IS NULL OR s.id = $1`, [onlySupplierId]);
   const out = new Map();
   for (const r of rows) {
     const s = sentItems(r, { outside: new Array(r.outside_n).fill(1), inside: new Array(r.inside_n).fill(1) });

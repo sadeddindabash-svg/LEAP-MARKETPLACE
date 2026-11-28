@@ -114,7 +114,7 @@ router.post('/login', async (req, res, next) => {
       return res.status(400).json({ error: 'email and password are required' });
     }
 
-    const { rows } = await db.query('SELECT id, email, name, role, password_hash, supplier_id, hub_id, is_owner, two_factor_enabled, disabled_at, must_change_password FROM users WHERE lower(email) = $1', [email]);
+    const { rows } = await db.query('SELECT id, email, name, role, password_hash, supplier_id, hub_id, is_owner, two_factor_enabled, disabled_at, must_change_password, email_verified_at FROM users WHERE lower(email) = $1', [email]);
     // Deliberately identical error for "no such user" and "wrong password"
     // — do not reveal which one it was, that leaks whether an email is registered.
     const genericError = { error: 'Invalid email or password' };
@@ -133,6 +133,8 @@ router.post('/login', async (req, res, next) => {
     // been verified, so this message never reveals whether an email exists to
     // someone who doesn't know the password.
     if (user.disabled_at) return res.status(403).json(DISABLED_ACCOUNT_ERROR);
+    // patch-supplier-signup: a supplier that signed up by itself signs in once its email is confirmed (after the password, like above)
+    if (user.role === 'supplier' && !user.email_verified_at) return res.status(403).json({ error: 'Please confirm your email first: enter the code we sent you.', code: 'email_not_verified', email: user.email });
 
     // Real two-factor check (migration 051) -- when enabled, the real
     // password check above is only the FIRST real factor. Withholds

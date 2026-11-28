@@ -226,11 +226,11 @@ export function updateReturnCaseStatus(token, caseId, status) {
   return authedMutate("PATCH", `/returns/${caseId}`, token, { status });
 }
 
-export async function verifySupplier(token, supplierId, status) {
+export async function verifySupplier(token, supplierId, status, message) {      // patch-supplier-signup: status 'more_info', and a message to the supplier
   const response = await fetch(`${API_BASE_URL}/supplier/${supplierId}/verify`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(message ? { status, message } : { status }),
   });
   if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
   const data = await response.json();

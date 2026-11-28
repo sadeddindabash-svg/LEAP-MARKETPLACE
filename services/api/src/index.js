@@ -186,6 +186,7 @@ app.use('/user', userRoutes);
 app.use('/payment', paymentRoutes);
 app.use('/config', configRoutes);
 app.use('/auth', authRoutes);
+app.use('/supplier-signup', require('./modules/supplierSignup/routes').router);      // patch-supplier-signup: suppliers sign up by themselves
 app.use('/supplier/me/orders', orderResponse.supplierRouter);      // accept / refuse a new order
 app.use('/supplier-responses', orderResponse.adminRouter);              // the admin's list of refused / unanswered orders
 app.use('/order-cancellations', require('./modules/order/cancellation').adminRouter);      // Orders > Cancelled: every cancelled part and its refund

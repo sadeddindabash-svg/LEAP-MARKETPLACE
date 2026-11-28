@@ -21,6 +21,7 @@ import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { NewPassword } from "./NewPassword";      // patch-portal-password
+import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -177,7 +178,7 @@ const STRINGS = {
     settings: {
       title: "店铺设置", subtitle: "企业资质与联系信息",
       companyTitle: "企业信息", companyName: "公司名称", country: "所在国家/地区", contactEmail: "联系邮箱",
-      verification: "认证状态", verificationStates: { verified: "已认证", pending: "审核中", rejected: "未通过" },
+      verification: "认证状态", verificationStates: { verified: "已认证", pending: "审核中", more_info: "需补充资料", rejected: "未通过" },
       returnAddress: {
         title: "退货地址", help: "平台质检仓发现商品存在质量问题时，会把问题商品退回到这个地址。请填写您的快递能够送达的详细地址（可使用中文）。",
         contactName: "联系人", phone: "联系电话", address: "详细地址", save: "保存", saving: "保存中…", saved: "已保存",
@@ -304,7 +305,7 @@ const STRINGS = {
     settings: {
       title: "Shop settings", subtitle: "Business credentials and contact information",
       companyTitle: "Company information", companyName: "Company name", country: "Country", contactEmail: "Contact email",
-      verification: "Verification status", verificationStates: { verified: "Verified", pending: "Pending review", rejected: "Not approved" },
+      verification: "Verification status", verificationStates: { verified: "Verified", pending: "Pending review", more_info: "More information needed", rejected: "Not approved" },
       returnAddress: {
         title: "Return address", help: "If the inspection hub finds a faulty item, it is sent back to this address. Enter an address your courier can deliver to, in whatever language your courier needs.",
         contactName: "Contact name", phone: "Phone number", address: "Full address", save: "Save", saving: "Saving…", saved: "Saved",
@@ -3998,7 +3999,7 @@ function InfoRow({ icon: Icon, label, value }) {
 }
 
 // Verification state (suppliers.verification_status) -> the badge color the portal already has.
-const VERIFICATION_BADGE = { verified: "active", pending: "pending", rejected: "rejected" };
+const VERIFICATION_BADGE = { verified: "active", pending: "pending", more_info: "pending", rejected: "rejected" };
 
 // The supplier's return address (migration 092): where the inspection hub sends a faulty unit back to. One address per
 // supplier; saving replaces it. Admin can also correct it from the supplier's page.
@@ -4326,7 +4327,7 @@ function PortalShell() {
             <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 10 }}>
               <BadgeCheck size={13} color={MENU.strong} />
               <span style={{ ...font, fontSize: 11, color: MENU.soft }}>
-                {profile ? t.verifiedSince(new Date(profile.createdAt).toLocaleDateString(uiLocale())) : ""}
+                {profile ? (profile.verificationStatus === "verified" ? t.verifiedSince(new Date(profile.createdAt).toLocaleDateString(uiLocale())) : (t.settings.verificationStates[profile.verificationStatus] || profile.verificationStatus)) : ""}
               </span>
             </div>
             <button onClick={onLogout} style={{
@@ -4343,6 +4344,8 @@ function PortalShell() {
           <div ref={pageBoxRef} data-leap-page="" style={{ minHeight: "100%", boxSizing: "border-box", background: C.canvas, borderRadius: PANEL.boxRadius, overflow: "hidden" }}>
             <SupplierContext.Provider value={{ ...outerSupplierContext, unreadNotificationCount: unreadCount, onOpenNotifications: () => setPage("notifications") }}>
               {/* every page has a tab: its own name (the common page design) */}
+              {/* patch-supplier-signup: until Leap approves the company, where the application stands (gone once approved) */}
+              {profile && profile.verificationStatus !== "verified" && !openOrder && <ApplicationBanner status={profile.verificationStatus} onGo={setPage} />}
               <PageTabsContext.Provider value={pageTab}>
                 {content}
               </PageTabsContext.Provider>
