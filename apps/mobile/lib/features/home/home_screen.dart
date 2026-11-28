@@ -491,22 +491,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 }
                 _ensureFeedLoaded(language, firstVehicle);
                 if (_feedFilter == 'my_car' && firstVehicle == null) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Column(
-                      children: [
-                        Text(tr(context, 'add_a_vehicle_for_my_car_filter'), style: TextStyle(color: palette.muted), textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        // Real CTA (new) -- closes a real gap: just
-                        // text before, no way to act on it from here.
-                        OutlinedButton.icon(
-                          onPressed: () => _navigateToGarage(context),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: Text(tr(context, 'add_a_vehicle')),
-                        ),
-                      ],
-                    ),
-                  );
+                  // patch-my-car-card: no car saved -- the same "Shopping for" container as at the top ("Add a vehicle", opens My Garage)
+                  return _ShoppingForCard(garageFuture: _garageFuture, isLoggedIn: auth.isLoggedIn, onNavigateToGarage: () => _navigateToGarage(context));
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,10 +502,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     // shown when the My Car filter is genuinely active
                     // AND a real vehicle is selected -- never a
                     // decorative placeholder.
-                    if (_feedFilter == 'my_car' && firstVehicle != null)
-                      // Active vehicle: built exactly like "Shopping for" (same height, text place, slanted photo panel with the car's real photo), in navy 3D
-                      // (patch-active-vehicle-navy, confirmed with the person via mockup)
-                      _ActiveVehicleCard(vehicle: firstVehicle, isAr: isAr),
+                    // patch-my-car-card: "My car" chosen -- the very same "Shopping for" container as at the top (identical design, colours and tap)
+                    if (_feedFilter == 'my_car' && firstVehicle != null) ...[
+                      _ShoppingForCard(garageFuture: _garageFuture, isLoggedIn: auth.isLoggedIn, onNavigateToGarage: () => _navigateToGarage(context)),
+                      const SizedBox(height: 10),
+                    ],
                     FutureBuilder<List<Product>>(
                       future: _feedFuture,
                       builder: (context, feedSnapshot) {
@@ -737,82 +724,6 @@ class _DiagonalClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant _DiagonalClipper oldClipper) => oldClipper.mirrored != mirrored;
-}
-
-/// "Active vehicle" on Home with My Car on: the same shape as the Shopping for card, in LEAP navy (a navy gradient, a shine across the top, a deep
-/// shadow), with the car's real photo in the slanted panel (Vehicle.heroPhotoUrl), or a car icon when it has none (patch-active-vehicle-navy).
-class _ActiveVehicleCard extends StatelessWidget {
-  final Vehicle vehicle;
-  final bool isAr;
-  const _ActiveVehicleCard({required this.vehicle, required this.isAr});
-
-  @override
-  Widget build(BuildContext context) {
-    final photo = vehicle.heroPhotoUrl;
-    const icon = Icon(Icons.directions_car, size: 20, color: Color(0xB3FFFFFF));
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      height: 76,
-      clipBehavior: Clip.antiAlias,
-      decoration: Premium.navyRaised(radius: 12),
-      foregroundDecoration: Premium.gloss(radius: 12),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: FractionallySizedBox(
-              widthFactor: 0.315,
-              alignment: isAr ? Alignment.centerLeft : Alignment.centerRight,
-              child: ClipPath(
-                clipper: _DiagonalClipper(mirrored: isAr),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1F5574), Color(0xFF2D6F92)]),
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: 75,
-                      height: 75,
-                      padding: const EdgeInsets.all(5),
-                      child: photo != null
-                          ? CachedNetworkImage(
-                              imageUrl: ApiClient.resolveMediaUrl(photo),
-                              fit: BoxFit.contain,
-                              fadeInDuration: const Duration(milliseconds: 300),
-                              errorWidget: (context, url, error) => icon,
-                            )
-                          : icon,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: isAr ? 100 : 14,
-            right: isAr ? 8 : 100,
-            top: 14,
-            child: Directionality(
-              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(isAr ? 'المركبة النشطة' : 'ACTIVE VEHICLE', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1, color: Color(0xFFF2C14A))),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${vehicle.labelFor(isAr)} · ${vehicle.subLabel}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 10.5, letterSpacing: 0.6, color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _FilterChip extends StatelessWidget {
