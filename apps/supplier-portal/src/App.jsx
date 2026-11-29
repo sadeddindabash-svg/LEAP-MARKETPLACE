@@ -3901,6 +3901,54 @@ function FinancePage({ focusPayout = false } = {}) {
   const font = useBodyFont();
   const legacyText = lang === "zh" ? `此前以美元 (USD) 记录的结算（不计入上方合计）：$${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}` : `Earlier payouts recorded in US dollars (not included in the total above): $${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`;
 
+  // patch-finance-rows: the payout account as the 4th box of the first row (Edit in its corner; the form opens inside the box)
+  const accountBox = (
+    <div data-testid="finance-payout-account" style={{ background: "#fff", borderRadius: 14, padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.muted }}>{fi.bankTitle}</span>
+        {payoutMethod && !isEditing && (
+          <button onClick={() => setIsEditing(true)} style={{ ...font, padding: "4px 10px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{lang === "zh" ? "编辑" : "Edit"}</button>
+        )}
+      </div>
+    <div>
+      {payoutMethod === undefined && <div style={{ fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
+      {payoutMethod !== undefined && !isEditing && payoutMethod && (
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.ink }}><CreditCard size={17} color={C.muted} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
+          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{lang === "zh" ? "户名：" : "Account holder: "}{payoutMethod.accountHolderName}</div>
+        </div>
+      )}
+      {payoutMethod !== undefined && isEditing && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: "100%" }}>
+          <div style={{ fontSize: 11.5, color: C.muted }}>
+            {lang === "zh" ? "请输入用于接收付款的银行账户信息。" : "Enter the bank account details payouts should be sent to."}
+          </div>
+          <input placeholder={lang === "zh" ? "银行名称" : "Bank name"} value={bankName} onChange={(e) => setBankName(e.target.value)}
+            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
+          <input placeholder={lang === "zh" ? "账号" : "Account number"} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)}
+            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
+          <input placeholder={lang === "zh" ? "账户持有人姓名" : "Account holder name"} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
+            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
+          {errorMessage && <div style={{ fontSize: 12, color: C.red }}>{errorMessage}</div>}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              disabled={isSaving}
+              onClick={handleSave}
+              style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
+            >{isSaving ? "…" : (lang === "zh" ? "保存" : "Save")}</button>
+            {payoutMethod && (
+              <button
+                onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setErrorMessage(null); }}
+                style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "none", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
+              >{lang === "zh" ? "取消" : "Cancel"}</button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+    </div>
+  );
+
   return (
     <div>
       <TopBar title={fi.title} subtitle={finance ? fi.subtitle(finance.returnWindowDays) : ""} />
@@ -3915,11 +3963,12 @@ function FinancePage({ focusPayout = false } = {}) {
             {finance.paymentTerm && fi.terms[finance.paymentTerm] && (
               <div data-testid="payment-terms-banner" style={{ ...font, background: C.torqueBg || "#EAF1FA", color: C.torque, borderRadius: 10, padding: "10px 14px", fontSize: 13, fontWeight: 700 }}>{fi.termBanner(fi.terms[finance.paymentTerm](finance.paymentTermDays))}</div>
             )}
-            <div style={{ display: "flex", gap: 16 }}>
+            <div data-testid="finance-kpi-row" style={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)", gap: 16, alignItems: "stretch" }}>      {/* patch-finance-rows: one row, the same height */}
               <KpiCard navy label={fi.kpiReady} value={cny(finance.readyToPay.amount)} sub={fi.kpiReadySub(finance.readyToPay.orderCount)} icon={Wallet} accent={C.torque} />
               {finance.toRecover && finance.toRecover.amount > 0 && <KpiCard label={fi.kpiRecover} value={`− ${cny(finance.toRecover.amount)}`} sub={fi.kpiRecoverSub(finance.toRecover.count)} icon={RotateCcw} accent={C.red} />}
               <KpiCard label={fi.kpiWaiting} value={cny(finance.inReturnWindow.amount)} sub={fi.kpiWaitingSub(finance.inReturnWindow.orderCount, finance.returnWindowDays, finance.inReturnWindow.nextDueAt ? new Date(finance.inReturnWindow.nextDueAt).toLocaleDateString(uiLocale()) : null)} icon={RotateCcw} accent={C.amber} />
               <KpiCard label={fi.kpiPaid} value={cny(finance.totalPaid)} sub={fi.kpiPaidSub(finance.lastPayout ? new Date(finance.lastPayout.paidAt).toLocaleDateString(uiLocale()) : null)} icon={Check} accent={C.gauge} />
+              {accountBox}
             </div>
             {finance.legacyUsdPaid > 0 && <div data-testid="legacy-usd-note" style={{ ...font, fontSize: 12, color: C.muted }}>{legacyText}</div>}
             {/* Payments Leap released for a fault that happened in ITS care (migration 097): why "ready to pay" can include more than delivered orders. */}
@@ -3939,29 +3988,35 @@ function FinancePage({ focusPayout = false } = {}) {
                 </table>
               </Card>
             )}
-            {Array.isArray(finance.orders) && finance.orders.length > 0 && (
-              <Card title={fi.ordersTitle}>
-                <table data-testid="finance-orders" style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr><Th>{fi.thOrder}</Th><Th>{fi.thState}</Th><Th>{fi.thDue}</Th><Th align="right">{fi.thAmount}</Th></tr></thead>
-                  <tbody>
-                    {finance.orders.map((o) => (
-                      <tr key={o.subOrderId}>
-                        <Td style={{ fontWeight: 600 }}>{o.orderId}</Td>
-                        <Td style={{ color: o.state === "recover" ? C.red : o.state === "owed" ? C.gauge : C.muted, fontWeight: 600 }}>{fi.states[o.state] || o.state}</Td>
-                        <Td style={{ color: C.muted }}>{o.dueAt ? new Date(o.dueAt).toLocaleDateString(uiLocale()) : "—"}</Td>
-                        <Td align="right" style={{ color: o.state === "recover" ? C.red : C.ink, fontWeight: 600 }}>{o.state === "recover" ? `− ${cny(o.amount)}` : cny(o.amount)}</Td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Card>
-            )}
           </>
         )}
-        {/* Payout history and Payout account in the same row (they stack on a narrow window). */}
-        <div data-testid="finance-payouts-row" style={{ display: "flex", gap: 16, alignItems: "stretch", flexWrap: "wrap" }}>      {/* same height */}
+        {/* patch-finance-rows: the second row: the orders and the payout history side by side, the same height (they stack on a narrow window) */}
+        <div data-testid="finance-payouts-row" style={{ display: "flex", gap: 16, alignItems: "stretch", flexWrap: "wrap" }}>
         {finance && (
-          <div style={{ flex: "2 1 520px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <>
+                {Array.isArray(finance.orders) && finance.orders.length > 0 && (
+                  <div style={{ flex: "3 1 480px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+                  <Card title={fi.ordersTitle} style={{ flex: 1 }}>
+                    <table data-testid="finance-orders" style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead><tr><Th>{fi.thOrder}</Th><Th>{fi.thState}</Th><Th>{fi.thDue}</Th><Th align="right">{fi.thAmount}</Th></tr></thead>
+                      <tbody>
+                        {finance.orders.map((o) => (
+                          <tr key={o.subOrderId}>
+                            <Td style={{ fontWeight: 600 }}>{o.orderId}</Td>
+                            <Td style={{ color: o.state === "recover" ? C.red : o.state === "owed" ? C.gauge : C.muted, fontWeight: 600 }}>{fi.states[o.state] || o.state}</Td>
+                            <Td style={{ color: C.muted }}>{o.dueAt ? new Date(o.dueAt).toLocaleDateString(uiLocale()) : "—"}</Td>
+                            <Td align="right" style={{ color: o.state === "recover" ? C.red : C.ink, fontWeight: 600 }}>{o.state === "recover" ? `− ${cny(o.amount)}` : cny(o.amount)}</Td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </Card>
+                  </div>
+                )}
+          </>
+        )}
+        {finance && (
+          <div style={{ flex: "2 1 360px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             <Card title={fi.recordsTitle} style={{ flex: 1 }}>
               {finance.payouts.length === 0 ? (
                 <div style={{ ...font, padding: 22, fontSize: 13, color: C.muted, textAlign: "center" }}>{fi.emptyRecords}</div>
@@ -3984,56 +4039,8 @@ function FinancePage({ focusPayout = false } = {}) {
             </Card>
           </div>
         )}
-        <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <Card title={fi.bankTitle} style={{ flex: 1 }}>
-          <div style={{ padding: 16 }}>
-            {payoutMethod === undefined && <div style={{ fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
-            {payoutMethod !== undefined && !isEditing && payoutMethod && (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <CreditCard size={20} color={C.muted} />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
-                    <div style={{ fontSize: 11.5, color: C.muted }}>{lang === "zh" ? "户名：" : "Account holder: "}{payoutMethod.accountHolderName}</div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsEditing(true)}
-                  style={{ padding: "7px 14px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                >{lang === "zh" ? "编辑" : "Edit"}</button>
-              </div>
-            )}
-            {payoutMethod !== undefined && isEditing && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 360 }}>
-                <div style={{ fontSize: 11.5, color: C.muted }}>
-                  {lang === "zh" ? "请输入用于接收付款的银行账户信息。" : "Enter the bank account details payouts should be sent to."}
-                </div>
-                <input placeholder={lang === "zh" ? "银行名称" : "Bank name"} value={bankName} onChange={(e) => setBankName(e.target.value)}
-                  style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-                <input placeholder={lang === "zh" ? "账号" : "Account number"} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)}
-                  style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-                <input placeholder={lang === "zh" ? "账户持有人姓名" : "Account holder name"} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
-                  style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-                {errorMessage && <div style={{ fontSize: 12, color: C.red }}>{errorMessage}</div>}
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    disabled={isSaving}
-                    onClick={handleSave}
-                    style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
-                  >{isSaving ? "…" : (lang === "zh" ? "保存" : "Save")}</button>
-                  {payoutMethod && (
-                    <button
-                      onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setErrorMessage(null); }}
-                      style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "none", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
-                    >{lang === "zh" ? "取消" : "Cancel"}</button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
         </div>
-        </div>
+        {!finance && accountBox}
       </div>
     </div>
   );
