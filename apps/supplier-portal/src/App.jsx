@@ -3820,6 +3820,30 @@ function MessagesPage() {
   );
 }
 
+// patch-finance-navy: the Finance page's boxes and title bars in the portal's navy
+const FIN_NAVY_CSS = "[data-finance-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;border-bottom:1px solid #D9E3EB!important}";
+function FinanceKpi({ navy = false, label, value, sub, icon: Icon, tone = null }) {
+  const font = useBodyFont();
+  return (
+    <div data-testid="finance-kpi" style={{ ...font, minWidth: 0, borderRadius: 14, padding: "14px 16px", borderTop: `4px solid ${navy ? C.signal : C.navy}`, background: navy ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", color: navy ? "#fff" : C.ink, boxShadow: navy ? "0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" : "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: navy ? C.onNavyMuted : C.muted }}>{label}</span>
+        {Icon && <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 8, background: navy ? "rgba(249,179,23,0.16)" : C.navy, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={15} color={C.signal} /></span>}
+      </div>
+      <div style={{ fontSize: 24, fontWeight: 900, margin: "6px 0 2px", color: navy ? "#fff" : tone || C.navy, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
+      <div style={{ fontSize: 12, color: navy ? C.onNavyMuted : C.muted }}>{sub}</div>
+    </div>
+  );
+}
+function FinanceCardHead({ title }) {
+  const font = useBodyFont();
+  return (
+    <div style={{ ...font, display: "flex", alignItems: "center", gap: 10, padding: "13px 18px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", fontSize: 14.5, fontWeight: 800 }}>
+      <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />{title}
+    </div>
+  );
+}
+
 function FinancePage({ focusPayout = false } = {}) {
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
@@ -3903,18 +3927,18 @@ function FinancePage({ focusPayout = false } = {}) {
 
   // patch-finance-rows: the payout account as the 4th box of the first row (Edit in its corner; the form opens inside the box)
   const accountBox = (
-    <div data-testid="finance-payout-account" style={{ background: "#fff", borderRadius: 14, padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+    <div data-testid="finance-payout-account" style={{ background: "#fff", borderRadius: 14, borderTop: `4px solid ${C.navy}`, padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <span style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.muted }}>{fi.bankTitle}</span>
         {payoutMethod && !isEditing && (
-          <button onClick={() => setIsEditing(true)} style={{ ...font, padding: "4px 10px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{lang === "zh" ? "编辑" : "Edit"}</button>
+          <button onClick={() => setIsEditing(true)} style={{ ...font, padding: "4px 10px", borderRadius: 8, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{lang === "zh" ? "编辑" : "Edit"}</button>
         )}
       </div>
     <div>
       {payoutMethod === undefined && <div style={{ fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
       {payoutMethod !== undefined && !isEditing && payoutMethod && (
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.ink }}><CreditCard size={17} color={C.muted} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.navy }}><CreditCard size={17} color={C.navySoft} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
           <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{lang === "zh" ? "户名：" : "Account holder: "}{payoutMethod.accountHolderName}</div>
         </div>
       )}
@@ -3950,7 +3974,8 @@ function FinancePage({ focusPayout = false } = {}) {
   );
 
   return (
-    <div>
+    <div data-finance-navy="">
+      <style>{FIN_NAVY_CSS}</style>
       <TopBar title={fi.title} subtitle={finance ? fi.subtitle(finance.returnWindowDays) : ""} />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
         {financeError && (
@@ -3961,13 +3986,13 @@ function FinancePage({ focusPayout = false } = {}) {
           <>
             {/* migration 122: the supplier's own payment terms decide when an order is paid */}
             {finance.paymentTerm && fi.terms[finance.paymentTerm] && (
-              <div data-testid="payment-terms-banner" style={{ ...font, background: C.torqueBg || "#EAF1FA", color: C.torque, borderRadius: 10, padding: "10px 14px", fontSize: 13, fontWeight: 700 }}>{fi.termBanner(fi.terms[finance.paymentTerm](finance.paymentTermDays))}</div>
+              <div data-testid="payment-terms-banner" style={{ ...font, display: "flex", alignItems: "center", gap: 10, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", borderRadius: 10, padding: "9px 14px", fontSize: 13, fontWeight: 700 }}><span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: 8, background: "rgba(249,179,23,0.18)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Wallet size={14} color={C.signal} /></span>{fi.termBanner(fi.terms[finance.paymentTerm](finance.paymentTermDays))}</div>
             )}
             <div data-testid="finance-kpi-row" style={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)", gap: 16, alignItems: "stretch" }}>      {/* patch-finance-rows: one row, the same height */}
-              <KpiCard navy label={fi.kpiReady} value={cny(finance.readyToPay.amount)} sub={fi.kpiReadySub(finance.readyToPay.orderCount)} icon={Wallet} accent={C.torque} />
-              {finance.toRecover && finance.toRecover.amount > 0 && <KpiCard label={fi.kpiRecover} value={`− ${cny(finance.toRecover.amount)}`} sub={fi.kpiRecoverSub(finance.toRecover.count)} icon={RotateCcw} accent={C.red} />}
-              <KpiCard label={fi.kpiWaiting} value={cny(finance.inReturnWindow.amount)} sub={fi.kpiWaitingSub(finance.inReturnWindow.orderCount, finance.returnWindowDays, finance.inReturnWindow.nextDueAt ? new Date(finance.inReturnWindow.nextDueAt).toLocaleDateString(uiLocale()) : null)} icon={RotateCcw} accent={C.amber} />
-              <KpiCard label={fi.kpiPaid} value={cny(finance.totalPaid)} sub={fi.kpiPaidSub(finance.lastPayout ? new Date(finance.lastPayout.paidAt).toLocaleDateString(uiLocale()) : null)} icon={Check} accent={C.gauge} />
+              <FinanceKpi navy label={fi.kpiReady} value={cny(finance.readyToPay.amount)} sub={fi.kpiReadySub(finance.readyToPay.orderCount)} icon={Wallet} accent={C.torque} />
+              {finance.toRecover && finance.toRecover.amount > 0 && <FinanceKpi label={fi.kpiRecover} value={`− ${cny(finance.toRecover.amount)}`} sub={fi.kpiRecoverSub(finance.toRecover.count)} icon={RotateCcw} accent={C.red} tone={C.red} />}
+              <FinanceKpi label={fi.kpiWaiting} value={cny(finance.inReturnWindow.amount)} sub={fi.kpiWaitingSub(finance.inReturnWindow.orderCount, finance.returnWindowDays, finance.inReturnWindow.nextDueAt ? new Date(finance.inReturnWindow.nextDueAt).toLocaleDateString(uiLocale()) : null)} icon={RotateCcw} accent={C.amber} />
+              <FinanceKpi label={fi.kpiPaid} value={cny(finance.totalPaid)} sub={fi.kpiPaidSub(finance.lastPayout ? new Date(finance.lastPayout.paidAt).toLocaleDateString(uiLocale()) : null)} icon={Check} accent={C.gauge} />
               {accountBox}
             </div>
             {finance.legacyUsdPaid > 0 && <div data-testid="legacy-usd-note" style={{ ...font, fontSize: 12, color: C.muted }}>{legacyText}</div>}
@@ -3996,16 +4021,17 @@ function FinancePage({ focusPayout = false } = {}) {
           <>
                 {Array.isArray(finance.orders) && finance.orders.length > 0 && (
                   <div style={{ flex: "3 1 480px", minWidth: 0, display: "flex", flexDirection: "column" }}>
-                  <Card title={fi.ordersTitle} style={{ flex: 1 }}>
+                  <Card style={{ flex: 1 }}>
+                    <FinanceCardHead title={fi.ordersTitle} />
                     <table data-testid="finance-orders" style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead><tr><Th>{fi.thOrder}</Th><Th>{fi.thState}</Th><Th>{fi.thDue}</Th><Th align="right">{fi.thAmount}</Th></tr></thead>
                       <tbody>
                         {finance.orders.map((o) => (
                           <tr key={o.subOrderId}>
-                            <Td style={{ fontWeight: 600 }}>{o.orderId}</Td>
-                            <Td style={{ color: o.state === "recover" ? C.red : o.state === "owed" ? C.gauge : C.muted, fontWeight: 600 }}>{fi.states[o.state] || o.state}</Td>
+                            <Td><span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "3px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span></Td>
+                            <Td><span style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "3px 10px", whiteSpace: "nowrap", ...(o.state === "recover" ? { background: "#FBE7E5", color: "#B42318" } : o.state === "owed" ? { background: "#E6F4EA", color: "#1E7A34" } : o.state === "on_hold" ? { background: "#EEF0F3", color: "#4B5563" } : { background: "#FDF3DC", color: "#8A5A12" }) }}>{fi.states[o.state] || o.state}</span></Td>
                             <Td style={{ color: C.muted }}>{o.dueAt ? new Date(o.dueAt).toLocaleDateString(uiLocale()) : "—"}</Td>
-                            <Td align="right" style={{ color: o.state === "recover" ? C.red : C.ink, fontWeight: 600 }}>{o.state === "recover" ? `− ${cny(o.amount)}` : cny(o.amount)}</Td>
+                            <Td align="right" style={{ color: o.state === "recover" ? C.red : C.navy, fontWeight: 800 }}>{o.state === "recover" ? `− ${cny(o.amount)}` : cny(o.amount)}</Td>
                           </tr>
                         ))}
                       </tbody>
@@ -4017,7 +4043,8 @@ function FinancePage({ focusPayout = false } = {}) {
         )}
         {finance && (
           <div style={{ flex: "2 1 360px", minWidth: 0, display: "flex", flexDirection: "column" }}>
-            <Card title={fi.recordsTitle} style={{ flex: 1 }}>
+            <Card style={{ flex: 1 }}>
+              <FinanceCardHead title={fi.recordsTitle} />
               {finance.payouts.length === 0 ? (
                 <div style={{ ...font, padding: 22, fontSize: 13, color: C.muted, textAlign: "center" }}>{fi.emptyRecords}</div>
               ) : (
