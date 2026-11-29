@@ -178,6 +178,12 @@ router.post('/', optionalAuth, async (req, res, next) => {
         throw Object.assign(new Error(`Unknown product: ${item.productId}`), { status: 400 });
       }
     }
+    // patch-supplier-freeze: a frozen supplier gets no new orders (its products are hidden; this also stops one still in an old basket)
+    {
+      const supplierIds = [...new Set(products.map((p) => p.supplier_id).filter(Boolean))];
+      const { rows: frozen } = supplierIds.length ? await client.query('SELECT id FROM suppliers WHERE id = ANY($1::text[]) AND frozen_at IS NOT NULL', [supplierIds]) : { rows: [] };
+      if (frozen.length) throw Object.assign(new Error('Some parts in your basket are no longer available. Please remove them and try again.'), { status: 409, code: 'part_unavailable' });
+    }
 
     // REAL, SIGNIFICANT GAP FOUND AND FIXED HERE (migration 037): stock
     // was never actually decremented anywhere in this whole project --

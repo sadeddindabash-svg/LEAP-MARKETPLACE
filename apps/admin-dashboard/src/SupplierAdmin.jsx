@@ -1,0 +1,258 @@
+// patch-supplier-freeze: Admin > Suppliers — sort, country filter, the supplier card (orders, last order, ⋯ menu) and Freeze / Unfreeze / Delete.
+import React, { useState, useEffect, useRef } from "react";
+import { C, body, mono } from "./theme";
+import { Badge } from "./components/ui";
+import { TrustBadge } from "./SupplierVerificationCard";
+import { CountryFlag } from "./Flag";
+import { isoForCountry } from "./countryIso";
+import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
+
+async function call(method, path, payload) {
+  const response = await fetch(`${API_BASE_URL}/supplier${path}`, {
+    method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` }, body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) { const err = new Error(data.error || `Request failed (${response.status})`); err.code = data.code; throw err; }
+  return data;
+}
+
+export const SUPPLIER_SORTS = [
+  ["name", "Name A–Z"], ["country", "Country A–Z"], ["orders", "Most orders"], ["products", "Most products"], ["sales", "Most sales (¥, 90 days)"],
+  ["last_order", "Last order (recent first)"], ["newest", "Newest joined"], ["oldest", "Oldest joined"], ["rating", "Best rating"],
+];
+/** The same country however it is written ("China", "الصين", "CN"): its code when known, else the name in capitals. */
+export const countryKey = (country) => isoForCountry(country) || String(country || "").trim().toUpperCase();
+const time = (t) => (t ? new Date(t).getTime() : 0);
+export function sortSuppliers(list, by) {
+  const name = (s) => String(s.name || "").toLowerCase();
+  const cmp = {
+    name: (a, b) => name(a).localeCompare(name(b)),
+    country: (a, b) => String(a.country || "~").localeCompare(String(b.country || "~")) || name(a).localeCompare(name(b)),
+    orders: (a, b) => (b.orderCount || 0) - (a.orderCount || 0) || name(a).localeCompare(name(b)),
+    products: (a, b) => (b.listingCount || 0) - (a.listingCount || 0) || name(a).localeCompare(name(b)),
+    sales: (a, b) => (b.sales90Cny || 0) - (a.sales90Cny || 0) || name(a).localeCompare(name(b)),
+    last_order: (a, b) => time(b.lastOrderAt) - time(a.lastOrderAt) || name(a).localeCompare(name(b)),
+    newest: (a, b) => time(b.createdAt) - time(a.createdAt),
+    oldest: (a, b) => time(a.createdAt) - time(b.createdAt),
+    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || (b.ratingCount || 0) - (a.ratingCount || 0) || name(a).localeCompare(name(b)),
+  }[by] || (() => 0);
+  return [...list].sort(cmp);
+}
+const ago = (t) => {
+  if (!t) return "—";
+  const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+  return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : m < 60 * 24 * 60 ? `${Math.round(m / 1440)} days ago` : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
+function Dropdown({ label, value, options, onChange, testId }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const current = options.find((o) => o.value === value) || options[0];
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button type="button" data-testid={testId} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}
+        style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", fontSize: 12.5, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
+        <b style={{ color: C.muted, fontWeight: 700 }}>{label}</b>{current.icon}{current.label} <span aria-hidden="true" style={{ color: C.muted }}>▾</span>
+      </button>
+      {open && (
+        <div role="listbox" style={{ position: "absolute", top: 42, left: 0, zIndex: 30, minWidth: 220, maxHeight: 360, overflowY: "auto", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 10px 30px rgba(11,49,70,0.15)", padding: 6 }}>
+          {options.map((o) => (
+            <button key={o.value} type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); setOpen(false); }}
+              style={{ ...body, display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", border: "none", borderRadius: 8, padding: "7px 10px", fontSize: 12.5, cursor: "pointer", background: o.value === value ? C.ink : "transparent", color: o.value === value ? "#fff" : C.ink }}>
+              {o.icon}{o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The Country and Sort buttons next to the search. */
+export function SupplierSortControls({ suppliers, country, onCountry, sort, onSort }) {
+  const byCountry = new Map();
+  for (const s of suppliers) {
+    if (!s.country) continue;
+    const key = countryKey(s.country);
+    const e = byCountry.get(key) || { value: key, name: s.country, count: 0 };
+    e.count += 1; byCountry.set(key, e);
+  }
+  const countries = [...byCountry.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <>
+      <Dropdown label="Country" value={country} onChange={onCountry} testId="supplier-country-filter"
+        options={[{ value: "", label: "All countries" }, ...countries.map((c) => ({ value: c.value, label: `${c.name} (${c.count})`, icon: <CountryFlag country={c.name} /> }))]} />
+      <Dropdown label="Sort" value={sort} onChange={onSort} testId="supplier-sort" options={SUPPLIER_SORTS.map(([value, label]) => ({ value, label }))} />
+    </>
+  );
+}
+
+function Menu({ s, onAction }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const item = (label, kind, color) => (
+    <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); onAction(kind); }}
+      style={{ ...body, display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", borderRadius: 8, padding: "8px 10px", fontSize: 13, color: color || C.ink, cursor: "pointer" }}>{label}</button>
+  );
+  return (
+    <div ref={ref} style={{ position: "relative" }} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" aria-label={`Actions for ${s.name}`} data-testid={`supplier-menu-${s.id}`} onClick={() => setOpen((v) => !v)}
+        style={{ width: 30, height: 30, borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", color: C.muted, fontWeight: 800, fontSize: 15, lineHeight: 1 }}>⋯</button>
+      {open && (
+        <div style={{ position: "absolute", right: 0, top: 34, zIndex: 30, width: 190, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 10px 30px rgba(11,49,70,0.15)", padding: 6 }}>
+          {item("Open supplier", "open")}
+          {s.frozenAt ? item("☀ Unfreeze", "unfreeze", C.gauge) : item("❄ Freeze…", "freeze", "#1D4E89")}
+          {item("🗑 Delete…", "delete", C.red)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+
+/** One supplier on the Suppliers page. */
+export function SupplierCard({ s, onOpen, onAction }) {
+  const verified = s.verificationStatus === "verified";
+  const frozen = Boolean(s.frozenAt);
+  const stat = (value, label, title) => (
+    <div title={title} style={{ padding: "9px 12px", minWidth: 0 }}>
+      <b style={{ ...mono, display: "block", fontSize: 13.5, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</b>
+      <small style={{ ...body, fontSize: 10.5, fontWeight: 700, color: C.muted }}>{label}</small>
+    </div>
+  );
+  return (
+    <div data-testid={`supplier-row-${s.id}`} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
+      style={{ background: frozen ? "#F6F7F9" : "#fff", border: `1px solid ${frozen ? "#C9D6EA" : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px" }}>
+        <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: frozen ? "#CBD5E1" : verified ? C.navy : C.surfaceHigh, color: frozen ? "#475569" : verified ? C.signal : C.muted, border: verified || frozen ? "none" : `1px solid ${C.line}`, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{initialsOf(s.name)}</span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
+          {s.verification && s.verification.trust && s.verification.trust.level !== "none" && <div style={{ marginTop: 5 }}><TrustBadge trust={s.verification.trust} small /></div>}
+        </div>
+        {frozen ? <Badge label="❄ Frozen" color="#1D4E89" bg="#E8EEF7" /> : verified ? <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} /> : null}
+        {s.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
+        <Menu s={s} onAction={(kind) => (kind === "open" ? onOpen() : onAction(kind))} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", borderTop: `1px solid ${C.line}`, background: frozen ? "#EEF1F5" : C.surfaceHigh, borderRadius: frozen ? 0 : "0 0 14px 14px" }}>
+        {stat((s.orderCount || 0).toLocaleString(), s.orderCount === 1 ? "order" : "orders")}
+        {stat((s.listingCount || 0).toLocaleString(), s.listingCount === 1 ? "product" : "products")}
+        {stat(ago(s.lastOrderAt), "last order")}
+        {stat(new Date(s.createdAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" }), "joined", verified ? `Payment terms: ${s.paymentTermText || "—"}` : "Payment terms are set after verification")}
+      </div>
+      {frozen && (
+        <div style={{ ...body, fontSize: 12, color: "#1D4E89", background: "#E8EEF7", margin: "0 12px 12px", borderRadius: 8, padding: "7px 10px" }}>
+          Frozen {new Date(s.frozenAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{s.frozenReason ? `: “${s.frozenReason}”` : ""}. Products hidden, no new orders.
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Freeze / Unfreeze / Delete, as a dialog. action = { kind: 'freeze' | 'unfreeze' | 'delete', s: supplier }. */
+export function SupplierActionDialog({ action, onClose, onDone, onSessionExpired }) {
+  const { kind, s } = action;
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const [check, setCheck] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (kind !== "delete") return;
+    call("GET", `/${encodeURIComponent(s.id)}/delete-check`).then(setCheck).catch((err) => { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); });
+  }, [kind, s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = async (method, path, payload, result) => {
+    setBusy(true); setError(null);
+    try { const data = await call(method, path, payload); onDone(result(data)); }
+    catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); }
+    finally { setBusy(false); }
+  };
+  const btn = (label, bg, color, onClick, disabled, testId, border = "none") => (
+    <button type="button" data-testid={testId} disabled={busy || disabled} onClick={onClick}
+      style={{ ...body, height: 38, padding: "0 16px", borderRadius: 9, border, background: busy || disabled ? "#E5E7EB" : bg, color: busy || disabled ? C.muted : color, fontSize: 13, fontWeight: 800, cursor: busy || disabled ? "default" : "pointer" }}>{label}</button>
+  );
+  const cancel = btn("Cancel", "#fff", C.ink, onClose, false, "supplier-action-cancel", `1px solid ${C.lineStrong}`);
+  let content;
+  if (kind === "freeze") {
+    content = (<>
+      <h3 style={{ margin: "0 0 8px", fontSize: 17, color: "#1D4E89" }}>❄ Freeze {s.name}?</h3>
+      <div>While frozen:</div>
+      <ul style={{ margin: "4px 0 10px", paddingLeft: 20 }}>
+        <li>their products are hidden from the store and the app</li>
+        <li>no new order can include them</li>
+        <li>they can still sign in, finish orders already sent to them, answer returns and see payouts</li>
+      </ul>
+      <div style={{ color: C.muted }}>You can unfreeze at any time; the hidden products then come back.</div>
+      <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={1000} placeholder="Reason (the supplier reads it)…" data-testid="freeze-reason"
+        style={{ ...body, width: "100%", boxSizing: "border-box", margin: "12px 0", border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "8px 10px", fontSize: 13, resize: "vertical" }} />
+      <div style={{ display: "flex", gap: 8 }}>{btn(busy ? "Freezing…" : "Freeze supplier", "#1D4E89", "#fff", () => run("POST", `/${encodeURIComponent(s.id)}/freeze`, { reason }, (d) => ({ frozenAt: d.frozenAt, frozenReason: d.frozenReason })), !reason.trim(), "freeze-confirm")}{cancel}</div>
+    </>);
+  } else if (kind === "unfreeze") {
+    content = (<>
+      <h3 style={{ margin: "0 0 8px", fontSize: 17, color: C.gaugeInk || C.gauge }}>☀ Unfreeze {s.name}?</h3>
+      <div>The products the freeze hid go back on sale{s.verificationStatus === "verified" ? "" : " once the supplier is verified"}, and new orders can include them again. The supplier is told.</div>
+      {s.frozenReason && <div style={{ color: C.muted, marginTop: 8 }}>Frozen because: “{s.frozenReason}”</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>{btn(busy ? "Unfreezing…" : "Unfreeze supplier", C.gauge, "#fff", () => run("POST", `/${encodeURIComponent(s.id)}/unfreeze`, {}, () => ({ frozenAt: null, frozenReason: null })), false, "unfreeze-confirm")}{cancel}</div>
+    </>);
+  } else {
+    const blocked = check && !check.canDelete;
+    content = (<>
+      <h3 style={{ margin: "0 0 8px", fontSize: 17, color: C.red }}>🗑 Delete {s.name}?</h3>
+      {!check && !error && <div style={{ color: C.muted }}>Checking…</div>}
+      {check && check.orderCount > 0 && <div>This supplier has <b>{check.orderCount} order{check.orderCount === 1 ? "" : "s"}</b>, so it cannot be deleted: orders, payouts and returns must keep their history. <b>Freeze it instead.</b></div>}
+      {check && check.orderCount === 0 && check.blockers.length > 0 && <div>It is still used by <b>{check.blockers.join(", ")}</b>, so it cannot be deleted. <b>Freeze it instead.</b></div>}
+      {check && check.canDelete && (<>
+        <div>Removed for good: the supplier, its <b>{check.productCount}</b> product{check.productCount === 1 ? "" : "s"}, <b>{check.loginCount}</b> login{check.loginCount === 1 ? "" : "s"}, its messages and settings. This cannot be undone.</div>
+        <div style={{ marginTop: 10, color: C.muted }}>Type the supplier name to confirm: <b style={{ color: C.ink }}>{s.name}</b></div>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="delete-confirm-name"
+          style={{ ...body, width: "100%", boxSizing: "border-box", margin: "8px 0 12px", border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "8px 10px", fontSize: 13 }} />
+      </>)}
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        {blocked && !s.frozenAt && btn("Freeze instead", "#1D4E89", "#fff", () => onDone({ switchTo: "freeze" }), false, "delete-freeze-instead")}
+        {check && check.canDelete && btn(busy ? "Deleting…" : "Delete for good", C.red, "#fff", () => run("DELETE", `/${encodeURIComponent(s.id)}`, { confirmName: typed }, () => ({ deleted: true })), typed.trim().toLowerCase() !== String(s.name).trim().toLowerCase(), "delete-confirm")}
+        {cancel}
+      </div>
+    </>);
+  }
+  return (
+    <div role="dialog" aria-modal="true" onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(11,23,36,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ ...body, width: 460, maxWidth: "100%", background: "#fff", borderRadius: 14, boxShadow: "0 20px 50px rgba(11,49,70,0.3)", padding: 20, fontSize: 13.5, lineHeight: 1.55, color: C.ink }}>
+        {content}
+        {error && <div role="alert" style={{ marginTop: 10, color: C.red, fontSize: 12.5 }}>{error}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** The supplier's own page: the Frozen note and the Freeze / Unfreeze / Delete buttons, in the header. */
+export function SupplierDetailActions({ supplier, onChanged, onDeleted, onSessionExpired }) {
+  const [action, setAction] = useState(null);
+  const pill = (label, color, kind, testId) => (
+    <button type="button" data-testid={testId} onClick={() => setAction({ kind, s: supplier })}
+      style={{ ...body, height: 32, padding: "0 12px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.08)", color, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>{label}</button>
+  );
+  return (
+    <>
+      {supplier.frozenAt && <Badge label="❄ Frozen" color="#1D4E89" bg="#E8EEF7" />}
+      {supplier.frozenAt ? pill("☀ Unfreeze", "#B7F0D2", "unfreeze", "detail-unfreeze") : pill("❄ Freeze", "#CFE0FA", "freeze", "detail-freeze")}
+      {pill("🗑 Delete", "#FFC9C2", "delete", "detail-delete")}
+      {supplier.frozenAt && supplier.frozenReason && <span style={{ ...body, fontSize: 12, color: "#CFE0FA" }}>“{supplier.frozenReason}”</span>}
+      {action && <SupplierActionDialog action={action} onClose={() => setAction(null)} onSessionExpired={onSessionExpired}
+        onDone={(r) => { if (r && r.switchTo) return setAction({ kind: r.switchTo, s: supplier }); setAction(null); if (r && r.deleted) onDeleted(); else onChanged(r || {}); }} />}
+    </>
+  );
+}

@@ -38,6 +38,7 @@ import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
 import { BuyerWithFlag, SupplierFlags, OrderPlaces, CountryFlag } from "./Flag";      // patch-order-flags, patch-supplier-flags
+import { SupplierCard, SupplierSortControls, SupplierActionDialog, SupplierDetailActions, sortSuppliers, countryKey } from "./SupplierAdmin";      // patch-supplier-freeze
 // (DeliveryDriversSection is no longer used: migration 121, no delivery driver accounts)
 import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierResponses, fetchResponseAlternatives, reassignSupplierResponse, markResponseHandled, fetchNoAnswerRules, saveNoAnswerRules, fetchWaitingOrders, fetchResponseHistory, fetchResponseCandidates, resendSupplierResponse, moveSupplierResponse, markResponseRefunded, fetchOrders, fetchOrderById, fetchCancellations, markCancellationRefunded, retryCancellationRefund, adminCancelOrder, fetchSuppliers, fetchSupplierById, verifySupplier, updateSupplierCountry, fetchModerationQueue, moderateProduct, bulkModerateProducts, fetchTickets, fetchTicketById, replyToTicket, updateTicketStatus, fetchReturnCases, fetchReturnCaseById, replyToReturnCaseBuyer, replyToReturnCaseSupplier, updateReturnCaseStatus, approveReturnCase, askSupplierAgain, replyToReturnCaseHub, markReturnReceived, markReturnRefunded, retryReturnRefund, fetchOverview, API_BASE_URL, SessionExpiredError,
   fetchCountriesList, fetchDeliverySettings, saveDeliverySettings, previewDelivery, fetchWarehouseCountries, fetchCountryGroups, createCountryGroup, deleteCountryGroup, addCountryGroupMember, removeCountryGroupMember,
@@ -1943,6 +1944,7 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
               {supplier.verificationStatus === "pending" && <Badge label="Pending review" color={C.amber} bg={C.amberBg} />}
               {supplier.verificationStatus === "more_info" && <Badge label="More info asked" color={C.amber} bg={C.amberBg} />}
               {supplier.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
+              <SupplierDetailActions supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onDeleted={onBack} onSessionExpired={onSessionExpired} />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               <div style={{ ...body, fontSize: 12.5, color: "#fff", display: "flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 999, padding: "4px 12px" }}>
@@ -2495,6 +2497,9 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [errorMessage, setErrorMessage] = useState(null);
   const [actioningId, setActioningId] = useState(null);
   const [supplierQuery, setSupplierQuery] = useState("");      // patch-suppliers-redesign
+  const [supSort, setSupSort] = useState("newest");      // patch-supplier-freeze: sort, country filter, the freeze / delete dialog
+  const [supCountry, setSupCountry] = useState("");
+  const [supAction, setSupAction] = useState(null);
   const [decision, setDecision] = useState(null);      // patch-supplier-signup: { id, status: 'more_info' | 'rejected', text } while the message is written
 
   const load = () => {
@@ -2540,7 +2545,8 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const pending = suppliers.filter((s) => isWaiting(s) && (supplierFilter !== "more_info" || s.verificationStatus === "more_info"))
     .sort((a, b) => (a.verificationStatus === "more_info") - (b.verificationStatus === "more_info") || docsComplete(b) - docsComplete(a) || new Date(a.createdAt) - new Date(b.createdAt));
   // the table: everyone already decided (pending suppliers have their own cards above it), narrowed by the chosen pill
-  const listed = suppliers.filter((s) => (supplierFilter === "all" ? !isWaiting(s) : s.verificationStatus === supplierFilter));
+  const listed = sortSuppliers(suppliers.filter((s) => (supplierFilter === "all" ? !isWaiting(s) : supplierFilter === "frozen" ? Boolean(s.frozenAt) : s.verificationStatus === supplierFilter))
+    .filter((s) => !supCountry || countryKey(s.country) === supCountry), supSort);      // patch-supplier-freeze
   const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   const check = (ok, yes, no) => <Badge label={ok ? yes : no} color={ok ? C.gauge : C.amber} bg={ok ? C.gaugeBg : C.amberBg} />;
 
@@ -2581,8 +2587,10 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
             { id: "more_info", label: "More info asked", count: moreInfoCount },
             { id: "verified", label: "Verified", count: verifiedCount, tone: "green" },
             { id: "rejected", label: "Rejected", count: rejectedCount },
+            { id: "frozen", label: "❄ Frozen", count: suppliers.filter((s) => s.frozenAt).length },      // patch-supplier-freeze
           ]} />
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <SupplierSortControls suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 250 }}>
             <Search size={14} color={C.muted} />
             <input value={supplierQuery} onChange={(e) => setSupplierQuery(e.target.value)} placeholder="Search name, country, email…" aria-label="Search suppliers" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
@@ -2622,34 +2630,14 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
             actioningId={actioningId} onDecide={handleVerify} onOpenSupplier={onOpenSupplier} />
         )}
 
+        {supAction && <SupplierActionDialog action={supAction} onSessionExpired={onSessionExpired} onClose={() => setSupAction(null)}
+          onDone={(r) => { if (r && r.switchTo) return setSupAction({ kind: r.switchTo, s: supAction.s }); setSupAction(null); load(); }} />}
         {loadState === "ready" && !(supplierFilter === "pending") && (
           <section aria-label="Suppliers" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pendingShown.length > 0 && supplierFilter === "all" && <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>All other suppliers</span>}
             {listedShown.length === 0 && <div style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{supQ ? `No supplier matches “${supplierQuery}”.` : "No suppliers here."}</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
-              {listedShown.map((s) => {
-                const verified = s.verificationStatus === "verified";
-                return (
-                  <div key={s.id} data-testid={`supplier-row-${s.id}`} onClick={() => onOpenSupplier(s.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") onOpenSupplier(s.id); }}
-                    style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px" }}>
-                      <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: verified ? C.navy : C.surfaceHigh, color: verified ? C.signal : C.muted, border: verified ? "none" : `1px solid ${C.line}`, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{initialsOf(s.name)}</span>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
-                        <div style={{ ...body, fontSize: 12, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
-                        {s.verification && s.verification.trust.level !== "none" && <div style={{ marginTop: 5 }}><TrustBadge trust={s.verification.trust} small /></div>}
-                      </div>
-                      {verified && <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} />}
-                      {s.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-                      <span style={{ ...body, fontSize: 12, color: C.muted }}><b style={{ ...mono, color: C.ink, fontSize: 13 }}>{s.listingCount.toLocaleString()}</b> {s.listingCount === 1 ? "product" : "products"}</span>
-                      <span style={{ ...body, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Payment terms">{verified ? (s.paymentTermText || "—") : "set after verification"}</span>
-                      <span style={{ ...body, fontSize: 11.5, color: C.muted, display: "inline-flex", alignItems: "center", gap: 4 }}>since {new Date(s.createdAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}<ChevronRight size={14} color={C.muted} /></span>
-                    </div>
-                  </div>
-                );
-              })}
+              {listedShown.map((s) => <SupplierCard key={s.id} s={s} onOpen={() => onOpenSupplier(s.id)} onAction={(kind) => setSupAction({ kind, s })} />)}      {/* patch-supplier-freeze */}
             </div>
           </section>
         )}

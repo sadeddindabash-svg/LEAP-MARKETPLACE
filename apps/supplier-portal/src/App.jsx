@@ -4366,6 +4366,12 @@ function PortalShell() {
               {/* every page has a tab: its own name (the common page design) */}
               {/* patch-supplier-signup: until Leap approves the company, where the application stands (gone once approved) */}
               {profile && profile.verificationStatus !== "verified" && !openOrder && <ApplicationBanner status={profile.verificationStatus} onGo={goFromBanner} />}
+              {profile && profile.frozenAt && !openOrder && (      /* patch-supplier-freeze */
+                <div role="status" data-testid="frozen-banner" style={{ margin: "16px 24px 0", padding: "12px 16px", borderRadius: 12, background: "#E8EEF7", border: "1px solid #C9D6EA", color: "#1D4E89", fontSize: 13, lineHeight: 1.6 }}>
+                  <b>❄ 您的账户已被冻结 · Your account is frozen.</b> 商品暂不向买家展示，也不会收到新订单；您仍可完成已接订单、处理退货并查看结算。 Your products are hidden and you get no new orders; you can still finish orders you have, answer returns and see payouts.
+                  {profile.frozenReason && <div style={{ marginTop: 4 }}>Leap: {profile.frozenReason}</div>}
+                </div>
+              )}
               <PageTabsContext.Provider value={pageTab}>
                 {content}
               </PageTabsContext.Provider>

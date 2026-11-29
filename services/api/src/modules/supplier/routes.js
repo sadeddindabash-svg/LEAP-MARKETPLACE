@@ -44,6 +44,13 @@ function toSupplierDto(row) {
     reviewedAt: row.reviewed_at || null,
     listingCount: Number(row.listing_count) || 0,
     createdAt: row.created_at,
+    // patch-supplier-freeze (migration 165): frozen, and (on the list) the numbers the cards sort by
+    frozenAt: row.frozen_at || null,
+    frozenReason: row.frozen_reason || null,
+    ...(row.order_count === undefined ? {} : {
+      orderCount: Number(row.order_count) || 0, lastOrderAt: row.last_order_at || null, sales90Cny: Number(row.sales_90_cny) || 0,
+      rating: row.rating == null ? null : Math.round(Number(row.rating) * 10) / 10, ratingCount: Number(row.rating_count) || 0,
+    }),
     // the admin's verification card: has the supplier entered where to be paid (only on the list, which asks for it)
     ...(row.has_payout_method === undefined ? {} : { hasPayoutMethod: Boolean(row.has_payout_method) }),
     // migration 122: when this supplier is paid
@@ -68,7 +75,14 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('suppliers'
   try {
     const { rows } = await db.query(`
       SELECT s.*, COUNT(p.id) AS listing_count,
-        EXISTS (SELECT 1 FROM supplier_payout_methods m WHERE m.supplier_id = s.id) AS has_payout_method
+        EXISTS (SELECT 1 FROM supplier_payout_methods m WHERE m.supplier_id = s.id) AS has_payout_method,
+        -- patch-supplier-freeze: for sorting the cards (orders, last order, sales in the last 90 days, rating)
+        (SELECT COUNT(DISTINCT so.order_id) FROM supplier_sub_orders so WHERE so.supplier_id = s.id AND so.status <> 'cancelled' AND so.refused_at IS NULL) AS order_count,
+        (SELECT MAX(o.placed_at) FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id WHERE so.supplier_id = s.id) AS last_order_at,
+        (SELECT COALESCE(SUM(oli.quantity * COALESCE(oli.supplier_unit_price_cny, 0)), 0) FROM order_line_items oli JOIN supplier_sub_orders so ON so.id = oli.sub_order_id JOIN orders o ON o.id = so.order_id
+          WHERE so.supplier_id = s.id AND so.status <> 'cancelled' AND so.refused_at IS NULL AND o.placed_at > now() - interval '90 days') AS sales_90_cny,
+        (SELECT AVG(r.rating) FROM product_reviews r JOIN products rp ON rp.id = r.product_id WHERE rp.supplier_id = s.id AND r.status = 'approved') AS rating,
+        (SELECT COUNT(*) FROM product_reviews r JOIN products rp ON rp.id = r.product_id WHERE rp.supplier_id = s.id AND r.status = 'approved') AS rating_count
       FROM suppliers s
       LEFT JOIN products p ON p.supplier_id = s.id
       GROUP BY s.id
@@ -106,6 +120,15 @@ const VERDICT = {
     zh: ['您的供应商申请未通过', '很抱歉，Leap 暂时无法批准您的供应商申请。'],
     en: ['Your supplier application was not approved', 'Sorry, Leap cannot approve your supplier application at this time.'],
   },
+};
+// patch-supplier-freeze: the supplier's notice when Leap freezes or unfreezes it (Leap's reason follows)
+VERDICT.frozen = {
+  zh: ['您的供应商账户已被冻结', '冻结期间，您的商品不会向买家展示，也不会收到新订单。您仍可登录，完成已接的订单、处理退货并查看结算。如有疑问，请在消息中心联系 Leap。'],
+  en: ['Your supplier account is frozen', 'While frozen, your products are not shown to buyers and you get no new orders. You can still sign in, finish orders you already have, answer returns and see payouts. Write to Leap in Messages if you have a question.'],
+};
+VERDICT.unfrozen = {
+  zh: ['您的供应商账户已解除冻结', '您的商品已重新向买家展示，可以接收新订单。'],
+  en: ['Your supplier account is active again', 'Your products are shown to buyers again and you can receive new orders.'],
 };
 const CHINESE_SPEAKING = ['China', 'Hong Kong', 'Taiwan', 'Macau'];
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -162,6 +185,140 @@ router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess
   } catch (err) {
     next(err);
   }
+});
+
+// ---- patch-supplier-freeze (migration 165): freeze / unfreeze / delete a supplier (Admin > Suppliers, the card's ⋯ menu and the supplier's page)
+// Freeze: the supplier's live products are hidden (and remembered), and no new order can include them (order/routes.js); the supplier can still
+// sign in, finish orders already sent to it, answer returns and see payouts. Unfreeze puts back exactly the products the freeze hid (only for a
+// verified supplier). Both tell the supplier (bell and email, Chinese and English) and go to the audit log.
+router.post('/:id/freeze', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : '';
+  if (!reason) return res.status(400).json({ error: 'Write why the supplier is frozen (the supplier reads it).' });
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('UPDATE suppliers SET frozen_at = now(), frozen_reason = $2, frozen_by = $3 WHERE id = $1 AND frozen_at IS NULL RETURNING *', [req.params.id, reason, req.user.sub]);
+    if (rows.length === 0) {
+      await client.query('ROLLBACK');
+      const { rows: s } = await db.query('SELECT frozen_at FROM suppliers WHERE id = $1', [req.params.id]);
+      return s.length ? res.status(409).json({ error: 'This supplier is already frozen.', code: 'already_frozen' }) : res.status(404).json({ error: 'Supplier not found' });
+    }
+    const hidden = await client.query(`UPDATE products SET status = 'inactive', hidden_by_freeze = true WHERE supplier_id = $1 AND status = 'active' AND deleted_at IS NULL RETURNING id`, [req.params.id]);
+    await client.query('COMMIT');
+    await logAdminAction(req, 'supplier_frozen', 'supplier', req.params.id, { supplierName: rows[0].name, reason, productsHidden: hidden.rowCount });
+    res.json({ id: rows[0].id, frozenAt: rows[0].frozen_at, frozenReason: rows[0].frozen_reason, productsHidden: hidden.rowCount });
+    tellSupplierOfDecision(rows[0], 'frozen', reason);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally { client.release(); }
+});
+
+router.post('/:id/unfreeze', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('UPDATE suppliers SET frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL WHERE id = $1 AND frozen_at IS NOT NULL RETURNING *', [req.params.id]);
+    if (rows.length === 0) {
+      await client.query('ROLLBACK');
+      const { rows: s } = await db.query('SELECT 1 FROM suppliers WHERE id = $1', [req.params.id]);
+      return s.length ? res.status(409).json({ error: 'This supplier is not frozen.', code: 'not_frozen' }) : res.status(404).json({ error: 'Supplier not found' });
+    }
+    let shown = 0;
+    if (rows[0].verification_status === 'verified') {
+      const back = await client.query(`UPDATE products SET status = 'active', hidden_by_freeze = false WHERE supplier_id = $1 AND hidden_by_freeze AND status = 'inactive' AND deleted_at IS NULL RETURNING id`, [req.params.id]);
+      shown = back.rowCount;
+    }
+    await client.query('UPDATE products SET hidden_by_freeze = false WHERE supplier_id = $1 AND hidden_by_freeze', [req.params.id]);
+    await client.query('COMMIT');
+    await logAdminAction(req, 'supplier_unfrozen', 'supplier', req.params.id, { supplierName: rows[0].name, productsShown: shown });
+    res.json({ id: rows[0].id, frozenAt: null, frozenReason: null, productsShown: shown });
+    tellSupplierOfDecision(rows[0], 'unfrozen', '');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally { client.release(); }
+});
+
+// Delete: only a supplier with NO orders (a test account, a rejected applicant...). Its products, logins, messages and its own settings go for
+// good. Anything else that still points at it (payouts, quotations...) stops the delete, and the answer says what; Freeze is offered instead.
+const SUPPLIER_OWN_TABLE = (t) => /^supplier_/.test(t) && t !== 'supplier_sub_orders';
+async function supplierDeletePlan(q, supplierId) {
+  const { rows: [s] } = await q.query('SELECT id, name FROM suppliers WHERE id = $1', [supplierId]);
+  if (!s) return null;
+  const n = async (sql) => Number((await q.query(sql, [supplierId])).rows[0].n);
+  const orderCount = await n('SELECT COUNT(DISTINCT order_id) AS n FROM supplier_sub_orders WHERE supplier_id = $1');
+  const productCount = await n('SELECT COUNT(*) AS n FROM products WHERE supplier_id = $1');
+  const loginCount = await n("SELECT COUNT(*) AS n FROM users WHERE supplier_id = $1");
+  const { rows: fks } = await q.query(
+    `SELECT c.conrelid::regclass::text AS tbl, a.attname AS col, c.confdeltype AS del
+     FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+     WHERE c.contype = 'f' AND c.confrelid = 'suppliers'::regclass AND array_length(c.conkey, 1) = 1`);
+  const blockers = []; const own = [];
+  for (const { tbl, col, del } of fks) {
+    const bare = tbl.replace(/^public\./, '').replace(/"/g, '');
+    if (del === 'c' || ['users', 'products', 'supplier_sub_orders'].includes(bare)) continue;
+    if (!/^[A-Za-z0-9_]+$/.test(bare) || !/^[A-Za-z0-9_]+$/.test(col)) continue;
+    const count = Number((await q.query(`SELECT COUNT(*) AS n FROM "${bare}" WHERE "${col}" = $1`, [supplierId])).rows[0].n);
+    if (count === 0) continue;
+    if (SUPPLIER_OWN_TABLE(bare)) own.push({ table: bare, column: col, count }); else blockers.push({ table: bare, count });
+  }
+  return { supplier: s, orderCount, productCount, loginCount, blockers, own, canDelete: orderCount === 0 && blockers.length === 0 };
+}
+
+router.get('/:id/delete-check', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  try {
+    const plan = await supplierDeletePlan(db, req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Supplier not found' });
+    res.json({ name: plan.supplier.name, orderCount: plan.orderCount, productCount: plan.productCount, loginCount: plan.loginCount, blockers: plan.blockers.map((b) => `${b.table.replace(/_/g, ' ')} (${b.count})`), canDelete: plan.canDelete });
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM suppliers WHERE id = $1 FOR UPDATE', [req.params.id]);
+    const plan = await supplierDeletePlan(client, req.params.id);
+    if (!plan) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Supplier not found' }); }
+    if (String(req.body?.confirmName || '').trim().toLowerCase() !== String(plan.supplier.name).trim().toLowerCase()) {
+      await client.query('ROLLBACK'); return res.status(400).json({ error: 'Type the supplier name exactly to confirm. Nothing was deleted.', code: 'confirm_name' });
+    }
+    if (plan.orderCount > 0) { await client.query('ROLLBACK'); return res.status(409).json({ error: `This supplier has ${plan.orderCount} order${plan.orderCount === 1 ? '' : 's'}, so it cannot be deleted: freeze it instead.`, code: 'has_orders' }); }
+    if (plan.blockers.length) { await client.query('ROLLBACK'); return res.status(409).json({ error: `It is still used by: ${plan.blockers.map((b) => b.table.replace(/_/g, ' ')).join(', ')}. Freeze it instead.`, code: 'still_used' }); }
+    const productIds = (await client.query('SELECT id FROM products WHERE supplier_id = $1', [req.params.id])).rows.map((r) => r.id);
+    const pictures = productIds.length ? (await client.query('SELECT url FROM product_images WHERE product_id = ANY($1)', [productIds])).rows.map((r) => r.url) : [];
+    if (productIds.length) {
+      const gone = await require('../catalog/productDelete').attempt(client, productIds);
+      if (gone === -1 || gone.length !== productIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Some of its products are still used (quote requests or quotations), so it cannot be deleted: freeze it instead.', code: 'products_used' });
+      }
+    }
+    for (const t of plan.own) await client.query(`DELETE FROM "${t.table}" WHERE "${t.column}" = $1`, [req.params.id]);
+    // its logins: removed, or (when something still points at a login) closed and set apart so the email can sign up again
+    await client.query('SAVEPOINT supplier_users');
+    try { await client.query('DELETE FROM users WHERE supplier_id = $1', [req.params.id]); await client.query('RELEASE SAVEPOINT supplier_users'); }
+    catch (err) {
+      await client.query('ROLLBACK TO SAVEPOINT supplier_users');
+      if (err.code !== '23503') throw err;
+      await client.query(`UPDATE users SET disabled_at = COALESCE(disabled_at, now()), email = 'deleted-' || id || '@deleted.invalid', supplier_id = NULL WHERE supplier_id = $1`, [req.params.id]);
+    }
+    await client.query('SAVEPOINT supplier_row');
+    try { await client.query('DELETE FROM suppliers WHERE id = $1', [req.params.id]); }
+    catch (err) {
+      await client.query('ROLLBACK');
+      if (err.code === '23503') return res.status(409).json({ error: `It is still used by ${String(err.table || 'another table').replace(/_/g, ' ')}, so it cannot be deleted: freeze it instead.`, code: 'still_used' });
+      throw err;
+    }
+    await client.query('COMMIT');
+    await logAdminAction(req, 'supplier_deleted', 'supplier', req.params.id, { supplierName: plan.supplier.name, products: productIds.length, logins: plan.loginCount });
+    res.json({ deleted: true, id: req.params.id, products: productIds.length });
+    try { await require('../uploads/unusedPictures').removeIfUnused(db, pictures); } catch (err) { console.error('[supplier delete] pictures (non-fatal):', err.message); }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally { client.release(); }
 });
 
 // PATCH /supplier/:id/country  { country: string }

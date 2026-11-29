@@ -879,8 +879,9 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     if (rejection?.error) return res.status(400).json({ error: rejection.error });
     // patch-supplier-signup: a product goes on sale only once Leap has approved its supplier
     if (action === 'approve') {
-      const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [req.params.id]);
+      const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status, s.frozen_at FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [req.params.id]);
       if (owner && owner.verification_status !== 'verified') return res.status(409).json({ error: `Approve the supplier ${owner.name} first (Suppliers page): its products go on sale once the supplier is approved.`, code: 'supplier_not_verified' });
+      if (owner && owner.frozen_at) return res.status(409).json({ error: `${owner.name} is frozen: unfreeze the supplier first (Suppliers page).`, code: 'supplier_frozen' });      // patch-supplier-freeze
     }
     // Both required, not just English — the confirmed 40-country launch
     // list includes the entire GCC plus Jordan, real markets where
@@ -1031,8 +1032,9 @@ router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requir
       }
       try {
         if (action === 'approve') {      // patch-supplier-signup: on sale only once Leap has approved the supplier
-          const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [productId]);
+          const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status, s.frozen_at FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [productId]);
           if (owner && owner.verification_status !== 'verified') { results.push({ productId, success: false, error: `Approve the supplier ${owner.name} first (Suppliers page)` }); continue; }
+          if (owner && owner.frozen_at) { results.push({ productId, success: false, error: `${owner.name} is frozen: unfreeze the supplier first (Suppliers page)` }); continue; }      // patch-supplier-freeze
         }
         const newStatus = action === 'approve' ? 'active' : 'inactive';
         const { rows } = await db.query(
