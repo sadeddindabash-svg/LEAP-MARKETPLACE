@@ -614,8 +614,8 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
   let used = 0;
   return (
     <Card title={x.title} style={style}>
-      <div data-testid="outcomes-pie" style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 18px" }}>
-        <svg width="88" height="88" viewBox="0 0 140 140" role="img" style={{ flexShrink: 0 }} aria-label={`${x.total}: ${total}`}>
+      <div data-testid="outcomes-pie" style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 14px" }}>
+        <svg width="80" height="80" viewBox="0 0 140 140" role="img" style={{ flexShrink: 0 }} aria-label={`${x.total}: ${total}`}>
           <circle cx="70" cy="70" r={R} fill="none" stroke={C.line} strokeWidth="22" />
           {total > 0 && slices.map((s) => {
             const n = Number(outcomes[s.key]) || 0;
@@ -634,10 +634,10 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
             const n = Number(outcomes[s.key]) || 0;
             return (
               // patch-overview-zh-same: colour | name | number + share, in fixed columns, so Chinese keeps the English shape (names break only between words)
-              <div key={s.key} data-testid={`outcome-${s.key}`} style={{ display: "grid", gridTemplateColumns: "11px minmax(0, 1fr) auto", columnGap: 8, alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${C.line}` }}>
-                <i style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: s.color }} />
-                <span style={{ fontSize: 12.5, lineHeight: 1.35, wordBreak: "keep-all", overflowWrap: "break-word" }}>{x[s.key]} <span style={{ color: C.muted, fontSize: 11, whiteSpace: "nowrap" }}>· {total > 0 ? `${Math.round((n / total) * 100)}%` : "0%"}</span></span>
-                <b style={{ fontSize: 14, textAlign: "right", whiteSpace: "nowrap" }}>{n}</b>
+              <div key={s.key} data-testid={`outcome-${s.key}`} style={{ display: "grid", gridTemplateColumns: "11px minmax(0, 1fr) auto", columnGap: 8, alignItems: "center", padding: "4px 0", borderBottom: `1px solid ${C.line}` }}>      {/* patch-orders-box-fit: smaller, so the Orders box fits its 230 px without a scroll bar */}
+                <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: s.color }} />
+                <span style={{ fontSize: 12, lineHeight: 1.25, wordBreak: "keep-all", overflowWrap: "break-word" }}>{x[s.key]} <span style={{ color: C.muted, fontSize: 10.5, whiteSpace: "nowrap" }}>· {total > 0 ? `${Math.round((n / total) * 100)}%` : "0%"}</span></span>
+                <b style={{ fontSize: 13, textAlign: "right", whiteSpace: "nowrap" }}>{n}</b>
               </div>
             );
           })}
