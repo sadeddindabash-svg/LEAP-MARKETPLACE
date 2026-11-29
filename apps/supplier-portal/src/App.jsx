@@ -857,21 +857,40 @@ function OverviewPage({ onSessionExpired }) {
     <div>
       <TopBar title={t.overview.title} subtitle={lang === "zh" ? "真实数据 — 不含虚构的销售额或评分" : "Real data — no fabricated sales totals or ratings"} />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
-        {/* Row 1: Payout summary | Order status breakdown | Orders. Row 2: Orders per day | Recent orders | Low-stock products. On a narrow window the rows wrap. */}
+        {/* patch-overview-rows: Row 1: Payout summary | Order status breakdown | Orders | Top products (by units sold).
+            Row 2: Orders per day | Recent orders | Low-stock products | Top-selling products. Row 3: Revenue trend (last 30 days). On a narrow window the rows wrap. */}
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="payout" />}
           </div>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="status" />}
           </div>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && data.analytics.outcomes && <OrderOutcomesCard outcomes={data.analytics.outcomes} lang={lang} style={{ flex: 1 }} />}
+          </div>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <Card title={l.topProductsTitle} style={{ flex: 1 }}>
+              <div style={{ padding: 6 }}>
+                {data.topProducts.length === 0 && <div style={{ padding: 20, textAlign: "center", ...font, fontSize: 12.5, color: C.muted }}>{l.noProducts}</div>}
+                {data.topProducts.map((p, i) => (
+                  <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderBottom: i < data.topProducts.length - 1 ? `1px solid ${C.line}` : "none" }}>
+                    <div style={{ width: 34, height: 34, borderRadius: 8, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <PackageSearch size={16} color={C.ink} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.ink }}>{p.name}</div>
+                    </div>
+                    <span style={{ ...disp, fontSize: 15, fontWeight: 700 }}>{p.units} {l.unitsSold}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
           </div>
         </div>
 
         <div data-testid="overview-row-2" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             <Card title={l.trendTitle} style={{ flex: 1 }}>
               <div style={{ padding: "16px 18px 8px", height: 220 }}>
                 {dayTrend.length === 0 ? (
@@ -896,7 +915,7 @@ function OverviewPage({ onSessionExpired }) {
               </div>
             </Card>
           </div>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             <Card title={l.recentOrdersTitle} style={{ flex: 1 }}>
               <div style={{ padding: 6 }}>
                 {data.recentOrders.length === 0 && <div style={{ padding: 20, textAlign: "center", ...font, fontSize: 12.5, color: C.muted }}>{l.noRecent}</div>}
@@ -912,38 +931,16 @@ function OverviewPage({ onSessionExpired }) {
               </div>
             </Card>
           </div>
-          <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="lowStock" />}
+          </div>
+          <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+            {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="topSelling" />}
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 16 }}>
-          <KpiCard navy label={l.totalOrders} value={String(data.totalOrders)} icon={ShoppingBag} accent={C.gauge} />
-          <KpiCard label={l.pendingOrders} value={String(data.pendingOrders)} icon={Truck} accent={C.amber} />
-          <KpiCard label={l.totalListings} value={String(data.totalListings)} icon={PackageSearch} accent={C.torque} />
-          <KpiCard label={l.pendingReturns} value={String(data.pendingReturns)} icon={AlertTriangle} accent={C.red} />
-        </div>
-
-        {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="rest" />}
-
-        <div data-testid="overview-row-bottom" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
-          {data.analytics && <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column" }}><SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="topSelling" /></div>}
-          <Card title={l.topProductsTitle} style={{ flex: "1 1 340px", minWidth: 0 }}>
-            <div style={{ padding: 6 }}>
-              {data.topProducts.length === 0 && <div style={{ padding: 20, textAlign: "center", ...font, fontSize: 12.5, color: C.muted }}>{l.noProducts}</div>}
-              {data.topProducts.map((p, i) => (
-                <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderBottom: i < data.topProducts.length - 1 ? `1px solid ${C.line}` : "none" }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 8, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <PackageSearch size={16} color={C.ink} />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.ink }}>{p.name}</div>
-                  </div>
-                  <span style={{ ...disp, fontSize: 15, fontWeight: 700 }}>{p.units} {l.unitsSold}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
+        <div data-testid="overview-row-3">
+          {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="rest" />}
         </div>
       </div>
     </div>
