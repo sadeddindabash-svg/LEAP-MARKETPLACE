@@ -980,7 +980,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
     const suppliersByOrder = {};
     if (orderIds.length > 0) {
       const { rows: supplierRows } = await db.query(
-        `SELECT DISTINCT sso.order_id, sso.supplier_id, s.name
+        `SELECT DISTINCT sso.order_id, sso.supplier_id, s.name, s.country
          FROM supplier_sub_orders sso
          JOIN suppliers s ON s.id = sso.supplier_id
          WHERE sso.order_id = ANY($1::text[])`,
@@ -988,7 +988,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       );
       for (const row of supplierRows) {
         if (!suppliersByOrder[row.order_id]) suppliersByOrder[row.order_id] = [];
-        suppliersByOrder[row.order_id].push({ supplierId: row.supplier_id, name: row.name });
+        suppliersByOrder[row.order_id].push({ supplierId: row.supplier_id, name: row.name, country: row.country || null });
       }
     }
 
@@ -1048,6 +1048,13 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       }
     }
 
+    // patch-order-flags: the admin list shows the flag of the delivery country and of each supplier's country
+    const flagIso = (name) => (() => { const v = String(name || '').trim(); return require('../shared/countries').isoCodeForName(v) || (/^[A-Za-z]{2}$/.test(v) ? v.toUpperCase() : null); })();
+    const deliveryByOrder = {};
+    if (isAdmin && orderIds.length > 0) {
+      const { rows: addrRows } = await db.query('SELECT order_id, country, city FROM order_addresses WHERE order_id::text = ANY($1::text[])', [orderIds.map(String)]);
+      for (const a of addrRows) deliveryByOrder[a.order_id] = { country: a.country || null, city: a.city || null, isoCode: flagIso(a.country) };
+    }
     const endingsByOrder = await faultEndingsByOrder(orderIds);      // patch-orders-fault-done
     const withDisplayStatus = await Promise.all(rows.map(async (o) => {
       const suppliers = suppliersByOrder[o.id] || [];
@@ -1076,7 +1083,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         faultEnding: endingsByOrder[o.id]?.ending || null,
         replacementOrderIds: endingsByOrder[o.id]?.ending ? endingsByOrder[o.id].replacementOrderIds : [],
         ...(isAdmin ? adminListExtras(o, progressByOrder[o.id], buyerNames, endingsByOrder[o.id] || null) : {}),
-        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow, awaitingHub: answerByOrder[o.id]?.hubWait || 0 } : {}),
+        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow, awaitingHub: answerByOrder[o.id]?.hubWait || 0, delivery: deliveryByOrder[o.id] || null, supplierFlags: suppliers.map((s) => ({ name: s.name, country: s.country || null, isoCode: flagIso(s.country) })) } : {}),
       };
     }));
 

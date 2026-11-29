@@ -37,6 +37,7 @@ import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
+import { BuyerWithFlag, SupplierFlags, OrderPlaces } from "./Flag";      // patch-order-flags
 // (DeliveryDriversSection is no longer used: migration 121, no delivery driver accounts)
 import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierResponses, fetchResponseAlternatives, reassignSupplierResponse, markResponseHandled, fetchNoAnswerRules, saveNoAnswerRules, fetchWaitingOrders, fetchResponseHistory, fetchResponseCandidates, resendSupplierResponse, moveSupplierResponse, markResponseRefunded, fetchOrders, fetchOrderById, fetchCancellations, markCancellationRefunded, retryCancellationRefund, adminCancelOrder, fetchSuppliers, fetchSupplierById, verifySupplier, updateSupplierCountry, fetchModerationQueue, moderateProduct, bulkModerateProducts, fetchTickets, fetchTicketById, replyToTicket, updateTicketStatus, fetchReturnCases, fetchReturnCaseById, replyToReturnCaseBuyer, replyToReturnCaseSupplier, updateReturnCaseStatus, approveReturnCase, askSupplierAgain, replyToReturnCaseHub, markReturnReceived, markReturnRefunded, retryReturnRefund, fetchOverview, API_BASE_URL, SessionExpiredError,
   fetchCountriesList, fetchDeliverySettings, saveDeliverySettings, previewDelivery, fetchWarehouseCountries, fetchCountryGroups, createCountryGroup, deleteCountryGroup, addCountryGroupMember, removeCountryGroupMember,
@@ -785,7 +786,7 @@ function OverviewPage({ onSessionExpired }) {
                       return (
                         <tr key={o.id} onClick={() => nav?.onOpenOrder(o.id)} style={{ cursor: "pointer" }}>
                           <Td><span style={{ ...mono, fontWeight: 700 }}>{o.id}</span><span style={{ display: "block", fontSize: 12, color: C.muted }}>{o.placedAt ? new Date(o.placedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</span></Td>
-                          <Td>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : "—")}</Td>
+                          <Td><BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : "—")}</BuyerWithFlag></Td>
                           <Td>{o.hubStatus ? <Badge label={meta.label} color={meta.color} bg={meta.bg} /> : <span style={{ color: C.muted }}>Waiting for supplier</span>}</Td>
                           <Td align="right" style={{ ...mono, fontWeight: 700 }}>{Number(o.total).toFixed(2)} {o.currencyCode}</Td>
                         </tr>
@@ -1573,11 +1574,11 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
           <Card style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr><Th><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></Th><Th>Order</Th><Th>Buyer</Th><Th align="right">Total</Th><Th>Placed</Th><Th>Delivery status</Th><Th>Assign status</Th><Th>Hub status</Th><Th>Supplier answer</Th><Th></Th></tr>
+                <tr><Th><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></Th><Th>Order</Th><Th>Buyer · delivers to</Th><Th>Supplier</Th><Th align="right">Total</Th><Th>Placed</Th><Th>Delivery status</Th><Th>Assign status</Th><Th>Hub status</Th><Th>Supplier answer</Th><Th></Th></tr>
               </thead>
               <tbody>
                 {filtered.length === 0 && (
-                  <tr><td colSpan={10} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>No orders match this filter.</td></tr>
+                  <tr><td colSpan={11} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>No orders match this filter.</td></tr>
                 )}
                 {filtered.map(o => {
                   const hubMeta = getHubStatusMeta(o.hubStatus);
@@ -1591,7 +1592,8 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                       style={{ cursor: "pointer", background: previewId === o.id ? C.goldTint : picked.has(o.id) ? "#FEF8E7" : undefined }}>
                       <Td style={{ width: 36 }}><input type="checkbox" aria-label={`Select ${o.id}`} checked={picked.has(o.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(o.id)} /></Td>
                       <Td><button type="button" title="Open the order" onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}><PlateChip small>{o.id}</PlateChip></button></Td>
-                      <Td>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : (o.userId || "—"))}</Td>
+                      <Td><BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : (o.userId || "—"))}</BuyerWithFlag></Td>
+                      <Td><SupplierFlags list={o.supplierFlags} /></Td>
                       <Td align="right" style={{ fontWeight: 700 }}>${Number(o.total).toFixed(2)} {o.currencyCode}</Td>
                       <Td style={{ color: C.muted }}>{ddmmyy}</Td>
                       <Td>
@@ -1653,11 +1655,12 @@ function OrderPreviewPanel({ order: o, onOpen, onClose }) {
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
-        {fact("Buyer", o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : "—"))}
+        {fact("Buyer", <BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : "—")}</BuyerWithFlag>)}
         {fact("Total", <span style={{ ...mono, fontWeight: 700 }}>{Number(o.total).toFixed(2)} {o.currencyCode}</span>)}
         {fact("Placed", o.placedAt ? new Date(o.placedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—")}
         {fact("Hub", asg.of === 0 ? "—" : asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done} of ${asg.of})` : "Not assigned")}
       </div>
+      <OrderPlaces order={o} />
       <div><div style={lbl}>Supplier answer</div><div style={{ marginTop: 6 }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`preview-answer-chip-${o.id}`} /></div></div>
       <button type="button" onClick={onOpen} style={{ ...body, height: 40, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Open order <ChevronRight size={15} /></button>
       <div style={{ ...body, fontSize: 11.5, color: C.muted, textAlign: "center" }}>Tip: double-click a row to open it straight away.</div>
