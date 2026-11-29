@@ -1017,6 +1017,24 @@ function supplierNameRule(name, requirements) {
   return { lang, min, max: 100, length: text.length, ok: text.length >= min && text.length <= 100 };
 }
 
+// patch-add-bulk-navy: a numbered step's title: a navy strip with a gold number (Add product, Bulk upload)
+function NavyStep({ n, title, note }) {
+  const font = useBodyFont();
+  return (
+    <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, margin: "-18px -18px 16px", padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
+      <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: C.signal, color: C.onSignal, fontWeight: 900, fontSize: 13.5, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</span>
+      <b style={{ fontSize: 15 }}>{title}</b>
+      {note && <span style={{ marginLeft: "auto", fontSize: 12, color: C.onNavyMuted, textAlign: "right" }}>{note}</span>}
+    </div>
+  );
+}
+const NAVY_FORM_CSS = "[data-navy-form] div[style*=\"border-radius: 12px\"][style*=\"padding: 18px\"]{border-radius:14px!important;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(11,49,70,.06),0 4px 12px rgba(11,49,70,.06)}"
+  + "[data-testid=weight-size-square]>*{background:linear-gradient(135deg,#07202F,#0B3146 55%,#1F5574)!important;border-color:#07202F!important;color:#C9D6E0;border-radius:12px!important;box-shadow:0 3px 6px rgba(11,49,70,.2),0 10px 24px rgba(11,49,70,.18)}"
+  + "[data-testid=weight-size-square] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-testid=weight-size-square] [style*=\"color: rgb(99, 107, 120)\"]{color:#9FB4C3!important}"
+  + "[data-testid=weight-size-square] [style*=\"background: rgb(255, 255, 255)\"],[data-testid=weight-size-square] [style*=\"background: rgb(249, 250, 251)\"],[data-testid=weight-size-square] [style*=\"background: rgb(245, 246, 248)\"]{background:rgba(255,255,255,.08)!important}"
+  + "[data-testid=weight-size-square] [style*=\"border: 1px solid rgb(228, 230, 234)\"]{border-color:rgba(255,255,255,.12)!important}"
+  + "[data-navy-hero] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-navy-hero] [style*=\"color: rgb(99, 107, 120)\"]{color:#C9D6E0!important}";
+
 function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = false }) {
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
@@ -1215,7 +1233,8 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
   return (
     <Card title={f.title} action={<button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={17} color={C.muted} /></button>}>
-      <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
+      <style>{NAVY_FORM_CSS}</style>
+      <div data-navy-form="" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
 
         {saveSuccess && (
           <div style={{ ...font, padding: "10px 14px", borderRadius: 8, background: "#EAF7EE", border: "1px solid #B7E4C4", color: "#1E7A34", fontSize: 13, fontWeight: 600 }}>
@@ -1225,9 +1244,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
         {/* ---- Vehicle Fitment ---- */}
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18 }}>
-          <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 14 }}>
-            {cascadeLabel("适配车型", "Vehicle Fitment")}
-          </div>
+          <NavyStep n={1} title={cascadeLabel("适配车型", "Vehicle Fitment")} />
           {prefill?.generationId ? (
             <>
               <div style={{ ...font, fontSize: 13, color: C.ink, background: C.canvas, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px" }}>
@@ -1244,9 +1261,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
         {/* ---- Product Details ---- */}
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18 }}>
-          <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 14 }}>
-            {cascadeLabel("商品详情", "Product Details")}
-          </div>
+          <NavyStep n={2} title={cascadeLabel("商品详情", "Product Details")} note={cascadeLabel("名称 · 类别 · 部件 · OEM · 价格 · 库存", "Name · category · part · OEM · price · stock")} />
           {/* Line 1: name, category, part. Line 2: OEM, price, stock. Beside them: the 320 x 320 Weight and size box (as the car photo above). */}
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 28, alignItems: "start" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignContent: "start", minWidth: 0 }}>
@@ -1293,12 +1308,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 4 }}>
-              {cascadeLabel(
-                `商品照片（${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，高清）`,
-                `Product Photos (${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, high resolution)`
-              )}
-            </div>
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，高清`, `${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, high resolution`)} />
             <div style={{ ...font, fontSize: 11, color: C.muted, marginBottom: 10 }}>
               {cascadeLabel("最短边至少 800 像素。", "Shortest side must be at least 800px.")}
             </div>
@@ -1334,12 +1344,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
           {/* ---- Product Video ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 4 }}>
-              {cascadeLabel(
-                `商品视频（${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒）`,
-                `Product Video (${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s)`
-              )}
-            </div>
+            <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, `${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s`)} />
             <div style={{ ...font, fontSize: 11, color: C.muted, marginBottom: 10 }}>
               {cascadeLabel("视频过长将被拒绝上传。", "A video longer than the limit will be rejected.")}
             </div>
@@ -1381,8 +1386,9 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
         {error && <div style={{ ...font, fontSize: 12, color: C.red, background: "#FBE7E5", borderRadius: 8, padding: 10 }}>{error}</div>}
       </div>
-      <div style={{ padding: "0 20px 20px", display: "flex", gap: 10, justifyContent: "flex-end" }}>
-        <button onClick={onCancel} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{f.cancel}</button>
+      <div style={{ margin: "0 20px 20px", padding: "12px 16px", borderRadius: 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-add-bulk-navy: the navy bar */}
+        <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{cascadeLabel("提交后由 Leap 审核，通过后上架。", "Checked by Leap before it goes on sale.")}</span>
+        <button onClick={onCancel} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{f.cancel}</button>
         <button onClick={handleSubmit} disabled={isSubmitting} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting ? "default" : "pointer" }}>
           {isSubmitting ? (lang === "zh" ? "提交中…" : "Submitting…") : f.submit}
         </button>
@@ -1774,7 +1780,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   }
 
   const selectStyle = { ...font, width: '100%', border: `1px solid ${C.line}`, borderRadius: 6, padding: '6px 8px', fontSize: 12, background: '#fff', boxSizing: 'border-box' };
-  const box = { border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, marginBottom: 16 };
+  const box = { border: `1px solid ${C.line}`, borderRadius: 14, padding: 18, marginBottom: 16, background: "#fff", overflow: "hidden", boxShadow: SHADOW.card };      // patch-add-bulk-navy
   const slot = { width: 38, height: 38, borderRadius: 6, border: `1.5px dashed ${C.line}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.muted, cursor: 'pointer', flex: 'none' };
   const busyAny = rows.some((r) => r.busy > 0);
   const counts = rows.reduce((acc, r) => { const s = rowState(r); acc[s] = (acc[s] || 0) + 1; acc[r.match] = (acc[r.match] || 0) + 1; return acc; }, {});
@@ -1784,28 +1790,45 @@ function BulkUploadPanel({ onCancel, onImported }) {
       <div style={{ padding: 20 }}>
         {error && <div role="alert" style={{ ...font, fontSize: 12, color: C.red, background: '#FBE7E5', borderRadius: 8, padding: 10, marginBottom: 14 }}>{error}</div>}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, background: C.canvas, borderRadius: 10, marginBottom: 16 }}>
-          <FileSpreadsheet size={22} color={C.torque} />
+        <style>{NAVY_FORM_CSS}</style>
+        <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, marginBottom: 16, boxShadow: SHADOW.navyRaised, flexWrap: 'wrap' }}>
+          <span style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={22} color={C.signal} /></span>
           <div style={{ flex: 1 }}>
             <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列', 'Excel template: 3 columns')}</div>
             <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). The category and part class are found from the item name.')}</div>
           </div>
-          <button onClick={downloadBulkTemplate} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: `1px solid ${C.line}`, background: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
+          <button onClick={downloadBulkTemplate} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
             <Download size={13} /> {b.download}
           </button>
+        </div>
+
+        {/* patch-add-bulk-navy: where the upload stands */}
+        <div data-testid="bulk-steps" style={{ ...font, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+          {[L('选择车型', 'Choose the car'), L('名称语言', 'Name language'), L('上传文件', 'Upload the file'), L('检查每一行', 'Check the rows'), L('导入', 'Import')].map((name, i) => {
+            const reached = i < (step === 'setup' ? 3 : step === 'preview' ? 4 : 5);
+            return (
+              <React.Fragment key={i}>
+                {i > 0 && <span aria-hidden="true" style={{ width: 40, height: 2, background: reached ? C.signal : C.lineStrong }} />}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, color: reached ? C.navy : C.muted }}>
+                  <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900, background: reached ? C.signal : C.line, color: reached ? C.onSignal : C.muted }}>{i + 1}</span>{name}
+                </span>
+              </React.Fragment>
+            );
+          })}
         </div>
 
         {step === 'setup' && (
           <>
             <div style={box}>
-              <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 14 }}>{L('这批商品适配的车型', 'Vehicle this batch is for')}</div>
+              <NavyStep n={1} title={L('这批商品适配的车型', 'Vehicle this batch is for')} />
               <VehiclePicker cascade={cascade} idPrefix="bulk">
                 <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
               </VehiclePicker>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16, flexWrap: 'wrap' }}>
-              <span style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('商品名称语言', 'Item name language')}</span>
+            <div style={box}>
+            <NavyStep n={2} title={L('商品名称语言', 'Item name language')} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <label style={{ ...font, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
                 <input type="radio" checked={nameLanguage === 'zh'} onChange={() => setNameLanguage('zh')} /> {L('中文', 'Chinese')}
               </label>
@@ -1813,18 +1836,22 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 <input type="radio" checked={nameLanguage === 'en'} onChange={() => setNameLanguage('en')} /> {L('英文', 'English')}
               </label>
             </div>
+            </div>
 
-            <label style={{ display: 'block', border: `1.5px dashed ${C.line}`, borderRadius: 10, padding: 28, textAlign: 'center', color: C.muted, cursor: selectedGenerationId && selectedYear ? 'pointer' : 'default', opacity: selectedGenerationId && selectedYear ? 1 : 0.5 }}>
+            <div style={box}>
+            <NavyStep n={3} title={L('上传文件', 'Upload the file')} note=".xlsx" />
+            <label style={{ display: 'block', border: `2px dashed ${C.navySoft}`, background: '#F4F8FD', borderRadius: 12, padding: 28, textAlign: 'center', color: C.muted, cursor: selectedGenerationId && selectedYear ? 'pointer' : 'default', opacity: selectedGenerationId && selectedYear ? 1 : 0.5 }}>
               <Upload size={22} style={{ marginBottom: 8 }} />
               <div style={{ ...font, fontSize: 12.5 }}>{isParsing ? L('正在读取文件…', 'Reading file…') : b.dropHint}</div>
               <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={handleFileSelect} disabled={!selectedGenerationId || !selectedYear || isParsing} />
             </label>
+            </div>
           </>
         )}
 
         {step === 'preview' && (
           <div style={box}>
-            <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 10 }}>{L('导入前请检查每一行', 'Check the rows before importing')}</div>
+            <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} />
             <div data-testid="bulk-counts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               {chip(L(`${rows.length} 行`, `${rows.length} rows`), C.ink, '#EEF0F3')}
               {chip(L(`${counts.found || 0} 行已根据名称识别`, `${counts.found || 0} found from the name`), ...GREEN)}
