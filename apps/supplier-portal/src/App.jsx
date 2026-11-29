@@ -439,7 +439,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
   }));
   const l = {
     revenueTitle: lang === "zh" ? "收入趋势（近 30 天）" : "Revenue trend (last 30 days)",
-    topProductsTitle: lang === "zh" ? "热销商品（按销量）" : "Top-selling products",
+    topProductsTitle: lang === "zh" ? "畅销商品" : "Top-selling products",      // patch-overview-zh-same: not the same title as "Top products (by units sold)"
     statusTitle: lang === "zh" ? "订单状态分布" : "Order status breakdown",
     lowStockTitle: lang === "zh" ? "库存预警" : "Low-stock products",
     payoutTitle: lang === "zh" ? "结算汇总" : "Payout summary",
@@ -614,8 +614,8 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
   let used = 0;
   return (
     <Card title={x.title} style={style}>
-      <div data-testid="outcomes-pie" style={{ display: "flex", alignItems: "center", gap: 28, padding: "16px 20px" }}>
-        <svg width="150" height="150" viewBox="0 0 140 140" role="img" aria-label={`${x.total}: ${total}`}>
+      <div data-testid="outcomes-pie" style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 18px" }}>
+        <svg width="116" height="116" viewBox="0 0 140 140" role="img" style={{ flexShrink: 0 }} aria-label={`${x.total}: ${total}`}>
           <circle cx="70" cy="70" r={R} fill="none" stroke={C.line} strokeWidth="22" />
           {total > 0 && slices.map((s) => {
             const n = Number(outcomes[s.key]) || 0;
@@ -628,14 +628,16 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
           <text x="70" y="68" textAnchor="middle" data-testid="outcomes-total" style={{ fontSize: 26, fontWeight: 700, fill: C.ink }}>{total}</text>
           <text x="70" y="86" textAnchor="middle" style={{ fontSize: 10.5, fill: C.muted }}>{x.total}</text>
         </svg>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           {total === 0 && <div style={{ fontSize: 12.5, color: C.muted }}>{x.empty}</div>}
           {slices.map((s) => {
             const n = Number(outcomes[s.key]) || 0;
             return (
-              <div key={s.key} data-testid={`outcome-${s.key}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${C.line}` }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}><i style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: s.color }} />{x[s.key]}</span>
-                <b style={{ fontSize: 14 }}>{n} <span style={{ color: C.muted, fontWeight: 400, fontSize: 11.5 }}>{total > 0 ? `${Math.round((n / total) * 100)}%` : "0%"}</span></b>
+              // patch-overview-zh-same: colour | name | number + share, in fixed columns, so Chinese keeps the English shape (names break only between words)
+              <div key={s.key} data-testid={`outcome-${s.key}`} style={{ display: "grid", gridTemplateColumns: "11px minmax(0, 1fr) auto", columnGap: 8, alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${C.line}` }}>
+                <i style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: s.color }} />
+                <span style={{ fontSize: 12.5, lineHeight: 1.35, wordBreak: "keep-all", overflowWrap: "break-word" }}>{x[s.key]} <span style={{ color: C.muted, fontSize: 11, whiteSpace: "nowrap" }}>· {total > 0 ? `${Math.round((n / total) * 100)}%` : "0%"}</span></span>
+                <b style={{ fontSize: 14, textAlign: "right", whiteSpace: "nowrap" }}>{n}</b>
               </div>
             );
           })}
