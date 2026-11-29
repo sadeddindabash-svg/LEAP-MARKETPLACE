@@ -195,7 +195,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
       {shown.length === 0 && (
         <div style={{ ...font, padding: 32, textAlign: "center", fontSize: 13, color: C.muted, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{products.length === 0 ? L.none : L.noMatch}</div>
       )}
-      <div data-testid="supplier-product-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 14 }}>
+      <div data-testid="supplier-product-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 14 }}>      {/* patch-product-cards-70: was 270px */}
         {shown.map((p) => {
           const st = statusOf(p);
           const look = STATUS_LOOK[st] || [C.muted, "#EEF0F3"];
