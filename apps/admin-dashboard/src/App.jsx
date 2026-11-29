@@ -4268,6 +4268,9 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const feeSource = ownComplete ? "product" : !hasOwnAny && partVals.every((v) => v !== null) ? "part" : "missing";
   const [feeActual, feeL, feeW, feeH] = feeSource === "product" ? ownVals : feeSource === "part" ? partVals : [null, null, null, null];
   const feeSize = feeL === null ? null : (feeL * feeW * feeH) / divisor;
+  // patch-admin-volume-cm3: the package volume (L x W x H) in cm3 -- the number the Delivery rules "Size (cm3)" ranges are checked against
+  const feeVolume = feeL === null ? null : Math.round(feeL * feeW * feeH);
+  const fmtCm3 = (n) => `${Number(n).toLocaleString("en-US")} cm³`;
   const feeKg = feeActual === null || feeSize === null ? null : Math.max(feeActual, feeSize);
   const feeUsed = feeKg === null ? null : feeSize > feeActual ? "size" : "actual";
   const fmtKg = (n) => (Math.round(n * 100) / 100).toFixed(2);
@@ -4586,6 +4589,14 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
                 ))}
               </div>
             </div>
+            {/* patch-admin-volume-cm3: the package volume, updated as the sizes are typed */}
+            <div data-testid="package-volume" style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: feeVolume === null ? C.surfaceHigh : C.goldTint, border: `1px solid ${feeVolume === null ? C.line : C.signal}`, borderRadius: 10, padding: "9px 12px" }}>
+              <div>
+                <div style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.muted, letterSpacing: "0.06em", textTransform: "uppercase" }}>Package volume</div>
+                <div style={{ ...body, fontSize: 11, color: C.muted }}>{feeSource === "part" ? "L × W × H · from the part's size" : "L × W × H · updates as you type"}</div>
+              </div>
+              <div style={{ ...mono, fontSize: 18, fontWeight: 800, color: feeVolume === null ? C.muted : C.ink }}>{feeVolume === null ? "—" : fmtCm3(feeVolume)}</div>
+            </div>
             {ownPartial && (
               <div role="alert" style={{ ...body, fontSize: 12, color: C.redInk, background: C.redBg, borderRadius: 8, padding: "7px 12px", marginTop: 10 }}>
                 Fill in all four (weight, length, width and height), or empty all four to use the part's size.
@@ -4596,7 +4607,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
             <div style={{ marginTop: 14, borderRadius: 12, overflow: "hidden", border: `1px solid ${C.line}` }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
                 {[["actual", "Actual weight", feeActual, feeActual === null ? "—" : "on the scale"],
-                  ["size", "Size weight", feeSize, feeL === null ? "—" : `${fmtNum(feeL)}×${fmtNum(feeW)}×${fmtNum(feeH)} ÷ ${divisor}`]].map(([key, title, value, sub], i) => {
+                  ["size", "Size weight", feeSize, feeVolume === null ? "—" : `${fmtCm3(feeVolume)} ÷ ${divisor}`]].map(([key, title, value, sub], i) => {
                   const used = feeUsed === key;
                   return (
                     <div key={key} style={{ padding: "10px 12px", background: used ? C.goldTint : C.surfaceHigh, borderLeft: i ? `1px solid ${C.line}` : "none", boxShadow: used ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
