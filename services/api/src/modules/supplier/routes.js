@@ -47,6 +47,7 @@ function toSupplierDto(row) {
     // patch-supplier-freeze (migration 165): frozen, and (on the list) the numbers the cards sort by
     frozenAt: row.frozen_at || null,
     frozenReason: row.frozen_reason || null,
+    logoUrl: row.logo_url || null,      // patch-supplier-search-logo (migration 166)
     ...(row.order_count === undefined ? {} : {
       orderCount: Number(row.order_count) || 0, lastOrderAt: row.last_order_at || null, sales90Cny: Number(row.sales_90_cny) || 0,
       rating: row.rating == null ? null : Math.round(Number(row.rating) * 10) / 10, ratingCount: Number(row.rating_count) || 0,
@@ -1423,6 +1424,64 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
     }
 
     res.json(await attachImagesAndFitment(toProductDto(rows[0])));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /supplier/me/search?q=  -- patch-supplier-search-logo: the top bar's search, over this supplier's OWN products, orders and returns
+// (at most 6 / 6 / 4). A part name, an OEM number, an order or case number; 2 letters at least.
+router.get('/me/search', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    if (q.length < 2) return res.json({ products: [], orders: [], returns: [] });
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const supplierId = req.user.supplierId;
+    const { rows: products } = await db.query(
+      `SELECT p.id, p.name, p.name_zh, p.oem_number, p.stock_quantity, p.status,
+              (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order LIMIT 1) AS photo
+       FROM products p
+       WHERE p.supplier_id = $1 AND p.deleted_at IS NULL
+         AND (p.name ILIKE $2 OR p.name_zh ILIKE $2 OR p.oem_number ILIKE $2 OR p.id ILIKE $2)
+       ORDER BY (p.status = 'active') DESC, p.name ASC LIMIT 6`, [supplierId, like]);
+    const { rows: orders } = await db.query(
+      `SELECT so.id, so.order_id, so.status, o.placed_at,
+              (SELECT string_agg(p.name || ' ×' || oli.quantity, ', ' ORDER BY oli.id) FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = so.id) AS items,
+              (SELECT string_agg(COALESCE(p.name_zh, p.name) || ' ×' || oli.quantity, ', ' ORDER BY oli.id) FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = so.id) AS items_zh
+       FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id
+       WHERE so.supplier_id = $1 AND NOT so.awaiting_hub
+         AND (so.order_id ILIKE $2 OR so.tracking_number ILIKE $2 OR EXISTS (
+               SELECT 1 FROM order_line_items oli JOIN products p ON p.id = oli.product_id
+               WHERE oli.sub_order_id = so.id AND (p.name ILIKE $2 OR p.name_zh ILIKE $2 OR p.oem_number ILIKE $2)))
+       ORDER BY o.placed_at DESC LIMIT 6`, [supplierId, like]);
+    const { rows: returns } = await db.query(
+      `SELECT rc.id, rc.order_id, rc.status, rc.reason, rc.created_at,
+              (SELECT string_agg(p.name, ', ') FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = so.id) AS items
+       FROM return_cases rc JOIN supplier_sub_orders so ON so.id = rc.sub_order_id
+       WHERE so.supplier_id = $1
+         AND (rc.id ILIKE $2 OR rc.order_id ILIKE $2 OR EXISTS (
+               SELECT 1 FROM order_line_items oli JOIN products p ON p.id = oli.product_id
+               WHERE oli.sub_order_id = so.id AND (p.name ILIKE $2 OR p.name_zh ILIKE $2 OR p.oem_number ILIKE $2)))
+       ORDER BY rc.created_at DESC LIMIT 4`, [supplierId, like]);
+    res.json({
+      products: products.map((p) => ({ id: p.id, name: p.name, nameZh: p.name_zh || null, oemNumber: p.oem_number || null, stock: p.stock_quantity, status: p.status, photo: p.photo || null })),
+      orders: orders.map((o) => ({ subOrderId: o.id, orderId: o.order_id, status: o.status, placedAt: o.placed_at, items: o.items || '', itemsZh: o.items_zh || '' })),
+      returns: returns.map((r) => ({ id: r.id, orderId: r.order_id, status: r.status, reason: r.reason, items: r.items || '' })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /supplier/me/logo { url | null } -- patch-supplier-search-logo: the supplier's logo / photo (uploaded first with POST /uploads/product-image?purpose=logo)
+router.put('/me/logo', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const url = req.body?.url;
+    const clean = url === null ? null : (typeof url === 'string' && url.length <= 600 && (/^\/uploads\/[A-Za-z0-9._-]+$/.test(url) || /^https:\/\/[^\s"'<>]+$/.test(url)) ? url : undefined);
+    if (clean === undefined) return res.status(400).json({ error: 'Upload the picture first, then save it.' });
+    const { rows } = await db.query('UPDATE suppliers SET logo_url = $2 WHERE id = $1 RETURNING logo_url', [req.user.supplierId, clean]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
+    res.json({ logoUrl: rows[0].logo_url });
   } catch (err) {
     next(err);
   }

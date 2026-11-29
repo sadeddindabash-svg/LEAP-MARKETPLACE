@@ -23,6 +23,7 @@ import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-porta
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
+import { SupplierSearch, AccountMenu } from "./TopBarTools";      // patch-supplier-search-logo
 import { DirectInspectionCard } from "./DirectInspection";      // patch-direct-inspection
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
@@ -392,10 +393,7 @@ function TopBar({ title, subtitle, tabs }) {
         {subtitle && <div style={{ ...font, fontSize: 13, lineHeight: "19px", color: C.onNavyMuted, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 40, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 10, padding: "0 12px", width: 240 }}>
-          <Search size={15} color={C.onNavyMuted} />
-          <span style={{ ...font, fontSize: 12.5, color: C.onNavyMuted }}>{t.searchPlaceholder}</span>
-        </div>
+        <SupplierSearch />
         <button
           type="button"
           aria-label={t.notifications.title}
@@ -412,13 +410,7 @@ function TopBar({ title, subtitle, tabs }) {
             </div>
           )}
         </button>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ width: 38, height: 38, borderRadius: "50%", background: C.signal, color: C.onSignal, boxShadow: "0 0 0 3px rgba(249,179,23,0.25)", display: "flex", alignItems: "center", justifyContent: "center", ...font, fontWeight: 800, fontSize: 13 }}>{displayName.charAt(0) || "?"}</div>
-          <div>
-            <div style={{ ...font, fontSize: 12.5, fontWeight: 700, color: "#fff" }}>{displayName}</div>
-            <div style={{ ...font, fontSize: 10.5, color: C.onNavyMuted }}>{t.role}</div>
-          </div>
-        </div>
+        <AccountMenu />
       </div>
     </div>
     {tabs && tabs.tabs.length > 0
@@ -2473,7 +2465,7 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
 }
 
 // Products: everything is a tab under the header: All (n), Low stock (n), Add product, Bulk upload, My Drafts, Export, Bulk edit.
-function ProductsPage() {
+function ProductsPage({ openProductId = null } = {}) {
   const [tab, setTab] = useState("all");
   const mode = ["add", "bulk", "drafts"].includes(tab) ? tab : "list";
   const [products, setProducts] = useState([]);
@@ -2515,6 +2507,12 @@ function ProductsPage() {
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
   useAutoRefresh(() => fetchMyProducts(getStoredToken()).then(setIfChanged(setProducts)), { enabled: loadState === "ready" && mode === "list" && !editingProduct && !showBulkPriceModal });
+  // patch-supplier-search-logo: opened from the search: that product's edit window
+  useEffect(() => {
+    if (!openProductId || loadState !== "ready") return;
+    const found = products.find((p) => String(p.id) === String(openProductId));
+    if (found) setEditingProduct(found);
+  }, [openProductId, loadState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lowStockProducts = products.filter((p) => p.stockQuantity < p.lowStockThreshold);
   const visibleProducts = stockFilter === "lowStock" ? lowStockProducts : products;
@@ -3345,7 +3343,7 @@ const SUPPLIER_THREAD_WHO = {
     askedAgain: (n) => `Leap asks you again (request ${n}): read Leap's note in the conversation, then answer again.`, leapPays: "Leap bears the cost of this return: you are paid for this part as usual." },
 };
 
-function ReturnsPage() {
+function ReturnsPage({ startCaseId = null } = {}) {
   const [cases, setCases] = useState([]);
   const [detailCache, setDetailCache] = useState({});
   const [openId, setOpenId] = useState(null);
@@ -3387,6 +3385,7 @@ function ReturnsPage() {
     setOpenId(id); setReply("");
     loadDetail(id);
   };
+  useEffect(() => { if (startCaseId) toggleThread(startCaseId); }, []); // eslint-disable-line react-hooks/exhaustive-deps      // patch-supplier-search-logo: opened from the search
 
   const submitReply = async (id) => {
     if (!reply.trim()) return;
@@ -4239,14 +4238,29 @@ function PortalShell() {
     setBannerGo((g) => ({ n: g.n + 1, sub: sub || null }));
     setPage(to);
   };
+  // patch-supplier-search-logo: a search result opens its place (an order opens straight away; a product opens its edit window; a return opens its thread)
+  const [searchGo, setSearchGo] = useState({ n: 0, productId: null, caseId: null });
+  const goFromSearch = async (hit) => {
+    if (hit.kind === "order") {
+      try {
+        const list = await fetchMyOrders(getStoredToken());
+        const found = Array.isArray(list) ? list.find((x) => String(x.subOrderId) === String(hit.subOrderId)) : null;
+        if (found) { setOpenOrder(found); return; }
+      } catch (err) { /* the orders list opens instead */ }
+      setOpenOrder(null); setPage("orders"); return;
+    }
+    setOpenOrder(null);
+    setSearchGo((g) => ({ n: g.n + 1, productId: hit.kind === "product" ? hit.id : null, caseId: hit.kind === "return" ? hit.id : null }));
+    setPage(hit.kind === "product" ? "products" : "returns");
+  };
 
   let content;
   if (openOrder) content = <OrderDetailPanel order={openOrder} onBack={() => setOpenOrder(null)} onUpdated={(updated) => setOpenOrder({ ...openOrder, ...updated })} />;
   else if (page === "overview") content = <OverviewPage onSessionExpired={onLogout} />;
-  else if (page === "products") content = <ProductsPage />;
+  else if (page === "products") content = <ProductsPage key={`products-${searchGo.n}`} openProductId={searchGo.productId} />;
   else if (page === "partRequests") content = <PartRequestsPage onSessionExpired={onLogout} />;
   else if (page === "orders") content = <OrdersPage onOpen={setOpenOrder} />;
-  else if (page === "returns") content = <ReturnsPage />;
+  else if (page === "returns") content = <ReturnsPage key={`returns-${searchGo.n}`} startCaseId={searchGo.caseId} />;
   else if (page === "messages") content = <MessagesPage />;
   else if (page === "finance") content = <FinancePage key={`finance-${bannerGo.n}`} focusPayout={bannerGo.sub === "payout"} />;
   else if (page === "settings") content = <SettingsPage key={`settings-${bannerGo.n}`} startTab={bannerGo.sub === "verification" ? "verification" : null} />;
@@ -4362,7 +4376,7 @@ function PortalShell() {
       <main style={{ flex: 1, minWidth: 0, display: "flex", background: PANEL.bg }}>
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: PANEL.inset }}>
           <div ref={pageBoxRef} data-leap-page="" style={{ minHeight: "100%", boxSizing: "border-box", background: C.canvas, borderRadius: PANEL.boxRadius, overflow: "hidden" }}>
-            <SupplierContext.Provider value={{ ...outerSupplierContext, unreadNotificationCount: unreadCount, onOpenNotifications: () => setPage("notifications") }}>
+            <SupplierContext.Provider value={{ ...outerSupplierContext, unreadNotificationCount: unreadCount, onOpenNotifications: () => setPage("notifications"), onSearchGo: goFromSearch, onGoPage: (p) => { setOpenOrder(null); setPage(p); } }}>
               {/* every page has a tab: its own name (the common page design) */}
               {/* patch-supplier-signup: until Leap approves the company, where the application stands (gone once approved) */}
               {profile && profile.verificationStatus !== "verified" && !openOrder && <ApplicationBanner status={profile.verificationStatus} onGo={goFromBanner} />}
@@ -4474,7 +4488,7 @@ export default function LeapSupplierPortalApp() {
           onDone={() => { const token = getStoredToken(); getCurrentUser(token).then((user) => loadProfile(token, user)).catch(handleLogout); }} />
       )}
       {authState.status === "loggedIn" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
-        <SupplierContext.Provider value={{ profile: authState.profile, currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout }}>
+        <SupplierContext.Provider value={{ profile: authState.profile, currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout, onProfileChanged: (changes) => setAuthState((st) => ({ ...st, profile: st.profile ? { ...st.profile, ...changes } : st.profile })) }}>
           <PortalShell />
         </SupplierContext.Provider>
       )}

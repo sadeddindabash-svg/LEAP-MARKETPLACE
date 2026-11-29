@@ -75,9 +75,10 @@ router.post('/product-image', requireAuth, requireRole('supplier', 'hub_staff', 
     }
 
     const shortestSide = Math.min(dimensions.width, dimensions.height);
-    if (shortestSide < MIN_DIMENSION_PX) {
+    const minPx = req.query && req.query.purpose === 'logo' ? 200 : MIN_DIMENSION_PX;      // patch-supplier-search-logo: a supplier's logo needs 200 px
+    if (shortestSide < minPx) {
       return res.status(400).json({
-        error: `Image resolution too low (${dimensions.width}x${dimensions.height}). Shortest side must be at least ${MIN_DIMENSION_PX}px.`,
+        error: `Image resolution too low (${dimensions.width}x${dimensions.height}). Shortest side must be at least ${minPx}px.`,
       });
     }
 
