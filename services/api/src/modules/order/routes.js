@@ -726,7 +726,10 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
     // real, honest "pending address" state, not a silently missing one.
     await ensureEnglishAddress(req.params.id); // an order from before migration 094 gets its English version the first time it is read
     const { rows: addressRows } = await db.query('SELECT * FROM order_addresses WHERE order_id = $1', [req.params.id]);
-    const addressEnglish = addressRows.length > 0 ? toEnglishDto(addressRows[0]) : null;
+    let addressEnglish = addressRows.length > 0 ? toEnglishDto(addressRows[0]) : null;
+    // patch-address-check-done: shipped or delivered, the "check your address in English" box is no longer shown (the buyer's app and site show it
+    // only for source 'auto'); the admin still sees the real source.
+    if (addressEnglish && await englishAddressTooLate(req.params.id)) addressEnglish = { ...addressEnglish, ...(isAdmin ? {} : { source: 'locked' }), locked: true };
     const address = addressRows.length > 0 ? {
       recipientName: addressRows[0].recipient_name,
       phone: addressRows[0].phone,
@@ -1370,6 +1373,18 @@ router.put('/:id/address-english', requireAuth, requireRole('admin'), requirePag
   }
 });
 
+// patch-address-check-done: once every live part of the order has been shipped to the buyer (or delivered), the English address can no longer
+// reach a label, so the buyer is no longer asked to check it and cannot change it. A part still on its way to the buyer keeps it open.
+async function englishAddressTooLate(orderId) {
+  const { rows: [r] } = await db.query(
+    `SELECT COUNT(*) FILTER (WHERE so.status <> 'cancelled' AND so.refused_at IS NULL) AS live,
+            COUNT(*) FILTER (WHERE so.status <> 'cancelled' AND so.refused_at IS NULL
+                               AND (hs.delivered_at IS NOT NULL OR hs.status IN ('shipped_to_buyer', 'delivered', 'returned_to_supplier', 'discarded_at_hub'))) AS gone
+     FROM supplier_sub_orders so LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
+     WHERE so.order_id = $1`, [orderId]);
+  return Number(r.live) > 0 && Number(r.live) === Number(r.gone);
+}
+
 // PUT /:id/address-english/confirm { guestEmail?, ...english address? } -- the BUYER confirms the automatic English version of their address
 // (send nothing but guestEmail, if a guest) or corrects it (send the English fields). Either way it is then marked as confirmed by the buyer.
 router.put('/:id/address-english/confirm', optionalAuth, async (req, res, next) => {
@@ -1383,6 +1398,7 @@ router.put('/:id/address-english/confirm', optionalAuth, async (req, res, next) 
 
     const existing = await ensureEnglishAddress(req.params.id);
     if (!existing) return res.status(404).json({ error: 'This order has no delivery address yet.' });
+    if (await englishAddressTooLate(req.params.id)) return res.status(409).json({ error: 'Your order has already been shipped, so its delivery address can no longer be changed here.', code: 'address_too_late' });      // patch-address-check-done
 
     const hasEdits = ['recipientName', 'country', 'city', 'streetAddress', 'state'].some((k) => req.body?.[k] !== undefined);
     let saved;
