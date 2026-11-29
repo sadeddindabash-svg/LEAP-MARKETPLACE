@@ -226,6 +226,12 @@ export function updateReturnCaseStatus(token, caseId, status) {
   return authedMutate("PATCH", `/returns/${caseId}`, token, { status });
 }
 
+// patch-admin-forgot-password: asks for a reset email (the same answer whether or not the email has an account)
+export async function requestPasswordReset(email) {
+  const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  if (!response.ok && response.status !== 429) throw new Error("Request failed");
+}
+
 export async function verifySupplier(token, supplierId, status, message) {      // patch-supplier-signup: status 'more_info', and a message to the supplier
   const response = await fetch(`${API_BASE_URL}/supplier/${supplierId}/verify`, {
     method: "PATCH",
