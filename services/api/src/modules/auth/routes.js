@@ -603,6 +603,25 @@ router.post('/reset-password', async (req, res, next) => {
   }
 });
 
+// GET /auth/reset-password/info?token=... -- patch-reset-page-length: how long the new password must be for the account this link is for
+// (12 for admin, supplier and hub accounts, 8 for buyers), so the reset page says the right number. Says nothing else about the account.
+router.get('/reset-password/info', async (req, res, next) => {
+  try {
+    const token = typeof req.query.token === 'string' ? req.query.token : '';
+    let minLength = 8;
+    if (/^[a-f0-9]{64}$/.test(token)) {
+      const { rows } = await db.query(
+        'SELECT u.role FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1 AND t.used_at IS NULL AND t.expires_at > now()',
+        [resetCodeFingerprint(token)]
+      );
+      if (rows.length > 0 && mfaRoles().includes(rows[0].role)) minLength = 12;
+    }
+    res.json({ minLength });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // PATCH /me/email { newEmail, currentPassword } — real, confirmed gap
 // closed: no self-service way to change your account email existed
 // at all before this, only display-only in every real client.

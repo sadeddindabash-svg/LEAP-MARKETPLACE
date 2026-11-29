@@ -26,13 +26,14 @@ function renderResetPage(token) {
   button:disabled { opacity: .5; }
   .msg { padding: 12px; border-radius: 10px; margin-top: 14px; font-weight: 600; } .ok { background: #e6f4ea; color: #1e6b34; } .bad { background: #fde8e8; color: #a12222; }
   .hint { color: #666; font-size: 12.5px; margin-top: 4px; }
+  label b.n { font-weight: inherit; }      /* patch-reset-page-length: the number of characters, 8 or 12 */
 </style>
 </head>
 <body>
 <main>
   <h1>Choose a new password<span>اختر كلمة مرور جديدة</span></h1>
   <form id="form" class="card">
-    <label for="pw">New password (at least 8 characters)<span>كلمة المرور الجديدة (8 أحرف على الأقل)</span></label>
+    <label for="pw">New password (at least <b class="n">8</b> characters)<span>كلمة المرور الجديدة (<b class="n">8</b> أحرف على الأقل)</span></label>
     <input id="pw" type="password" autocomplete="new-password" required>
     <label for="pw2">Repeat the new password<span>أعد كتابة كلمة المرور الجديدة</span></label>
     <input id="pw2" type="password" autocomplete="new-password" required>
@@ -45,10 +46,15 @@ const TOKEN = ${JSON.stringify(token)};
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
 function show(kind, en, ar) { msg.className = 'msg ' + kind; msg.textContent = en + '  ·  ' + ar; }
+// patch-reset-page-length: staff accounts (admin, supplier, hub) need 12 characters, buyers 8: the page asks the server which one this link is for
+let MIN = 8;
+fetch('/auth/reset-password/info?token=' + encodeURIComponent(TOKEN)).then((r) => r.json()).then((d) => {
+  if (d && d.minLength) { MIN = d.minLength; document.querySelectorAll('b.n').forEach((x) => { x.textContent = String(MIN); }); }
+}).catch(() => {});
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const pw = document.getElementById('pw').value, pw2 = document.getElementById('pw2').value;
-  if (pw.length < 8) return show('bad', 'The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.');
+  if (pw.length < MIN) return show('bad', 'The password must be at least ' + MIN + ' characters.', 'يجب ألا تقل كلمة المرور عن ' + MIN + ' أحرف.');
   if (pw !== pw2) return show('bad', 'The two passwords do not match.', 'كلمتا المرور غير متطابقتين.');
   const send = document.getElementById('send'); send.disabled = true;
   try {
@@ -56,7 +62,7 @@ form.addEventListener('submit', async (e) => {
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       form.hidden = true;
-      show('ok', 'Your password has been changed. You can now sign in with it in the Leap app.', 'تم تغيير كلمة المرور. يمكنك الآن تسجيل الدخول بها في تطبيق Leap.');
+      show('ok', 'Your password has been changed. You can now sign in with it.', 'تم تغيير كلمة المرور. يمكنك الآن تسجيل الدخول بها.');
     } else {
       show('bad', (data.error || 'This link is no longer valid.') + ' Please request a new reset email.', 'قد تكون صلاحية الرابط قد انتهت. يرجى طلب رسالة إعادة تعيين جديدة.');
       send.disabled = false;
