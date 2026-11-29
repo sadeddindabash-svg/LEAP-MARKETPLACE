@@ -126,14 +126,18 @@ function FolderTab({ tab, active, onSelect, marked, dark = false }) {
       onClick={() => onSelect(tab.id)}
       style={{
         ...body, display: "inline-flex", alignItems: "center", gap: 6, height: TAB_HEIGHT, padding: "0 16px", fontSize: 13, fontWeight: active ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap",
-        border: "none", borderBottom: `3px solid ${active && !marked ? C.signal : "transparent"}`, borderRadius: 0, marginBottom: -1,
-        background: "transparent", color: dark ? (active ? "#fff" : C.onNavyMuted) : (active ? C.ink : C.muted), position: "relative", transition: "color 200ms ease",
+        // patch-folder-tabs (design D): folder tabs. The chosen one is the page's own colour and opens into the page, with a gold top edge;
+        // the others are darker folders that light up under the mouse.
+        border: "none", borderRadius: "12px 12px 0 0", marginBottom: 0,
+        boxShadow: active && !marked ? `inset 0 3px 0 ${C.signal}` : "none",
+        background: active ? (marked ? "transparent" : (dark ? C.canvas : C.card)) : (dark ? "rgba(255,255,255,0.06)" : "#E6E9ED"),
+        color: active ? (dark ? C.navy : C.ink) : (dark ? C.onNavyMuted : C.muted), position: "relative", zIndex: 1, transition: "color 200ms ease, background 160ms ease",
       }}
     >
       {tab.label}
       {/* a number on the tab (what is waiting there), when the page gives one */}
       {tab.count > 0 && (
-        <span title={tab.tip} aria-label={tab.tip} style={{ ...body, minWidth: 18, height: 18, padding: "0 6px", boxSizing: "border-box", borderRadius: 9, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800, color: tab.tone === "red" ? "#fff" : dark ? C.onSignal : "#fff", background: tab.tone === "red" ? C.red : dark ? C.signal : C.navy }}>{tab.count}</span>
+        <span title={tab.tip} aria-label={tab.tip} style={{ ...body, minWidth: 18, height: 18, padding: "0 6px", boxSizing: "border-box", borderRadius: 9, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800, color: tab.tone === "red" ? "#fff" : dark && !active ? C.onSignal : "#fff", background: tab.tone === "red" ? C.red : dark && !active ? C.signal : C.navy }}>{tab.count}</span>
       )}
     </button>
   );
@@ -177,12 +181,13 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
     <div ref={barRef} data-leap-tabbar="" style={dark
       ? { position: "relative", display: "flex", alignItems: "flex-end", gap: 4, padding: "18px 0 0", background: "transparent", borderBottom: "none", flexWrap: "wrap" }
       : { display: "flex", alignItems: "center", gap: 8, padding: "18px 24px 2px", background: "transparent", borderBottom: "none", flexWrap: "wrap" }}>
-      <div ref={listRef} role="tablist" aria-label={label} data-leap-segments={dark ? undefined : ""} style={{ display: "flex", alignItems: "flex-end", gap: 2, flexWrap: "wrap", position: "relative" }}>
+      <style>{"[data-leap-tabbar] [role=tab][aria-selected=false]:hover{filter:brightness(1.3)}"}</style>{/* patch-folder-tabs: a folder lights up under the mouse */}
+      <div ref={listRef} role="tablist" aria-label={label} data-leap-segments={dark ? undefined : ""} style={{ display: "flex", alignItems: "flex-end", gap: 4, flexWrap: "wrap", position: "relative" }}>
         {/* the chosen tab's raised background: one shape that slides to the tab clicked (drawn first, so the labels sit on it) */}
         {mark && dark && (
           <span aria-hidden="true" data-testid="tab-highlight" style={{
             position: "absolute", left: 0, top: 0, width: mark.w, height: mark.h, transform: `translate(${mark.x}px, ${mark.y}px)`, boxSizing: "border-box", pointerEvents: "none",
-            border: "none", borderBottom: `3px solid ${C.signal}`, borderRadius: 0, background: "transparent",
+            border: "none", borderRadius: "12px 12px 0 0", background: C.canvas, boxShadow: `inset 0 3px 0 ${C.signal}`,      // patch-folder-tabs: the chosen folder slides to the tab clicked
             transition: mark.anim ? `transform ${SLIDE_MS}ms ${SLIDE_EASE}, width ${SLIDE_MS}ms ${SLIDE_EASE}` : "none",
           }} />
         )}
