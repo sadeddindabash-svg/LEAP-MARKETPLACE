@@ -173,8 +173,8 @@ export default function VerificationPage() {
         </div>
       </div>
 
-      {/* patch-verification-2col: the sections in two columns (they stack on a narrow window) */}
-      <div data-testid="verification-columns" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+      {/* patch-verification-2col: the sections in two columns, both ending at the same line (the last box of each column fills it); they stack on a narrow window */}
+      <div data-testid="verification-columns" style={{ display: "flex", gap: 16, alignItems: "stretch", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
           {/* the premises type */}
           <div style={card}>
@@ -229,6 +229,20 @@ export default function VerificationPage() {
             </div>
             <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
           </div>
+
+          {/* the business details */}
+          <div style={{ ...card, flex: 1 }}>
+            {head(Building2, t.businessTitle, false)}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
+              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
+              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
+              {field("mainBrands", t.brands, t.brandsPh)}
+              {field("mainCategories", t.categories, t.catsPh)}
+            </div>
+          </div>
         </div>
         <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
           {/* the premises photos */}
@@ -249,7 +263,7 @@ export default function VerificationPage() {
           </div>
 
           {/* the location */}
-          <div style={card}>
+          <div style={{ ...card, flex: 1 }}>
             {head(MapPin, t.locationTitle, true)}
             <label style={{ display: "block", marginBottom: 12 }}>
               <span style={label}>{t.address}</span>
@@ -271,20 +285,6 @@ export default function VerificationPage() {
               <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
                 style={{ width: "100%", height: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />
             )}
-          </div>
-
-          {/* the business details */}
-          <div style={card}>
-            {head(Building2, t.businessTitle, false)}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
-              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
-              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-              {field("mainBrands", t.brands, t.brandsPh)}
-              {field("mainCategories", t.categories, t.catsPh)}
-            </div>
           </div>
         </div>
       </div>
