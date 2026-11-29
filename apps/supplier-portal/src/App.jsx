@@ -1785,45 +1785,20 @@ function BulkUploadPanel({ onCancel, onImported }) {
   return (
     <Card title={b.title} action={closeButton}>
       <div style={{ padding: 20 }}>
-        {error && <div role="alert" style={{ ...font, fontSize: 12, color: C.red, background: '#FBE7E5', borderRadius: 8, padding: 10, marginBottom: 14 }}>{error}</div>}
-
+        {/* patch-bulk-like-add: a problem shows above the navy bar at the bottom (as Add product) */}
         <style>{NAVY_FORM_CSS}</style>
-        <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, marginBottom: 16, boxShadow: SHADOW.navyRaised, flexWrap: 'wrap' }}>
-          <span style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={22} color={C.signal} /></span>
-          <div style={{ flex: 1 }}>
-            <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列', 'Excel template: 3 columns')}</div>
-            <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). The category and part class are found from the item name.')}</div>
-          </div>
-          <button onClick={downloadBulkTemplate} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
-            <Download size={13} /> {b.download}
-          </button>
-        </div>
-
-        {/* patch-add-bulk-navy: where the upload stands */}
-        <div data-testid="bulk-steps" style={{ ...font, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-          {[L('选择车型', 'Choose the car'), L('名称语言', 'Name language'), L('上传文件', 'Upload the file'), L('检查每一行', 'Check the rows'), L('导入', 'Import')].map((name, i) => {
-            const reached = i < (step === 'setup' ? 3 : step === 'preview' ? 4 : 5);
-            return (
-              <React.Fragment key={i}>
-                {i > 0 && <span aria-hidden="true" style={{ width: 40, height: 2, background: reached ? C.signal : C.lineStrong }} />}
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, color: reached ? C.navy : C.muted }}>
-                  <span style={{ width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900, background: reached ? C.signal : C.line, color: reached ? C.onSignal : C.muted }}>{i + 1}</span>{name}
-                </span>
-              </React.Fragment>
-            );
-          })}
-        </div>
-
         {step === 'setup' && (
           <>
             <div style={box}>
               <NavyStep n={1} title={L('这批商品适配的车型', 'Vehicle this batch is for')} />
-              <VehiclePicker cascade={cascade} idPrefix="bulk">
+              <VehiclePicker cascade={cascade} idPrefix="bulk" threeCols>
                 <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
               </VehiclePicker>
             </div>
 
-            <div style={box}>
+            {/* patch-bulk-like-add: the name language and the file side by side (as Photos and Video on Add product); the template is inside the file step */}
+            <div data-testid="bulk-lang-file-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2fr)', gap: 16, alignItems: 'stretch', marginBottom: 16 }}>
+            <div style={{ ...box, marginBottom: 0 }}>
             <NavyStep n={2} title={L('商品名称语言', 'Item name language')} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <label style={{ ...font, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
@@ -1833,22 +1808,34 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 <input type="radio" checked={nameLanguage === 'en'} onChange={() => setNameLanguage('en')} /> {L('英文', 'English')}
               </label>
             </div>
+            <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 8 }}>{L('文件中"商品名称"一列使用的语言。', 'The language of the Item Name column in your file.')}</div>
             </div>
 
-            <div style={box}>
+            <div style={{ ...box, marginBottom: 0 }}>
             <NavyStep n={3} title={L('上传文件', 'Upload the file')} note=".xlsx" />
-            <label style={{ display: 'block', border: `2px dashed ${C.navySoft}`, background: '#F4F8FD', borderRadius: 12, padding: 28, textAlign: 'center', color: C.muted, cursor: selectedGenerationId && selectedYear ? 'pointer' : 'default', opacity: selectedGenerationId && selectedYear ? 1 : 0.5 }}>
-              <Upload size={22} style={{ marginBottom: 8 }} />
+            <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={20} color={C.signal} /></span>
+              <div style={{ flex: '1 1 220px' }}>
+                <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列', 'Excel template: 3 columns')}</div>
+                <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). The category and part class are found from the item name.')}</div>
+              </div>
+              <button onClick={downloadBulkTemplate} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <Download size={13} /> {b.download}
+              </button>
+            </div>
+            <label style={{ display: 'block', border: `2px dashed ${C.navySoft}`, background: '#F4F8FD', borderRadius: 12, padding: 22, textAlign: 'center', color: C.muted, cursor: selectedGenerationId && selectedYear ? 'pointer' : 'default', opacity: selectedGenerationId && selectedYear ? 1 : 0.5 }}>
+              <Upload size={20} style={{ marginBottom: 6 }} />
               <div style={{ ...font, fontSize: 12.5 }}>{isParsing ? L('正在读取文件…', 'Reading file…') : b.dropHint}</div>
               <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={handleFileSelect} disabled={!selectedGenerationId || !selectedYear || isParsing} />
             </label>
+            </div>
             </div>
           </>
         )}
 
         {step === 'preview' && (
           <div style={box}>
-            <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} />
+            <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
             <div data-testid="bulk-counts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               {chip(L(`${rows.length} 行`, `${rows.length} rows`), C.ink, '#EEF0F3')}
               {chip(L(`${counts.found || 0} 行已根据名称识别`, `${counts.found || 0} found from the name`), ...GREEN)}
@@ -1954,16 +1941,25 @@ function BulkUploadPanel({ onCancel, onImported }) {
             <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 10 }}>
               {L('每一行都可以在这里修改。信息完整的行将直接提交审核；缺少内容的行会保存为草稿，并在"我的草稿（未发布）"中提示补全。', 'Every row can be changed here. A row with everything goes straight to review; a row still missing something is imported as a draft with what it has, and asks for the rest in My Drafts (Not published).')}
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <button onClick={() => setStep('setup')} style={{ ...font, padding: '9px 16px', borderRadius: 8, border: `1px solid ${C.line}`, background: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
-                {L('返回', 'Back')}
-              </button>
-              <button disabled={isSubmitting || busyAny} onClick={handleSubmitImport} style={{ ...font, padding: '9px 16px', borderRadius: 8, border: 'none', background: isSubmitting || busyAny ? '#D1D5DB' : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSubmitting || busyAny ? 'not-allowed' : 'pointer' }}>
-                {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(`导入 ${rows.length} 项`, `Import ${rows.length} items`)}
-              </button>
-            </div>
           </div>
         )}
+      </div>
+      {/* patch-bulk-like-add: the navy bar (as Add product), a problem shown right above it */}
+      <div style={{ margin: "0 20px 20px" }}>
+        {error && <div role="alert" data-testid="bulk-message" style={{ ...font, fontSize: 13, fontWeight: 600, padding: "10px 16px", borderRadius: "14px 14px 0 0", background: "#FBE7E5", color: "#B42318", border: "1px solid #F4C7C1", borderBottom: "none" }}>⚠ {error}</div>}
+        <div style={{ padding: "12px 16px", borderRadius: error ? "0 0 14px 14px" : 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{step === 'preview' ? L('信息完整的行提交审核；其余保存为草稿。', 'Rows with everything go to review; the others are saved as drafts.') : L('先选择车型，再上传文件。导入前您会逐行检查。', 'Choose the car, then upload the file. You check every row before anything is imported.')}</span>
+          {step === 'preview' ? (
+            <>
+              <button onClick={() => setStep('setup')} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{L('返回', 'Back')}</button>
+              <button disabled={isSubmitting || busyAny} onClick={handleSubmitImport} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting || busyAny ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting || busyAny ? "not-allowed" : "pointer" }}>
+                {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(`导入 ${rows.length} 项`, `Import ${rows.length} items`)}
+              </button>
+            </>
+          ) : (
+            <button onClick={onCancel} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{L('取消', 'Cancel')}</button>
+          )}
+        </div>
       </div>
     </Card>
   );
