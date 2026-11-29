@@ -154,7 +154,7 @@ export default function VerificationPage() {
   if (!server) return <div style={{ ...font, fontSize: 13, color: C.muted, padding: 12 }}>…</div>;
 
   return (
-    <div data-testid="verification-page" style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1, minWidth: 0, maxWidth: 900 }}>
+    <div data-testid="verification-page" style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1, minWidth: 0, maxWidth: 1240 }}>
       {/* where it stands */}
       <div style={{ ...card, padding: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
@@ -173,113 +173,119 @@ export default function VerificationPage() {
         </div>
       </div>
 
-      {/* the premises type */}
-      <div style={card}>
-        <span style={label}>{t.premises}</span>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {[["shop", t.shop, Store], ["warehouse", t.warehouse, Warehouse], ["both", t.both, Building2]].map(([v, text, Icon]) => (
-            <button key={v} type="button" aria-pressed={form.premisesType === v} onClick={() => { setSavedAt(null); setForm((f) => ({ ...f, premisesType: v })); }}
-              style={{ ...font, display: "inline-flex", alignItems: "center", gap: 8, height: 42, padding: "0 16px", borderRadius: 12, border: `1.5px solid ${form.premisesType === v ? C.signal : C.line}`, background: form.premisesType === v ? C.goldTint : "#fff", color: C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
-              <Icon size={16} color={C.navy} /> {text}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* patch-verification-2col: the sections in two columns (they stack on a narrow window) */}
+      <div data-testid="verification-columns" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* the premises type */}
+          <div style={card}>
+            <span style={label}>{t.premises}</span>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {[["shop", t.shop, Store], ["warehouse", t.warehouse, Warehouse], ["both", t.both, Building2]].map(([v, text, Icon]) => (
+                <button key={v} type="button" aria-pressed={form.premisesType === v} onClick={() => { setSavedAt(null); setForm((f) => ({ ...f, premisesType: v })); }}
+                  style={{ ...font, display: "inline-flex", alignItems: "center", gap: 8, height: 42, padding: "0 16px", borderRadius: 12, border: `1.5px solid ${form.premisesType === v ? C.signal : C.line}`, background: form.premisesType === v ? C.goldTint : "#fff", color: C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
+                  <Icon size={16} color={C.navy} /> {text}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      {/* the license */}
-      <div style={card}>
-        {head(FileText, t.licenseTitle, true)}
-        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <div>
-            <span style={label}>{t.licensePhoto}</span>
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-              {form.licensePhotoUrl ? photoTile(form.licensePhotoUrl, () => { setSavedAt(null); setForm((f) => ({ ...f, licensePhotoUrl: null })); }, true) : addTile("license", t.upload, true)}
-              {form.licensePhotoUrl && (
-                <label style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.torque, cursor: "pointer" }}>
-                  {uploading === "license" ? t.uploading : t.replace}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { upload("license", e.target.files?.[0]); e.target.value = ""; }} style={{ display: "none" }} />
+          {/* the license */}
+          <div style={card}>
+            {head(FileText, t.licenseTitle, true)}
+            <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
+              <div>
+                <span style={label}>{t.licensePhoto}</span>
+                <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+                  {form.licensePhotoUrl ? photoTile(form.licensePhotoUrl, () => { setSavedAt(null); setForm((f) => ({ ...f, licensePhotoUrl: null })); }, true) : addTile("license", t.upload, true)}
+                  {form.licensePhotoUrl && (
+                    <label style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.torque, cursor: "pointer" }}>
+                      {uploading === "license" ? t.uploading : t.replace}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { upload("license", e.target.files?.[0]); e.target.value = ""; }} style={{ display: "none" }} />
+                    </label>
+                  )}
+                </div>
+                <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6, maxWidth: 260 }}>{t.licenseHint}</div>
+              </div>
+              <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: 12 }}>
+                <label style={{ display: "block" }}>
+                  <span style={label}>{t.creditCode}</span>
+                  <input value={form.creditCode} onChange={set("creditCode")} placeholder="91440101MA5XXXXXXX" aria-label={t.creditCode} style={{ ...input, ...mono, textTransform: "uppercase", letterSpacing: "0.04em", borderColor: check === false ? C.red : undefined }} />
+                  <span style={{ ...font, display: "block", fontSize: 11.5, marginTop: 5, color: check === true ? C.gaugeInk : check === false ? C.redInk : C.muted, fontWeight: check === null ? 500 : 700 }}>
+                    {check === true ? `✓ ${t.codeOk}` : check === false ? `⚠ ${t.codeBad}` : t.creditCodeHint}
+                  </span>
                 </label>
-              )}
+                {field("legalRepName", `${t.legalRep} (${t.optional})`, "")}
+              </div>
             </div>
-            <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6, maxWidth: 260 }}>{t.licenseHint}</div>
           </div>
-          <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: 12 }}>
-            <label style={{ display: "block" }}>
-              <span style={label}>{t.creditCode}</span>
-              <input value={form.creditCode} onChange={set("creditCode")} placeholder="91440101MA5XXXXXXX" aria-label={t.creditCode} style={{ ...input, ...mono, textTransform: "uppercase", letterSpacing: "0.04em", borderColor: check === false ? C.red : undefined }} />
-              <span style={{ ...font, display: "block", fontSize: 11.5, marginTop: 5, color: check === true ? C.gaugeInk : check === false ? C.redInk : C.muted, fontWeight: check === null ? 500 : 700 }}>
-                {check === true ? `✓ ${t.codeOk}` : check === false ? `⚠ ${t.codeBad}` : t.creditCodeHint}
-              </span>
+
+          {/* the contact person */}
+          <div style={card}>
+            {head(Phone, t.contactTitle, false)}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+              {field("contactName", t.contactName, "")}
+              {field("contactRole", t.contactRole, "")}
+              {field("contactPhone", t.contactPhone, "+86 138 0000 0000", { inputMode: "tel" })}
+            </div>
+            <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
+          </div>
+        </div>
+        <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* the premises photos */}
+          <div style={card}>
+            {head(Camera, t.photosTitle, true)}
+            {[["outside", t.outside, t.outsideHint], ["inside", t.inside, t.insideHint]].map(([kind, title, hint]) => (
+              <div key={kind} style={{ marginBottom: kind === "outside" ? 16 : 0 }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                  <span style={{ ...font, fontSize: 13.5, fontWeight: 800, color: C.ink }}>{title}</span>
+                  <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{hint} · {t.max(MAX_PHOTOS)}</span>
+                </div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                  {form.photos[kind].map((url, i) => photoTile(url, () => removePhoto(kind, i)))}
+                  {form.photos[kind].length < MAX_PHOTOS && addTile(kind, t.upload)}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* the location */}
+          <div style={card}>
+            {head(MapPin, t.locationTitle, true)}
+            <label style={{ display: "block", marginBottom: 12 }}>
+              <span style={label}>{t.address}</span>
+              <textarea value={form.addressText} onChange={set("addressText")} placeholder={t.addressPh} aria-label={t.address} rows={2} style={{ ...input, height: "auto", padding: "10px 12px", resize: "vertical", lineHeight: 1.5 }} />
             </label>
-            {field("legalRepName", `${t.legalRep} (${t.optional})`, "")}
-          </div>
-        </div>
-      </div>
-
-      {/* the premises photos */}
-      <div style={card}>
-        {head(Camera, t.photosTitle, true)}
-        {[["outside", t.outside, t.outsideHint], ["inside", t.inside, t.insideHint]].map(([kind, title, hint]) => (
-          <div key={kind} style={{ marginBottom: kind === "outside" ? 16 : 0 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-              <span style={{ ...font, fontSize: 13.5, fontWeight: 800, color: C.ink }}>{title}</span>
-              <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{hint} · {t.max(MAX_PHOTOS)}</span>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <button type="button" onClick={useMyLocation} disabled={locating} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 7, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontSize: 13, fontWeight: 800, cursor: locating ? "default" : "pointer" }}>
+                <LocateFixed size={15} color={C.signal} /> {locating ? t.locating : t.useMine}
+              </button>
+              <div style={{ width: 130 }}>{field("latitude", t.lat, "23.129110", { inputMode: "decimal", style: { ...input, ...mono } })}</div>
+              <div style={{ width: 130 }}>{field("longitude", t.lng, "113.264385", { inputMode: "decimal", style: { ...input, ...mono } })}</div>
+              <label style={{ display: "block", flex: "1 1 240px", minWidth: 0 }}>
+                <span style={label}>{t.mapLink}</span>
+                <input onChange={fromLink} placeholder={t.mapLinkPh} aria-label={t.mapLink} style={input} />
+              </label>
             </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-              {form.photos[kind].map((url, i) => photoTile(url, () => removePhoto(kind, i)))}
-              {form.photos[kind].length < MAX_PHOTOS && addTile(kind, t.upload)}
+            {linkNote && <div style={{ ...font, fontSize: 12, fontWeight: 700, color: linkNote === t.pinSet ? C.gaugeInk : C.amberInk, marginTop: 8 }}>{linkNote}</div>}
+            {hasPin && (
+              <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
+                style={{ width: "100%", height: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />
+            )}
+          </div>
+
+          {/* the business details */}
+          <div style={card}>
+            {head(Building2, t.businessTitle, false)}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
+              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
+              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
+              {field("mainBrands", t.brands, t.brandsPh)}
+              {field("mainCategories", t.categories, t.catsPh)}
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* the location */}
-      <div style={card}>
-        {head(MapPin, t.locationTitle, true)}
-        <label style={{ display: "block", marginBottom: 12 }}>
-          <span style={label}>{t.address}</span>
-          <textarea value={form.addressText} onChange={set("addressText")} placeholder={t.addressPh} aria-label={t.address} rows={2} style={{ ...input, height: "auto", padding: "10px 12px", resize: "vertical", lineHeight: 1.5 }} />
-        </label>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <button type="button" onClick={useMyLocation} disabled={locating} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 7, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontSize: 13, fontWeight: 800, cursor: locating ? "default" : "pointer" }}>
-            <LocateFixed size={15} color={C.signal} /> {locating ? t.locating : t.useMine}
-          </button>
-          <div style={{ width: 130 }}>{field("latitude", t.lat, "23.129110", { inputMode: "decimal", style: { ...input, ...mono } })}</div>
-          <div style={{ width: 130 }}>{field("longitude", t.lng, "113.264385", { inputMode: "decimal", style: { ...input, ...mono } })}</div>
-          <label style={{ display: "block", flex: "1 1 240px", minWidth: 0 }}>
-            <span style={label}>{t.mapLink}</span>
-            <input onChange={fromLink} placeholder={t.mapLinkPh} aria-label={t.mapLink} style={input} />
-          </label>
-        </div>
-        {linkNote && <div style={{ ...font, fontSize: 12, fontWeight: 700, color: linkNote === t.pinSet ? C.gaugeInk : C.amberInk, marginTop: 8 }}>{linkNote}</div>}
-        {hasPin && (
-          <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
-            style={{ width: "100%", height: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />
-        )}
-      </div>
-
-      {/* the contact person */}
-      <div style={card}>
-        {head(Phone, t.contactTitle, false)}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-          {field("contactName", t.contactName, "")}
-          {field("contactRole", t.contactRole, "")}
-          {field("contactPhone", t.contactPhone, "+86 138 0000 0000", { inputMode: "tel" })}
-        </div>
-        <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
-      </div>
-
-      {/* the business details */}
-      <div style={card}>
-        {head(Building2, t.businessTitle, false)}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-          {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
-          {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
-          {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-          {field("mainBrands", t.brands, t.brandsPh)}
-          {field("mainCategories", t.categories, t.catsPh)}
         </div>
       </div>
 

@@ -4062,7 +4062,7 @@ const VERIFICATION_BADGE = { verified: "active", pending: "pending", more_info: 
 
 // The supplier's return address (migration 092): where the inspection hub sends a faulty unit back to. One address per
 // supplier; saving replaces it. Admin can also correct it from the supplier's page.
-function ReturnAddressCard({ showTitle = true }) { // showTitle=false: inside its own Settings tab, which already names it
+function ReturnAddressCard({ showTitle = true, embedded = false }) {      // patch-settings-layout: embedded = at the foot of Company information // showTitle=false: inside its own Settings tab, which already names it
   const { t } = useLang();
   const { onSessionExpired } = useSupplier();
   const font = useBodyFont();
@@ -4107,15 +4107,20 @@ function ReturnAddressCard({ showTitle = true }) { // showTitle=false: inside it
   };
   const label = { ...font, display: "block", fontSize: 11.5, fontWeight: 700, color: C.muted, margin: "12px 0 6px" };
 
-  return (
-    <Card title={showTitle ? r.title : undefined} style={{ flex: 1 }}>
+  const body = (
       <div style={{ padding: 18 }}>
         <p style={{ ...font, fontSize: 12.5, color: C.muted, margin: "0 0 4px" }}>{r.help}</p>
         {saved === null && !error && <p style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.amber, margin: "6px 0 0" }}>{r.notSet}</p>}
-        <label style={label} htmlFor="ra-name">{r.contactName}</label>
-        <input id="ra-name" value={form.contactName} onChange={change("contactName")} style={inputStyle} />
-        <label style={label} htmlFor="ra-phone">{r.phone}</label>
-        <input id="ra-phone" value={form.phone} onChange={change("phone")} style={inputStyle} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", columnGap: 16 }}>
+          <div style={{ minWidth: 0 }}>
+            <label style={label} htmlFor="ra-name">{r.contactName}</label>
+            <input id="ra-name" value={form.contactName} onChange={change("contactName")} style={inputStyle} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <label style={label} htmlFor="ra-phone">{r.phone}</label>
+            <input id="ra-phone" value={form.phone} onChange={change("phone")} style={inputStyle} />
+          </div>
+        </div>
         <label style={label} htmlFor="ra-address">{r.address}</label>
         <textarea id="ra-address" value={form.address} onChange={change("address")} style={{ ...inputStyle, height: 78, resize: "vertical" }} />
         {error && <div style={{ ...font, fontSize: 12, color: C.red, marginTop: 10 }}>{error}</div>}
@@ -4126,6 +4131,20 @@ function ReturnAddressCard({ showTitle = true }) { // showTitle=false: inside it
           {justSaved && <span style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.gauge }}>{r.saved}</span>}
         </div>
       </div>
+  );
+  if (embedded) {
+    return (
+      <div data-testid="return-address-footer" style={{ borderTop: `1px solid ${C.line}` }}>
+        <div style={{ ...font, display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", fontSize: 15, fontWeight: 700 }}>
+          <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />{r.title}
+        </div>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Card title={showTitle ? r.title : undefined} style={{ flex: 1 }}>
+      {body}
     </Card>
   );
 }
@@ -4137,13 +4156,13 @@ function SettingsPage({ startTab = null } = {}) {
   const { profile } = useSupplier();
   const s = t.settings;
   const [toggles, setToggles] = useState([true, true, true, false]);
-  const [tab, setTab] = useState(startTab || "company");      // patch-banner-links: opened on the documents tab from the banner
+  const [tab, setTab] = useState(startTab && startTab !== "returnAddress" ? startTab : "company");      // patch-settings-layout: the return address is now on Company information      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
-  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: lang === "zh" ? "认证资料" : "Verification documents" }, { id: "returnAddress", label: s.returnAddress.title }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
+  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: lang === "zh" ? "认证资料" : "Verification documents" }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
   return (
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
-      <div style={{ padding: 24, display: "flex", gap: 16, maxWidth: tab === "verification" ? 940 : 820 }}>
+      <div style={{ padding: 24, display: "flex", gap: 16, maxWidth: tab === "verification" ? 1290 : 820 }}>
         {tab === "verification" && <VerificationPage />}
         {tab === "company" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -4159,8 +4178,8 @@ function SettingsPage({ startTab = null } = {}) {
             <InfoRow icon={Store} label={s.country} value={profile ? profile.country : ""} />
             <InfoRow icon={Send} label={s.contactEmail} value={profile ? profile.contactEmail : ""} />
           </div>
+          <ReturnAddressCard embedded />
         </Card>}
-        {tab === "returnAddress" && <ReturnAddressCard showTitle={false} />}
         {tab === "notifications" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 6 }}>
             {s.toggles.map((label, i) => (
