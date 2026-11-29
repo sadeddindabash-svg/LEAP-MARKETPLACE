@@ -130,9 +130,22 @@ export interface ReviewsSummary {
 // balances both; tune this once real traffic patterns are known.
 const REVALIDATE_SECONDS = 60;
 
+// patch-price-country: when the storefront's SERVER builds a page, the prices are worked out for the visitor's country (the leap_country cookie,
+// read by app/layout.tsx), as the cart does in the browser. In the browser nothing is added: the API sees the buyer itself.
+async function serverCountry(): Promise<string | null> {
+  if (typeof window !== "undefined") return null;
+  const provider = (globalThis as unknown as { __leapServerCountry?: () => Promise<string | null> }).__leapServerCountry;
+  if (!provider) return null;
+  try { return await provider(); } catch { return null; }
+}
+async function withCountry(path: string): Promise<string> {
+  const country = await serverCountry();
+  return country ? `${path}${path.includes("?") ? "&" : "?"}country=${country}` : path;
+}
+
 async function apiGet<T>(path: string): Promise<T | null> {
   try {
-    const res = await netFetch(`${API_BASE_URL}${path}`, {
+    const res = await netFetch(`${API_BASE_URL}${await withCountry(path)}`, {
       next: { revalidate: REVALIDATE_SECONDS },
     });
     if (!res.ok) return null;
@@ -231,6 +244,8 @@ export async function fetchProductsPaginated(params: {
   if (params.more) query.set("more", "1");
   query.set("page", String(params.page || 1));
   query.set("limit", String(params.limit || 24));
+  const country = await serverCountry();      // patch-price-country
+  if (country) query.set("country", country);
   let res: Response;
   try {
     res = await netFetch(`${API_BASE_URL}/catalog/products?${query.toString()}`, { next: { revalidate: REVALIDATE_SECONDS } });

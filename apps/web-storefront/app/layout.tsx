@@ -14,6 +14,18 @@ import { isRtl, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { SITE_NAME, siteUrl } from "@/lib/seo";
 import "./globals.css";
+import { cookies } from "next/headers";
+
+// patch-price-country: the visitor's country (the leap_country cookie, set by AuthProvider) for the prices on the pages this server builds
+// (lib/api.ts adds it to the product requests). Kept on globalThis so every page's copy of lib/api.ts finds it.
+(globalThis as unknown as { __leapServerCountry?: () => Promise<string | null> }).__leapServerCountry = async () => {
+  try {
+    const value = (await cookies()).get("leap_country")?.value;
+    return value && /^[A-Z]{2}$/.test(value) ? value : null;
+  } catch {
+    return null;      // outside a visitor's request (building the site): no country
+  }
+};
 
 // Outfit for English and IBM Plex Sans Arabic for Arabic (the theme is "Navy Workshop": see components/SiteHeader.tsx). JetBrains Mono stays for part numbers and the
 // plate-chip fitment badge.

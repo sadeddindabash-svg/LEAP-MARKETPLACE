@@ -1,6 +1,7 @@
 const geoip = require('geoip-lite');
 const db = require('../../../db/pool');
-const { isoCodeForName } = require('../shared/countries');
+const { isoCodeForName, nameForIsoCode } = require('../shared/countries');
+const os = require('os');
 const { getDeliverySettings, calendarDaysFor } = require('./settings');      // Delivery Rules > How it works
 
 /**
@@ -30,6 +31,14 @@ const FALLBACK_DELIVERY_DAYS = 7;
 // rather than real device GPS, which would require an intrusive real
 // permission prompt just to show an estimate before the buyer has
 // shown any real intent to buy.
+// patch-price-country: the server's own addresses (the storefront building a page on this server calls the API from here): never a visitor's country
+function isOwnServerAddress(ip) {
+  if (!ip) return false;
+  const clean = String(ip).replace(/^::ffff:/, '');
+  if (clean === '127.0.0.1' || clean === '::1') return true;
+  try { return Object.values(os.networkInterfaces()).flat().some((a) => a && a.address === clean); } catch { return false; }
+}
+
 async function resolveDestinationIsoCode(req) {
   if (req.user?.sub) {
     try {
@@ -45,6 +54,13 @@ async function resolveDestinationIsoCode(req) {
       console.error('[deliveryEstimate] Failed to look up a real buyer\'s own default address (non-fatal):', err.message);
     }
   }
+
+  // patch-price-country: the storefront builds its pages for the visitor's country (?country=JO, from the visitor's leap_country cookie). Only on a GET:
+  // it changes the prices SHOWN, never what an order costs (an order is placed with a POST and priced from its delivery address).
+  const asked = req.method === 'GET' && req.query && typeof req.query.country === 'string' ? req.query.country.toUpperCase() : '';
+  if (/^[A-Z]{2}$/.test(asked) && nameForIsoCode(asked)) return asked;
+  // a request from this server itself has no country of its own (it would be the server's: Finland): the fallback country instead
+  if (isOwnServerAddress(req.ip)) return (await getDeliverySettings()).fallbackCountryIso || FALLBACK_ISO_CODE;
 
   try {
     const geo = geoip.lookup(req.ip);

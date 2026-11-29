@@ -176,6 +176,16 @@ app.use('/p', deliveryProofPage);
 app.use('/h', require('./modules/hubCode/page')); // the supplier label's QR, scanned by anyone but the hub: "not the delivery label"
 app.use('/reset-password', resetPageRoutes); // the page the password reset email's button opens
 
+// patch-price-country: which country the prices are shown for (the signed-in buyer's default address, else where the visitor is, else the fallback).
+// The storefront asks once a visit and keeps the answer in its leap_country cookie, so the pages it builds show the same prices as the cart.
+app.get('/where-am-i', require('./modules/auth/middleware').optionalAuth, async (req, res, next) => {
+  try {
+    const { resolveDestinationIsoCode } = require('./modules/deliveryEstimate/engine');
+    res.json({ country: await resolveDestinationIsoCode({ ...req, method: 'POST', query: {}, user: req.user, ip: req.ip }) });
+  } catch (err) {
+    next(err);
+  }
+});
 app.use('/catalog', catalogRoutes);
 app.use('/fitment', fitmentRoutes);
 app.use('/cart', cartRoutes);

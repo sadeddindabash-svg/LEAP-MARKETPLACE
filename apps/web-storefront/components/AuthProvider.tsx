@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { apiMessage } from "@/lib/serverMessages";
 import { netFetch } from "@/lib/net";
 
@@ -126,6 +127,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearTokenCookie();
     setUser(null);
   }, []);
+
+  // patch-price-country: the country the prices are shown for (the signed-in buyer's default address, else where the visitor is), kept in the
+  // leap_country cookie so the pages the server builds show the same prices as the cart. Asked once a visit and after signing in or out; when it
+  // changes, the page is built again with it.
+  const router = useRouter();
+  useEffect(() => {
+    if (isLoading) return;
+    const token = readTokenCookie();
+    let live = true;
+    netFetch(`${API_BASE_URL}/where-am-i`, token ? { headers: { Authorization: `Bearer ${token}` } } : {})
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const country = data && typeof data.country === "string" && /^[A-Z]{2}$/.test(data.country) ? data.country : null;
+        if (!live || !country) return;
+        const had = document.cookie.match(/(?:^|; )leap_country=([A-Z]{2})/);
+        if (had && had[1] === country) return;
+        document.cookie = `leap_country=${country}${cookieFlags()}; max-age=${60 * 60 * 24 * 30}`;
+        router.refresh();
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [isLoading, user?.id, router]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, completeTwoFactor, signup, adoptSession, refreshUser, logout }}>
