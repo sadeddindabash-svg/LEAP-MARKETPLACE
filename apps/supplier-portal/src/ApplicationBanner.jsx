@@ -57,8 +57,8 @@ export default function ApplicationBanner({ status, onGo }) {
   const docs = app && app.documents;
   const steps = [
     { done: true, note: app ? app.email : null },
-    { done: Boolean(docs && docs.required && docs.sent >= docs.required), note: docs ? c.sent(docs.sent, docs.required) : null, go: "settings", label: c.fill },
-    { done: Boolean(app && app.hasPayoutMethod), go: "settings", label: c.add },
+    { done: Boolean(docs && docs.required && docs.sent >= docs.required), note: docs ? c.sent(docs.sent, docs.required) : null, go: "settings:verification", label: c.fill },      // patch-banner-links: the documents tab
+    { done: Boolean(app && app.hasPayoutMethod), go: "finance:payout", label: c.add },      // patch-banner-links: the payout account is on Finance
     { done: Boolean(app && app.productCount > 0), note: app && app.productCount > 0 ? c.products(app.productCount) : null, go: "products", label: c.add },
     { done: false },
   ];

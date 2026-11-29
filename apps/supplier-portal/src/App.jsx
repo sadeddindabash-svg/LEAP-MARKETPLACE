@@ -3775,7 +3775,7 @@ function MessagesPage() {
   );
 }
 
-function FinancePage() {
+function FinancePage({ focusPayout = false } = {}) {
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
   const fi = t.finance;
@@ -3805,6 +3805,12 @@ function FinancePage() {
       });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useAutoRefresh(() => fetchMyFinance(getStoredToken()).then(setIfChanged(setFinance)));
+  // patch-banner-links: opened from the banner's "Payout account" step: the payout account card is brought into view once the page has loaded
+  useEffect(() => {
+    if (!focusPayout || finance === undefined || payoutMethod === undefined) return;
+    const row = document.querySelector('[data-testid="finance-payouts-row"]');
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusPayout, finance, payoutMethod]);
 
   useEffect(() => {
     fetchMyPayoutMethod(getStoredToken())
@@ -4074,12 +4080,12 @@ function ReturnAddressCard({ showTitle = true }) { // showTitle=false: inside it
 
 // Settings: each part is a tab under the header (Company information, Return address, Notification settings); the tab names the part, so the
 // boxes carry no title of their own.
-function SettingsPage() {
+function SettingsPage({ startTab = null } = {}) {
   const { t, lang } = useLang();
   const { profile } = useSupplier();
   const s = t.settings;
   const [toggles, setToggles] = useState([true, true, true, false]);
-  const [tab, setTab] = useState("company");
+  const [tab, setTab] = useState(startTab || "company");      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
   const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: lang === "zh" ? "认证资料" : "Verification documents" }, { id: "returnAddress", label: s.returnAddress.title }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
   return (
@@ -4221,6 +4227,16 @@ function PortalShell() {
     if (fresh) setOpenOrder((current) => (current && current.subOrderId === fresh.subOrderId && !sameData(current, fresh) ? fresh : current));
   }, { enabled: !!openOrder });
 
+  // patch-banner-links: the application banner's buttons open the right place ("settings:verification" = the documents tab, "finance:payout" =
+  // the payout account card on Finance), also when that page is already open
+  const [bannerGo, setBannerGo] = useState({ n: 0, sub: null });
+  const goFromBanner = (target) => {
+    const [to, sub] = String(target).split(":");
+    setOpenOrder(null);
+    setBannerGo((g) => ({ n: g.n + 1, sub: sub || null }));
+    setPage(to);
+  };
+
   let content;
   if (openOrder) content = <OrderDetailPanel order={openOrder} onBack={() => setOpenOrder(null)} onUpdated={(updated) => setOpenOrder({ ...openOrder, ...updated })} />;
   else if (page === "overview") content = <OverviewPage onSessionExpired={onLogout} />;
@@ -4229,8 +4245,8 @@ function PortalShell() {
   else if (page === "orders") content = <OrdersPage onOpen={setOpenOrder} />;
   else if (page === "returns") content = <ReturnsPage />;
   else if (page === "messages") content = <MessagesPage />;
-  else if (page === "finance") content = <FinancePage />;
-  else if (page === "settings") content = <SettingsPage />;
+  else if (page === "finance") content = <FinancePage key={`finance-${bannerGo.n}`} focusPayout={bannerGo.sub === "payout"} />;
+  else if (page === "settings") content = <SettingsPage key={`settings-${bannerGo.n}`} startTab={bannerGo.sub === "verification" ? "verification" : null} />;
   else if (page === "notifications") content = <SupplierNotificationsPage onRefreshBadge={refreshUnreadCount} />;
   const tabId = openOrder ? "orders" : page;
   const tabLabel = tabId === "notifications" ? t.notifications.title : t.nav[tabId];
@@ -4346,7 +4362,7 @@ function PortalShell() {
             <SupplierContext.Provider value={{ ...outerSupplierContext, unreadNotificationCount: unreadCount, onOpenNotifications: () => setPage("notifications") }}>
               {/* every page has a tab: its own name (the common page design) */}
               {/* patch-supplier-signup: until Leap approves the company, where the application stands (gone once approved) */}
-              {profile && profile.verificationStatus !== "verified" && !openOrder && <ApplicationBanner status={profile.verificationStatus} onGo={setPage} />}
+              {profile && profile.verificationStatus !== "verified" && !openOrder && <ApplicationBanner status={profile.verificationStatus} onGo={goFromBanner} />}
               <PageTabsContext.Provider value={pageTab}>
                 {content}
               </PageTabsContext.Provider>
