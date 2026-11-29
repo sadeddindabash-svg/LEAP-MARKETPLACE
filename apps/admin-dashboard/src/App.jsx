@@ -1575,7 +1575,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
           <Card style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr><Th><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></Th><Th>Order</Th><Th>Buyer · delivers to</Th><Th>Supplier</Th><Th align="right">Total</Th><Th>Placed</Th><Th>Delivery status</Th><Th>Assign status</Th><Th>Hub status</Th><Th>Supplier answer</Th><Th></Th></tr>
+                <tr><Th><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></Th><Th>Order</Th><Th>Supplier</Th><Th>Buyer · delivers to</Th><Th align="right">Total</Th><Th>Placed</Th><Th>Delivery status</Th><Th>Assign status</Th><Th>Hub status</Th><Th>Supplier answer</Th><Th></Th></tr>
               </thead>
               <tbody>
                 {filtered.length === 0 && (
@@ -1593,8 +1593,8 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                       style={{ cursor: "pointer", background: previewId === o.id ? C.goldTint : picked.has(o.id) ? "#FEF8E7" : undefined }}>
                       <Td style={{ width: 36 }}><input type="checkbox" aria-label={`Select ${o.id}`} checked={picked.has(o.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(o.id)} /></Td>
                       <Td><button type="button" title="Open the order" onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}><PlateChip small>{o.id}</PlateChip></button></Td>
+                      <Td><SupplierFlags list={o.supplierFlags} /></Td>      {/* patch-orders-supplier-first */}
                       <Td><BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : (o.userId || "—"))}</BuyerWithFlag></Td>
-                      <Td><SupplierFlags list={o.supplierFlags} /></Td>
                       <Td align="right" style={{ fontWeight: 700 }}>${Number(o.total).toFixed(2)} {o.currencyCode}</Td>
                       <Td style={{ color: C.muted }}>{ddmmyy}</Td>
                       <Td>
