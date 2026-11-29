@@ -2,6 +2,7 @@
 // open-source "flag-icons" set, MIT licence). No emoji: Windows shows emoji flags as two letters. A missing picture shows the 2-letter code.
 import React, { useState } from "react";
 import { C, body } from "./theme";
+import { isoForCountry } from "./countryIso";      // patch-supplier-flags
 
 const BASE = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.BASE_URL) || "/";
 
@@ -16,6 +17,12 @@ export default function Flag({ code, title }) {
     <img src={`${BASE}flags/${c}.svg`} alt="" title={title} width={21} height={14} onError={() => setBroken(true)} data-flag={c.toUpperCase()}
       style={{ width: 21, height: 14, objectFit: "cover", borderRadius: 2, boxShadow: "0 0 0 1px #d7e0e6", flexShrink: 0, display: "inline-block", verticalAlign: "middle" }} />
   );
+}
+
+/** The flag for a country written as a name ("China", "الصين", "KSA") or a code (patch-supplier-flags). Nothing for an unknown country. */
+export function CountryFlag({ country }) {
+  const code = isoForCountry(country);
+  return code ? <Flag code={code} title={country} /> : null;
 }
 
 /** The flag of the country an order is delivered to, then the buyer's name. */

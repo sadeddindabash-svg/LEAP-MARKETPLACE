@@ -37,7 +37,7 @@ import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
-import { BuyerWithFlag, SupplierFlags, OrderPlaces } from "./Flag";      // patch-order-flags
+import { BuyerWithFlag, SupplierFlags, OrderPlaces, CountryFlag } from "./Flag";      // patch-order-flags, patch-supplier-flags
 // (DeliveryDriversSection is no longer used: migration 121, no delivery driver accounts)
 import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierResponses, fetchResponseAlternatives, reassignSupplierResponse, markResponseHandled, fetchNoAnswerRules, saveNoAnswerRules, fetchWaitingOrders, fetchResponseHistory, fetchResponseCandidates, resendSupplierResponse, moveSupplierResponse, markResponseRefunded, fetchOrders, fetchOrderById, fetchCancellations, markCancellationRefunded, retryCancellationRefund, adminCancelOrder, fetchSuppliers, fetchSupplierById, verifySupplier, updateSupplierCountry, fetchModerationQueue, moderateProduct, bulkModerateProducts, fetchTickets, fetchTicketById, replyToTicket, updateTicketStatus, fetchReturnCases, fetchReturnCaseById, replyToReturnCaseBuyer, replyToReturnCaseSupplier, updateReturnCaseStatus, approveReturnCase, askSupplierAgain, replyToReturnCaseHub, markReturnReceived, markReturnRefunded, retryReturnRefund, fetchOverview, API_BASE_URL, SessionExpiredError,
   fetchCountriesList, fetchDeliverySettings, saveDeliverySettings, previewDelivery, fetchWarehouseCountries, fetchCountryGroups, createCountryGroup, deleteCountryGroup, addCountryGroupMember, removeCountryGroupMember,
@@ -1972,7 +1972,7 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
                   </>
                 ) : (
                   <>
-                    <span>Ships from {supplier.country || "—"}{supplier.countryAr ? <> (<span dir="rtl" style={{ unicodeBidi: "isolate" }}>{supplier.countryAr}</span>)</> : ""}</span>
+                    <span>Ships from {supplier.country && <><CountryFlag country={supplier.country} />{" "}</>}{supplier.country || "—"}{supplier.countryAr ? <> (<span dir="rtl" style={{ unicodeBidi: "isolate" }}>{supplier.countryAr}</span>)</> : ""}</span>
                     <button onClick={() => { setCountryDraft(supplier.country || ""); setCountryArDraft(supplier.countryAr || ""); setIsEditingCountry(true); }} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: 0 }} title="Edit ships-from country">
                       <Pencil size={12} color={C.signal} />
                     </button>
@@ -2636,7 +2636,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
                       <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: verified ? C.navy : C.surfaceHigh, color: verified ? C.signal : C.muted, border: verified ? "none" : `1px solid ${C.line}`, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{initialsOf(s.name)}</span>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
-                        <div style={{ ...body, fontSize: 12, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
+                        <div style={{ ...body, fontSize: 12, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
                         {s.verification && s.verification.trust.level !== "none" && <div style={{ marginTop: 5 }}><TrustBadge trust={s.verification.trust} small /></div>}
                       </div>
                       {verified && <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} />}
@@ -8697,7 +8697,7 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{ ...body, fontSize: 14, fontWeight: unread ? 800 : 700, color: C.ink }}>{entry.supplierName}</span>
-                        {entry.country && <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{entry.country}</span>}
+                        {entry.country && <span style={{ ...body, fontSize: 11.5, color: C.muted }}><CountryFlag country={entry.country} /> {entry.country}</span>}
                       </div>
                       <div style={{ ...body, fontSize: 12.5, color: unread ? C.ink : C.muted, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {entry.lastSenderRole === "admin" && <span style={{ fontWeight: 700, color: C.amberInk }}>You: </span>}{entry.lastMessagePreview}
