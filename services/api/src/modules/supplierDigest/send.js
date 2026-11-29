@@ -17,7 +17,7 @@ async function gatherDigestData(supplierId, sinceDate) {
      FROM supplier_sub_orders so
      JOIN orders o ON o.id = so.order_id
      JOIN order_line_items oli ON oli.sub_order_id = so.id
-     WHERE so.supplier_id = $1 AND o.placed_at >= $2`,
+     WHERE so.supplier_id = $1 AND o.placed_at >= $2 AND NOT so.awaiting_hub`,
     [supplierId, sinceDate]
   );
   const { rows: reviewRows } = await db.query(

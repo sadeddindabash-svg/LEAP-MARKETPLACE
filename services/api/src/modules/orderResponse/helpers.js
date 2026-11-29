@@ -61,6 +61,8 @@ const messages = {
   supplierReminder: (orderId, hoursLeft) => ({ title: `Please answer order ${orderId}`, body: `Accept or refuse order ${orderId}. About ${hoursLeft} hour${hoursLeft === 1 ? '' : 's'} left before it is passed to Leap.`, titleAr: `يرجى الرد على الطلب ${orderId}`, bodyAr: `اقبل الطلب ${orderId} أو ارفضه. تبقّى نحو ${hoursLeft} ساعة قبل إحالته إلى ليب.` }),
   supplierEscalated: (orderId) => ({ title: `Order ${orderId} was passed to Leap`, body: `You did not answer order ${orderId} within 24 hours, so Leap has been told. Please accept or refuse it now.`, titleAr: `تمت إحالة الطلب ${orderId} إلى ليب`, bodyAr: `لم ترد على الطلب ${orderId} خلال 24 ساعة، لذلك تم إبلاغ ليب. يرجى قبوله أو رفضه الآن.` }),
   supplierNewAssignment: (orderId) => ({ title: `A new order for you: ${orderId}`, body: `Leap assigned order ${orderId} to you. Please accept or refuse it within 24 hours.`, titleAr: `طلب جديد لك: ${orderId}`, bodyAr: `أسند ليب الطلب ${orderId} إليك. يرجى قبوله أو رفضه خلال 24 ساعة.` }),
+  // patch-hub-first: the order reaches a China supplier once Leap has chosen its inspection hub
+  supplierOrderReady: (orderId, hours) => ({ title: `A new order for you: ${orderId}`, body: `Order ${orderId} is ready for you. Please accept or refuse it within ${hours} hours, then send it to the inspection hub shown on the order.`, titleAr: `طلب جديد لك: ${orderId}`, bodyAr: `الطلب ${orderId} جاهز لك. يرجى قبوله أو رفضه خلال ${hours} ساعة، ثم إرساله إلى مركز الفحص الظاهر في الطلب.` }),
 };
 
 async function notifySupplierUsers(supplierId, msg, orderId, client = db) {
@@ -75,7 +77,7 @@ async function notifyAdmins(msg, orderId, client = db) {
 // ---- the supplier's answer
 async function lockSubOrder(client, subOrderId, supplierId) {
   const { rows } = await client.query('SELECT * FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [subOrderId, supplierId]);
-  if (rows.length === 0) throw new ResponseError('Sub-order not found', 404);
+  if (rows.length === 0 || rows[0].awaiting_hub) throw new ResponseError('Sub-order not found', 404);      // patch-hub-first: not the supplier's until its hub is assigned
   const hub = await client.query('SELECT status FROM hub_shipments WHERE sub_order_id = $1 FOR UPDATE', [subOrderId]);
   return { so: rows[0], controls: describeControls({ status: rows[0].status, hubShipmentStatus: hub.rows[0]?.status || null }) };
 }

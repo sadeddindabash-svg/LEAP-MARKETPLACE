@@ -10,7 +10,7 @@ async function countsFor(db, supplierId) {
             COUNT(*) FILTER (WHERE so.accepted_at IS NOT NULL) AS to_ship,
             COUNT(*) FILTER (WHERE so.accepted_at IS NULL AND so.respond_by IS NOT NULL AND so.respond_by < now()) AS late
      FROM supplier_sub_orders so
-     WHERE so.supplier_id = $1 AND so.status IN ('pending', 'preparing') AND so.refused_at IS NULL`, [supplierId]
+     WHERE so.supplier_id = $1 AND so.status IN ('pending', 'preparing') AND so.refused_at IS NULL AND NOT so.awaiting_hub`, [supplierId]
   );
   const { rows: [r] } = await db.query(
     `SELECT COUNT(*) AS n FROM return_cases rc JOIN supplier_sub_orders so ON so.id = rc.sub_order_id

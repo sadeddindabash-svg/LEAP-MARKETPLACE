@@ -193,6 +193,7 @@ async function resendSubOrder(client, { subOrderId, byAdmin = null }) {
   if (rows.length === 0) throw new NoAnswerError('Sub-order not found', 404);
   const so = rows[0];
   if (so.status !== 'pending' || so.accepted_at) throw new NoAnswerError('Only an order the supplier has not answered can be sent again.', 409);
+  if (so.awaiting_hub) throw new NoAnswerError('Assign the inspection hub first: the order is sent to the supplier when its hub is assigned.', 409);      // patch-hub-first
   const { rows: hub } = await client.query('SELECT 1 FROM hub_shipments WHERE sub_order_id = $1', [subOrderId]);
   if (hub.length) throw new NoAnswerError('This order is already on its way to the hub.', 409);
   const { rows: updated } = await client.query(

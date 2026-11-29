@@ -1282,7 +1282,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
        JOIN orders o ON o.id = so.order_id
        LEFT JOIN hubs h ON h.id = so.hub_id
        LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
-       WHERE so.supplier_id = $1
+       WHERE so.supplier_id = $1 AND NOT so.awaiting_hub      -- patch-hub-first: hidden until Leap assigns the hub
        ORDER BY o.placed_at DESC`,
       [req.user.supplierId]
     );
@@ -1472,8 +1472,8 @@ router.get('/me/overview', requireAuth, requireRole('supplier'), async (req, res
   try {
     const supplierId = req.user.supplierId;
     const [totalOrders, pendingOrders, totalListings, pendingReturns, ordersByDay, topProducts, recentOrders, analytics] = await Promise.all([
-      db.query('SELECT COUNT(*) AS n FROM supplier_sub_orders WHERE supplier_id = $1', [supplierId]),
-      db.query(`SELECT COUNT(*) AS n FROM supplier_sub_orders WHERE supplier_id = $1 AND status IN ('pending', 'preparing')`, [supplierId]),
+      db.query('SELECT COUNT(*) AS n FROM supplier_sub_orders WHERE supplier_id = $1 AND NOT awaiting_hub', [supplierId]),
+      db.query(`SELECT COUNT(*) AS n FROM supplier_sub_orders WHERE supplier_id = $1 AND NOT awaiting_hub AND status IN ('pending', 'preparing')`, [supplierId]),
       db.query('SELECT COUNT(*) AS n FROM products WHERE supplier_id = $1', [supplierId]),
       db.query(
         `SELECT COUNT(*) AS n FROM return_cases rc JOIN supplier_sub_orders so ON so.id = rc.sub_order_id
@@ -1487,7 +1487,7 @@ router.get('/me/overview', requireAuth, requireRole('supplier'), async (req, res
          LEFT JOIN (
            SELECT date_trunc('day', o.placed_at) AS day, COUNT(*) AS n
            FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id
-           WHERE so.supplier_id = $1 AND o.placed_at >= date_trunc('day', now()) - interval '6 days' GROUP BY 1
+           WHERE so.supplier_id = $1 AND NOT so.awaiting_hub AND o.placed_at >= date_trunc('day', now()) - interval '6 days' GROUP BY 1
          ) c ON c.day = d
          ORDER BY d ASC`,
         [supplierId]
@@ -1497,14 +1497,14 @@ router.get('/me/overview', requireAuth, requireRole('supplier'), async (req, res
          FROM order_line_items oli
          JOIN supplier_sub_orders so ON so.id = oli.sub_order_id
          JOIN products p ON p.id = oli.product_id
-         WHERE so.supplier_id = $1
+         WHERE so.supplier_id = $1 AND NOT so.awaiting_hub
          GROUP BY p.id, p.name ORDER BY units DESC LIMIT 4`,
         [supplierId]
       ),
       db.query(
         `SELECT so.id AS sub_order_id, so.order_id, so.status, o.placed_at
          FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id
-         WHERE so.supplier_id = $1
+         WHERE so.supplier_id = $1 AND NOT so.awaiting_hub
          ORDER BY o.placed_at DESC LIMIT 5`,
         [supplierId]
       ),

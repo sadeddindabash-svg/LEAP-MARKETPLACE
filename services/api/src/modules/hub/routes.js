@@ -338,12 +338,34 @@ router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePa
     const hubCheck = await db.query('SELECT id FROM hubs WHERE id = $1', [hubId]);
     if (hubCheck.rows.length === 0) return res.status(404).json({ error: 'Hub not found' });
 
+    // patch-hub-first: an order from a China supplier waits for its hub (awaiting_hub, migration 162). Assigning the hub sends it to the
+    // supplier and starts their answer time (Orders > Rules) from now. Other orders: only the hub changes, as before.
     const { rows } = await db.query(
-      'UPDATE supplier_sub_orders SET hub_id = $1 WHERE id = $2 RETURNING id, hub_id',
+      `WITH prev AS (SELECT id, awaiting_hub FROM supplier_sub_orders WHERE id = $2 FOR UPDATE)
+       UPDATE supplier_sub_orders so SET hub_id = $1, hub_assigned_at = COALESCE(so.hub_assigned_at, now()),
+         respond_by = CASE WHEN prev.awaiting_hub AND so.status = 'pending'
+                           THEN now() + make_interval(hours => COALESCE((SELECT wait_hours FROM order_no_answer_rules WHERE id = 1), 24))
+                           ELSE so.respond_by END,
+         awaiting_hub = false
+       FROM prev WHERE so.id = prev.id
+       RETURNING so.id, so.hub_id, so.order_id, so.supplier_id, so.status, so.respond_by, prev.awaiting_hub AS was_waiting`,
       [hubId, req.params.subOrderId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Sub-order not found' });
-    res.json({ subOrderId: rows[0].id, hubId: rows[0].hub_id });
+    const assigned = rows[0];
+    const sentNow = Boolean(assigned.was_waiting) && assigned.status === 'pending';
+    if (sentNow) {
+      // best-effort, after the change: a failed notice never undoes the assignment
+      const hours = Math.max(1, Math.round((new Date(assigned.respond_by).getTime() - Date.now()) / 3600000));
+      try {
+        await require('../orderResponse/noAnswer').recordEvent(db, { subOrderId: assigned.id, orderId: assigned.order_id, kind: 'hub_assigned', detail: `inspection hub assigned: sent to the supplier, ${hours} hours to answer`, byAdmin: req.user.sub });
+      } catch (err) { console.warn('[hub-first] history (non-fatal):', err.message); }
+      try {
+        const { notifySupplierUsers, messages } = require('../orderResponse/helpers');
+        await notifySupplierUsers(assigned.supplier_id, messages.supplierOrderReady(assigned.order_id, hours), assigned.order_id);
+      } catch (err) { console.warn('[hub-first] supplier notice (non-fatal):', err.message); }
+    }
+    res.json({ subOrderId: assigned.id, hubId: assigned.hub_id, respondBy: assigned.respond_by || null, sentToSupplier: sentNow });
   } catch (err) {
     next(err);
   }

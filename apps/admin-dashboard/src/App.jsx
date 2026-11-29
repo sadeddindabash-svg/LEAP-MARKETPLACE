@@ -1111,9 +1111,11 @@ function adminAnswerLeft(dueAt, windowHours, now) {
 }
 const adminTwo = (n) => String(n).padStart(2, "0");
 const ADMIN_BLINK_CSS = "@keyframes leapBlink{50%{opacity:.55}}.leap-blink{animation:leapBlink 1s infinite}";
-function AdminAnswerChip({ dueAt, windowHours, waiting, testId }) {
+function AdminAnswerChip({ dueAt, windowHours, waiting, testId, awaitingHub = 0 }) {
   const now = useAdminNowTick(Boolean(dueAt));
   const left = adminAnswerLeft(dueAt, windowHours, now);
+  // patch-hub-first: a China supplier's order is not sent to them before its hub is assigned, so their time has not started
+  if (!left && awaitingHub > 0) return <span data-testid={testId} title="Not sent to the supplier yet: it is sent, and their answer time starts, when you assign the inspection hub" style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", color: C.amber, background: C.amberBg }}>⏸ Starts after hub</span>;
   if (!left) return <span style={{ color: C.muted }}>—</span>;
   const c = ADMIN_ANSWER_COLORS[left.level];
   return (
@@ -1606,7 +1608,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                         )}
                       </Td>
                       <Td><Badge label={hubMeta.label} color={hubMeta.color} bg={hubMeta.bg} /></Td>
-                      <Td><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} testId={`admin-answer-chip-${o.id}`} /></Td>
+                      <Td><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`admin-answer-chip-${o.id}`} /></Td>
                       <Td align="right"><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
                     </tr>
                   );
@@ -1653,7 +1655,7 @@ function OrderPreviewPanel({ order: o, onOpen, onClose }) {
         {fact("Placed", o.placedAt ? new Date(o.placedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—")}
         {fact("Hub", asg.of === 0 ? "—" : asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done} of ${asg.of})` : "Not assigned")}
       </div>
-      <div><div style={lbl}>Supplier answer</div><div style={{ marginTop: 6 }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} testId={`preview-answer-chip-${o.id}`} /></div></div>
+      <div><div style={lbl}>Supplier answer</div><div style={{ marginTop: 6 }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`preview-answer-chip-${o.id}`} /></div></div>
       <button type="button" onClick={onOpen} style={{ ...body, height: 40, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Open order <ChevronRight size={15} /></button>
       <div style={{ ...body, fontSize: 11.5, color: C.muted, textAlign: "center" }}>Tip: double-click a row to open it straight away.</div>
     </aside>
@@ -1681,7 +1683,7 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
 
   useEffect(() => {
     if (!subOrder.hubId) {
-      fetchHubLocations().then(setHubs).catch((e) => setErrorMessage(e.message));
+      fetchHubLocations().then((list) => { setHubs(list); if (Array.isArray(list) && list.length === 1) setSelectedHubId(list[0].id); }).catch((e) => setErrorMessage(e.message));      // one hub: already picked
     }
   }, [subOrder.hubId]);
 
@@ -1704,7 +1706,7 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
     return (
       <div style={{ margin: "8px 0 0 25px", padding: 10, background: C.amberBg, borderRadius: 8 }}>
         <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.amber, marginBottom: 8 }}>
-          NO INSPECTION HUB ASSIGNED — required before the supplier can ship
+          {subOrder.awaitingHub ? "NO INSPECTION HUB YET — the supplier has not got this order. It is sent to them, and their answer time starts, when you assign the hub" : "NO INSPECTION HUB ASSIGNED — required before the supplier can ship"}
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <select value={selectedHubId} onChange={(e) => setSelectedHubId(e.target.value)} style={{ ...body, flex: 1, border: `1px solid ${C.line}`, borderRadius: 7, padding: "7px 9px", fontSize: 12.5 }}>
@@ -2299,7 +2301,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                         </div>
                       )}
                     </div>
-                    <span style={{ marginLeft: "auto" }}>{so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}</span>
+                    <span style={{ marginLeft: "auto" }}>{so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for a hub" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}</span>
                   </div>
 
                   {(so.trackingNumber || so.hubTrackingNumber) && (

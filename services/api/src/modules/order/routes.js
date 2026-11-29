@@ -613,7 +613,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
     const answerWindowHours = isAdmin ? await adminAnswerWindowHours() : null;      // admin countdown: the supplier's time to answer (Orders > Rules)
     const { rows: subOrders } = await db.query(
       `SELECT so.id, so.supplier_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, s.name AS supplier_name,
-              so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.resend_count,
+              so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.resend_count, so.awaiting_hub,
               so.no_answer_closed_at, so.cancelled_at, so.cancelled_by, so.cancel_reason, so.refund_needed_amount, so.refund_status, so.refund_issued_at
        FROM supplier_sub_orders so
        LEFT JOIN suppliers s ON s.id = so.supplier_id
@@ -708,7 +708,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
         ...returnState({ subOrderStatus: so.status, orderStatus: order.status, deliveredAt: shipmentRows[0]?.delivered_at || null, windowDays: returnWindowDays }),
         items: itemsWithImages,
         // Admin countdown (in this part's card): the supplier still has to accept or refuse it by respondBy.
-        ...(isAdmin ? { answerWaiting: isAwaitingAnswer(so), respondBy: so.respond_by || null, answerWindowHours, timesSent: (so.resend_count || 0) + 1 } : {}),
+        ...(isAdmin ? { answerWaiting: isAwaitingAnswer(so), respondBy: so.respond_by || null, answerWindowHours, timesSent: (so.resend_count || 0) + 1, awaitingHub: Boolean(so.awaiting_hub) } : {}),
         // Admin: may Leap still cancel this part (Order page > Cancel), and if it was cancelled: by whom, when, why, and its refund (migration 145).
         ...(isAdmin ? {
           cancellable: isSubOrderCancellable(so.status, shipmentRows[0]?.status || null),
@@ -998,7 +998,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
     if (isAdmin && orderIds.length > 0) {
       const { rows: parts } = await db.query(
         `SELECT so.order_id, so.status AS part_status, so.hub_id, (to_jsonb(so) ->> 'refused_at') IS NOT NULL AS refused,
-                so.respond_by, so.accepted_at, so.escalated_at, so.refused_at,
+                so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.awaiting_hub,
                 hs.status AS hub_status, hs.resolved_at
          FROM supplier_sub_orders so
          LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
@@ -1013,6 +1013,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
           a.waiting++;
           if (!a.dueAt || new Date(p.respond_by) < new Date(a.dueAt)) a.dueAt = p.respond_by;
         }
+        if (p.awaiting_hub && p.part_status === 'pending') { const a = answerByOrder[p.order_id] || (answerByOrder[p.order_id] = { dueAt: null, waiting: 0 }); a.hubWait = (a.hubWait || 0) + 1; }      // patch-hub-first
         if (p.part_status === 'cancelled' || p.refused) continue;
         e.active++;
         if (p.hub_id) e.assigned++;
@@ -1072,7 +1073,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         faultEnding: endingsByOrder[o.id]?.ending || null,
         replacementOrderIds: endingsByOrder[o.id]?.ending ? endingsByOrder[o.id].replacementOrderIds : [],
         ...(isAdmin ? adminListExtras(o, progressByOrder[o.id], buyerNames, endingsByOrder[o.id] || null) : {}),
-        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow } : {}),
+        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow, awaitingHub: answerByOrder[o.id]?.hubWait || 0 } : {}),
       };
     }));
 
