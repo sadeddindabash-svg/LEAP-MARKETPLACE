@@ -30,7 +30,7 @@ const PROBLEM_TEXT: Record<string, DictKey> = { fill_every_field: "fill_every_fi
 export default function CheckoutPage() {
   const { user, isLoading: authLoading } = useAuth();
   // Only the lines ticked in the basket are ordered (with their own discount and shipping fee); the others stay in the basket.
-  const { selected: cart, cart: wholeCart, isLoading, selectedSummary: summary, lockPrices, applyPromo, clearAfterOrder } = useCart();
+  const { selected: cart, cart: wholeCart, isLoading, selectedSummary: summary, lockPrices, applyPromo, clearAfterOrder, setPriceCountry } = useCart();
   const lang = useLang();
   const t = useT();
   const { format, code: currencyCode } = useCurrency();
@@ -84,6 +84,10 @@ export default function CheckoutPage() {
     fetchPaymentMethodsForCountry(country).then((methods) => { if (current) setMethodsFor({ country, methods }); }).catch(() => { if (current) setMethodsFor({ country, methods: [] }); });
     return () => { current = false; };
   }, [country]);
+  // patch-checkout-country: the summary shows the prices for the country of the address picked (Saudi Arabia, Jordan...), the same the order is saved at;
+  // leaving the checkout gives the basket back its usual country
+  useEffect(() => { setPriceCountry(country || null); }, [country, setPriceCountry]);
+  useEffect(() => () => setPriceCountry(null), [setPriceCountry]);
   const methods = country && methodsFor?.country === country ? methodsFor.methods : null;      // null = still loading (or no country yet)
   const payment = chosenPayment && methods?.some((m) => m.id === chosenPayment) ? chosenPayment : methods?.[0]?.id ?? null;
 

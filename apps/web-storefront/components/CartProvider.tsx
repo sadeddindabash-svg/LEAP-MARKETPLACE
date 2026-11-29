@@ -62,6 +62,8 @@ interface CartContextValue {
   /** Set when this device's basket was just combined with the account basket (one cart per account); null once dismissed. */
   mergeNotice: CartMerge | null;
   dismissMergeNotice: () => void;
+  /** patch-checkout-country: the checkout tells the basket the country of the delivery address picked, so the prices shown are that country's (null: the buyer's usual country). */
+  setPriceCountry: (country: string | null) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -79,6 +81,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mergeNotice, setMergeNotice] = useState<CartMerge | null>(null);
+  const [priceCountry, setPriceCountry] = useState<string | null>(null);      // patch-checkout-country
   const [unselected, setUnselected] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => { setUnselected(readUnselected()); }, []);                      // read after the first paint (the server cannot know this browser's choice)
   const changeUnselected = useCallback((next: (cur: ReadonlySet<string>) => Set<string>) => {
@@ -109,14 +112,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!cartId) return;
     let current = true;
-    fetchCart(cartId, { token: getAuthToken(), lang })
+    fetchCart(cartId, { token: getAuthToken(), lang, country: priceCountry })
       .then((c) => { if (current) { adopt(c); setError(null); } })
       .catch((err) => { if (current) setError(err.message); })
       .finally(() => { if (current) setIsLoading(false); });
     return () => { current = false; };
-  }, [cartId, userId, lang]);
+  }, [cartId, userId, lang, priceCountry]);
 
-  const who = useCallback(() => ({ token: getAuthToken(), lang }), [lang]);
+  const who = useCallback(() => ({ token: getAuthToken(), lang, country: priceCountry }), [lang, priceCountry]);
 
   const addItem = useCallback(async (productId: string, quantity: number) => {
     if (!cartId) return;
@@ -223,12 +226,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       cart, isLoading, error,
       itemCount: countOf(source), total: subtotalOf(source),
       summary: totalsOf({ items: source.items, appliedDiscountUsd: cart?.appliedDiscountUsd, appliedDiscountSource: cart?.appliedDiscountSource, loyaltyDiscountPercentage: cart?.loyaltyDiscountPercentage, appliedPromoCode: cart?.appliedPromoCode, shipping: cart?.shipping }),
-      addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice,
+      addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, setPriceCountry,
       unselected: liveUnselected, toggleSelected, setAllSelected,
       selected: chosen,
       selectedSummary: cart ? selectedSummaryOf(cart, liveUnselected) : totalsOf({ items: [] }),
     };
-  }, [cart, isLoading, error, addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, liveUnselected, toggleSelected, setAllSelected]);
+  }, [cart, isLoading, error, addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, liveUnselected, toggleSelected, setAllSelected]);      // setPriceCountry never changes
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -40,6 +40,14 @@ function isOwnServerAddress(ip) {
 }
 
 async function resolveDestinationIsoCode(req) {
+  // patch-price-country: a country asked for on a GET (?country=JO or ?country=Jordan): the storefront's pages (the visitor's country) and the
+  // checkout (patch-checkout-country: the country of the delivery address the buyer picked). It changes the prices SHOWN, never what an order
+  // costs (an order is placed with a POST and priced from its delivery address).
+  const askedRaw = req.method === 'GET' && req.query && typeof req.query.country === 'string' ? req.query.country.trim() : '';
+  if (askedRaw) {
+    const asked = /^[A-Za-z]{2}$/.test(askedRaw) && nameForIsoCode(askedRaw.toUpperCase()) ? askedRaw.toUpperCase() : isoCodeForName(askedRaw);
+    if (asked) return asked;
+  }
   if (req.user?.sub) {
     try {
       const { rows } = await db.query(
@@ -55,10 +63,6 @@ async function resolveDestinationIsoCode(req) {
     }
   }
 
-  // patch-price-country: the storefront builds its pages for the visitor's country (?country=JO, from the visitor's leap_country cookie). Only on a GET:
-  // it changes the prices SHOWN, never what an order costs (an order is placed with a POST and priced from its delivery address).
-  const asked = req.method === 'GET' && req.query && typeof req.query.country === 'string' ? req.query.country.toUpperCase() : '';
-  if (/^[A-Z]{2}$/.test(asked) && nameForIsoCode(asked)) return asked;
   // a request from this server itself has no country of its own (it would be the server's: Finland): the fallback country instead
   if (isOwnServerAddress(req.ip)) return (await getDeliverySettings()).fallbackCountryIso || FALLBACK_ISO_CODE;
 

@@ -151,21 +151,23 @@ async function tellAdmins(kind, msg, orderId, rules) {
  * basket has an active hold, each part is priced from its basket lines (held units first, then the others) with the same rules as
  * the basket shows. Returns { byProduct: { [productId]: { unitPrice, total, live, saved } }, cartId, buyerId }.
  */
-async function heldPricesForOrder(client, { cartId, userId, items, liveUnitPrices }) {
+async function heldPricesForOrder(client, { cartId, userId, items, liveUnitPrices, destinationIsoCode = null }) {
   const out = { byProduct: {}, cartId: null, buyerId: userId || null };
   try {
     const rules = await getRules();
     let cart = null;
     if (typeof cartId === 'string' && cartId) {
-      const { rows } = await client.query('SELECT id, buyer_id, checkout_locked_at FROM carts WHERE id = $1', [cartId]);
+      const { rows } = await client.query('SELECT id, buyer_id, checkout_locked_at, checkout_lock_country FROM carts WHERE id = $1', [cartId]);
       // someone else's basket never lends its prices
       if (rows[0] && (!rows[0].buyer_id || (userId && String(rows[0].buyer_id) === String(userId)))) cart = rows[0];
     }
     if (!cart && userId) {
-      const { rows } = await client.query('SELECT id, buyer_id, checkout_locked_at FROM carts WHERE buyer_id = $1 AND merged_into IS NULL ORDER BY checkout_locked_at DESC NULLS LAST, created_at DESC LIMIT 1', [userId]);
+      const { rows } = await client.query('SELECT id, buyer_id, checkout_locked_at, checkout_lock_country FROM carts WHERE buyer_id = $1 AND merged_into IS NULL ORDER BY checkout_locked_at DESC NULLS LAST, created_at DESC LIMIT 1', [userId]);
       cart = rows[0] || null;
     }
     if (!cart || !isLockActive(cart.checkout_locked_at, rules)) return out;
+    // patch-checkout-country: prices held for another country never price an order delivered elsewhere (its live prices for its own country are used)
+    if (destinationIsoCode && cart.checkout_lock_country && String(cart.checkout_lock_country) !== String(destinationIsoCode)) return out;
     out.cartId = cart.id;
     const { rows } = await client.query('SELECT product_id, quantity, locked_price, held_quantity, extra_locked_price FROM cart_items WHERE cart_id = $1', [cart.id]);
     const byId = new Map(rows.map((r) => [String(r.product_id), r]));

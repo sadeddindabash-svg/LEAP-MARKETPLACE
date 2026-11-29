@@ -411,10 +411,11 @@ export interface CartShipping {
 }
 
 /** Who is asking and in which language: a signed-in buyer's token (so the server can apply THEIR loyalty discount and promo rules) and the page's language (Arabic names). */
-export interface CartCallOptions { token?: string | null; lang?: Lang }
+export interface CartCallOptions { token?: string | null; lang?: Lang; /** patch-checkout-country: the country of the delivery address picked at checkout (its prices are shown). */ country?: string | null }
 
 async function cartApiCall<T>(path: string, options?: RequestInit, who: CartCallOptions = {}): Promise<T> {
-  const url = `${API_BASE_URL}/cart${path}${who.lang === "ar" ? `${path.includes("?") ? "&" : "?"}lang=ar` : ""}`;
+  const extra = [who.lang === "ar" ? "lang=ar" : "", who.country ? `country=${encodeURIComponent(who.country)}` : ""].filter(Boolean).join("&");
+  const url = `${API_BASE_URL}/cart${path}${extra ? `${path.includes("?") ? "&" : "?"}${extra}` : ""}`;
   const res = await netFetch(url, {
     ...options,
     headers: { "Content-Type": "application/json", ...(who.token ? { Authorization: `Bearer ${who.token}` } : {}), ...options?.headers },
@@ -569,9 +570,32 @@ export async function fetchMyAddresses(token: string): Promise<SavedAddress[]> {
 /** What the server takes for a saved address (see lib/address.ts addressPayload). */
 export interface AddressPayload { label: string; recipientName: string; phone: string; country: string; state?: string | null; city: string; streetAddress: string; postalCode?: string | null; nationalAddress?: string; isDefault?: boolean }
 
-export const createAddress = (token: string, address: AddressPayload) => authedJson<SavedAddress>(token, "/addresses/me", "POST", "Failed to save address", address);
-export const updateAddress = (token: string, id: string, updates: Partial<AddressPayload>) => authedJson<SavedAddress>(token, `/addresses/me/${encodeURIComponent(id)}`, "PATCH", "Failed to update address", updates);
-export const deleteAddress = (token: string, id: string) => authedJson<void>(token, `/addresses/me/${encodeURIComponent(id)}`, "DELETE", "Failed to delete address");
+// patch-price-country-4: a saved, changed or deleted address can change the buyer's default country: the leap_country cookie is updated straight
+// away (before the buyer opens the next page), so that page is built with the new country's prices the first time, without any refresh.
+export async function syncCountryCookie(token?: string | null): Promise<string | null> {
+  if (typeof document === "undefined") return null;
+  try {
+    const res = await netFetch(`${API_BASE_URL}/where-am-i`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    if (!res.ok) return null;
+    const data = await res.json();
+    const country = data && typeof data.country === "string" && /^[A-Z]{2}$/.test(data.country) ? data.country : null;
+    if (!country) return null;
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `leap_country=${country}; path=/; SameSite=Lax${secure}; max-age=${60 * 60 * 24 * 30}`;
+    return country;
+  } catch {
+    return null;
+  }
+}
+async function thenSyncCountry<T>(token: string, done: Promise<T>): Promise<T> {
+  const result = await done;
+  await syncCountryCookie(token);
+  return result;
+}
+
+export const createAddress = (token: string, address: AddressPayload) => thenSyncCountry(token, authedJson<SavedAddress>(token, "/addresses/me", "POST", "Failed to save address", address));
+export const updateAddress = (token: string, id: string, updates: Partial<AddressPayload>) => thenSyncCountry(token, authedJson<SavedAddress>(token, `/addresses/me/${encodeURIComponent(id)}`, "PATCH", "Failed to update address", updates));
+export const deleteAddress = (token: string, id: string) => thenSyncCountry(token, authedJson<void>(token, `/addresses/me/${encodeURIComponent(id)}`, "DELETE", "Failed to delete address"));
 
 // ---------------- Real saved searches (client-side calls) ----------------
 // Same reasoning as the cart section above -- these run in the

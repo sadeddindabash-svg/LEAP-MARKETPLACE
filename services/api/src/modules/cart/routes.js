@@ -11,6 +11,7 @@ const { validatePromoCode, calculateDiscountUsd } = require('../promotions/helpe
 const { getLoyaltyDiscountPercentage } = require('../loyalty/helpers');
 const { optionalAuth } = require('../auth/middleware');
 const discountHold = require('../discountHold/rules');      // Pricing > Discount rules > Rules: how a discount price is held (migration 143)
+const { currentDestinationIsoCode } = require('../shared/requestContext');      // patch-checkout-country
 
 /**
  * Cart module — BUY-030–032. Cart holds items from multiple suppliers; the
@@ -88,7 +89,7 @@ async function quotationFor(req, productId) {
 // exists, otherwise the default name. Without this a basket always showed the
 // English name even for products with an approved Arabic translation.
 async function getFullCart(cartId, tokenBuyerId, lang) {
-  const { rows: cartRows } = await db.query('SELECT buyer_id, applied_promo_code, checkout_locked_at FROM carts WHERE id = $1', [cartId]);
+  const { rows: cartRows } = await db.query('SELECT buyer_id, applied_promo_code, checkout_locked_at, checkout_lock_country FROM carts WHERE id = $1', [cartId]);
   let buyerId = cartRows[0]?.buyer_id || null;
   // Confirmed with the person through direct diagnosis of a real,
   // broken loyalty discount: a real cart is created anonymously
@@ -109,7 +110,11 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
   // only genuinely still active if checkout_locked_at is set AND
   // within the real last 60 minutes.
   const holdRules = await discountHold.getRules();
-  const lockActive = discountHold.isLockActive(checkoutLockedAt, holdRules);
+  // patch-checkout-country: prices held for one country (the delivery address when checkout opened) are not shown for another: a buyer who picks
+  // a delivery address in another country sees that country's prices (live, not held)
+  const lockCountry = cartRows[0]?.checkout_lock_country || null;
+  const viewCountry = lockCountry ? await currentDestinationIsoCode().catch(() => null) : null;
+  const lockActive = discountHold.isLockActive(checkoutLockedAt, holdRules) && !(lockCountry && viewCountry && lockCountry !== viewCountry);
   const lockExpiresAt = lockActive ? new Date(new Date(checkoutLockedAt).getTime() + discountHold.holdMs(holdRules)).toISOString() : null;
 
   const { rows } = await db.query(
@@ -361,7 +366,9 @@ router.post('/:cartId/lock-prices', optionalAuth, async (req, res, next) => {
         // every unit is on the held line again; nothing added later yet
         await db.query('UPDATE cart_items SET locked_price = $1, held_quantity = quantity, extra_locked_price = NULL WHERE cart_id = $2 AND product_id = $3', [live.price, req.params.cartId, r.product_id]);
       }));
-      await db.query('UPDATE carts SET checkout_locked_at = now() WHERE id = $1', [req.params.cartId]);
+      // patch-checkout-country: the country the prices were held for
+      const lockCountry = await currentDestinationIsoCode().catch(() => null);
+      await db.query('UPDATE carts SET checkout_locked_at = now(), checkout_lock_country = $2 WHERE id = $1', [req.params.cartId, lockCountry || null]);
       try {
         await db.query(`UPDATE carts SET holds_count = CASE WHEN holds_day = (now() AT TIME ZONE $2)::date THEN holds_count + 1 ELSE 1 END, holds_day = (now() AT TIME ZONE $2)::date, hold_end_told_at = NULL WHERE id = $1`, [req.params.cartId, holdRules.summaryTz]);
       } catch (err) { /* migration 143 not run yet */ }

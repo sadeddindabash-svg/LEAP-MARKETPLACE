@@ -282,7 +282,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       if (pct !== null) buyerUnitPrices[productId] = buyerUnitPrices[productId] * (1 - pct / 100);
       liveUnitPrices[productId] = buyerUnitPrices[productId];
     }
-    const heldPrices = await discountHold.heldPricesForOrder(client, { cartId: req.body?.cartId, userId, items, liveUnitPrices });
+    const heldPrices = await discountHold.heldPricesForOrder(client, { cartId: req.body?.cartId, userId, items, liveUnitPrices, destinationIsoCode: orderDestinationIso || null });      // patch-checkout-country
     for (const [productId, h] of Object.entries(heldPrices.byProduct)) buyerUnitPrices[productId] = h.unitPrice;
 
     const currencyCode = 'USD'; // confirmed: buyer-facing currency is always USD for now
