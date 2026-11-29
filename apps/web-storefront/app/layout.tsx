@@ -43,8 +43,13 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// patch-price-country-2: every page is built for the visitor who asks (prices for THEIR country, from the leap_country cookie), never a copy built
+// earlier for someone else. The product data itself is still cached per country for 60 seconds (lib/api.ts), so this stays fast.
+export const dynamic = "force-dynamic";
+
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const lang = await getLang();
+  await cookies();      // patch-price-country-2: this page depends on the visitor's cookies (their country)
   return (
     <html lang={lang} dir={isRtl(lang) ? "rtl" : "ltr"} className="h-full antialiased" style={SITE_FONT_VARS}>
       <head>
