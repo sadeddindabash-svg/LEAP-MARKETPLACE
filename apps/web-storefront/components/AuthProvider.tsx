@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { apiMessage } from "@/lib/serverMessages";
 import { netFetch } from "@/lib/net";
 
@@ -132,6 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // leap_country cookie so the pages the server builds show the same prices as the cart. Asked once a visit and after signing in or out; when it
   // changes, the page is built again with it.
   const router = useRouter();
+  // patch-price-country-3: asked again on every page the buyer opens, so a new default address (Saudi Arabia -> Jordan) shows its prices at once
+  const pathname = usePathname();
   useEffect(() => {
     if (isLoading) return;
     const token = readTokenCookie();
@@ -148,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {});
     return () => { live = false; };
-  }, [isLoading, user?.id, router]);
+  }, [isLoading, user?.id, router, pathname]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, completeTwoFactor, signup, adoptSession, refreshUser, logout }}>
