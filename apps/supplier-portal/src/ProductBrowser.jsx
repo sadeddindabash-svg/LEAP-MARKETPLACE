@@ -203,28 +203,28 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           const sk = stockOf(p);
           const img = p.images && p.images[0];
           return (
-            <div key={p.id} data-testid="supplier-product-card" style={{ position: "relative", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.line}`, boxShadow: picked ? `0 0 0 2px ${C.signal}` : "0 1px 2px rgba(11,49,70,0.05)" }}>
-              <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas, borderRadius: "14px 14px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div key={p.id} data-testid="supplier-product-card" style={{ position: "relative", display: "flex", flexDirection: "column", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#C9D6E0", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.navyDeep}`, boxShadow: picked ? `0 0 0 2px ${C.signal}, 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)` : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" }}>      {/* patch-product-cards-navy: the Overview boxes' navy */}
+              <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas, borderRadius: 10, margin: "10px 10px 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {img ? <img src={img.startsWith("http") ? img : `${apiBase}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={28} color={C.muted} />}
                 <span style={{ position: "absolute", left: 10, bottom: 8 }}>{pill(L.statuses[st] || st, look[0], look[1])}</span>
                 {p.oemNumber && <span style={{ ...mono, position: "absolute", right: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
               </div>
-              <label title={nameOf(p)} style={{ position: "absolute", left: 10, top: 10, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
+              <label title={nameOf(p)} style={{ position: "absolute", left: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
                 <input type="checkbox" aria-label={nameOf(p)} checked={picked} onChange={() => toggle(p.id)} style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", margin: 0, cursor: "pointer" }} />
                 {picked && <Check size={14} color={C.onSignal} strokeWidth={3} />}
               </label>
               <div style={{ ...font, padding: "10px 12px", flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, overflowWrap: "anywhere" }}>{nameOf(p)}</div>
-                <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, lineHeight: 1.4 }}>{catName(p.category)}{partName(p) ? ` / ${partName(p)}` : ""}</div>
-                {fits && <div style={{ display: "inline-block", maxWidth: "100%", marginTop: 6, fontSize: 11, color: C.torqueInk, background: C.torqueBg, borderRadius: 6, padding: "2px 7px", lineHeight: 1.45, boxSizing: "border-box" }}>{L.fits}: {fits.first}{fits.more > 0 ? ` ${L.more(fits.more)}` : ""}</div>}
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: "#fff", lineHeight: 1.3, overflowWrap: "anywhere" }}>{nameOf(p)}</div>
+                <div style={{ fontSize: 11.5, color: C.onNavyMuted, marginTop: 4, lineHeight: 1.4 }}>{catName(p.category)}{partName(p) ? ` / ${partName(p)}` : ""}</div>
+                {fits && <div style={{ display: "inline-block", maxWidth: "100%", marginTop: 6, fontSize: 11, color: "#CFE0FA", background: "rgba(156,195,240,0.16)", borderRadius: 6, padding: "2px 7px", lineHeight: 1.45, boxSizing: "border-box" }}>{L.fits}: {fits.first}{fits.more > 0 ? ` ${L.more(fits.more)}` : ""}</div>}
                 {st === "rejected" && (p.rejectionNote || (p.rejectionReasons && p.rejectionReasons.length > 0)) && (
-                  <div style={{ display: "flex", gap: 4, alignItems: "flex-start", marginTop: 6, fontSize: 11, color: C.redInk }}><AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{L.rejected}: {[reasonsText(p), p.rejectionNote].filter(Boolean).join(" · ")}</span></div>
+                  <div style={{ display: "flex", gap: 4, alignItems: "flex-start", marginTop: 6, fontSize: 11, color: "#FFB4AC" }}><AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{L.rejected}: {[reasonsText(p), p.rejectionNote].filter(Boolean).join(" · ")}</span></div>
                 )}
               </div>
-              <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-                <span style={{ fontSize: 14.5, fontWeight: 800, color: C.ink, whiteSpace: "nowrap", flex: "1 0 100%" }}>{p.currencyCode === "CNY" ? "¥" : "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.muted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
+              <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>
+                <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{p.currencyCode === "CNY" ? "¥" : "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
                 <span>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
-                <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginLeft: "auto", height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 800, color: C.navy, cursor: "pointer" }}>{L.edit}</button>
+                <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginLeft: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
               </div>
             </div>
           );
