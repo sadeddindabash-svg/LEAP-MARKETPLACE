@@ -38,7 +38,7 @@ import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
 import { BuyerWithFlag, SupplierFlags, OrderPlaces, CountryFlag } from "./Flag";      // patch-order-flags, patch-supplier-flags
-import { SupplierCard, SupplierSortControls, SupplierActionDialog, SupplierDetailActions, sortSuppliers, countryKey } from "./SupplierAdmin";      // patch-supplier-freeze
+import { SupplierCard, SupplierSortControls, SupplierActionDialog, SupplierDetailActions, sortSuppliers, countryKey, SUPPLIER_GRID_CSS } from "./SupplierAdmin";      // patch-supplier-freeze
 // (DeliveryDriversSection is no longer used: migration 121, no delivery driver accounts)
 import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierResponses, fetchResponseAlternatives, reassignSupplierResponse, markResponseHandled, fetchNoAnswerRules, saveNoAnswerRules, fetchWaitingOrders, fetchResponseHistory, fetchResponseCandidates, resendSupplierResponse, moveSupplierResponse, markResponseRefunded, fetchOrders, fetchOrderById, fetchCancellations, markCancellationRefunded, retryCancellationRefund, adminCancelOrder, fetchSuppliers, fetchSupplierById, verifySupplier, updateSupplierCountry, fetchModerationQueue, moderateProduct, bulkModerateProducts, fetchTickets, fetchTicketById, replyToTicket, updateTicketStatus, fetchReturnCases, fetchReturnCaseById, replyToReturnCaseBuyer, replyToReturnCaseSupplier, updateReturnCaseStatus, approveReturnCase, askSupplierAgain, replyToReturnCaseHub, markReturnReceived, markReturnRefunded, retryReturnRefund, fetchOverview, API_BASE_URL, SessionExpiredError,
   fetchCountriesList, fetchDeliverySettings, saveDeliverySettings, previewDelivery, fetchWarehouseCountries, fetchCountryGroups, createCountryGroup, deleteCountryGroup, addCountryGroupMember, removeCountryGroupMember,
@@ -2636,7 +2636,8 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
           <section aria-label="Suppliers" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pendingShown.length > 0 && supplierFilter === "all" && <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>All other suppliers</span>}
             {listedShown.length === 0 && <div style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{supQ ? `No supplier matches “${supplierQuery}”.` : "No suppliers here."}</div>}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
+            <style>{SUPPLIER_GRID_CSS}</style>
+            <div className="leap-sup-grid" data-testid="suppliers-grid">
               {listedShown.map((s) => <SupplierCard key={s.id} s={s} onOpen={() => onOpenSupplier(s.id)} onAction={(kind) => setSupAction({ kind, s })} />)}      {/* patch-supplier-freeze */}
             </div>
           </section>

@@ -42,7 +42,7 @@ export function sortSuppliers(list, by) {
 const ago = (t) => {
   if (!t) return "—";
   const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
-  return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : m < 60 * 24 * 60 ? `${Math.round(m / 1440)} days ago` : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : m < 60 * 24 * 60 ? `${Math.round(m / 1440)} d ago` : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" });
 };
 
 function Dropdown({ label, value, options, onChange, testId }) {
@@ -124,6 +124,9 @@ function Menu({ s, onAction }) {
 
 const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 
+// patch-suppliers-3-per-line: 3 cards per line on a computer, 2 on a narrow window, 1 on a phone (the page has the side menu next to it)
+export const SUPPLIER_GRID_CSS = ".leap-sup-grid{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:1200px){.leap-sup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:760px){.leap-sup-grid{grid-template-columns:minmax(0,1fr)}}";
+
 /** One supplier on the Suppliers page. */
 export function SupplierCard({ s, onOpen, onAction }) {
   const verified = s.verificationStatus === "verified";
@@ -137,7 +140,7 @@ export function SupplierCard({ s, onOpen, onAction }) {
   return (
     <div data-testid={`supplier-row-${s.id}`} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
       style={{ background: frozen ? "#F6F7F9" : "#fff", border: `1px solid ${frozen ? "#C9D6EA" : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px", flex: 1 }}>
         <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: frozen ? "#CBD5E1" : verified ? C.navy : C.surfaceHigh, color: frozen ? "#475569" : verified ? C.signal : C.muted, border: verified || frozen ? "none" : `1px solid ${C.line}`, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{initialsOf(s.name)}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
