@@ -14,7 +14,7 @@ const T = {
  * Choose the vehicle in three steps: Brand, then Model, then Year. Next to the steps, the photo the admin added: the YEAR's once a year is chosen, the
  * brand's before that, a car icon when there is none. `cascade` is the result of useVehicleCascade(). `compact` is the smaller version for Bulk upload.
  */
-export default function VehiclePicker({ cascade, compact = false, idPrefix = "vehicle", children = null }) {
+export default function VehiclePicker({ cascade, compact = false, idPrefix = "vehicle", children = null, threeCols = false }) {
   const font = useBodyFont();
   const { lang } = useLang();
   const t = T[lang === "zh" ? "zh" : "en"];
@@ -28,7 +28,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
 
   const selectStyle = { ...font, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, outline: "none", boxSizing: "border-box", background: "#fff" };
   const step = (n, id, label, enabled, children) => (
-    <div style={compact ? undefined : { flex: "1 1 0", minWidth: 0 }}>
+    <div style={compact || threeCols ? undefined : { flex: "1 1 0", minWidth: 0 }}>
       <label htmlFor={`${idPrefix}-${id}`} style={{ ...font, display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 700, color: enabled ? C.ink : C.muted, marginBottom: 6 }}>
         <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 999, background: enabled ? C.ink : C.line, color: enabled ? "#fff" : C.muted, fontSize: 10.5, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{n}</span>
         {label}
@@ -36,6 +36,64 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
       {children}
     </div>
   );
+
+  // patch-addform-layout: three columns: Brand, Model and Year under each other | the versions (children) | the car photo.
+  if (threeCols) {
+    const photoBox = 240;
+    return (
+      <div data-testid="vehicle-3col" style={{ display: "grid", gridTemplateColumns: `260px minmax(0, 1fr) ${photoBox}px`, gap: 24, alignItems: "stretch" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+          <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted }}>{t.carDetails}</div>
+          {step(1, "brand", t.brand, true, (
+            <select id={`${idPrefix}-brand`} style={selectStyle} value={cascade.selectedBrandId} onChange={(e) => cascade.chooseBrand(e.target.value)}>
+              <option value="">{t.select}</option>
+              {cascade.brands.map((b) => <option key={b.id} value={b.id}>{localName(b)}</option>)}
+            </select>
+          ))}
+          {step(2, "model", t.model, Boolean(cascade.selectedBrandId), (
+            <select id={`${idPrefix}-model`} style={selectStyle} value={cascade.selectedModelId} onChange={(e) => cascade.chooseModel(e.target.value)} disabled={!cascade.selectedBrandId}>
+              <option value="">{t.select}</option>
+              {cascade.models.map((m) => <option key={m.id} value={m.id}>{localName(m)}</option>)}
+            </select>
+          ))}
+          {step(3, "year", t.year, Boolean(cascade.selectedModelId), (
+            <select id={`${idPrefix}-year`} style={selectStyle} value={cascade.selectedGenerationId} onChange={(e) => cascade.chooseYearEntry(e.target.value)} disabled={!cascade.selectedModelId}>
+              <option value="">{t.select}</option>
+              {cascade.years.map((g) => <option key={g.id} value={g.id}>{generationOptionLabel(g, t.present)}</option>)}
+            </select>
+          ))}
+          {cascade.needsYearChoice && (
+            <div>
+              <label htmlFor={`${idPrefix}-which-year`} style={{ ...font, display: "block", fontSize: 12, fontWeight: 700, color: C.ink, marginBottom: 6 }}>
+                {t.whichYear} ({cascade.selectedGeneration.yearStart}–{cascade.selectedGeneration.yearEnd || t.present})
+              </label>
+              <select id={`${idPrefix}-which-year`} style={selectStyle} value={cascade.selectedYear} onChange={(e) => cascade.setSelectedYear(e.target.value)}>
+                <option value="">{t.select}</option>
+                {cascade.yearChoices.map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </div>
+          )}
+        </div>
+        <div data-testid="picker-versions" style={{ minWidth: 0, borderLeft: `1px dashed ${C.lineStrong || C.line}`, borderRight: `1px dashed ${C.lineStrong || C.line}`, padding: "0 22px" }}>
+          {children || null}
+          {!cascade.selectedYear && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "选择品牌、车型和年份后，可在此选择车型版本。" : "Choose the brand, model and year first; the versions show here."}</div>}
+        </div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 10 }}>{t.carPhoto}</div>
+          <div style={{ position: "relative", width: photoBox, height: 200, maxWidth: "100%", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            {src ? <img src={src} alt={caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={36} color={C.muted} aria-hidden="true" />}
+            {photo.kind && (
+              <span style={{ ...font, position: "absolute", left: 8, top: 8, fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", background: photo.kind === "year" ? C.torqueBg : "#EEF0F3", color: photo.kind === "year" ? "#1E3F9A" : "#374151" }}>
+                {photo.kind === "year" ? t.yearPhoto : t.brandPhoto}
+              </span>
+            )}
+          </div>
+          {caption && <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink, marginTop: 8 }}>{caption}</div>}
+          {photo.url && <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 2 }}>{t.byAdmin}</div>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: `minmax(0, 1fr) ${photoSize}px`, gap: compact ? 16 : 28, alignItems: "start" }}>

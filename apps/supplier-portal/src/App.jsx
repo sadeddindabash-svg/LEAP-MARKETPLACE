@@ -45,7 +45,7 @@ import OrderVehicle, { OrderVehicleCell, carHeader } from "./OrderVehicle";
 import VehiclePicker from "./VehiclePicker";
 import VersionsStep from "./VersionsStep";
 import PartShippingBlock from "./PartShippingBlock";
-import { partShippingOf } from "./partShipping";
+import { partShippingOf, partShippingPartial, findPartByName } from "./partShipping";
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
@@ -1033,7 +1033,8 @@ const NAVY_FORM_CSS = "[data-navy-form] div[style*=\"border-radius: 12px\"][styl
   + "[data-testid=weight-size-square] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-testid=weight-size-square] [style*=\"color: rgb(99, 107, 120)\"]{color:#9FB4C3!important}"
   + "[data-testid=weight-size-square] [style*=\"background: rgb(255, 255, 255)\"],[data-testid=weight-size-square] [style*=\"background: rgb(249, 250, 251)\"],[data-testid=weight-size-square] [style*=\"background: rgb(245, 246, 248)\"]{background:rgba(255,255,255,.08)!important}"
   + "[data-testid=weight-size-square] [style*=\"border: 1px solid rgb(228, 230, 234)\"]{border-color:rgba(255,255,255,.12)!important}"
-  + "[data-navy-hero] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-navy-hero] [style*=\"color: rgb(99, 107, 120)\"]{color:#C9D6E0!important}";
+  + "[data-navy-hero] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-navy-hero] [style*=\"color: rgb(99, 107, 120)\"]{color:#C9D6E0!important}"
+  + "[data-testid=weight-size-square] [data-testid=part-from]{background:#F9B317!important;color:#0B3146!important}[data-testid=weight-size-square]>[data-testid]{background:linear-gradient(135deg,#07202F,#0B3146 55%,#1F5574)!important}";      // patch-addform-layout: the gold "From the part" pill
 
 function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = false }) {
   const { t, lang } = useLang();
@@ -1085,8 +1086,9 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   const { selectedGenerationId, selectedYear } = cascade;
   const [versionChoice, setVersionChoice] = useState({ mode: "all", ids: [] });      // the optional Versions step: every version (default) or only some
   // A PART (the sub-category) whose weight and package size the admin has set supplies them: the supplier enters none, and the shipping cost uses the part's (migration 104).
-  const selectedPart = parts.find((p) => p.nameEn === part);
-  const partShipping = partShippingOf(selectedPart);
+  // patch-addform-layout: found by name with capitals and extra spaces ignored (as the server does); a part with only some of the four shows those.
+  const selectedPart = findPartByName(parts, part);
+  const partShipping = partShippingPartial(selectedPart);
 
   // Real categories, fetched once — a supplier picks from these, not a
   // hardcoded array, so an admin adding a category via the new
@@ -1176,6 +1178,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
     // Weight and size: set by Leap (the admin), never asked of the supplier.
 
     if (missing.length > 0) {
+      setSaveSuccess(false);
       setError((lang === "zh" ? "请填写：" : "Please fill in: ") + missing.join(lang === "zh" ? "、" : ", "));
       return;
     }
@@ -1236,12 +1239,6 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
       <style>{NAVY_FORM_CSS}</style>
       <div data-navy-form="" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
 
-        {saveSuccess && (
-          <div style={{ ...font, padding: "10px 14px", borderRadius: 8, background: "#EAF7EE", border: "1px solid #B7E4C4", color: "#1E7A34", fontSize: 13, fontWeight: 600 }}>
-            {f.savedKeepFitment}
-          </div>
-        )}
-
         {/* ---- Vehicle Fitment ---- */}
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18 }}>
           <NavyStep n={1} title={cascadeLabel("适配车型", "Vehicle Fitment")} />
@@ -1253,7 +1250,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
               <div style={{ marginTop: 14 }}><VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} /></div>
             </>
           ) : (
-          <VehiclePicker cascade={cascade}>
+          <VehiclePicker cascade={cascade} threeCols>
             <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
           </VehiclePicker>
           )}
@@ -1263,7 +1260,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18 }}>
           <NavyStep n={2} title={cascadeLabel("商品详情", "Product Details")} note={cascadeLabel("名称 · 类别 · 部件 · OEM · 价格 · 库存", "Name · category · part · OEM · price · stock")} />
           {/* Line 1: name, category, part. Line 2: OEM, price, stock. Beside them: the 320 x 320 Weight and size box (as the car photo above). */}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 28, alignItems: "start" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 28, alignItems: "stretch" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignContent: "start", minWidth: 0 }}>
               <Field label={cascadeLabel("商品名称（中文）", "Product name (Chinese)")}>
                 <input style={inputStyle} placeholder="例如：前刹车盘 300mm" value={nameZh} onChange={(e) => setNameZh(e.target.value)} maxLength={100} />
@@ -1291,13 +1288,13 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                 <input type="number" style={inputStyle} placeholder="0" value={stock} onChange={(e) => setStock(e.target.value)} />
               </Field>
           </div>
-          <div data-testid="weight-size-square" style={{ width: 320, height: 320, maxWidth: "100%" }}>
+          <div data-testid="weight-size-square" style={{ width: 320, maxWidth: "100%", display: "flex", flexDirection: "column" }}>      {/* patch-addform-layout: as tall as the 6 fields */}
             {partShipping ? (
-              <PartShippingBlock part={selectedPart} shipping={partShipping} square />
+              <PartShippingBlock part={selectedPart} shipping={partShipping} fill />
             ) : (
               <div data-testid="weight-size-by-leap" style={{ width: "100%", height: "100%", boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, background: "#F9FAFB", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{cascadeLabel("重量和尺寸", "Weight and size")}</div>
-                <div style={{ ...font, fontSize: 12.5, color: C.muted, lineHeight: 1.6 }}>{cascadeLabel("由 Leap 设置，您无需填写。", "Set by Leap. You don't need to enter them.")}</div>
+                <div style={{ ...font, fontSize: 12.5, color: C.muted, lineHeight: 1.6 }}>{selectedPart ? cascadeLabel("此零件尚未设置重量和尺寸，Leap 会补充。您无需填写。", "Not set yet for this part. Leap will add it; you don't need to enter it.") : cascadeLabel("由 Leap 设置，您无需填写。", "Set by Leap. You don't need to enter them.")}</div>
               </div>
             )}
           </div>
@@ -1308,17 +1305,14 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，高清`, `${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, high resolution`)} />
-            <div style={{ ...font, fontSize: 11, color: C.muted, marginBottom: 10 }}>
-              {cascadeLabel("最短边至少 800 像素。", "Shortest side must be at least 800px.")}
-            </div>
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, `${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, min 800px`)} />
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {Array.from({ length: requirements.minPhotos }, (_, i) => i).map((i) => {
                 const p = photos[i];
                 if (p) {
                   return (
-                    <div key={p.url} style={{ position: "relative", width: 84, height: 84 }}>
-                      <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
+                    <div key={p.url} style={{ position: "relative", width: 72, height: 72 }}>
+                      <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
                       <button
                         onClick={() => removePhoto(p.url)}
                         style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
@@ -1330,7 +1324,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                 }
                 return (
                   <label key={i} style={{
-                    width: 84, height: 84, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
+                    width: 72, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
                     flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted,
                   }}>
                     {isUploadingPhoto ? <span style={{ fontSize: 11 }}>...</span> : <ImagePlus size={20} />}
@@ -1345,12 +1339,9 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
           {/* ---- Product Video ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
             <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, `${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s`)} />
-            <div style={{ ...font, fontSize: 11, color: C.muted, marginBottom: 10 }}>
-              {cascadeLabel("视频过长将被拒绝上传。", "A video longer than the limit will be rejected.")}
-            </div>
             {video ? (
-              <div style={{ position: "relative", width: 160, height: 120 }}>
-                <video src={`${API_BASE_URL}${video.url}`} controls style={{ width: 160, height: 120, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
+              <div style={{ position: "relative", width: 128, height: 72 }}>
+                <video src={`${API_BASE_URL}${video.url}`} controls style={{ width: 128, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
                 <button
                   onClick={removeVideo}
                   style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
@@ -1360,7 +1351,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
               </div>
             ) : (
               <label style={{
-                width: 160, height: 120, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
+                width: 128, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
                 flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted,
               }}>
                 {isUploadingVideo ? <span style={{ fontSize: 11 }}>...</span> : <Video size={22} />}
@@ -1383,15 +1374,21 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
             "This is your RMB cost. The final USD price a buyer sees is calculated automatically by Leap based on platform fees (fees, shipping, duties, etc.) — you don't set it directly."
           )}
         </div>
-
-        {error && <div style={{ ...font, fontSize: 12, color: C.red, background: "#FBE7E5", borderRadius: 8, padding: 10 }}>{error}</div>}
       </div>
-      <div style={{ margin: "0 20px 20px", padding: "12px 16px", borderRadius: 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-add-bulk-navy: the navy bar */}
+      {/* patch-addform-layout: the result (saved, please fill in, an upload problem) right above the submit bar, where the button was pressed */}
+      <div style={{ margin: "0 20px 20px" }}>
+      {(error || saveSuccess) && (
+        <div role={error ? "alert" : "status"} data-testid="submit-message" style={{ ...font, fontSize: 13, fontWeight: 600, padding: "10px 16px", borderRadius: "14px 14px 0 0", borderBottom: "none", ...(error ? { background: "#FBE7E5", color: "#B42318", border: "1px solid #F4C7C1" } : { background: "#EAF7EE", color: "#1E7A34", border: "1px solid #B7E4C4" }) }}>
+          {error ? `⚠ ${error}` : `✓ ${f.savedKeepFitment}`}
+        </div>
+      )}
+      <div style={{ padding: "12px 16px", borderRadius: (error || saveSuccess) ? "0 0 14px 14px" : 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-add-bulk-navy: the navy bar */}
         <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{cascadeLabel("提交后由 Leap 审核，通过后上架。", "Checked by Leap before it goes on sale.")}</span>
         <button onClick={onCancel} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{f.cancel}</button>
         <button onClick={handleSubmit} disabled={isSubmitting} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting ? "default" : "pointer" }}>
           {isSubmitting ? (lang === "zh" ? "提交中…" : "Submitting…") : f.submit}
         </button>
+      </div>
       </div>
     </Card>
   );
