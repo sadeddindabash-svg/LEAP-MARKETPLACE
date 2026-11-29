@@ -5,6 +5,7 @@ import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
 import SignUp from "./SignUp";      // patch-supplier-signup
+import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
 const C = {
   ink: "#14171C",
@@ -26,6 +27,7 @@ const LOGIN_COPY = {
     restricted: "仅限已通过认证的 Leap 供应商使用。",
     wrongRole: "该账户没有供应商门户访问权限。",
     newSupplier: "还没有账户？注册成为供应商", confirmed: "邮箱已验证，请登录。",
+    forgot: "忘记密码？",
   },
   en: {
     subtitle: "Supplier portal login",
@@ -34,10 +36,11 @@ const LOGIN_COPY = {
     restricted: "Access is restricted to verified Leap suppliers.",
     wrongRole: "This account doesn't have supplier portal access.",
     newSupplier: "New supplier? Create an account", confirmed: "Email confirmed. Please sign in.",
+    forgot: "Forgot password?",
   },
 };
 
-export default function LoginPage({ onLoginSuccess }) {
+export default function LoginPage({ onLoginSuccess, startForgot = false }) {
   const { lang, toggle } = useLang();
   const c = LOGIN_COPY[lang];
   const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
@@ -48,6 +51,7 @@ export default function LoginPage({ onLoginSuccess }) {
   const [twoStep, setTwoStep] = useState(null);      // patch-portals-mfa: { userId, ticket } after the right password, when the code is needed
   const [signUp, setSignUp] = useState(null);      // patch-supplier-signup: null | { codeFor: null | { email, password } }
   const [note, setNote] = useState(null);
+  const [forgot, setForgot] = useState(startForgot);      // patch-supplier-forgot-password
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -76,6 +80,11 @@ export default function LoginPage({ onLoginSuccess }) {
       <SignUp startWithCode={signUp.codeFor} onSignedIn={onLoginSuccess}
         onBack={(confirmedEmail) => { setSignUp(null); setError(null); setNote(confirmedEmail ? c.confirmed : null); if (confirmedEmail) { setEmail(confirmedEmail); setPassword(""); } }} />
     );
+  }
+
+  // patch-supplier-forgot-password: "Forgot password?" (back here with the email filled in)
+  if (forgot) {
+    return <ForgotPassword startEmail={email} onBack={(typed) => { setForgot(false); setError(null); if (typed) setEmail(typed); }} />;
   }
 
   // patch-portals-mfa: the code step (same checks as a password-only sign-in once it succeeds)
@@ -127,6 +136,10 @@ export default function LoginPage({ onLoginSuccess }) {
           onChange={(e) => setPassword(e.target.value)}
           style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.line}`, marginBottom: 8, fontSize: 13, fontFamily: "inherit" }}
         />
+        {/* patch-supplier-forgot-password */}
+        <div style={{ textAlign: "right", marginBottom: 8 }}>
+          <button type="button" data-testid="open-forgot-password" onClick={() => { setError(null); setForgot(true); }} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0B3146", fontWeight: 700, fontSize: 12, textDecoration: "underline", fontFamily: "inherit" }}>{c.forgot}</button>
+        </div>
 
         {error && (
           <div style={{ background: C.redBg, color: C.red, fontSize: 12, padding: "8px 10px", borderRadius: 8, marginBottom: 12 }}>

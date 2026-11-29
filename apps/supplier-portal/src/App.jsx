@@ -22,6 +22,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
+import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -4404,6 +4405,10 @@ export default function LeapSupplierPortalApp() {
       });
   }, []);
 
+  // patch-supplier-forgot-password: the emailed reset link (supplier.leapautoparts.com/?reset=...) opens the new-password page first
+  const [resetToken, setResetToken] = useState(() => { try { return new URLSearchParams(window.location.search).get("reset"); } catch { return null; } });
+  const [openForgot, setOpenForgot] = useState(false);
+
   const handleLoginSuccess = (token, user) => {
     saveToken(token);
     loadProfile(token, user);
@@ -4414,6 +4419,17 @@ export default function LeapSupplierPortalApp() {
     setAuthState({ status: "loggedOut", user: null, profile: null });
   };
 
+  if (resetToken) {
+    return (
+      <LangContext.Provider value={{ lang, t, toggle }}>
+        <ResetPassword token={resetToken} onDone={(askAgain) => {
+          try { window.history.replaceState(null, "", window.location.pathname); } catch { /* an old browser: the address keeps the link */ }
+          setResetToken(null); setOpenForgot(Boolean(askAgain)); handleLogout();
+        }} />
+      </LangContext.Provider>
+    );
+  }
+
   return (
     <LangContext.Provider value={{ lang, t, toggle }}>
       {authState.status === "checking" && (
@@ -4421,7 +4437,7 @@ export default function LeapSupplierPortalApp() {
           {lang === "zh" ? "正在检查登录状态…" : "Checking session…"}
         </div>
       )}
-      {authState.status === "loggedOut" && <LoginPage onLoginSuccess={handleLoginSuccess} />}
+      {authState.status === "loggedOut" && <LoginPage onLoginSuccess={handleLoginSuccess} startForgot={openForgot} />}
       {/* patch-portal-password: a temporary password: choose your own before anything else */}
       {authState.status === "loggedIn" && authState.user.mustChangePassword && (
         <NewPassword token={getStoredToken()} lang={lang} onLogout={handleLogout}

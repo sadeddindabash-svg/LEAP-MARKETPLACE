@@ -491,8 +491,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 }
                 _ensureFeedLoaded(language, firstVehicle);
                 if (_feedFilter == 'my_car' && firstVehicle == null) {
-                  // patch-my-car-card: no car saved -- the same "Shopping for" container as at the top ("Add a vehicle", opens My Garage)
-                  return _ShoppingForCard(garageFuture: _garageFuture, isLoggedIn: auth.isLoggedIn, onNavigateToGarage: () => _navigateToGarage(context));
+                  // patch-navy-car-cards: no car saved -- the same navy box, "Add a vehicle ›" (opens My Garage)
+                  return _NavyCarCard(vehicle: null, label: isAr ? 'المركبة النشطة' : 'ACTIVE VEHICLE', onTap: () => _navigateToGarage(context));
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,11 +502,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     // shown when the My Car filter is genuinely active
                     // AND a real vehicle is selected -- never a
                     // decorative placeholder.
-                    // patch-my-car-card: "My car" chosen -- the very same "Shopping for" container as at the top (identical design, colours and tap)
-                    if (_feedFilter == 'my_car' && firstVehicle != null) ...[
-                      _ShoppingForCard(garageFuture: _garageFuture, isLoggedIn: auth.isLoggedIn, onNavigateToGarage: () => _navigateToGarage(context)),
-                      const SizedBox(height: 10),
-                    ],
+                    // patch-navy-car-cards: "My car" chosen -- the navy box as before (the same design as "Shopping for" at the top)
+                    if (_feedFilter == 'my_car' && firstVehicle != null)
+                      _NavyCarCard(vehicle: firstVehicle, label: isAr ? 'المركبة النشطة' : 'ACTIVE VEHICLE', onTap: () => _navigateToGarage(context), margin: const EdgeInsets.only(bottom: 12)),
                     FutureBuilder<List<Product>>(
                       future: _feedFuture,
                       builder: (context, feedSnapshot) {
@@ -576,130 +574,26 @@ class _ShoppingForCard extends StatelessWidget {
   final VoidCallback onNavigateToGarage;
   const _ShoppingForCard({required this.garageFuture, required this.isLoggedIn, required this.onNavigateToGarage});
 
+  // patch-navy-car-cards: "Shopping for" in the navy design (the one "My car" has), with the saved car or "Add a vehicle ›"
   @override
   Widget build(BuildContext context) {
-    final palette = LeapPalette.of(context);
-    // Real, deliberate scoping: gold only in dark mode, per the
-    // original request. Light mode keeps its real muted gray --
-    // gold on a light background would have much lower real
-    // contrast/readability than the existing color there.
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final labelColor = isDark ? palette.signal : palette.muted;
+    final label = tr(context, 'shopping_for').toUpperCase();
     if (!isLoggedIn || garageFuture == null) {
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.directions_car_outlined),
-          title: Text(tr(context, 'shopping_for'), style: TextStyle(fontSize: 11, color: labelColor)),
-          subtitle: Text(tr(context, 'add_a_vehicle'), style: isDark ? TextStyle(color: palette.signal) : null),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => onNavigateToGarage(),
-        ),
-      );
+      return _NavyCarCard(vehicle: null, label: label, onTap: onNavigateToGarage);
     }
     return FutureBuilder<List<Vehicle>>(
       future: garageFuture,
       builder: (context, snapshot) {
         final vehicles = snapshot.data ?? [];
         final vehicle = vehicles.isNotEmpty ? vehicles.firstWhere((v) => v.isDefault, orElse: () => vehicles.first) : null;
-        if (vehicle == null) {
-          return Card(
-            child: ListTile(
-              leading: const Icon(Icons.directions_car_outlined),
-              title: Text(tr(context, 'shopping_for'), style: TextStyle(fontSize: 11, color: labelColor)),
-              subtitle: Text(tr(context, 'add_a_vehicle'), style: isDark ? TextStyle(color: palette.signal) : null),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => onNavigateToGarage(),
-            ),
-          );
-        }
-        // Real angled photo panel (new, "option 6") -- shows the real
-        // vehicle brand's own photo when one exists. Note this is a
-        // photo of the real BRAND (e.g. a generic Honda image), not
-        // one specific to this exact model/generation -- no per-model
-        // photos exist in this system yet, confirmed directly against
-        // the real database before building this. Falls back to a
-        // plain icon, gracefully, when the brand has no real photo
-        // set yet (most brands today, confirmed via a real query).
-        final isAr = context.watch<LanguageState>().isArabic;
-        // The most specific picture of the saved vehicle: its YEAR photo, else the model's, else the brand's (see Vehicle.heroPhotoUrl).
-        final displayPhotoUrl = vehicle.heroPhotoUrl;
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          color: palette.chalk,
-          child: InkWell(
-            onTap: () => onNavigateToGarage(),
-            child: SizedBox(
-              height: 76,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: FractionallySizedBox(
-                      widthFactor: 0.315, // 0.7x the original 0.45 -- confirmed with the person, text position left untouched
-                      alignment: isAr ? Alignment.centerLeft : Alignment.centerRight,
-                      child: ClipPath(
-                        clipper: _DiagonalClipper(mirrored: isAr),
-                        child: Container(
-                          color: palette.card,
-                          child: Center(
-                            child: Container(
-                              width: 75,
-                              height: 75,
-                              padding: const EdgeInsets.all(5),      // the car PNG sits straight on the card (it has its own shadow)
-                              child: displayPhotoUrl != null
-                                  ? CachedNetworkImage(
-                                      imageUrl: ApiClient.resolveMediaUrl(displayPhotoUrl),
-                                      fit: BoxFit.contain,
-                                      fadeInDuration: const Duration(milliseconds: 300),
-                                      errorWidget: (context, url, error) => Icon(Icons.directions_car, size: 20, color: palette.muted),
-                                    )
-                                  : Icon(Icons.directions_car, size: 20, color: palette.muted),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: isAr ? 100 : 14,
-                    right: isAr ? 8 : 100,
-                    top: 14,
-                    child: Directionality(
-                      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(tr(context, 'shopping_for'), style: TextStyle(fontSize: 11, color: labelColor), textDirection: isAr ? TextDirection.rtl : TextDirection.ltr),
-                          const SizedBox(height: 4),
-                          // the car's name with no plate frame around it (same font, colour and size as before)
-                          Text(
-                            '${vehicle.labelFor(isAr)} · ${vehicle.subLabel}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 10.5, letterSpacing: 0.6, color: isDark ? palette.signal : LeapColors.ink),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+        return _NavyCarCard(vehicle: vehicle, label: label, onTap: onNavigateToGarage);
       },
     );
   }
 }
 
-/// Real diagonal-edge clip (new) -- for the "Shopping for" card's
-/// angled photo panel. The top edge starts 25% in from the left, the
-/// bottom edge runs the full width, producing a slanted left border
-/// instead of a plain rectangle. Set mirrored: true for RTL (Arabic),
-/// where the photo panel sits on the left instead of the right --
-/// confirmed against a real rendered mockup before building: this
-/// flips which corner the diagonal starts from, so the slant faces
-/// the correct direction relative to where the panel actually sits.
+/// Real diagonal-edge clip -- the slanted photo panel of the car boxes. The top edge starts 25% in from the left, the bottom edge runs
+/// the full width. Set mirrored: true for RTL (Arabic), where the photo panel sits on the left instead of the right.
 class _DiagonalClipper extends CustomClipper<Path> {
   final bool mirrored;
   const _DiagonalClipper({this.mirrored = false});
@@ -724,6 +618,95 @@ class _DiagonalClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant _DiagonalClipper oldClipper) => oldClipper.mirrored != mirrored;
+}
+
+/// The car box on Home ("Shopping for" at the top, and the box under "My car"): LEAP navy (a navy gradient, a shine across the top, a deep
+/// shadow), the gold label, the car's name in white, and the car's real photo in the slanted panel (Vehicle.heroPhotoUrl), or a car icon when it
+/// has none. With no car: "Add a vehicle ›". Tapping it opens My Garage (patch-navy-car-cards; the design of patch-active-vehicle-navy).
+class _NavyCarCard extends StatelessWidget {
+  final Vehicle? vehicle;
+  final String label;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry margin;
+  const _NavyCarCard({required this.vehicle, required this.label, this.onTap, this.margin = EdgeInsets.zero});
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.watch<LanguageState>().isArabic;
+    final car = vehicle;
+    final photo = car?.heroPhotoUrl;
+    const icon = Icon(Icons.directions_car, size: 20, color: Color(0xB3FFFFFF));
+    return Container(
+      margin: margin,
+      height: 76,
+      clipBehavior: Clip.antiAlias,
+      decoration: Premium.navyRaised(radius: 12),
+      foregroundDecoration: Premium.gloss(radius: 12),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: FractionallySizedBox(
+                  widthFactor: 0.315,
+                  alignment: isAr ? Alignment.centerLeft : Alignment.centerRight,
+                  child: ClipPath(
+                    clipper: _DiagonalClipper(mirrored: isAr),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1F5574), Color(0xFF2D6F92)]),
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 75,
+                          height: 75,
+                          padding: const EdgeInsets.all(5),
+                          child: photo != null
+                              ? CachedNetworkImage(
+                                  imageUrl: ApiClient.resolveMediaUrl(photo),
+                                  fit: BoxFit.contain,
+                                  fadeInDuration: const Duration(milliseconds: 300),
+                                  errorWidget: (context, url, error) => icon,
+                                )
+                              : icon,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: isAr ? 100 : 14,
+                right: isAr ? 8 : 100,
+                top: 14,
+                child: Directionality(
+                  textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: isAr ? 0 : 1, color: const Color(0xFFF2C14A))),
+                      const SizedBox(height: 4),
+                      car != null
+                          ? Text(
+                              '${car.labelFor(isAr)} · ${car.subLabel}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 10.5, letterSpacing: 0.6, color: Colors.white),
+                            )
+                          : Text('${tr(context, 'add_a_vehicle')} ›', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _FilterChip extends StatelessWidget {

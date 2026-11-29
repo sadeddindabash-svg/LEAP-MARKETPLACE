@@ -481,6 +481,21 @@ router.post('/2fa/disable', requireAuth, async (req, res, next) => {
 
 const RESET_TOKEN_EXPIRY_MINUTES = 60;
 
+// patch-supplier-forgot-password: a supplier asking from the supplier portal gets the portal's own page (supplier.leapautoparts.com/?reset=...)
+// and the email in Chinese and English. Everyone else keeps the page above and the email in their own language.
+const supplierPortalUrl = () => (process.env.SUPPLIER_PORTAL_URL || 'https://supplier.leapautoparts.com').replace(/\/+$/, '');
+function supplierResetEmail(resetUrl, minutes) {
+  const subject = '重置您的 Leap 供应商密码 · Reset your Leap supplier password';
+  const button = (label) => `<a href="${resetUrl}" style="display:inline-block;background:#f9b317;color:#0b3146;font-weight:bold;border-radius:8px;padding:10px 18px;text-decoration:none">${label}</a>`;
+  const html = `<div style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:15px;line-height:1.6;color:#14171c">`
+    + `<p><b>重置密码</b><br>点击下面的按钮设置新密码。链接 ${minutes} 分钟内有效，只能使用一次。</p><p>${button('设置新密码')}</p>`
+    + `<p><b>Reset your password</b><br>Click the button to choose a new password. The link works for ${minutes} minutes, once.</p><p>${button('Set a new password')}</p>`
+    + `<p style="color:#6b7280;font-size:13px">如果不是您本人操作，请忽略此邮件，您的密码不会改变。<br>If you did not ask for this, ignore this email; your password stays the same.</p></div>`;
+  const text = `重置密码 / Reset your password\n\n${resetUrl}\n\n链接 ${minutes} 分钟内有效，只能使用一次。The link works for ${minutes} minutes, once.\n`
+    + '如果不是您本人操作，请忽略此邮件。If you did not ask for this, ignore this email.';
+  return { subject, html, text };
+}
+
 // POST /auth/forgot-password  { email }
 // Deliberately returns the SAME generic response whether or not the
 // email is registered — same email-enumeration protection already used
@@ -494,9 +509,13 @@ router.post('/forgot-password', async (req, res, next) => {
       return res.status(400).json({ error: 'A valid email is required' });
     }
 
-    const { rows } = await db.query('SELECT id, name FROM users WHERE lower(email) = $1', [email]);
-    if (rows.length > 0) {
+    const { rows } = await db.query('SELECT id, name, role FROM users WHERE lower(email) = $1', [email]);
+    // patch-supplier-forgot-password: at most one email a minute for an account (the answer below stays exactly the same)
+    const sentLately = rows.length > 0
+      && (await db.query("SELECT 1 FROM password_reset_tokens WHERE user_id = $1 AND expires_at > now() + make_interval(mins => $2) LIMIT 1", [rows[0].id, RESET_TOKEN_EXPIRY_MINUTES - 1])).rows.length > 0;
+    if (rows.length > 0 && !sentLately) {
       const user = rows[0];
+      const forSupplierPortal = (req.body || {}).portal === 'supplier' && user.role === 'supplier';
       const token = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000);
       await db.query(
@@ -505,16 +524,21 @@ router.post('/forgot-password', async (req, res, next) => {
       );
 
       // The button opens the reset page this backend serves (works in any browser, English and Arabic); the CODE is the same secret, for the app's screen.
-      const resetUrl = `${publicBaseUrl()}/reset-password?token=${token}`;
+      const resetUrl = forSupplierPortal ? `${supplierPortalUrl()}/?reset=${token}` : `${publicBaseUrl()}/reset-password?token=${token}`;
       // The reply NEVER waits for the email. A slow or unreachable mail server used to keep the buyer waiting (and the app shows "no internet connection"
       // if it takes too long), and how long the reply took told a stranger whether an address was registered. The email is sent after the answer goes out.
       (async () => {
         let delivered = false;
         if (isEmailConfigured()) {
           try {
-            const lang = await emailLanguageForAddress(email);
-            const { html, text } = passwordResetEmail({ recipientName: user.name, resetUrl, expiryMinutes: RESET_TOKEN_EXPIRY_MINUTES, code: token, lang });
-            await sendEmail({ to: email, subject: emailSubject('passwordReset', lang), html, text });
+            if (forSupplierPortal) {
+              const m = supplierResetEmail(resetUrl, RESET_TOKEN_EXPIRY_MINUTES);
+              await sendEmail({ to: email, subject: m.subject, html: m.html, text: m.text });
+            } else {
+              const lang = await emailLanguageForAddress(email);
+              const { html, text } = passwordResetEmail({ recipientName: user.name, resetUrl, expiryMinutes: RESET_TOKEN_EXPIRY_MINUTES, code: token, lang });
+              await sendEmail({ to: email, subject: emailSubject('passwordReset', lang), html, text });
+            }
             delivered = true;
           } catch (emailErr) {
             // Real SMTP failure (bad credentials, provider rejected it, network issue): honestly fall back to console-logging rather than losing the link.
@@ -551,18 +575,24 @@ router.post('/reset-password', async (req, res, next) => {
 
     const { rows } = await db.query('SELECT * FROM password_reset_tokens WHERE token = $1', [resetCodeFingerprint(token)]);      // patch-security-fixes
     if (rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid or expired reset link' });
+      return res.status(400).json({ error: 'Invalid or expired reset link', code: 'reset_link_invalid' });
     }
     const resetToken = rows[0];
     if (resetToken.used_at) {
-      return res.status(400).json({ error: 'This reset link has already been used' });
+      return res.status(400).json({ error: 'This reset link has already been used', code: 'reset_link_used' });
     }
     if (new Date(resetToken.expires_at) < new Date()) {
-      return res.status(400).json({ error: 'This reset link has expired' });
+      return res.status(400).json({ error: 'This reset link has expired', code: 'reset_link_expired' });
     }
 
+    // patch-supplier-forgot-password: portal accounts (supplier, hub, admin) need 12+ characters, as when they choose one in the portal
+    const { rows: [owner] } = await db.query('SELECT role FROM users WHERE id = $1', [resetToken.user_id]);
+    if (owner && mfaRoles().includes(owner.role) && newPassword.length < 12) {
+      return res.status(400).json({ error: 'The password needs at least 12 characters.', code: 'password_too_short' });
+    }
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, resetToken.user_id]);
+    // the emailed link also proves the address (a supplier that signed up but never entered its email code can now sign in)
+    await db.query('UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $2', [passwordHash, resetToken.user_id]);
     await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE token = $1', [resetToken.token]);
     await endSessions(resetToken.user_id);
     logSecurityEvent(req, 'password_reset_done', { userId: resetToken.user_id, repeatable: true });      // patch-security-baseline      // patch-security-fixes: whoever was signed in to this account is signed out
