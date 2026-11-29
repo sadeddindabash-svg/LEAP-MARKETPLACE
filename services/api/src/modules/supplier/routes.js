@@ -1509,7 +1509,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
     const result = [];
     for (const so of subOrders) {
       const { rows: items } = await db.query(
-        `SELECT oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name
+        `SELECT oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name, p.name_zh AS name_zh
          FROM order_line_items oli JOIN products p ON p.id = oli.product_id
          WHERE oli.sub_order_id = $1`,
         [so.id]
@@ -1537,7 +1537,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         refusalNote: so.refusal_note,
           // What this supplier may do right now (see ./orderRules.js): the portal shows only these, the server enforces them.
           ...describeControls({ status: so.status, hubShipmentStatus: so.hub_shipment_status, direct: Boolean(so.direct_ship) }),
-          items: items.map((i) => ({ productId: i.product_id, name: i.name, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
+          items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
     res.json(result);

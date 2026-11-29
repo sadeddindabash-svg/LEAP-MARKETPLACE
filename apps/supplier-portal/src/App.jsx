@@ -2951,7 +2951,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
             <div style={{ padding: 6 }}>
               {order.items.map((it, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
-                  <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{it.name}</span><OrderVehicle vehicle={it.vehicle} /></div>
+                  <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
                   {/* quantity, price each and the line total in a light gold box (design C) */}
                   <div data-testid="item-amount" style={{ flexShrink: 0, marginLeft: 12, textAlign: "right", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
                     <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${lang === "zh" ? `每件 ${cny(it.unitPriceCny)}` : `${cny(it.unitPriceCny)} each`}`}</div>
@@ -3032,6 +3032,15 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   );
 }
 
+// patch-orders-zh-navy: an order item in the portal's language: the Chinese name the supplier entered in Chinese, the English one in English
+// (an item without a Chinese name shows the English one).
+function orderItemName(item, lang) {
+  if (!item) return "";
+  return lang === "zh" ? (item.nameZh || item.name || "") : (item.name || item.nameZh || "");
+}
+const ORDERS_NAVY_CSS = "[data-orders-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;font-size:11px!important;font-weight:800!important;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #D9E3EB!important}"
+  + "[data-orders-navy] tbody tr:hover td{background:rgba(31,85,116,.05)}";
+
 function OrdersPage({ onOpen }) {
   const [orders, setOrders] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -3063,10 +3072,18 @@ function OrdersPage({ onOpen }) {
       <TopBar title={t.orders.title} subtitle={t.orders.subtitle}
         tabs={{ label: t.orders.title, activeId: filterIdx, onSelect: setFilterIdx,
           tabs: t.orders.filters.map((f, i) => ({ id: i, label: f, count: loadState === "ready" ? (i === 0 ? orders.length : orders.filter((o) => o.status === keys[i]).length) : undefined, tone: ORDER_FILTER_TONES[keys[i]] || "ink", countTestId: `orders-tab-count-${keys[i]}` })) }} />
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-        {/* Real export (new) -- closes a real gap: this portal had no
-            export capability anywhere before this, unlike the admin
-            dashboard, which already has it on every list page. */}
+      {/* patch-orders-zh-navy: Export is in the navy bar of the list below */}
+      <div style={{ padding: 24 }}>
+        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card>}
+        {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
+        {loadState === "ready" && (
+          <div data-orders-navy="" style={{ background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.08)" }}>
+            <style>{ORDERS_NAVY_CSS}</style>
+            {/* patch-orders-zh-navy: the navy bar: which tab, how many, Export (every tab: All, Pending, Preparing, Shipped, Dispute) */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", flexWrap: "wrap" }}>
+              <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />
+              <b style={{ fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif", fontSize: 15 }}>{lang === "zh" ? `${t.orders.filters[filterIdx]}订单` : filterIdx === 0 ? "All orders" : `${t.orders.filters[filterIdx]} orders`}</b>
+              <span data-testid="orders-bar-count" style={{ fontSize: 12, fontWeight: 800, background: C.signal, color: C.onSignal, borderRadius: 999, padding: "2px 9px" }}>{filtered.length}</span>
         <button
           disabled={filtered.length === 0}
           onClick={() => exportToExcel({
@@ -3080,21 +3097,16 @@ function OrdersPage({ onOpen }) {
             ],
             rows: filtered.map((o) => ({
               orderId: o.orderId,
-              items: o.items.map((i) => i.name).join(lang === "zh" ? "，" : ", "),
+              items: o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(lang === "zh" ? "，" : ", "),      // patch-orders-zh-navy
               amount: o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0).toFixed(2),
               status: t.statusOrder[o.status] || o.status,
             })),
           })}
-          style={toolbarButtonStyle(filtered.length === 0, { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" })}
+          style={{ fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif", marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
         >
           <Download size={13} /> {t.orders.export}
         </button>
-      </div>
-      <div style={{ padding: 24 }}>
-        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card>}
-        {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
-        {loadState === "ready" && (
-          <Card>
+            </div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><Th>{t.orders.thId}</Th><Th>{t.orders.thItems}</Th><Th>{carHeader(lang)}</Th><Th align="right">{t.orders.thAmount}</Th><Th>{t.orders.thStatus}</Th><Th>{COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"].head}</Th><Th></Th></tr></thead>
               <tbody>
@@ -3104,11 +3116,11 @@ function OrdersPage({ onOpen }) {
                 {filtered.map(o => {
                   const amount = o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0);
                   return (
-                    <tr key={o.subOrderId} onClick={() => onOpen(o)} style={{ cursor: "pointer" }}>
-                      <Td><PlateChip small>{o.orderId}</PlateChip>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>{COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"].times(o.timesSent)}</span>}</Td>
-                      <Td style={{ maxWidth: 260 }}>{o.items.map(i => i.name).join(lang === "zh" ? "，" : ", ")}</Td>
+                    <tr key={o.subOrderId} onClick={() => onOpen(o)} style={{ cursor: "pointer", background: o.status === "pending" ? "#FFFBF0" : undefined }}>
+                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>{COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"].times(o.timesSent)}</span>}</Td>
+                      <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(lang === "zh" ? "，" : ", ")}</Td>
                       <Td style={{ minWidth: 300 }}><OrderVehicleCell items={o.items} /></Td>
-                      <Td align="right" style={{ fontWeight: 700 }}>{cny(amount)}</Td>
+                      <Td align="right" style={{ fontWeight: 800, color: C.navy }}>{cny(amount)}</Td>
                       <Td><Badge label={t.statusOrder[o.status] || o.status} statusKey={o.status} /></Td>
                       <Td><AnswerCountdownChip order={o} /></Td>
                       <Td align="right"><ChevronRight size={15} color={C.muted} /></Td>
@@ -3117,7 +3129,7 @@ function OrdersPage({ onOpen }) {
                 })}
               </tbody>
             </table>
-          </Card>
+          </div>
         )}
       </div>
     </div>
