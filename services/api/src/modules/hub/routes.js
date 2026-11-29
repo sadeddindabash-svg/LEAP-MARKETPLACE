@@ -333,8 +333,30 @@ router.patch('/flagged/:id/resolve', requireAuth, requireRole('admin'), requireP
 // sub-order routes through. Required before a supplier can mark it shipped.
 router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('hubs'), async (req, res, next) => {
   try {
-    const { hubId } = req.body || {};
+    const { hubId, direct } = req.body || {};
+    // patch-route-choice: or "Direct to buyer (photo check)" for an order still waiting for its route. The supplier gets it now and their answer
+    // time starts; after accepting they send photos for Leap's check, then ship straight to the buyer (patch-direct-inspection).
+    if (direct === true) {
+      const { rows: chosen } = await db.query(
+        `UPDATE supplier_sub_orders SET direct_ship = true, awaiting_hub = false, hub_assigned_at = now(),
+           respond_by = now() + make_interval(hours => COALESCE((SELECT wait_hours FROM order_no_answer_rules WHERE id = 1), 24))
+         WHERE id = $1 AND awaiting_hub AND hub_id IS NULL AND status = 'pending'
+         RETURNING id, order_id, supplier_id, respond_by`, [req.params.subOrderId]);
+      if (chosen.length === 0) return res.status(409).json({ error: 'Only an order still waiting for its route can be sent straight to the buyer.', code: 'route_already_chosen' });
+      const part = chosen[0];
+      const hours = Math.max(1, Math.round((new Date(part.respond_by).getTime() - Date.now()) / 3600000));
+      try {
+        await require('../orderResponse/noAnswer').recordEvent(db, { subOrderId: part.id, orderId: part.order_id, kind: 'route_direct', detail: `direct to buyer (photo check): sent to the supplier, ${hours} hours to answer`, byAdmin: req.user.sub });
+      } catch (err) { console.warn('[route] history (non-fatal):', err.message); }
+      try {
+        const { notifySupplierUsers, messages } = require('../orderResponse/helpers');
+        await notifySupplierUsers(part.supplier_id, messages.supplierOrderDirect(part.order_id, hours), part.order_id);
+      } catch (err) { console.warn('[route] supplier notice (non-fatal):', err.message); }
+      return res.json({ subOrderId: part.id, hubId: null, direct: true, respondBy: part.respond_by, sentToSupplier: true });
+    }
     if (!hubId) return res.status(400).json({ error: 'hubId is required' });
+    const directCheck = await db.query('SELECT direct_ship FROM supplier_sub_orders WHERE id = $1', [req.params.subOrderId]);
+    if (directCheck.rows[0] && directCheck.rows[0].direct_ship) return res.status(409).json({ error: 'This order ships straight to the buyer, so it has no inspection hub.', code: 'direct_to_buyer' });
     const hubCheck = await db.query('SELECT id FROM hubs WHERE id = $1', [hubId]);
     if (hubCheck.rows.length === 0) return res.status(404).json({ error: 'Hub not found' });
 

@@ -443,6 +443,7 @@ export async function fetchHubLocations() {
 export const createHubLocation = (token, name, region, address) => fitmentMutate("POST", "/hub/locations", token, { name, region, address });
 export const deleteHubLocation = (token, id) => fitmentMutate("DELETE", `/hub/locations/${id}`, token);
 export const assignHubToSubOrder = (token, subOrderId, hubId) => fitmentMutate("PATCH", `/hub/assign/${subOrderId}`, token, { hubId });
+export const assignDirectToSubOrder = (token, subOrderId) => fitmentMutate("PATCH", `/hub/assign/${subOrderId}`, token, { direct: true });      // patch-route-choice
 
 // ---------------- Pricing engine (new — real Leap/Bank/Shipping/etc. fee equation) ----------------
 

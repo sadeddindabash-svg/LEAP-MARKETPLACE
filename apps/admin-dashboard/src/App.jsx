@@ -45,7 +45,7 @@ import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierRes
   fetchDeliveryRules, createDeliveryRule, updateDeliveryRule, deleteDeliveryRule, reorderDeliveryRules,
   fetchBrands, fetchModelsForBrand, fetchGenerationsForModel, fetchVersionsForGeneration, createBrand, deleteBrand, createModel, deleteModel, deleteGeneration, fetchVinWmiCodes, saveVinWmiCode, deleteVinWmiCode,
   fetchVinModelPatterns, saveVinModelPattern, deleteVinModelPattern, bulkUploadVinModelPatterns, resolveVinModelPatternConflict,
-  fetchHubLocations, createHubLocation, deleteHubLocation, assignHubToSubOrder,
+  fetchHubLocations, createHubLocation, deleteHubLocation, assignHubToSubOrder, assignDirectToSubOrder,
   fetchFeeComponents, createFeeComponent, updateFeeComponent, deleteFeeComponent, moveFeeComponent, fetchFxRate, updateFxRate, fetchFxRateMode, updateFxRateMode, previewPricing,
   fetchDiscountRules, createDiscountRule, updateDiscountRule, deleteDiscountRule, fetchDiscountHoldRules, saveDiscountHoldRules, fetchDiscountHoldEvents,
   fetchLoyaltyTiers, createLoyaltyTier, updateLoyaltyTier, deleteLoyaltyTier,
@@ -1116,7 +1116,7 @@ function AdminAnswerChip({ dueAt, windowHours, waiting, testId, awaitingHub = 0 
   const now = useAdminNowTick(Boolean(dueAt));
   const left = adminAnswerLeft(dueAt, windowHours, now);
   // patch-hub-first: a China supplier's order is not sent to them before its hub is assigned, so their time has not started
-  if (!left && awaitingHub > 0) return <span data-testid={testId} title="Not sent to the supplier yet: it is sent, and their answer time starts, when you assign the inspection hub" style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", color: C.amber, background: C.amberBg }}>⏸ Starts after hub</span>;
+  if (!left && awaitingHub > 0) return <span data-testid={testId} title="Not sent to the supplier yet: it is sent, and their answer time starts, when you assign the inspection hub" style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", color: C.amber, background: C.amberBg }}>⏸ Starts after you assign</span>;
   if (!left) return <span style={{ color: C.muted }}>—</span>;
   const c = ADMIN_ANSWER_COLORS[left.level];
   return (
@@ -1686,7 +1686,7 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
 
   useEffect(() => {
     if (!subOrder.hubId) {
-      fetchHubLocations().then((list) => { setHubs(list); if (Array.isArray(list) && list.length === 1) setSelectedHubId(list[0].id); }).catch((e) => setErrorMessage(e.message));      // one hub: already picked
+      fetchHubLocations().then((list) => { setHubs(list); if (!subOrder.awaitingHub && Array.isArray(list) && list.length === 1) setSelectedHubId(list[0].id); }).catch((e) => setErrorMessage(e.message));      // one hub: already picked
     }
   }, [subOrder.hubId]);
 
@@ -1695,7 +1695,7 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
     setIsAssigning(true);
     setErrorMessage(null);
     try {
-      await assignHubToSubOrder(getStoredToken(), subOrder.subOrderId, selectedHubId);
+      await (selectedHubId === "__direct__" ? assignDirectToSubOrder(getStoredToken(), subOrder.subOrderId) : assignHubToSubOrder(getStoredToken(), subOrder.subOrderId, selectedHubId));      // patch-route-choice
       onAssigned();
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
@@ -1709,12 +1709,13 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
     return (
       <div style={{ margin: "8px 0 0 25px", padding: 10, background: C.amberBg, borderRadius: 8 }}>
         <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.amber, marginBottom: 8 }}>
-          {subOrder.awaitingHub ? "NO INSPECTION HUB YET — the supplier has not got this order. It is sent to them, and their answer time starts, when you assign the hub" : "NO INSPECTION HUB ASSIGNED — required before the supplier can ship"}
+          {subOrder.awaitingHub ? "NO ROUTE YET — the supplier has not got this order. Choose an inspection hub, or Direct to buyer (the supplier sends 6 photos for your check, then ships to the buyer). It is sent to them, and their answer time starts, when you click Assign" : "NO INSPECTION HUB ASSIGNED — required before the supplier can ship"}
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <select value={selectedHubId} onChange={(e) => setSelectedHubId(e.target.value)} style={{ ...body, flex: 1, border: `1px solid ${C.line}`, borderRadius: 7, padding: "7px 9px", fontSize: 12.5 }}>
-            <option value="">Select a hub…</option>
+            <option value="">{subOrder.awaitingHub ? "Select a hub or Direct to buyer…" : "Select a hub…"}</option>
             {hubs.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.region})</option>)}
+            {subOrder.awaitingHub && <option value="__direct__">Direct to buyer (photo check)</option>}
           </select>
           <button
             disabled={isAssigning || !selectedHubId}
@@ -2304,7 +2305,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                         </div>
                       )}
                     </div>
-                    <span style={{ marginLeft: "auto" }}>{so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for a hub" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}</span>
+                    <span style={{ marginLeft: "auto" }}>{so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for you to assign" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}</span>
                   </div>
 
                   {(so.trackingNumber || so.hubTrackingNumber) && (
