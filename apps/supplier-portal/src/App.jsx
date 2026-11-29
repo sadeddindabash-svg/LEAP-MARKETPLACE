@@ -473,7 +473,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
       {(part === "all" || part === "rest") && (
       <>
       <Card title={l.revenueTitle}>
-        <div style={{ padding: "16px 18px 8px", height: 200 }}>
+        <div style={{ padding: "10px 18px 4px", height: 140 }}>
           {revenueTrend.length === 0 ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", fontSize: 12.5, color: C.muted }}>{l.noRevenue}</div>
           ) : (
@@ -615,7 +615,7 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
   return (
     <Card title={x.title} style={style}>
       <div data-testid="outcomes-pie" style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 18px" }}>
-        <svg width="116" height="116" viewBox="0 0 140 140" role="img" style={{ flexShrink: 0 }} aria-label={`${x.total}: ${total}`}>
+        <svg width="88" height="88" viewBox="0 0 140 140" role="img" style={{ flexShrink: 0 }} aria-label={`${x.total}: ${total}`}>
           <circle cx="70" cy="70" r={R} fill="none" stroke={C.line} strokeWidth="22" />
           {total > 0 && slices.map((s) => {
             const n = Number(outcomes[s.key]) || 0;
@@ -861,6 +861,8 @@ function OverviewPage({ onSessionExpired }) {
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
         {/* patch-overview-rows: Row 1: Payout summary | Order status breakdown | Orders | Top products (by units sold).
             Row 2: Orders per day | Recent orders | Low-stock products | Top-selling products. Row 3: Revenue trend (last 30 days). On a narrow window the rows wrap. */}
+        {/* patch-overview-70: the boxes are 70% of their old height (row 1 230 px, row 2 245 px); a long list scrolls inside its box */}
+        <style>{"[data-testid=overview-row-1]>div{height:230px;overflow-y:auto}[data-testid=overview-row-2]>div{height:245px;overflow-y:auto}[data-testid=overview-row-1]>div,[data-testid=overview-row-2]>div{scrollbar-width:thin}"}</style>
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="payout" />}
@@ -894,7 +896,7 @@ function OverviewPage({ onSessionExpired }) {
         <div data-testid="overview-row-2" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             <Card title={l.trendTitle} style={{ flex: 1 }}>
-              <div style={{ padding: "16px 18px 8px", height: 220 }}>
+              <div style={{ padding: "10px 14px 4px", height: 150 }}>
                 {dayTrend.length === 0 ? (
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", ...font, fontSize: 12.5, color: C.muted }}>{l.noOrders}</div>
                 ) : (
