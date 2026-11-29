@@ -29,5 +29,8 @@ export const mono = { fontFamily: "'JetBrains Mono', monospace" };
 // body font switches with language so CJK glyphs render properly in zh mode
 export function useBodyFont() {
   const { lang } = useLang();
-  return { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Manrope', 'Noto Sans SC', sans-serif" };
+  // patch-same-shape-zh: the same font in both languages, so boxes, numbers and buttons keep the English shape; Chinese characters
+  // (which Manrope does not have) are drawn by Noto Sans SC inside the same text.
+  void lang;
+  return { fontFamily: "'Manrope', 'Noto Sans SC', sans-serif" };
 }
