@@ -1347,8 +1347,13 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
         return res.status(400).json({ error: `${field} cannot be negative` });
       }
     }
-    if (images !== undefined && images.length < MIN_PRODUCT_PHOTOS) {
-      return res.status(400).json({ error: `At least ${MIN_PRODUCT_PHOTOS} photos required` });
+    if (images !== undefined) {
+      // patch-admin-photo-minimum: the same minimum suppliers follow (All Products > Requirements: "Photos required"), not a fixed 3
+      const { rows: [rules] } = await db.query('SELECT min_photos, photos_required FROM product_requirements WHERE id = 1');
+      const minPhotos = rules && rules.photos_required ? Math.max(1, Number(rules.min_photos) || 1) : 1;
+      if (images.length < minPhotos) {
+        return res.status(400).json({ error: `At least ${minPhotos} photo${minPhotos === 1 ? '' : 's'} required` });
+      }
     }
     if (fitment !== undefined && fitment.length === 0) {
       return res.status(400).json({ error: 'At least one vehicle fitment entry is required -- an empty list would make this product unsearchable' });
