@@ -2621,19 +2621,7 @@ function ProductsPage({ openProductId = null } = {}) {
   return (
     <div>
       {header}
-      {/* Bulk edit: tick products (here, or under All / Low stock), then change their prices together */}
-      {tab === "bulkEdit" && (
-        <div data-testid="products-bulk-edit" style={{ margin: "16px 24px 0", padding: "12px 16px", borderRadius: 12, border: `1px solid ${C.line}`, background: C.card, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: selectedIds.size === 0 ? C.muted : C.ink }}>{selectedIds.size === 0 ? (lang === "zh" ? "请先勾选要调整价格的商品" : "Tick the products whose prices you want to change") : t.products.bulkPriceSelected(selectedIds.size)}</span>
-          <button
-            disabled={selectedIds.size === 0}
-            onClick={() => setShowBulkPriceModal(true)}
-            style={{ ...toolbarButtonStyle(selectedIds.size === 0, { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" }), background: selectedIds.size === 0 ? C.card : C.signal, color: selectedIds.size === 0 ? C.ink : C.onSignal, border: "none" }}
-          >
-            <Settings size={13} /> {lang === "zh" ? "调整价格" : "Change prices"}
-          </button>
-        </div>
-      )}
+      {/* patch-bulk-edit-in-filters: Bulk edit's "Change prices" is now inside the filter box below (bulkAction) */}
       {successMessage && (
         <div style={{ margin: "14px 24px 0", padding: "10px 14px", borderRadius: 8, background: C.gaugeBg, color: C.gauge, fontSize: 12.5, fontWeight: 700 }}>
           {successMessage}
@@ -2646,7 +2634,16 @@ function ProductsPage({ openProductId = null } = {}) {
           /* patch-supplier-product-cards: the products as cards, with filters (the list was a table) */
           <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
-            reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)} />
+            reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)}
+            bulkAction={tab === "bulkEdit" ? (
+              <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" }}>
+                <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (lang === "zh" ? "请先勾选要调整价格的商品" : "Tick the products whose prices you want to change") : t.products.bulkPriceSelected(selectedIds.size)}</span>
+                <button type="button" disabled={selectedIds.size === 0} onClick={() => setShowBulkPriceModal(true)}
+                  style={{ fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: selectedIds.size === 0 ? "default" : "pointer", background: selectedIds.size === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: selectedIds.size === 0 ? C.onNavyMuted : C.onSignal }}>
+                  <Settings size={13} /> {lang === "zh" ? "调整价格" : "Change prices"}
+                </button>
+              </span>
+            ) : null} />
         )}
       </div>
       {editingProduct && (

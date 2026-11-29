@@ -83,7 +83,7 @@ function Pick({ label, value, onChange, options, font, allText }) {
   );
 }
 
-export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", ") }) {
+export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null }) {      // patch-bulk-edit-in-filters: bulkAction
   const L = TEXT[lang === "zh" ? "zh" : "en"];
   const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Manrope', 'Noto Sans SC', sans-serif" };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
@@ -164,6 +164,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           <Seg label={L.status} value={status} onChange={setStatus} font={font}
             options={[["all", L.statuses.all, base.length], ...["active", "translating", "rejected", "inactive"].map((s) => [s, L.statuses[s], count(s)])]} />
           <Seg label={L.stock} value={stock} onChange={setStock} font={font} options={["all", "in", "low", "out"].map((s) => [s, L.stocks[s]])} />
+          {bulkAction && <span style={{ marginLeft: "auto" }}>{bulkAction}</span>}
         </div>
         <div style={sep}>
           <Pick label={L.category} value={category} onChange={(v) => { setCategory(v); setPart(""); }} options={categories} font={font} allText={L.all} />
