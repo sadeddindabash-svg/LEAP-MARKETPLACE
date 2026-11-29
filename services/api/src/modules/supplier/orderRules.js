@@ -12,16 +12,26 @@
  */
 const STAGES = ['pending', 'preparing', 'shipped'];
 
-function describeControls({ status, hubShipmentStatus }) {
+function describeControls({ status, hubShipmentStatus, direct = false }) {
   if (status === 'cancelled') return { locked: true, lockReason: 'cancelled', allowedStatuses: [], canEditTracking: false, canAccept: false, canRefuse: false };
+  // patch-direct-inspection: a supplier outside China ships STRAIGHT TO THE BUYER. Its shipment (no hub) is made at "inspected" when Leap approves
+  // its photos: only then may it mark the order shipped. Once shipped to the buyer nothing can be changed here.
+  if (direct) {
+    if (hubShipmentStatus && hubShipmentStatus !== 'inspected') return { locked: true, lockReason: 'sent_to_buyer', allowedStatuses: [], canEditTracking: false, canAccept: false, canRefuse: false };
+    const at = STAGES.indexOf(status);
+    const approved = hubShipmentStatus === 'inspected';
+    return { locked: false, lockReason: null, allowedStatuses: STAGES.filter((s, i) => i > at && (s !== 'shipped' || approved)), canEditTracking: true, canAccept: status === 'pending', canRefuse: status === 'pending' };
+  }
   if (hubShipmentStatus && hubShipmentStatus !== 'awaiting_receipt') return { locked: true, lockReason: 'at_hub', allowedStatuses: [], canEditTracking: false, canAccept: false, canRefuse: false };
   const position = STAGES.indexOf(status);                // an old "dispute" row reads as -1: it may still move forward from the start
   return { locked: false, lockReason: null, allowedStatuses: STAGES.filter((_, i) => i > position), canEditTracking: true, canAccept: status === 'pending', canRefuse: status === 'pending' };      // answering a NEW order: accept or refuse
 }
 
 // Returns null when the change is allowed, or { code, message } when it must be refused (always HTTP 409).
-function refuseChange({ status, hubShipmentStatus }, { status: wanted, trackingNumber }) {
-  const controls = describeControls({ status, hubShipmentStatus });
+function refuseChange({ status, hubShipmentStatus, direct = false }, { status: wanted, trackingNumber }) {
+  const controls = describeControls({ status, hubShipmentStatus, direct });
+  if (direct && controls.lockReason === 'sent_to_buyer') return { code: 'order_sent_to_buyer', message: 'This order has been shipped to the buyer, so it can no longer be changed here. Contact Leap if something is wrong.' };
+  if (direct && wanted === 'shipped' && status !== 'shipped' && hubShipmentStatus !== 'inspected') return { code: 'photos_not_approved', message: 'Leap has not approved the inspection photos yet. Send the 6 photos in the order, then ship once they are approved.' };
   if (controls.lockReason === 'cancelled') {
     return { code: 'order_cancelled', message: 'The buyer cancelled this part, so it can no longer be changed.' };
   }

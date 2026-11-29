@@ -36,6 +36,7 @@ import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
+import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
 // (DeliveryDriversSection is no longer used: migration 121, no delivery driver accounts)
 import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierResponses, fetchResponseAlternatives, reassignSupplierResponse, markResponseHandled, fetchNoAnswerRules, saveNoAnswerRules, fetchWaitingOrders, fetchResponseHistory, fetchResponseCandidates, resendSupplierResponse, moveSupplierResponse, markResponseRefunded, fetchOrders, fetchOrderById, fetchCancellations, markCancellationRefunded, retryCancellationRefund, adminCancelOrder, fetchSuppliers, fetchSupplierById, verifySupplier, updateSupplierCountry, fetchModerationQueue, moderateProduct, bulkModerateProducts, fetchTickets, fetchTicketById, replyToTicket, updateTicketStatus, fetchReturnCases, fetchReturnCaseById, replyToReturnCaseBuyer, replyToReturnCaseSupplier, updateReturnCaseStatus, approveReturnCase, askSupplierAgain, replyToReturnCaseHub, markReturnReceived, markReturnRefunded, retryReturnRefund, fetchOverview, API_BASE_URL, SessionExpiredError,
   fetchCountriesList, fetchDeliverySettings, saveDeliverySettings, previewDelivery, fetchWarehouseCountries, fetchCountryGroups, createCountryGroup, deleteCountryGroup, addCountryGroupMember, removeCountryGroupMember,
@@ -1456,6 +1457,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
     .catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
   useEffect(() => { loadCancellations(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useAutoRefresh(loadCancellations, { enabled: loadState === "ready" });
+  const [photoCount, reloadPhotoCount] = usePhotoCheckCount(loadState === "ready", onSessionExpired);      // Orders > Photo check (patch-direct-inspection)
 
   useEffect(() => {
     let cancelled = false;
@@ -1499,10 +1501,10 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
   const refusedOrderIds = new Set([...refused.open, ...refused.handled].map((r) => r.orderId));
   // each tab shows how many orders it holds (Refused: the orders with a refused or unanswered supplier part, open or handled)
   const refundWaiting = cancellations.filter((c) => c.canMarkRefunded).length;
-  const countOf = (f) => (f === "rules" ? null : f === "cancelled" ? cancellations.length : f === "refused" ? refusedOrderIds.size : orders.filter((o) => matches(o, f)).length);      // Rules: no count
+  const countOf = (f) => (f === "rules" ? null : f === "photos" ? photoCount : f === "cancelled" ? cancellations.length : f === "refused" ? refusedOrderIds.size : orders.filter((o) => matches(o, f)).length);      // Rules: no count
   const filtered = filter === "refused" ? orders.filter((o) => refusedOrderIds.has(o.id)) : orders.filter((o) => matches(o, filter));
-  const filters = [["all", "All"], ["assign", "Need assign"], ["to_ship", "To ship"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["ended", "Replaced / refunded"], ["dispute", "Disputes"], ["refused", "Refused"], ["cancelled", "Cancelled"], ["rules", "⚙ Rules"]];
-  const redCount = (id) => (id === "refused" && refused.open.length > 0) || (id === "assign" && countOf("assign") > 0) || (id === "cancelled" && refundWaiting > 0);      // red while something waits
+  const filters = [["all", "All"], ["assign", "Need assign"], ["photos", "📷 Photo check"], ["to_ship", "To ship"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["ended", "Replaced / refunded"], ["dispute", "Disputes"], ["refused", "Refused"], ["cancelled", "Cancelled"], ["rules", "⚙ Rules"]];
+  const redCount = (id) => (id === "refused" && refused.open.length > 0) || (id === "assign" && countOf("assign") > 0) || (id === "photos" && photoCount > 0) || (id === "cancelled" && refundWaiting > 0);      // red while something waits
 
   return (
     <div>
@@ -1524,7 +1526,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               setExporting(null);
             }
           }}
-          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), ...(filter === "rules" || filter === "cancelled" ? { display: "none" } : {}) }}
+          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), ...(filter === "rules" || filter === "cancelled" || filter === "photos" ? { display: "none" } : {}) }}
         >
           <Download size={13} /> {exporting ? `Exporting… ${exporting.done}/${exporting.total}` : "Export"}
         </button>
@@ -1532,6 +1534,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
       <div style={{ padding: 24 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading orders…</div></Card>}
         {filter === "rules" && <NoAnswerRulesCard onSessionExpired={onSessionExpired} />}
+        {filter === "photos" && <PhotoCheckSection onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} onChanged={reloadPhotoCount} />}
         {filter === "refused" && <RefusedOrdersSection onSessionExpired={onSessionExpired} counts={{ open: refused.open.length, handled: refused.handled.length }} onChanged={loadRefused} />}
         {filter === "cancelled" && <CancelledOrdersSection rows={cancellations} onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} onChanged={loadCancellations} />}
         {loadState === "error" && (
@@ -1541,7 +1544,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
             </div>
           </Card>
         )}
-        {loadState === "ready" && filter !== "refused" && filter !== "rules" && filter !== "cancelled" && (() => {
+        {loadState === "ready" && filter !== "refused" && filter !== "rules" && filter !== "cancelled" && filter !== "photos" && (() => {
           const shownIds = filtered.map((o) => o.id);
           const pickedShown = shownIds.filter((id) => picked.has(id));
           const allPicked = shownIds.length > 0 && pickedShown.length === shownIds.length;
@@ -2329,7 +2332,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                   </div>
 
                   <div style={{ padding: "0 18px 14px" }}>
-                    <HubAssignmentPanel key={so.hubId || "unassigned"} subOrder={so} onAssigned={load} onSessionExpired={onSessionExpired} />
+                    {so.directShip ? <DirectPartPanel subOrder={so} onChanged={load} onSessionExpired={onSessionExpired} /> : <HubAssignmentPanel key={so.hubId || "unassigned"} subOrder={so} onAssigned={load} onSessionExpired={onSessionExpired} />}
                   </div>
 
                   {events.length > 0 && (

@@ -1277,7 +1277,7 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
 router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const { rows: subOrders } = await db.query(
-      `SELECT so.id, so.order_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, h.address AS hub_address, o.placed_at, hs.id AS hub_shipment_id, hs.status AS hub_shipment_status, so.respond_by, so.accepted_at, so.refused_at, so.refusal_reason, so.refusal_note, so.resend_count
+      `SELECT so.id, so.order_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, h.address AS hub_address, o.placed_at, hs.id AS hub_shipment_id, hs.status AS hub_shipment_status, so.respond_by, so.accepted_at, so.refused_at, so.refusal_reason, so.refusal_note, so.resend_count, so.direct_ship
        FROM supplier_sub_orders so
        JOIN orders o ON o.id = so.order_id
        LEFT JOIN hubs h ON h.id = so.hub_id
@@ -1308,6 +1308,9 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         hubName: so.hub_name,
         hubAddress: so.hub_address,
         hubShipmentId: so.hub_shipment_id,
+        // patch-direct-inspection: shipped straight to the buyer after Leap approves the photos
+        directShip: Boolean(so.direct_ship),
+        inspection: so.direct_ship ? await require('../directInspection/service').getForSupplier(so.id) : null,
         placedAt: so.placed_at,
         respondBy: so.respond_by,
         answerWindowHours,
@@ -1317,7 +1320,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         refusalReason: so.refusal_reason,
         refusalNote: so.refusal_note,
           // What this supplier may do right now (see ./orderRules.js): the portal shows only these, the server enforces them.
-          ...describeControls({ status: so.status, hubShipmentStatus: so.hub_shipment_status }),
+          ...describeControls({ status: so.status, hubShipmentStatus: so.hub_shipment_status, direct: Boolean(so.direct_ship) }),
           items: items.map((i) => ({ productId: i.product_id, name: i.name, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
@@ -1365,13 +1368,13 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
 
     // The rules (./orderRules.js): forward only, and nothing at all once the hub has received the parcel or the buyer cancelled it. The row is locked
     // first, so a click cannot slip in between the hub receiving the parcel and this check.
-    const current = await client.query('SELECT status, hub_id, tracking_number FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [req.params.subOrderId, req.user.supplierId]);
+    const current = await client.query('SELECT status, hub_id, tracking_number, direct_ship FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [req.params.subOrderId, req.user.supplierId]);
     if (current.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Sub-order not found' });
     }
     const hubNow = await client.query('SELECT status FROM hub_shipments WHERE sub_order_id = $1 FOR UPDATE', [req.params.subOrderId]);
-    const refusal = refuseChange({ status: current.rows[0].status, hubShipmentStatus: hubNow.rows[0]?.status || null }, { status, trackingNumber });
+    const refusal = refuseChange({ status: current.rows[0].status, hubShipmentStatus: hubNow.rows[0]?.status || null, direct: Boolean(current.rows[0].direct_ship) }, { status, trackingNumber });
     if (refusal) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: refusal.message, code: refusal.code });
@@ -1385,7 +1388,7 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
         return res.status(400).json({ error: "Enter the courier's tracking number first (at least 4 letters or digits), then mark the parcel shipped.", code: 'tracking_number_required' });
       }
       const ownCheck = { rows: [{ hub_id: current.rows[0].hub_id }] };
-      if (!ownCheck.rows[0].hub_id) {
+      if (!ownCheck.rows[0].hub_id && !current.rows[0].direct_ship) {      // straight to the buyer: no hub (patch-direct-inspection)
         await client.query('ROLLBACK');
         return res.status(400).json({ error: 'This sub-order has no inspection hub assigned yet — an admin must assign one before it can be marked shipped.' });
       }
@@ -1406,7 +1409,12 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
     }
 
     let hubShipmentId = null;
-    if (status === 'shipped') {
+    // patch-direct-inspection: straight to the buyer, the shipment made when Leap approved the photos goes to "shipped to buyer"
+    const direct = Boolean(current.rows[0].direct_ship);
+    const shippedTracking = String(trackingNumber ?? current.rows[0].tracking_number ?? '').trim();
+    if (status === 'shipped' && direct) {
+      if (current.rows[0].status !== 'shipped') hubShipmentId = await require('../directInspection/service').markShippedDirect(client, { subOrderId: rows[0].id, trackingNumber: shippedTracking, userId: req.user.sub });
+    } else if (status === 'shipped') {
       await client.query(
         `INSERT INTO hub_shipments (sub_order_id, hub_id) VALUES ($1, $2) ON CONFLICT (sub_order_id) DO NOTHING`,
         [rows[0].id, rows[0].hub_id]
@@ -1429,7 +1437,7 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
         // The SUPPLIER shipping is only the leg to our inspection hub -- the buyer's "shipped" notice (with the hub's own
         // tracking number) is sent when the HUB ships it to them (see hub/routes.js). Saying "shipped" here, and
         // emailing the supplier's domestic tracking number, was wrong on both counts.
-        ...messages.orderToInspectionHub(rows[0].order_id),
+        ...(direct ? messages.orderShipped(rows[0].order_id, shippedTracking) : messages.orderToInspectionHub(rows[0].order_id)),
         linkType: 'order',
         linkId: rows[0].order_id,
       }, client);
@@ -1446,8 +1454,10 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
     // after this change the parcel is either still with the supplier or (just shipped) waiting for the hub to receive it
     res.json({
       subOrderId: rows[0].id, orderId: rows[0].order_id, status: rows[0].status, trackingNumber: rows[0].tracking_number, hubShipmentId,
-      ...describeControls({ status: rows[0].status, hubShipmentStatus: hubShipmentId ? 'awaiting_receipt' : (hubNow.rows[0]?.status || null) }),
+      ...describeControls({ status: rows[0].status, hubShipmentStatus: hubShipmentId ? (direct ? 'shipped_to_buyer' : 'awaiting_receipt') : (hubNow.rows[0]?.status || null), direct }),
+      directShip: direct,
     });
+    if (direct && hubShipmentId) require('../directInspection/service').sendShippedEmail(rows[0].order_id, shippedTracking);      // the buyer's "shipped" email, after the reply
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);

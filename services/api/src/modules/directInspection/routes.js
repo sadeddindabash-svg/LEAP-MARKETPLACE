@@ -1,0 +1,83 @@
+// patch-direct-inspection (migration 163): the photo check before a supplier outside China ships straight to the buyer. See ./service.js.
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const db = require('../../../db/pool');
+const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
+const { logAdminAction } = require('../audit/helpers');
+const service = require('./service');
+
+const router = express.Router();
+const fail = (res, next, err) => (err instanceof service.DirectError ? res.status(err.status).json({ error: err.message, code: err.code || undefined }) : next(err));
+
+// ---- the supplier
+router.get('/me/:subOrderId', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT id FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 AND direct_ship AND NOT awaiting_hub', [req.params.subOrderId, req.user.supplierId]);
+    if (!rows.length) return res.status(404).json({ error: 'Sub-order not found' });
+    res.json(await service.getForSupplier(rows[0].id));
+  } catch (err) { fail(res, next, err); }
+});
+router.put('/me/:subOrderId/photos/:slot', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try { res.json(await service.savePhoto({ supplierId: req.user.supplierId, subOrderId: req.params.subOrderId, slot: req.params.slot, url: (req.body || {}).url ?? null })); } catch (err) { fail(res, next, err); }
+});
+router.post('/me/:subOrderId/submit', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try { res.json(await service.submit({ supplierId: req.user.supplierId, subOrderId: req.params.subOrderId, note: (req.body || {}).note })); } catch (err) { fail(res, next, err); }
+});
+
+// The delivery label (the buyer's address and the courier's QR), only once Leap has approved the photos: the same label a hub prints.
+router.get('/me/:subOrderId/label', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT hs.id, so.order_id FROM supplier_sub_orders so JOIN hub_shipments hs ON hs.sub_order_id = so.id
+       WHERE so.id = $1 AND so.supplier_id = $2 AND so.direct_ship AND hs.hub_id IS NULL AND so.status <> 'cancelled'`,
+      [req.params.subOrderId, req.user.supplierId]);
+    if (!rows.length) return res.status(409).json({ error: 'The delivery label is ready once Leap has approved your photos.', code: 'photos_not_approved' });
+    const { getHubAddressRow } = require('../addressEnglish/helpers');
+    const addr = await getHubAddressRow(rows[0].order_id);
+    if (!addr) return res.status(404).json({ error: 'No delivery address on file for this order yet. Please contact Leap.' });
+    const { rows: siblings } = await db.query(
+      'SELECT hs2.id FROM hub_shipments hs2 JOIN supplier_sub_orders so2 ON so2.id = hs2.sub_order_id WHERE so2.order_id = $1 ORDER BY hs2.id ASC', [rows[0].order_id]);
+    const index = siblings.findIndex((s) => String(s.id) === String(rows[0].id)) + 1;
+    const regularFontPath = path.join(__dirname, '../../../assets/noto-sans-arabic-regular.ttf');
+    const boldFontPath = path.join(__dirname, '../../../assets/noto-sans-arabic-bold.ttf');
+    if (!fs.existsSync(regularFontPath) || !fs.existsSync(boldFontPath)) return res.status(500).json({ error: 'Server is missing a required asset file -- contact support' });
+    let qr = null;
+    try {
+      const link = await require('../deliveryProof/helpers').ensureProofLink(rows[0].id);
+      qr = require('qrcode').create(link.url, { errorCorrectionLevel: 'M' });
+    } catch (err) { console.error('[direct] courier QR for the label (non-fatal):', err.message); }
+    const PDFDocument = require('pdfkit');
+    const { SIZE, drawAddressLabel } = require('../hub/addressLabelPdf');
+    const labelLogoPath = path.join(__dirname, '../../../assets/leap-logo-label.png');
+    const doc = new PDFDocument({ margin: 0, size: SIZE });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="LEAP-address-${rows[0].order_id}.pdf"`);
+    doc.pipe(res);
+    drawAddressLabel(doc, {
+      orderId: rows[0].order_id, parcel: [index, siblings.length], name: addr.recipient_name, phone: addr.phone,
+      addressLines: [addr.street_address, [addr.city, addr.state, addr.postal_code].filter(Boolean).join(', '), addr.country].filter(Boolean),
+      addressCode: addr.country === 'Saudi Arabia' ? addr.national_address : null, qr,
+      logoPath: fs.existsSync(labelLogoPath) ? labelLogoPath : null, fonts: { arabicRegular: regularFontPath, arabicBold: boldFontPath },
+    }, require('bidi-js')());
+    doc.end();
+  } catch (err) { fail(res, next, err); }
+});
+
+// ---- Leap (Admin > Orders > Photo check, and the part on the Order page)
+router.get('/admin/queue', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try { res.json(await service.queue()); } catch (err) { fail(res, next, err); }
+});
+router.get('/admin/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try { res.json(await service.adminView(req.params.subOrderId)); } catch (err) { fail(res, next, err); }
+});
+router.post('/admin/:subOrderId/:decision', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try {
+    const { note, slots } = req.body || {};
+    const out = await service.decide({ adminId: req.user.sub, subOrderId: req.params.subOrderId, decision: req.params.decision, note, slots });
+    try { await logAdminAction(req, `direct_photos_${req.params.decision}`, 'sub_order', String(out.subOrderId), { orderId: out.orderId, note: note || null, slots: slots || [] }); } catch (err) { console.warn('[direct] audit (non-fatal):', err.message); }
+    res.json(out);
+  } catch (err) { fail(res, next, err); }
+});
+
+module.exports = router;

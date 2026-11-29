@@ -23,6 +23,7 @@ import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-porta
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
+import { DirectInspectionCard } from "./DirectInspection";      // patch-direct-inspection
 import ExcelJS from "exceljs";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -2900,7 +2901,8 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   // The SERVER decides what is allowed (order.allowedStatuses / locked / canEditTracking, see services/api/src/modules/supplier/orderRules.js); the portal
   // only shows it. The fallback below is for a reply without those fields: forward only.
   const stagePosition = ORDER_STAGES.indexOf(order.status);
-  const allowedStatuses = Array.isArray(order.allowedStatuses) ? order.allowedStatuses : ORDER_STAGES.filter((_, i) => i > stagePosition);
+  // straight to the buyer: "shipped" only once Leap has approved the photos (patch-direct-inspection)
+  const allowedStatuses = (Array.isArray(order.allowedStatuses) ? order.allowedStatuses : ORDER_STAGES.filter((_, i) => i > stagePosition)).filter((s) => !(order.directShip && s === "shipped" && !(order.inspection && order.inspection.status === "approved")));
   const locked = Boolean(order.locked);
   const canEditTracking = order.canEditTracking !== undefined ? Boolean(order.canEditTracking) : !locked;
   // "Shipped" needs the courier's tracking number (the server refuses it otherwise too)
@@ -2930,6 +2932,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
               ))}
             </div>
           </Card>
+          {order.directShip && <DirectInspectionCard order={order} onUpdated={onUpdated} />}
           <Card title={o.shippingTitle}>
             <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
               <Field label={o.trackingLabel}>
@@ -2958,7 +2961,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
               ) : null}
             </div>
           </Card>
-          {order.hubShipmentId && (
+          {order.hubShipmentId && !order.directShip && (
             <Card title={o.labelTitle}>
               <HubInboundLabel order={order} />
             </Card>
@@ -2970,7 +2973,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 {order.canAccept && <AnswerBlock order={order} onUpdated={onUpdated} />}
                 {locked && (
                   <div role="status" style={{ ...font, fontSize: 12.5, color: C.ink, background: "#FFF7E6", border: "1px solid #F5D9A8", borderRadius: 8, padding: 10, lineHeight: 1.5 }}>
-                    {order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : o.lockedAtHub}
+                    {order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : order.lockReason === "sent_to_buyer" ? (lang === "zh" ? "此订单已直接发给买家，无法再在这里修改。如有问题请联系平台。" : "This order has been shipped to the buyer, so it can't be changed here any more. Contact the platform if something is wrong.") : o.lockedAtHub}
                   </div>
                 )}
                 {!order.canAccept && ORDER_STAGES.map(s => {

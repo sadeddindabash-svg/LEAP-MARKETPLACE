@@ -204,7 +204,7 @@ async function buildTrackingTimeline(orderId, lang = 'en') {
       if (['preparing', 'shipped', 'delivered'].includes(so.supplier_status) || shipment) {
         hubMilestones.push({ time: preparedAt, description: EARLY_STEP_LABELS.preparing[language], kind: 'preparing', location: null, source: 'leap' });
       }
-      if (so.supplier_status === 'shipped' || so.supplier_status === 'delivered') {
+      if ((so.supplier_status === 'shipped' || so.supplier_status === 'delivered') && !raw.direct_ship) {      // straight to the buyer: no hub leg (patch-direct-inspection)
         hubMilestones.push({ time: later(at(raw.shipped_at, shipment && shipment.created_at, preparedAt), preparedAt), description: EARLY_STEP_LABELS.shipped_to_hub[language], kind: 'shipped_to_hub', location: null, source: 'leap' });
       }
     }
