@@ -376,7 +376,7 @@ function LangToggle({ compact = false }) {
 
 // Every page's header (the common page design, the same as the admin portal's): the title and its description on the left; search, notifications and
 // the supplier's name on the right; then a line; then the page's tabs (its own name, or `tabs`: { label, tabs: [{ id, label }], activeId, onSelect }).
-function TopBar({ title, subtitle, tabs }) {
+function TopBar({ title, subtitle, tabs, tabsAside = null }) {
   const { t, lang } = useLang();
   const { profile, unreadNotificationCount, onOpenNotifications } = useSupplier();
   const font = useBodyFont();
@@ -414,7 +414,8 @@ function TopBar({ title, subtitle, tabs }) {
       </div>
     </div>
     {tabs && tabs.tabs.length > 0
-      ? <FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} />
+      ? (tabsAside ? <div style={{ position: "relative", display: "flex", alignItems: "flex-end", gap: 12 }}><div style={{ flex: 1, minWidth: 0 }}><FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} /></div>{tabsAside}</div>      /* patch-products-layout: something beside the tabs (the Products search) */
+        : <FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} />)
       : pageTab && <FolderTabs dark label={pageTab.label} tabs={pageTab.tabs} activeId={pageTab.activeId} onSelect={pageTab.onSelect} />}
     </div>
   );
@@ -2471,6 +2472,7 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
 // Products: everything is a tab under the header: All (n), Low stock (n), Add product, Bulk upload, My Drafts, Export, Bulk edit.
 function ProductsPage({ openProductId = null } = {}) {
   const [tab, setTab] = useState("all");
+  const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const mode = ["add", "bulk", "drafts"].includes(tab) ? tab : "list";
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -2531,7 +2533,15 @@ function ProductsPage({ openProductId = null } = {}) {
     { id: "export", label: t.products.export },
     { id: "bulkEdit", label: selectedIds.size > 0 ? `${t.products.bulkPriceUpdate} (${selectedIds.size})` : t.products.bulkPriceUpdate },
   ];
-  const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }} />;
+  const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
+    tabsAside={(tab === "all" || tab === "lowStock") ? (
+      <span style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", width: 280, maxWidth: "40vw", flexShrink: 0, marginBottom: 6, borderRadius: 10, padding: "0 12px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)" }}>
+        <Search size={14} color={C.onNavyMuted} />
+        <input data-testid="products-search" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} placeholder={lang === "zh" ? "按名称或 OEM 编号搜索…" : "Search by name or OEM number…"} aria-label={lang === "zh" ? "按名称或 OEM 编号搜索" : "Search by name or OEM number"}
+          style={{ border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: "#fff", fontFamily: "inherit" }} />
+        {productQuery && <button type="button" aria-label={lang === "zh" ? "清除" : "Clear"} onClick={() => setProductQuery("")} style={{ border: "none", background: "none", color: C.onNavyMuted, cursor: "pointer", fontSize: 15, padding: 0 }}>×</button>}
+      </span>
+    ) : null} />;
   // Export: every field of the products chosen (all, or the low-stock ones): sheet 1 the products with their first photo, sheet 2 the cars they fit.
   const runExport = async (list) => {
     setIsExporting(true);
@@ -2610,7 +2620,7 @@ function ProductsPage({ openProductId = null } = {}) {
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
         {loadState === "ready" && (
           /* patch-supplier-product-cards: the products as cards, with filters (the list was a table) */
-          <ProductBrowser products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
+          <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
             reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)} />
         )}
