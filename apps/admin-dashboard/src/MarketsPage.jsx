@@ -7,6 +7,7 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 //  - Countries: every country of the world, open or blocked (a buyer can't order to a blocked one), the currency its buyers see,
 //    and whether it has a delivery price (with none, products are hidden for buyers there).
 //  - Currencies: which currencies buyers may see -- at most 10, US dollars always; a buyer whose currency is off sees US dollars.
+// patch-markets-navy: navy number tiles, a navy bar (section, show, region, search), open countries and shown currencies as navy cards.
 
 const REGIONS = {"me": "JO SA AE KW QA BH OM LB SY PS IQ EG LY TN DZ MA SD YE TR IR IL EH", "as": "CN IN VN TH MY AF AS AQ AM AU AZ BD BT BN KH CX CC CK FJ PF GE GU HM HK ID JP KZ KI KG LA MO MV MH FM MN MM NR NP NC NZ NU NF KP MP PK PW PG PH PN WS SG SB KR LK TW TJ TL TK TO TM TV UZ VU WF", "am": "US AI AG AR AW BS BB BZ BM BO BR VG CA BQ KY CL CO CR CU CW DM DO EC SV FK GF GL GD GP GT GY HT HN JM MQ MX MS NI PA PY PE PR SX GS BL KN LC MF PM VC SR TT TC UM VI UY VE", "eu": "GB DE FR AX AL AD AT BY BE BA BG HR CY CZ DK EE FO FI GI GR GG HU IS IE IM IT JE LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SJ SE CH UA VA", "af": "AO BJ BW BV IO BF BI CM CV CF TD KM CG DJ CD GQ ER SZ ET TF GA GM GH GN GW CI KE LS LR MG MW ML MR MU YT MZ NA NE NG RE RW ST SN SC SL SO ZA SS SH TZ TG UG ZM ZW"};
 const REGION_LABEL = { me: "Middle East", eu: "Europe", am: "Americas", af: "Africa", as: "Asia & Pacific" };
@@ -41,10 +42,10 @@ function Switch({ on, disabled, onClick, label }) {
 
 function Seg({ value, onChange, options, label }) {
   return (
-    <span role="group" aria-label={label} style={{ display: "inline-flex", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 999, padding: 3, gap: 2 }}>
+    <span role="group" aria-label={label} style={{ display: "inline-flex", flexWrap: "wrap", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: 3, gap: 2 }}>
       {options.map(([id, text]) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
-          style={{ ...body, border: "none", cursor: "pointer", padding: "5px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", background: value === id ? C.navy : "transparent", color: value === id ? "#fff" : C.muted }}>{text}</button>
+          style={{ ...body, border: "none", cursor: "pointer", padding: "5px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", background: value === id ? C.signal : "transparent", color: value === id ? C.onSignal : "#C9D6E0" }}>{text}</button>
       ))}
     </span>
   );
@@ -106,22 +107,27 @@ export default function MarketsPage({ onSessionExpired, TopBar }) {
     .sort((a, b) => (b.isShown - a.isShown) || (b.countries - a.countries) || a.code.localeCompare(b.code));
   const max = data?.maxShownCurrencies || 10;
 
-  const stat = (n, label, danger) => (
-    <div style={{ ...card, padding: "12px 14px", borderColor: danger ? "#F3C9C5" : C.line }}>
-      <div style={{ ...disp, fontSize: 22, fontWeight: 900, color: C.ink }}>{n}</div>
-      <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
-    </div>
+  const stat = (n, label, danger, to) => (
+    <button type="button" onClick={to ? () => setShow(to) : undefined} style={{ ...body, textAlign: "left", border: "none", cursor: to ? "pointer" : "default", borderRadius: 14, padding: "11px 14px", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`,
+      boxShadow: to && show === to ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+      <div style={{ ...disp, fontSize: 22, fontWeight: 900, color: danger ? "#FF8A7A" : "#fff" }}>{n}</div>
+      <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.signal }}>{label}</div>
+    </button>
   );
+  const bar = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, marginBottom: 12, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,.18)" };
 
   return (
     <div>
       <TopBar title="Countries & currencies" subtitle="Where LEAP sells, and which currencies buyers can see" />
-      <div style={{ display: "flex", gap: 8, margin: "0 0 14px" }}>
-        <Seg label="Section" value={tab} onChange={(t) => { setTab(t); setQ(""); }} options={[["countries", "Countries"], ["currencies", "Currencies"]]} />
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 300, background: "#fff" }}>
-          <Search size={14} color={C.muted} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tab === "countries" ? "Search countries…" : "Search currencies…"} aria-label="Search" style={{ ...body, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%" }} />
+      <div style={{ padding: "14px 20px 24px" }}>
+      <div style={bar}>
+        <Seg label="Section" value={tab} onChange={(t) => { setTab(t); setQ(""); }} options={[["countries", "🌍 Countries"], ["currencies", "💱 Currencies"]]} />
+        {data && tab === "countries" && <Seg label="Show" value={show} onChange={setShow} options={[["all", `All ${counts.all}`], ["open", `Open ${counts.open}`], ["blocked", `Blocked ${counts.blocked}`], ["noDelivery", `No delivery price ${counts.noDelivery}`]]} />}
+        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, height: 34, boxSizing: "border-box", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 280, background: "rgba(255,255,255,0.08)" }}>
+          <Search size={14} color={C.onNavyMuted} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tab === "countries" ? "Search countries…" : "Search currencies…"} aria-label="Search" style={{ ...body, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: "#fff" }} />
         </span>
+        {data && tab === "countries" && <div style={{ flexBasis: "100%" }}><Seg label="Region" value={region} onChange={setRegion} options={[["all", "All regions"], ...Object.entries(REGION_LABEL)]} /></div>}
       </div>
       {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{error}</div>}
       {notice && <div style={{ ...body, fontSize: 12.5, color: C.amberInk, background: C.amberBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{notice}</div>}
@@ -129,15 +135,11 @@ export default function MarketsPage({ onSessionExpired, TopBar }) {
 
       {data && tab === "countries" && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 14 }}>
-            {stat(counts.open, "Open countries")}
-            {stat(counts.blocked, "Blocked (sanctions / on hold)")}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginBottom: 12 }}>
+            {stat(counts.open, "Open countries", false, "open")}
+            {stat(counts.blocked, "Blocked (sanctions / on hold)", false, "blocked")}
             {stat(counts.priced, "Open, with a delivery price")}
-            {stat(counts.noDelivery, "Open but no delivery price: products are hidden there", counts.noDelivery > 0)}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-            <Seg label="Show" value={show} onChange={setShow} options={[["all", `All ${counts.all}`], ["open", `Open ${counts.open}`], ["blocked", `Blocked ${counts.blocked}`], ["noDelivery", `No delivery price ${counts.noDelivery}`]]} />
-            <Seg label="Region" value={region} onChange={setRegion} options={[["all", "All regions"], ...Object.entries(REGION_LABEL)]} />
+            {stat(counts.noDelivery, "Open, no delivery price: products hidden", counts.noDelivery > 0, "noDelivery")}
           </div>
           <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 10 }}>
             The switch opens or blocks a country: buyers can't order to a blocked one. Buyers see prices in their country's currency when it is switched on in Currencies, otherwise in US dollars.
@@ -147,11 +149,11 @@ export default function MarketsPage({ onSessionExpired, TopBar }) {
             {shownCountries.map((c) => {
               const d = DELIVERY[c.delivery] || DELIVERY.none;
               return (
-                <div key={c.isoCode} data-testid="market-country" style={{ ...card, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", background: c.isOpen ? "#fff" : "#FDF6F5", borderColor: c.isOpen ? C.line : "#F3C9C5" }}>
-                  <span style={{ ...body, width: 38, height: 28, borderRadius: 6, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 12, color: C.navy, flexShrink: 0 }}>{c.isoCode}</span>
+                <div key={c.isoCode} data-testid="market-country" style={{ ...card, display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", background: c.isOpen ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#FDF6F5", borderColor: c.isOpen ? C.navyDeep : "#F3C9C5", boxShadow: c.isOpen ? "0 4px 12px rgba(7,32,47,0.16)" : "none" }}>
+                  <span style={{ ...body, width: 38, height: 28, borderRadius: 6, background: c.isOpen ? "#fff" : C.canvas, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 12, color: C.navy, flexShrink: 0 }}>{c.isoCode}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ ...body, fontSize: 13, fontWeight: 800, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={`${c.name}${c.nameAr ? ` · ${c.nameAr}` : ""}`}>{c.name}{c.nameAr ? ` · ${c.nameAr}` : ""}</div>
-                    <div style={{ ...body, fontSize: 11.5, color: C.muted }}>Prices in <b style={{ color: C.ink }}>{c.shownCurrency}</b>{c.shownCurrency !== c.currencyCode && <span> ({c.currencyCode} off)</span>}</div>
+                    <div style={{ ...body, fontSize: 13, fontWeight: 800, color: c.isOpen ? "#fff" : C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={`${c.name}${c.nameAr ? ` · ${c.nameAr}` : ""}`}>{c.name}{c.nameAr ? ` · ${c.nameAr}` : ""}</div>
+                    <div style={{ ...body, fontSize: 11.5, color: c.isOpen ? C.onNavyMuted : C.muted }}>Prices in <b style={{ color: c.isOpen ? C.signal : C.ink }}>{c.shownCurrency}</b>{c.shownCurrency !== c.currencyCode && <span> ({c.currencyCode} off)</span>}</div>
                     <div style={{ marginTop: 4 }}>{c.isOpen ? pill(d[0], d[1], d[2]) : pill("Blocked", C.redInk, C.redBg)}</div>
                   </div>
                   <Switch on={c.isOpen} disabled={busy === c.isoCode} onClick={() => toggleCountry(c)} label={`${c.name}: ${c.isOpen ? "open" : "blocked"}`} />
@@ -165,9 +167,9 @@ export default function MarketsPage({ onSessionExpired, TopBar }) {
 
       {data && tab === "currencies" && (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-            <Globe size={16} color={C.navy} />
-            <span style={{ ...disp, fontSize: 16, fontWeight: 800, color: C.ink }}>Currencies buyers can see</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, padding: "10px 14px", borderRadius: 12, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` }}>
+            <Globe size={16} color={C.signal} />
+            <span style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff" }}>Currencies buyers can see</span>
             {pill(`${shownCurrencies.size} of ${max} on`, shownCurrencies.size >= max ? C.amberInk : C.gaugeInk, shownCurrencies.size >= max ? C.amberBg : C.gaugeBg)}
           </div>
           <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 12 }}>
@@ -177,22 +179,23 @@ export default function MarketsPage({ onSessionExpired, TopBar }) {
             {currencies.map((c) => {
               const full = !c.isShown && shownCurrencies.size >= max;
               return (
-                <div key={c.code} data-testid="market-currency" style={{ ...card, padding: 12, borderColor: c.isShown ? C.gauge : C.line, boxShadow: c.isShown ? `0 0 0 1px ${C.gauge}` : "none" }}>
+                <div key={c.code} data-testid="market-currency" style={{ ...card, padding: 12, background: c.isShown ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", borderColor: c.isShown ? C.navyDeep : C.line, boxShadow: c.isShown ? "0 4px 12px rgba(7,32,47,0.18)" : "none", color: c.isShown ? C.onNavyMuted : undefined }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <b style={{ ...disp, fontSize: 16, fontWeight: 900, color: C.ink }}>{c.code}</b>
+                    <b style={{ ...disp, fontSize: 16, fontWeight: 900, color: c.isShown ? C.signal : C.ink }}>{c.code}</b>
                     <Switch on={c.isShown} disabled={c.code === "USD" || busy === c.code || full} onClick={() => toggleCurrency(c)} label={`${c.code}: ${c.isShown ? "shown" : "off"}`} />
                   </div>
-                  <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 4 }}>{c.name}</div>
-                  <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 2 }}>
+                  <div style={{ ...body, fontSize: 11.5, color: c.isShown ? "#fff" : C.muted, marginTop: 4 }}>{c.name}</div>
+                  <div style={{ ...body, fontSize: 11.5, color: c.isShown ? C.onNavyMuted : C.muted, marginTop: 2 }}>
                     {c.code === "USD" ? "Always on" : c.rate != null ? `1 USD = ${c.rate} ${c.code}` : <span style={{ color: C.amberInk, display: "inline-flex", alignItems: "center", gap: 4 }}><AlertTriangle size={11} /> No rate yet</span>}
                   </div>
-                  <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 2 }}>{c.countries} {c.countries === 1 ? "country" : "countries"}{full ? " · switch one off first" : ""}</div>
+                  <div style={{ ...body, fontSize: 11, color: c.isShown ? C.onNavyMuted : C.muted, marginTop: 2 }}>{c.countries} {c.countries === 1 ? "country" : "countries"}{full ? " · switch one off first" : ""}</div>
                 </div>
               );
             })}
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }
