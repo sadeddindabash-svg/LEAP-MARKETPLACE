@@ -1454,6 +1454,9 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
   // The redesign (approved mockup): tick orders to act on several at once; click a row to see it in the side panel (the order number opens it).
   const [picked, setPicked] = useState(() => new Set());
   const [previewId, setPreviewId] = useState(null);
+  // patch-orders-fit: on a narrower screen the side panel floats over the right of the list, so the list keeps room for its columns
+  const [roomy, setRoomy] = useState(() => typeof window === "undefined" || window.innerWidth >= 1366);
+  useEffect(() => { const on = () => setRoomy(window.innerWidth >= 1366); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
   const togglePick = (id) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const loadRefused = () => Promise.all([fetchSupplierResponses(getStoredToken(), "open"), fetchSupplierResponses(getStoredToken(), "handled")])
     .then(([open, handled]) => setRefused({ open: Array.isArray(open) ? open : [], handled: Array.isArray(handled) ? handled : [] }))
@@ -1620,10 +1623,10 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               </span>
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: preview ? "minmax(0, 1fr) 300px" : "minmax(0, 1fr)", gap: 12, alignItems: "start" }}>
-          <Card style={{ minWidth: 0 }}>
+          <div style={{ display: "grid", gridTemplateColumns: preview && roomy ? "minmax(0, 1fr) 300px" : "minmax(0, 1fr)", gap: 12, alignItems: "start" }}>
+          <Card style={{ minWidth: 0, overflow: "hidden" }}>      {/* patch-orders-fit: every column shrinks with the screen, never a sideways slider */}
             <table data-testid="orders-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-              <colgroup><col style={{ width: 40 }} /><col style={{ width: 104 }} /><col style={{ width: 210 }} /><col style={{ width: 88 }} /><col /><col style={{ width: 140 }} /><col style={{ width: 104 }} /><col style={{ width: 32 }} /></colgroup>
+              <colgroup><col style={{ width: 40 }} /><col style={{ width: 104 }} /><col style={{ width: "24%" }} /><col style={{ width: "9%" }} /><col style={{ width: "15%" }} /><col style={{ width: "15%" }} /><col style={{ width: "12%" }} /><col /></colgroup>
               <thead>
                 <tr><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Order</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier → buyer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "right", padding: "8px 10px", whiteSpace: "nowrap" }}>Total</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Progress</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Hub</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier answer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}></th></tr>
               </thead>
@@ -1657,17 +1660,17 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                           </div>
                         )}
                       </Td>
-                      <Td>
+                      <Td style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {o.hubStatus ? <Badge label={hubMeta.label} color={hubMeta.color} bg={hubMeta.bg} /> : null}
                         {asg.of > 0 && (
-                          <div style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: asg.done >= asg.of ? C.gauge : C.red, whiteSpace: "nowrap", marginTop: o.hubStatus ? 3 : 0 }}>
+                          <div style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: asg.done >= asg.of ? C.gauge : C.red, whiteSpace: "nowrap", overflow: "hidden", marginTop: o.hubStatus ? 3 : 0 }}>
                             <span style={{ width: 8, height: 8, borderRadius: "50%", background: asg.done >= asg.of ? C.gauge : C.red, flexShrink: 0 }} />
                             {asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done}/${asg.of})` : "Not assigned"}
                           </div>
                         )}
                         {!o.hubStatus && asg.of === 0 && <span style={{ color: C.muted }}>—</span>}
                       </Td>
-                      <Td><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`admin-answer-chip-${o.id}`} /></Td>
+                      <Td style={{ overflow: "hidden" }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`admin-answer-chip-${o.id}`} /></Td>
                       <Td align="right" style={{ padding: "8px 8px 8px 0", textOverflow: "clip" }}><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
                     </tr>
                   );
@@ -1675,7 +1678,9 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               </tbody>
             </table>
           </Card>
-          {preview && <OrderPreviewPanel order={preview} onOpen={() => onOpenOrder(preview.id)} onClose={() => setPreviewId(null)} />}
+          {preview && (roomy
+            ? <OrderPreviewPanel order={preview} onOpen={() => onOpenOrder(preview.id)} onClose={() => setPreviewId(null)} />
+            : <div style={{ position: "fixed", right: 20, top: 72, width: 300, maxHeight: "calc(100vh - 92px)", overflowY: "auto", zIndex: 50, borderRadius: 14, boxShadow: "0 18px 40px rgba(7,32,47,0.35)" }}><OrderPreviewPanel order={preview} onOpen={() => onOpenOrder(preview.id)} onClose={() => setPreviewId(null)} /></div>)}
           </div>
           </div>
           );
