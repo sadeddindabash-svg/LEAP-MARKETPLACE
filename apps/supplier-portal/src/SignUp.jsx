@@ -4,6 +4,7 @@ import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
 
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
+import LangChips from "./components/LangChips";      // patch-lang-currency-fixes
 // patch-supplier-signup: a new supplier makes its own account (Chinese / English), confirms its email with a 6-digit code, then is
 // signed in (the portal then asks for two-step sign-in, as for everyone). Its products stay hidden until Leap approves the company.
 const COPY = withLangs({
@@ -143,7 +144,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   };
 
   const langButton = (
-    <button type="button" onClick={toggle} style={{ float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" }}>{nextLangLabel(lang)}</button>
+    <LangChips style={{ float: "inline-end" }} />
   );
 
   if (step === "code") {

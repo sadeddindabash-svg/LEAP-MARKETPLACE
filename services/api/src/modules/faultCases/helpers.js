@@ -176,11 +176,14 @@ async function computeOriginalOrder(client, subOrderId) {
 
 async function supplierPaymentView(client, row) {
   const { rows } = await client.query('SELECT kind, amount, payout_id, created_at FROM payout_adjustments WHERE fault_case_id = $1', [row.id]);
+  // patch-lang-currency-fixes: the amounts are in the supplier's own currency (CNY, SAR or TRY)
+  const { rows: cur } = await client.query('SELECT s.currency_code FROM supplier_sub_orders so JOIN suppliers s ON s.id = so.supplier_id WHERE so.id = $1', [row.sub_order_id]);
+  const currencyCode = (cur[0] && cur[0].currency_code) || 'CNY';
   if (rows.length === 0) {
-    return { released: false, originalOrder: (await computeOriginalOrder(client, row.sub_order_id)).net, localShipping: null, releasedAt: null, paidOut: false };
+    return { released: false, originalOrder: (await computeOriginalOrder(client, row.sub_order_id)).net, localShipping: null, releasedAt: null, paidOut: false, currencyCode };
   }
   const amountOf = (kind) => { const found = rows.find((r) => r.kind === kind); return found ? Number(found.amount) : null; };
-  return { released: true, originalOrder: amountOf('original_order'), localShipping: amountOf('local_shipping'), releasedAt: rows[0].created_at, paidOut: rows.every((r) => r.payout_id !== null) };
+  return { released: true, originalOrder: amountOf('original_order'), localShipping: amountOf('local_shipping'), releasedAt: rows[0].created_at, paidOut: rows.every((r) => r.payout_id !== null), currencyCode };
 }
 
 // When LEAP bears the cost, an admin releases what Leap owes the supplier for the ORIGINAL order (it cannot be paid by the normal rules: it has a return

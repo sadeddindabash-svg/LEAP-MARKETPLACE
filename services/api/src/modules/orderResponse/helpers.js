@@ -2,6 +2,7 @@ const db = require('../../../db/pool');
 const { createNotification } = require('../notifications/helpers');
 const { describeControls } = require('../supplier/orderRules');
 const { supplierUnitPriceCny } = require('../shared/supplierMoney');
+const { toCny } = require('../shared/supplierCurrency');      // patch-lang-currency-fixes
 
 /**
  * A supplier answers a NEW order (a sub-order that is still "pending"): ACCEPT (the same steps as before: preparing, then ship to the hub) or REFUSE with a reason.
@@ -168,10 +169,17 @@ async function alternativesFor(subOrderId) {
       const { rows } = await db.query(
         `SELECT p.id, p.name, p.supplier_id, s.name AS supplier_name, p.stock_quantity, p.price, p.currency_code
          FROM products p JOIN suppliers s ON s.id = p.supplier_id
-         WHERE p.oem_number = $1 AND p.id <> $2 AND p.supplier_id <> $3 AND p.status = 'active' AND p.stock_quantity >= $4 ORDER BY p.price ASC LIMIT 10`,
+         WHERE p.oem_number = $1 AND p.id <> $2 AND p.supplier_id <> $3 AND p.status = 'active' AND p.stock_quantity >= $4 ORDER BY p.price ASC LIMIT 30`,
         [it.oem_number, it.product_id, so[0].supplier_id, it.quantity]
       );
-      alternatives = rows.map((r) => ({ productId: r.id, name: r.name, supplierId: r.supplier_id, supplierName: r.supplier_name, stockQuantity: r.stock_quantity, supplierPriceCny: supplierUnitPriceCny({ currency_code: r.currency_code, price: r.price }) }));
+      alternatives = [];
+      for (const r of rows) {      // patch-lang-currency-fixes: the price in the supplier's own currency, plus its yuan value so suppliers in different currencies sort fairly
+        const own = supplierUnitPriceCny({ currency_code: r.currency_code, price: r.price });
+        let inCny = own;
+        if (own != null && r.currency_code !== 'CNY') { try { inCny = await toCny(own, r.currency_code); } catch { inCny = null; } }
+        alternatives.push({ productId: r.id, name: r.name, supplierId: r.supplier_id, supplierName: r.supplier_name, stockQuantity: r.stock_quantity, supplierPrice: own, currencyCode: r.currency_code, supplierPriceCny: inCny });
+      }
+      alternatives.sort((x, y) => (x.supplierPriceCny ?? Infinity) - (y.supplierPriceCny ?? Infinity));
     }
     result.push({ productId: it.product_id, name: it.name, oemNumber: it.oem_number, quantity: it.quantity, alternatives });
   }

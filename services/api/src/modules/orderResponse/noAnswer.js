@@ -1,6 +1,7 @@
 const db = require('../../../db/pool');
 const { createNotification } = require('../notifications/helpers');
 const { supplierUnitPriceCny } = require('../shared/supplierMoney');
+const { toCny, MissingRateError } = require('../shared/supplierCurrency');      // patch-lang-currency-fixes: suppliers are compared in one currency
 
 /**
  * A supplier did not answer a new order in time (confirmed with the person via mockups: admin > Orders > Rules). The rules, in the order they are followed:
@@ -156,6 +157,10 @@ async function candidatesFor(subOrderId, rules, client = db) {
   if (lines.length === 0 || lines.some((l) => !l.oem_number || String(l.oem_number).trim() === '')) return [];
   const bySupplier = new Map();
   for (const line of lines) {
+    let lineOld = line.supplier_unit_price_cny == null ? null : Number(line.supplier_unit_price_cny);      // what the first supplier asked, in yuan too
+    if (lineOld != null && line.supplier_currency && line.supplier_currency !== 'CNY') {
+      try { lineOld = await toCny(lineOld, line.supplier_currency); } catch (err) { if (err instanceof MissingRateError) lineOld = null; else throw err; }
+    }
     const { rows } = await client.query(
       `SELECT p.*, s.name AS supplier_name FROM products p JOIN suppliers s ON s.id = p.supplier_id
        WHERE p.oem_number = $1 AND p.supplier_id <> $2 AND p.status = 'active' AND p.stock_quantity >= $3
@@ -163,11 +168,14 @@ async function candidatesFor(subOrderId, rules, client = db) {
       [line.oem_number, so[0].supplier_id, line.quantity, so[0].order_id]
     );
     for (const p of rows) {
-      const cost = supplierUnitPriceCny(p);
+      let cost = supplierUnitPriceCny(p);      // in the supplier's own currency…
+      if (cost != null && p.currency_code !== 'CNY') {      // …turned into yuan so a SAR, TRY and CNY supplier can be compared (patch-lang-currency-fixes)
+        try { cost = await toCny(cost, p.currency_code); } catch (err) { if (err instanceof MissingRateError) continue; throw err; }      // no rate: not offered, never guessed
+      }
       const entry = bySupplier.get(p.supplier_id) || { supplierId: p.supplier_id, supplierName: p.supplier_name, picks: new Map() };
       const prev = entry.picks.get(line.product_id);
       // for one item, the supplier's cheapest live part with that number
-      if (!prev || (cost ?? Infinity) < (prev.cost ?? Infinity)) entry.picks.set(line.product_id, { productId: line.product_id, alternativeProductId: p.id, name: p.name, cost, stock: p.stock_quantity, quantity: line.quantity, oldCost: line.supplier_unit_price_cny == null ? null : Number(line.supplier_unit_price_cny) });
+      if (!prev || (cost ?? Infinity) < (prev.cost ?? Infinity)) entry.picks.set(line.product_id, { productId: line.product_id, alternativeProductId: p.id, name: p.name, cost, stock: p.stock_quantity, quantity: line.quantity, oldCost: lineOld });
       bySupplier.set(p.supplier_id, entry);
     }
   }

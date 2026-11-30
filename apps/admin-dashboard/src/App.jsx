@@ -435,11 +435,11 @@ function SupplierAnalyticsPicker({ onSessionExpired }) {
             <div style={{ display: "flex", gap: 24 }}>
               <div>
                 <div style={{ ...body, fontSize: 11, color: C.muted, fontWeight: 600 }}>Total paid out</div>
-                <div style={{ ...disp, fontSize: 22, fontWeight: 700, color: C.ink, marginTop: 2 }}>¥{analytics.payoutSummary.totalPaid.toFixed(2)}</div>
+                <div style={{ ...disp, fontSize: 22, fontWeight: 700, color: C.ink, marginTop: 2 }}>{CUR_SYM[analytics.payoutSummary.currencyCode] || "¥"}{analytics.payoutSummary.totalPaid.toFixed(2)}</div>
               </div>
               <div>
                 <div style={{ ...body, fontSize: 11, color: C.muted, fontWeight: 600 }}>Current amount owed</div>
-                <div style={{ ...disp, fontSize: 22, fontWeight: 700, color: analytics.payoutSummary.amountOwed > 0 ? C.gauge : C.ink, marginTop: 2 }}>¥{analytics.payoutSummary.amountOwed.toFixed(2)}</div>
+                <div style={{ ...disp, fontSize: 22, fontWeight: 700, color: analytics.payoutSummary.amountOwed > 0 ? C.gauge : C.ink, marginTop: 2 }}>{CUR_SYM[analytics.payoutSummary.currencyCode] || "¥"}{analytics.payoutSummary.amountOwed.toFixed(2)}</div>
               </div>
             </div>
 
@@ -1236,7 +1236,7 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
                           {((alts[r.subOrderId] || []).find((a) => a.productId === i.productId)?.alternatives || []).map((a) => (
                             <label key={a.productId} style={{ display: "flex", alignItems: "center", gap: 8, ...body, fontSize: 12.5, padding: "4px 8px", border: picks[i.productId] === a.productId ? `2px solid ${C.signal}` : `1px solid ${C.line}`, borderRadius: 8, marginBottom: 4, cursor: "pointer" }}>
                               <input type="radio" name={`alt-${r.subOrderId}-${i.productId}`} data-testid={`alt-${i.productId}-${a.productId}`} checked={picks[i.productId] === a.productId} onChange={() => setPicks((cur) => ({ ...cur, [i.productId]: a.productId }))} />
-                              <span style={{ flex: 1 }}>{a.name} · {a.supplierName}</span><span style={{ color: C.muted }}>stock {a.stockQuantity} · {a.supplierPriceCny == null ? "—" : cny2(a.supplierPriceCny)}</span>
+                              <span style={{ flex: 1 }}>{a.name} · {a.supplierName}</span><span style={{ color: C.muted }}>stock {a.stockQuantity} · {a.currencyCode && a.currencyCode !== "CNY" && a.supplierPrice != null ? `${CUR_SYM[a.currencyCode] || ""}${Number(a.supplierPrice).toFixed(2)}${a.supplierPriceCny != null ? ` (≈ ${cny2(a.supplierPriceCny)})` : ""}` : a.supplierPriceCny == null ? "—" : cny2(a.supplierPriceCny)}</span>
                             </label>
                           ))}
                           {alts[r.subOrderId] && ((alts[r.subOrderId].find((a) => a.productId === i.productId)?.alternatives || []).length === 0) && <div style={{ ...body, fontSize: 12, color: C.muted }}>No other supplier has this part (same OEM number) in stock.</div>}
@@ -2993,7 +2993,7 @@ function ModerationPage({ onSessionExpired }) {
                     )}
                     {m.descriptionZh && (
                       <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 12 }}>
-                        <strong>Original (Chinese):</strong> {m.descriptionZh}
+                        <strong>Original (supplier's language):</strong> {m.descriptionZh}
                       </div>
                     )}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -4470,7 +4470,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
               <details style={{ marginTop: 12, border: `1px dashed ${C.lineStrong}`, borderRadius: 10, padding: "8px 12px", background: C.surfaceHigh }}>
                 <summary style={{ ...body, fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer" }}>
                   <span style={{ ...mono, fontSize: 10.5, fontWeight: 800, color: C.navy, border: `1px solid ${C.navy}`, borderRadius: 5, padding: "1px 5px", marginRight: 6 }}>ZH</span>
-                  The supplier's original (Chinese) — to check the translation
+                  The supplier's original (in their language) — to check the translation
                 </summary>
                 {product.nameZh && <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: C.ink, marginTop: 8 }}>{product.nameZh}</div>}
                 {product.descriptionZh && <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 4, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{product.descriptionZh}</div>}
@@ -5592,11 +5592,11 @@ function VehicleDataPage({ onSessionExpired }) {
           pendingEdit.kind === "brand" ? [
             { key: "name", label: "Name", value: pendingEdit.item.name },
             { key: "nameAr", label: "Arabic name", value: pendingEdit.item.nameAr, dir: "rtl" },
-            { key: "nameZh", label: "Chinese name", value: pendingEdit.item.nameZh || "" },
+            { key: "nameZh", label: "Supplier's name (original language)", value: pendingEdit.item.nameZh || "" },
           ] : pendingEdit.kind === "model" ? [
             { key: "name", label: "Name", value: pendingEdit.item.name },
             { key: "nameAr", label: "Arabic name (required)", value: pendingEdit.item.nameAr, dir: "rtl" },
-            { key: "nameZh", label: "Chinese name", value: pendingEdit.item.nameZh || "" },
+            { key: "nameZh", label: "Supplier's name (original language)", value: pendingEdit.item.nameZh || "" },
           ] : [
             { key: "name", label: "Name", value: pendingEdit.item.name },
             { key: "yearStart", label: "Start year", value: pendingEdit.item.yearStart, type: "number" },
@@ -6212,6 +6212,7 @@ async function adminApi(method, path, body) {
   return data;
 }
 const CURRENCY_NAME = { CNY: "Chinese yuan", SAR: "Saudi riyal", TRY: "Turkish lira" };
+const CUR_SYM = { CNY: "¥", SAR: "SAR ", TRY: "₺", USD: "$" };      // patch-supplier-currency
 function SupplierRatesCard({ onSessionExpired }) {
   const [data, setData] = useState(null);
   const [edit, setEdit] = useState({});
@@ -7782,7 +7783,7 @@ const REPLACEMENT_STAGE = { waiting_for_supplier: "waiting for the supplier to s
 const HUB_RETURN_LABELS = { returned: "Returned to the supplier", discarded: "Discarded at the hub" };
 const COST_BEARER_LABELS = { supplier: "The supplier", leap: "Leap" };
 const usd2 = (n) => `$${Number(n).toFixed(2)}`;      // the BUYER's dollars
-const cny2s = (n) => `¥${Number(n).toFixed(2)}`;     // what the SUPPLIER is paid: RMB
+const cny2s = (n, cur) => `${({ SAR: "SAR ", TRY: "₺" })[cur] || "¥"}${Number(n).toFixed(2)}`;     // what the SUPPLIER is paid, in their own currency (patch-lang-currency-fixes)
 
 // "Real fault" dialog: which items are faulty, and who bears the cost. (Custom rather than EditDialog,
 // which has no checkboxes.) Everything defaults to the safe choice: all items ticked, supplier pays.
@@ -7914,14 +7915,14 @@ function FaultCasePanel({ faultCase, onRefund, onReplace, onReleasePayment, onMa
           <strong>Supplier payment (Leap bears the cost):</strong>{" "}
           {faultCase.supplierPayment.released ? (
             <>
-              released: original order {cny2s(faultCase.supplierPayment.originalOrder)}
-              {faultCase.supplierPayment.localShipping ? ` + local shipping ${cny2s(faultCase.supplierPayment.localShipping)}` : ""}
+              released: original order {cny2s(faultCase.supplierPayment.originalOrder, faultCase.supplierPayment.currencyCode)}
+              {faultCase.supplierPayment.localShipping ? ` + local shipping ${cny2s(faultCase.supplierPayment.localShipping, faultCase.supplierPayment.currencyCode)}` : ""}
               {faultCase.supplierPayment.paidOut ? ", already paid out." : ", included in the supplier's next payout."}
               {faultCase.outcome === "replacement" ? " The replacement is paid when it is delivered." : ""}
             </>
           ) : (
             <>
-              the supplier is owed the original order ({cny2s(faultCase.supplierPayment.originalOrder)}) plus their local shipping charges. Not released yet.
+              the supplier is owed the original order ({cny2s(faultCase.supplierPayment.originalOrder, faultCase.supplierPayment.currencyCode)}) plus their local shipping charges. Not released yet.
               {faultCase.outcome === "replacement" ? " The replacement is paid when it is delivered." : ""}
               <div style={{ marginTop: 6 }}>
                 <button onClick={onReleasePayment} style={{ ...btn, border: `1px solid ${C.ink}`, background: "#fff", color: C.ink }}>Release supplier payment…</button>
@@ -8017,7 +8018,7 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
     const shipping = values.localShippingAmount === "" ? undefined : Number(values.localShippingAmount);
     const result = await releaseSupplierPayment(getStoredToken(), action.shipment.faultCase.id, { localShippingAmount: shipping, note: (values.note || "").trim() || undefined });
     const sp = result.faultCase.supplierPayment;
-    return `Released: original order ${cny2s(sp.originalOrder)}${sp.localShipping ? ` + local shipping ${cny2s(sp.localShipping)}` : ""}. It is included in the supplier's next payout.`;
+    return `Released: original order ${cny2s(sp.originalOrder, sp.currencyCode)}${sp.localShipping ? ` + local shipping ${cny2s(sp.localShipping, sp.currencyCode)}` : ""}. It is included in the supplier's next payout.`;
   });
 
   const handleCloseCase = (values) => run(async () => {
@@ -8050,7 +8051,7 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
     if (action.type === "release") {
       const sp = action.shipment.faultCase.supplierPayment;
       return [
-        { key: "localShippingAmount", label: `Local shipping charges (RMB ¥) — what the supplier paid to ship to the hub. Optional; leave empty for none. The original order (${cny2s(sp.originalOrder)}) is added automatically.`, value: "", type: "number" },
+        { key: "localShippingAmount", label: `Local shipping charges (${({ SAR: "SAR", TRY: "TRY ₺" })[sp.currencyCode] || "RMB ¥"}) — what the supplier paid to ship to the hub. Optional; leave empty for none. The original order (${cny2s(sp.originalOrder, sp.currencyCode)}) is added automatically.`, value: "", type: "number" },
         { key: "note", label: "Note (optional)", value: "" },
       ];
     }
@@ -8856,7 +8857,7 @@ function SupplierMessageThreadPage({ supplierId, supplierName, onBack, onSession
   };
 
   // patch-suppliers-redesign: a navy band (initials, name, "translated both ways"), the messages grouped by day with who wrote each and when,
-  // the supplier's in the translation with "Show original (Chinese)", and the reply bar fixed at the bottom.
+  // the supplier's in the translation with "Show original", and the reply bar fixed at the bottom.
   const initials = String(supplierName || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   const dayText = (d) => {
     const now = new Date(); const y = new Date(now); y.setDate(now.getDate() - 1);
@@ -8919,7 +8920,7 @@ function SupplierMessageThreadPage({ supplierId, supplierName, onBack, onSession
                     onClick={() => setShowOriginalFor((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
                     style={{ ...body, fontSize: 11, fontWeight: 700, color: C.torque, background: "none", border: "none", cursor: "pointer", padding: 0, marginTop: 4 }}
                   >
-                    {showingOriginal ? "Show translation" : "Show original (Chinese)"}
+                    {showingOriginal ? "Show translation" : "Show original"}
                   </button>
                 )}
               </div>
@@ -9471,7 +9472,11 @@ function PayoutsPage({ onSessionExpired }) {
         {/* patch-financial-redesign: the numbers on top */}
         {(() => {
           const since = Date.now() - 30 * 86400000;
-          const paid30 = history.filter((p) => new Date(p.createdAt).getTime() >= since && p.currencyCode === "CNY").reduce((n, p) => n + Number(p.amount || 0), 0);
+          // patch-supplier-currency: suppliers are owed and paid in their own currency (CNY, SAR, TRY): one total per currency
+          const perCurrency = (list, cur, amt) => Object.entries(list.reduce((m, x) => { const c = cur(x) || "CNY"; if (c !== "USD") m[c] = (m[c] || 0) + Number(amt(x) || 0); return m; }, {}))
+            .map(([c, n]) => `${CUR_SYM[c] || c + " "}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") || "¥0.00";
+          const paid30 = perCurrency(history.filter((p) => new Date(p.createdAt).getTime() >= since), (p) => p.currencyCode, (p) => p.amount);
+          const owedText = perCurrency(owed, (o) => o.currencyCode, (o) => o.amountOwed);
           const noBank = loadState === "ready" ? owed.filter((o) => !payoutMethods[o.supplierId]).length : 0;
           const tile = (label, value, sub, tone) => (
             <div key={label} style={{ background: tone === "navy" ? `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` : tone === "red" ? C.redBg : "#fff", border: `1px solid ${tone === "navy" ? C.navy : tone === "red" ? "#EBC2BD" : C.line}`, borderRadius: 14, padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
@@ -9482,10 +9487,10 @@ function PayoutsPage({ onSessionExpired }) {
           );
           return (
             <div style={{ display: "grid", gridTemplateColumns: "1.3fr repeat(3, minmax(0, 1fr))", gap: 12, marginBottom: 16 }}>
-              {tile("Currently owed", `¥${totalOwed.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, "to all suppliers, in RMB", "navy")}
+              {tile("Currently owed", owedText, "to all suppliers, each in their own currency", "navy")}
               {tile("Suppliers with a balance", owed.length, owed.length ? "see the list below" : "nothing to pay now")}
               {tile("Without a bank account", noBank, noBank ? "they cannot be paid yet" : "every supplier owed has one", noBank ? "red" : null)}
-              {tile("Paid in the last 30 days", `¥${paid30.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, `${history.filter((p) => new Date(p.createdAt).getTime() >= since).length} payouts`)}
+              {tile("Paid in the last 30 days", paid30, `${history.filter((p) => new Date(p.createdAt).getTime() >= since).length} payouts`)}
             </div>
           );
         })()}
@@ -9577,7 +9582,7 @@ function PayoutsPage({ onSessionExpired }) {
                     {history.map((p) => (
                       <tr key={p.id}>
                         <Td style={{ fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 8, background: C.navy, color: C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800 }}>{String(p.supplierName || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</span>{p.supplierName}</span></Td>
-                        <Td align="right" style={{ ...mono, fontWeight: 800 }}>{p.currencyCode === "CNY" ? "¥" : "$"}{p.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}{p.currencyCode === "CNY" ? "" : " USD"}</Td>
+                        <Td align="right" style={{ ...mono, fontWeight: 800 }}>{CUR_SYM[p.currencyCode] || "$"}{p.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}{p.currencyCode === "CNY" ? "" : " USD"}</Td>
                         <Td align="right" style={{ color: C.muted }}>{p.subOrderCount}</Td>
                         <Td style={{ color: C.muted }}>{new Date(p.createdAt).toLocaleDateString()}</Td>
                         <Td style={{ color: C.muted }}>{p.notes || "—"}</Td>

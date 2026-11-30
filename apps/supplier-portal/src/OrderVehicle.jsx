@@ -4,7 +4,7 @@ import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { API_BASE_URL } from "./auth";
 
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, isRtl } from "./i18n";
 // The PART and the CAR IT BELONGS TO, on the supplier's Orders page, so the supplier is sure which part to send to the hub: the part's main photo, an arrow, and the car (photo and details) the product is
 // listed for, IN FULL: brand, model, generation, year, engine, transmission and the VERSIONS the part is for ("All versions" when it is not narrowed). It never shows the buyer's car. `vehicle` is what
 // GET /supplier/me/orders gives each item:
@@ -164,7 +164,7 @@ function CellRow({ item }) {
     return (
       <div data-testid="ordercell-item" style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Photo url={vehicle.partPhotoUrl} width={32} height={32} label={t.part} Icon={Package} />
-        {muted(item.name ? `${item.name}${tx(lang, "\uff1a", ": ")}${t.fitsAnyItem}` : t.fitsAnyShort)}
+        {muted(item.name ? `${isRtl(lang) ? `\u2068${item.name}\u2069` : item.name}${tx(lang, "\uff1a", ": ")}${t.fitsAnyItem}` : t.fitsAnyShort)}
       </div>
     );
   }

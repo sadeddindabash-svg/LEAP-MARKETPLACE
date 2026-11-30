@@ -207,7 +207,7 @@ export function AccountMenu() {
           <span aria-hidden="true" style={{ position: "absolute", insetInlineEnd: -3, bottom: -3, width: 16, height: 16, borderRadius: "50%", background: "#fff", fontSize: 9, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 1px 3px rgba(0,0,0,0.3)" }}>📷</span>
         </span>
         <span style={{ textAlign: "start" }}>
-          <span style={{ ...font, display: "block", fontSize: 12.5, fontWeight: 700, color: "#fff" }}>{name}</span>
+          <span style={{ ...font, display: "block", fontSize: 12.5, fontWeight: 700, color: "#fff" }}><bdi>{name}</bdi></span>
           <span style={{ ...font, display: "block", fontSize: 10.5, color: C.onNavyMuted }}>{t.role} ▾</span>
         </span>
       </button>
@@ -215,7 +215,7 @@ export function AccountMenu() {
         <div role="menu" style={{ position: "absolute", insetInlineEnd: 0, top: 50, zIndex: 50, width: 250, background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", padding: "6px 0" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 14px 10px", borderBottom: "1px solid #EEF0F3" }}>
             {avatar(44)}
-            <div style={{ minWidth: 0 }}><div style={{ ...font, fontWeight: 800, fontSize: 13.5, color: C.ink }}>{name}</div><div style={{ ...font, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis" }}>{(currentUser && currentUser.email) || (profile && profile.contactEmail) || ""}</div></div>
+            <div style={{ minWidth: 0 }}><div style={{ ...font, fontWeight: 800, fontSize: 13.5, color: C.ink }}><bdi>{name}</bdi></div><div style={{ ...font, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis" }}>{(currentUser && currentUser.email) || (profile && profile.contactEmail) || ""}</div></div>
           </div>
           {item(`📷 ${L("更换标志 / 头像", "Change logo / photo")}`, () => setLogoOpen(true), null, "menu-logo")}
           {item(`⚙ ${L("公司设置", "Company settings")}`, () => onGoPage && onGoPage("settings"), null, "menu-settings")}

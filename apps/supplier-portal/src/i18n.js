@@ -74,6 +74,12 @@ export function trText(lang, en) {
   return fixMoneyText(d && typeof en === "string" && Object.prototype.hasOwnProperty.call(d, en) ? d[en] : en);
 }
 
+// A dictionary template filled with values, or null when the template is not in the dictionary (patch-lang-currency-fixes: server messages).
+export function trTemplate(lang, tpl, args) {
+  const d = DICTS[lang];
+  return d && Object.prototype.hasOwnProperty.call(d, tpl) ? fixMoneyText(fill(d[tpl], args)) : null;
+}
+
 // A function text (n) => `${n} orders`: called once with markers to find its English template, then translated with the real values.
 const MARK = (i) => `\u0001${i}\u0002`;
 export function templateOf(fn, n) {      // also used by the text-listing tool

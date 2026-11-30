@@ -5,6 +5,7 @@ import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
+import LangChips from "./components/LangChips";      // patch-lang-currency-fixes
 import SignUp from "./SignUp";      // patch-supplier-signup
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
@@ -112,9 +113,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
               {tx(lang, "供应商", "Supplier")}
             </span>
           </div>
-          <button type="button" onClick={toggle} style={{ border: `1px solid ${C.line}`, borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: C.muted }}>
-            {nextLangLabel(lang)}
-          </button>
+          <LangChips />
         </div>
         <div style={{ fontSize: 13, color: C.muted, marginBottom: 24 }}>{c.subtitle}</div>
 

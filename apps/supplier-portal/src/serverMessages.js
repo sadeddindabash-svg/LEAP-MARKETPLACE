@@ -1,7 +1,7 @@
 // Messages from the server (and the portal's own request errors) in the supplier's language. The server answers in English; when the
 // portal is in Chinese, a known message is shown in Chinese (its numbers and names kept), and any other message is shown as
 // "服务器提示：<the server's words>" so nothing is hidden. The language is set by the app (setApiLanguage) whenever the supplier switches it.
-import { trText, localeOf } from "./i18n";
+import { trText, trTemplate, localeOf } from "./i18n";
 let apiLanguage = "zh";
 export function setApiLanguage(lang) { apiLanguage = ["zh", "en", "tr", "ar"].includes(lang) ? lang : "zh"; }      // patch-i18n-2: any portal language
 
@@ -98,10 +98,102 @@ const RULES = [
   [/^Too many (.+) attempts|^Too many requests/i, () => "尝试次数过多，请稍后再试。"],
 ];
 
+// patch-lang-currency-fixes: the English form of each rule above ({0}, {1}… = its groups), used to translate the message into Turkish and Arabic.
+const EN_TEMPLATES = [
+  "Your session has expired. Please log in again.",
+  "Session expired or invalid",
+  "Login failed",
+  "Request failed ({0})",
+  "Upload failed ({0})",
+  "Failed to load {0} ({1})",
+  "Could not read this video file",
+  "Missing required field(s): {0}",
+  "{0} in {1} must be at least {2} characters (got {3})",
+  "{0} must be at most {1} characters (got {2})",
+  "{0} must be between {1} and {2} characters (got {3})",
+  "{0} must be a positive number",
+  "{0} must be a whole number of 0 or more",
+  "Exactly {0} product photos are required (got {1})",
+  "At most {0} product photos are allowed (got {1})",
+  "A product video is required",
+  "Image resolution too low ({0}x{1}). Shortest side must be at least {2}px.",
+  "Could not read image dimensions",
+  "Could not read video duration",
+  "Video is too long ({0}s). Must be {1} seconds or less.",
+  "No image file provided",
+  "No video file provided",
+  "\"{0}\" is not a valid value for the attribute \"{1}\"",
+  "A product can have at most {0} attributes",
+  "Attribute \"{0}\" was provided more than once",
+  "Each attribute needs both a name and a value",
+  "Cannot import more than {0} items in a single batch",
+  "Repeated in this file (same OE number as row {0}): skipped",
+  "You already have a product with this OE number for this car",
+  "This classification has no weight and size set by Leap",
+  "category and part are changed together: send both",
+  "part must be a real part belonging to the given category",
+  "part must be one of: {0}",
+  "category must be one of: {0}",
+  "position must be one of: {0}",
+  "Unknown category",
+  "Unknown fitment.generationId",
+  "fitment.year {0} is outside this generation's range ({1})",
+  "fitment.generationId and fitment.year are required",
+  "fitment is required",
+  "fitment.{0} does not belong to the given generation",
+  "fitment.versionIds has a version that does not belong to the given generation",
+  "fitment.versionIds can have at most {0} versions",
+  "fitment.versionIds must be a list of version ids",
+  "oemNumber, itemName, and a positive price are all required",
+  "currencyCode must be your account currency",
+  "Product not found",
+  "Draft product not found",
+  "Sub-order not found",
+  "Supplier not found",
+  "Provide at least one of: {0}",
+  "productIds is required and must be non-empty",
+  "adjustmentType must be 'percent' or 'flat'",
+  "adjustmentValue must be a real number",
+  "priceAdjustment must be valid",
+  "items must be a non-empty array",
+  "nameLanguage must be 'zh' or 'en'",
+  "names must be an array of at most {0} item names",
+  "status must be one of: pending, preparing, shipped",
+  "This sub-order has no inspection hub assigned yet",
+  "This request is no longer open for new listings",
+  "This item already has a listing or was marked unavailable",
+  "Only the Leap Supplier account can fulfil a part request",
+  "bankName, accountNumber, and accountHolderName are all required.",
+  "country is required",
+  "Please enter the company name.",
+  "Please choose the country.",
+  "Please enter a contact name.",
+  "Please enter a valid email address.",
+  "The password needs at least 12 characters.",
+  "Please accept the Supplier Agreement.",
+  "This email is already registered.",
+  "This code is not right. Please check it and try again.",
+  "This code has expired. Please ask for a new one.",
+  "Too many wrong codes. Please ask for a new code.",
+  "Please wait a minute before asking for a new code.",
+  "Please confirm your email first: enter the code we sent you.",
+  "Too many attempts. Please try again later.",
+];
+
 /** A message in the current language: the Chinese one when the portal is in Chinese, the server's words otherwise. */
 export function apiMessage(message) {
   if (!message) return message;
-  if (apiLanguage === "tr" || apiLanguage === "ar") return trText(apiLanguage, String(message));      // a known message translated, others in English
+  if (apiLanguage === "tr" || apiLanguage === "ar") {      // a known message translated (with its numbers and names), others in English
+    const text = String(message);
+    for (let i = 0; i < RULES.length; i++) {
+      const m = RULES[i][0].exec(text);
+      if (!m) continue;
+      const out = trTemplate(apiLanguage, EN_TEMPLATES[i], m.slice(1).map((a) => (a == null ? "" : trText(apiLanguage, a))));
+      if (out != null) return out;
+      break;
+    }
+    return trText(apiLanguage, text);
+  }
   if (apiLanguage !== "zh") return message;
   const text = String(message);
   if (/[㐀-鿿]/.test(text)) return text;               // already Chinese

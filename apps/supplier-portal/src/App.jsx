@@ -1451,7 +1451,7 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
     { header: "商品编号\nProduct ID", width: 16 }, { header: "照片\nPhoto", width: 10 },
     { header: "商品名称（中文）\nName (Chinese)", width: 30 }, { header: "英文名称\nName (English)", width: 32 },
     { header: "分类\nCategory", width: 14 }, { header: "部件类型\nClassification", width: 18 }, { header: "OE 编号\nOE number", width: 18 },
-    { header: "价格 (¥)\nPrice", width: 11 }, { header: "库存\nStock", width: 8 }, { header: "库存预警\nLow-stock alert", width: 11 },
+    { header: moneyCurrency() === "CNY" ? "价格 (¥)\nPrice" : `Price (${moneyCurrency()})`, width: 11 }, { header: "库存\nStock", width: 8 }, { header: "库存预警\nLow-stock alert", width: 11 },
     { header: "状态\nStatus", width: 14 }, { header: "拒绝原因\nRejection reasons", width: 24 }, { header: "拒绝说明\nRejection note", width: 28 },
     { header: "适配车型\nFits", width: 40 }, { header: "重量 kg\nWeight", width: 9 }, { header: "尺寸 cm\nSize (L×W×H)", width: 14 },
     ...Array.from({ length: maxPhotos }, (_, i) => ({ header: `照片${i + 1}\nPhoto ${i + 1}`, width: 10 })),
@@ -1508,11 +1508,14 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
 async function downloadBulkTemplate() {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Products');
-  sheet.addRow(BULK_TEMPLATE_HEADERS);
+  // patch-lang-currency-fixes: the price column names the supplier's own currency (the reader matches any header with "price" in it)
+  const cur = moneyCurrency();
+  const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
+  sheet.addRow(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS);
   const header = sheet.getRow(1);
   header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   header.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }; });
-  sheet.addRow(['34116792217', '前刹车盘 300mm', 200]);
+  sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200]);
   sheet.columns = [{ width: 20 }, { width: 36 }, { width: 14 }];
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   const buffer = await workbook.xlsx.writeBuffer();
@@ -3122,7 +3125,7 @@ function OrdersPage({ onOpen }) {
                   const amount = o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0);
                   return (
                     <tr key={o.subOrderId} onClick={() => onOpen(o)} style={{ cursor: "pointer", background: o.status === "pending" ? "#FFFBF0" : undefined }}>
-                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderInlineStart: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginInlineStart: 6 }}>{COUNTDOWN_TEXT[lang].times(o.timesSent)}</span>}</Td>
+                      <Td style={o.status === "pending" ? { boxShadow: `inset calc(4px * var(--leap-edge, 1)) 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderInlineStart: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginInlineStart: 6 }}>{COUNTDOWN_TEXT[lang].times(o.timesSent)}</span>}</Td>
                       <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</Td>
                       <Td style={{ minWidth: 300 }}><OrderVehicleCell items={o.items} /></Td>
                       <Td align="right" style={{ fontWeight: 800, color: C.navy }}>{cny(amount)}</Td>
@@ -4084,7 +4087,7 @@ function InfoRow({ icon: Icon, label, value }) {
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <Icon size={15} color={C.muted} />
       <span style={{ ...font, fontSize: 12, color: C.muted, width: 150, flexShrink: 0 }}>{label}</span>
-      <span style={{ ...font, fontSize: 13, fontWeight: 600, color: C.ink }}>{value}</span>
+      <span style={{ ...font, fontSize: 13, fontWeight: 600, color: C.ink }}><bdi>{value}</bdi></span>
     </div>
   );
 }
@@ -4418,7 +4421,7 @@ function PortalShell() {
           {menuMark && (
             <span aria-hidden="true" data-testid="menu-highlight" style={{
               position: "absolute", left: menuMark.x, right: 12, top: 0, height: menuMark.h, transform: `translateY(${menuMark.y}px)`, pointerEvents: "none",
-              background: MENU.activeBg, borderRadius: 8, boxShadow: `inset 4px 0 0 ${C.signal}`, transition: menuMark.anim ? `transform ${SLIDE_MS}ms ${SLIDE_EASE}` : "none",
+              background: MENU.activeBg, borderRadius: 8, boxShadow: `inset calc(4px * var(--leap-edge, 1)) 0 0 ${C.signal}`, transition: menuMark.anim ? `transform ${SLIDE_MS}ms ${SLIDE_EASE}` : "none",
             }}>
               <span className="leap-menu-curve top" />
               <span className="leap-menu-curve bottom" />
@@ -4432,7 +4435,7 @@ function PortalShell() {
               <button key={id} onClick={() => { setPage(id); setOpenOrder(null); }} className="leap-menu-item" aria-current={active ? "page" : undefined} aria-label={menuCollapsed ? (badge ? `${t.nav[id]} · ${badge.tip}` : t.nav[id]) : undefined} style={{
                 position: "relative", width: "100%", display: "flex", alignItems: "center", justifyContent: menuCollapsed ? "center" : "flex-start", gap: 12, height: 40,
                 padding: menuCollapsed ? 0 : "0 10px", margin: "1px 0", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "start",
-                background: active && !menuSlides ? MENU.activeBg : "transparent", boxShadow: active && !menuSlides ? `inset 4px 0 0 ${C.signal}` : "none", color: active ? MENU.activeText : MENU.text, transition: "color 200ms ease",
+                background: active && !menuSlides ? MENU.activeBg : "transparent", boxShadow: active && !menuSlides ? `inset calc(4px * var(--leap-edge, 1)) 0 0 ${C.signal}` : "none", color: active ? MENU.activeText : MENU.text, transition: "color 200ms ease",
               }}>
                 {/* the curved corners above and below the chosen item: it flows into the page (drawn by the sliding shape once it is in place) */}
                 {active && !menuSlides && <span aria-hidden="true" className="leap-menu-curve top" />}
@@ -4458,7 +4461,7 @@ function PortalShell() {
           </div>
         ) : (
           <div style={{ padding: "12px 16px 14px 24px", borderTop: `1px solid ${MENU.line}` }}>
-            <div style={{ ...font, fontSize: 12.5, color: MENU.strong, fontWeight: 700, marginBottom: 3 }}>{profile ? profile.name : ""}</div>
+            <div style={{ ...font, fontSize: 12.5, color: MENU.strong, fontWeight: 700, marginBottom: 3 }}><bdi>{profile ? profile.name : ""}</bdi></div>
             <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 10 }}>
               <BadgeCheck size={13} color={MENU.strong} />
               <span style={{ ...font, fontSize: 11, color: MENU.soft }}>
@@ -4529,7 +4532,7 @@ export default function LeapSupplierPortalApp() {
         link.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap";
         document.head.appendChild(link);
         const style = document.createElement("style"); style.id = "leap-arabic-css";
-        style.textContent = "html[dir=rtl] body, html[dir=rtl] body *{letter-spacing:0!important}html[dir=rtl] body{font-family:'Manrope','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}";
+        style.textContent = "html[dir=rtl]{--leap-edge:-1}html[dir=rtl] body, html[dir=rtl] body *{letter-spacing:0!important}html[dir=rtl] body{font-family:'Manrope','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}";
         document.head.appendChild(style);
       }
     } catch { /* no document */ }
