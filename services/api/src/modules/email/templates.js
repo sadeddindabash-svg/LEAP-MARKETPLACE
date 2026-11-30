@@ -21,22 +21,38 @@ const BRAND = {
  * The shared branded shell. A buyer email is built from one or more SECTIONS (one per language): English only, Arabic only (right to left), or
  * BOTH one after the other when we do not know the person's language (a guest checkout).
  */
+// patch-email-theme (design C): the email sits on a navy page as a white card with a gold edge down the reading side; at the top the Leap
+// circle logo with "Leap Auto Parts" on the left, or, in an Arabic email, with "ليب لقطع السيارات" on the right; gold buttons with navy text;
+// a short line under the card. The logo is loaded from this API (GET /email-assets/leap-logo.png, modules/email/logo.js): mail programs do
+// not show pictures carried inside the email itself.
+const THEME = { page: '#0B3146', card: '#FFFFFF', edge: '#F9B317', name: '#0B3146', heading: '#0B3146', ink: '#14171C', cta: '#F9B317', ctaInk: '#0B3146', footInk: '#9FB4C3' };
+function logoUrl() {
+  try { return `${require('../../config/publicUrl').publicBaseUrl()}/email-assets/leap-logo.png`; } catch { return '/email-assets/leap-logo.png'; }
+}
 function shell(innerHtml, { lang = 'en' } = {}) {
-  const htmlAttrs = lang === 'ar' ? 'lang="ar" dir="rtl"' : 'lang="en"';
+  const rtl = lang === 'ar';
+  const side = rtl ? 'right' : 'left';
+  const htmlAttrs = rtl ? 'lang="ar" dir="rtl"' : 'lang="en"';
+  const logo = `<img src="${logoUrl()}" width="52" height="52" alt="Leap" style="display:block;width:52px;height:52px;border:0;border-radius:50%;">`;
+  const name = `<div style="font-size:19px;font-weight:800;color:${THEME.name};white-space:nowrap;">${rtl ? 'ليب لقطع السيارات' : 'Leap Auto Parts'}</div>`;
+  const cells = rtl
+    ? `<td style="vertical-align:middle;text-align:right;padding-right:12px;">${name}</td><td width="52" style="vertical-align:middle;">${logo}</td>`
+    : `<td width="52" style="vertical-align:middle;">${logo}</td><td style="vertical-align:middle;text-align:left;padding-left:12px;">${name}</td>`;
+  const footText = rtl ? 'ليب لقطع السيارات · قطع حقيقية من موردين موثّقين' : 'Leap Auto Parts · real parts from verified suppliers';
   return `
 <!DOCTYPE html>
 <html ${htmlAttrs}>
-<body style="margin:0; padding:0; background-color:${BRAND.chalk}; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${BRAND.chalk}; padding: 32px 16px;">
+<body style="margin:0; padding:0; background-color:${THEME.page}; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${THEME.page}; padding: 32px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" style="max-width: 480px; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid ${BRAND.line};">
-          <tr>
-            <td style="padding: 32px 32px 8px 32px;">
-              <div style="font-size: 20px; font-weight: 800; color: ${BRAND.ink};">Leap Auto Parts</div>
-            </td>
-          </tr>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 520px; background-color: ${THEME.card}; border-radius: 14px; overflow: hidden; border: 1px solid ${THEME.page}; border-${side}: 5px solid ${THEME.edge};">
+          <tr><td dir="ltr" style="background-color:${THEME.card}; padding: 22px 32px 12px 32px;"><table role="presentation" cellpadding="0" cellspacing="0" align="${side}"><tr>${cells}</tr></table></td></tr>
+          <tr><td style="padding: 12px 0 0 0;"></td></tr>
           ${innerHtml}
+        </table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 520px;">
+          <tr><td style="padding: 16px 8px 0 8px; font-size: 12px; color: ${THEME.footInk}; text-align: center;">${footText}</td></tr>
         </table>
       </td>
     </tr>
@@ -50,14 +66,14 @@ function section({ heading, bodyHtml, ctaUrl, ctaLabel, footerHtml, dir = 'ltr' 
   return `
           <tr>
             <td dir="${dir}" style="padding: 8px 32px 0 32px; text-align: ${align};">
-              <div style="font-size: 16px; font-weight: 700; color: ${BRAND.ink}; margin-bottom: 12px;">${heading}</div>
-              <div style="font-size: 14px; color: ${BRAND.ink}; line-height: 1.6;">${bodyHtml}</div>
+              <div style="font-size: 18px; font-weight: 800; color: ${THEME.heading}; margin-bottom: 12px;">${heading}</div>
+              <div style="font-size: 14.5px; color: ${THEME.ink}; line-height: 1.6;">${bodyHtml}</div>
             </td>
           </tr>
           ${ctaUrl ? `
           <tr>
             <td dir="${dir}" style="padding: 24px 32px; text-align: ${align};">
-              <a href="${ctaUrl}" style="display: inline-block; background-color: ${BRAND.signal}; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 24px; border-radius: 8px;">
+              <a href="${ctaUrl}" style="display: inline-block; background-color: ${THEME.cta}; color: ${THEME.ctaInk}; text-decoration: none; font-size: 14.5px; font-weight: 800; padding: 13px 26px; border-radius: 10px;">
                 ${ctaLabel}
               </a>
             </td>

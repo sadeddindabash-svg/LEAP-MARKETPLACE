@@ -485,12 +485,12 @@ const RESET_TOKEN_EXPIRY_MINUTES = 60;
 // and the email in Chinese and English. Everyone else keeps the page above and the email in their own language.
 const supplierPortalUrl = () => (process.env.SUPPLIER_PORTAL_URL || 'https://supplier.leapautoparts.com').replace(/\/+$/, '');
 function supplierResetEmail(resetUrl, minutes) {
+  // patch-email-theme: in the same design as every other email (Chinese first, then English)
+  const { shell, section } = require('../email/templates');
   const subject = '重置您的 Leap 供应商密码 · Reset your Leap supplier password';
-  const button = (label) => `<a href="${resetUrl}" style="display:inline-block;background:#f9b317;color:#0b3146;font-weight:bold;border-radius:8px;padding:10px 18px;text-decoration:none">${label}</a>`;
-  const html = `<div style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:15px;line-height:1.6;color:#14171c">`
-    + `<p><b>重置密码</b><br>点击下面的按钮设置新密码。链接 ${minutes} 分钟内有效，只能使用一次。</p><p>${button('设置新密码')}</p>`
-    + `<p><b>Reset your password</b><br>Click the button to choose a new password. The link works for ${minutes} minutes, once.</p><p>${button('Set a new password')}</p>`
-    + `<p style="color:#6b7280;font-size:13px">如果不是您本人操作，请忽略此邮件，您的密码不会改变。<br>If you did not ask for this, ignore this email; your password stays the same.</p></div>`;
+  const zh = section({ heading: '重置密码', bodyHtml: `点击下面的按钮设置新密码。链接 ${minutes} 分钟内有效，只能使用一次。<br><br><span style="color:#6B7280;font-size:13px">如果不是您本人操作，请忽略此邮件，您的密码不会改变。</span>`, ctaUrl: resetUrl, ctaLabel: '设置新密码' });
+  const en = section({ heading: 'Reset your password', bodyHtml: `Click the button to choose a new password. The link works for ${minutes} minutes, once.<br><br><span style="color:#6B7280;font-size:13px">If you did not ask for this, ignore this email; your password stays the same.</span>`, ctaUrl: resetUrl, ctaLabel: 'Set a new password' });
+  const html = shell(`${zh}<tr><td style="padding: 8px 32px;"><div style="border-top: 1px solid #E4E6EA;"></div></td></tr>${en}`);
   const text = `重置密码 / Reset your password\n\n${resetUrl}\n\n链接 ${minutes} 分钟内有效，只能使用一次。The link works for ${minutes} minutes, once.\n`
     + '如果不是您本人操作，请忽略此邮件。If you did not ask for this, ignore this email.';
   return { subject, html, text };

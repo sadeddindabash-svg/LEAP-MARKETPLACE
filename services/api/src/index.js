@@ -175,6 +175,7 @@ app.use('/proof', deliveryProofApi);
 app.use('/p', deliveryProofPage);
 app.use('/h', require('./modules/hubCode/page')); // the supplier label's QR, scanned by anyone but the hub: "not the delivery label"
 app.use('/reset-password', resetPageRoutes); // the page the password reset email's button opens
+app.get('/email-assets/leap-logo.png', require('./modules/email/logo').send);      // patch-email-theme: the logo at the top of every email
 
 // patch-price-country: which country the prices are shown for (the signed-in buyer's default address, else where the visitor is, else the fallback).
 // The storefront asks once a visit and keeps the answer in its leap_country cookie, so the pages it builds show the same prices as the cart.
