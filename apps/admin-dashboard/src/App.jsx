@@ -10308,6 +10308,7 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [filter, setFilter] = useState("needs");
+  const [query, setQuery] = useState("");      // patch-returns-navy: search by case, order, buyer, supplier or part
 
   useEffect(() => {
     fetchReturnCases(getStoredToken())
@@ -10320,93 +10321,143 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
   }, [onSessionExpired]);
   useAutoRefresh(() => fetchReturnCases(getStoredToken()).then(setIfChanged(setCases)), { enabled: loadState === "ready" });
 
+  // patch-returns-navy (mockup A): two more lists, opened from the number cards
+  const FILTERS = { ...RETURN_FILTERS, awaiting: (c) => c.status === "awaiting", refund: returnRefundOpen };
   const overdue = cases.filter((c) => c.overdue);
-  const shown = cases.filter(RETURN_FILTERS[filter]).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)));
-  const count = (k) => cases.filter(RETURN_FILTERS[k]).length;
+  const q = query.trim().toLowerCase();
+  const found = (c) => !q || [c.id, c.orderId, c.buyerEmail, c.guestEmail, c.supplierName, c.items].some((v) => String(v || "").toLowerCase().includes(q));
+  const shown = cases.filter(FILTERS[filter]).filter(found).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)));
+  const count = (k) => cases.filter(FILTERS[k]).length;
+  const refundOpen = cases.filter(returnRefundOpen);
+  const refundSum = refundOpen.reduce((s, c) => s + Number(c.refundAmount || 0), 0);
+  const now = new Date();
+  const doneMonth = cases.filter((c) => FILTERS.done(c) && c.updatedAt && new Date(c.updatedAt).getMonth() === now.getMonth() && new Date(c.updatedAt).getFullYear() === now.getFullYear()).length;
+  const ago = (t) => {
+    const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+    return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  const kpis = [
+    { id: "needs", label: "Needs you", value: count("needs"), note: overdue.length ? `${overdue.length} waited 48h+` : "nothing overdue", hot: overdue.length > 0 },
+    { id: "awaiting", label: "Awaiting reply", value: count("awaiting"), note: "new, not answered yet", hot: false },
+    { id: "part", label: "Part coming back", value: count("part"), note: "on its way back", hot: false },
+    { id: "refund", label: "Refunds to send", value: refundOpen.length, note: refundOpen.length ? `${returnMoney(refundSum)} in total` : "all sent", hot: refundOpen.length > 0 },
+    { id: "done", label: "Done this month", value: doneMonth, note: "completed or rejected", hot: false },
+  ];
+  const tabs = [["needs", "Needs you"], ["part", "Waiting for the part"], ["done", "Done"], ["all", "All"]];
+  const th = (label, align = "left") => <th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: align, padding: "8px 12px", whiteSpace: "nowrap" }}>{label}</th>;
+  const tag = (text, fg, bg, title) => <span title={title} style={{ ...body, fontSize: 10.5, fontWeight: 800, color: fg, background: bg, borderRadius: 999, padding: "2px 7px", whiteSpace: "nowrap" }}>{text}</span>;
+  const ell = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
   return (
     <div>
       <TopBar title="Returns & disputes" subtitle={loadState === "ready" ? `${cases.length} cases · ${count("needs")} need you` : "Loading…"} />
-      <div style={{ padding: "18px 24px 0", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <FilterButtons label="Filter returns" activeId={filter} onSelect={setFilter} items={[
-          { id: "needs", label: "Needs you", count: count("needs"), alert: overdue.length > 0 },
-          { id: "part", label: "Waiting for the part", count: count("part"), tone: "amber" },
-          { id: "done", label: "Done", count: count("done"), tone: "green" },
-          { id: "all", label: "All", count: cases.length },
-        ]} />
-        <button
-          disabled={cases.length === 0}
-          onClick={() => exportToExcel({
-            filename: `returns-${new Date().toISOString().slice(0, 10)}`,
-            sheetName: "Returns",
-            columns: [
-              { header: "Case", key: "id", width: 14 },
-              { header: "Order", key: "orderId", width: 16 },
-              { header: "Buyer", key: "buyer", width: 30 },
-              { header: "Supplier", key: "supplier", width: 24 },
-              { header: "Parts", key: "items", width: 34 },
-              { header: "Reason", key: "reason", width: 30 },
-              { header: "Status", key: "status", width: 16 },
-              { header: "Refund", key: "refund", width: 22 },
-              { header: "Updated", key: "updatedAt", width: 16 },
-            ],
-            rows: cases.map((c) => ({
-              id: c.id, orderId: c.orderId, buyer: c.buyerEmail || c.guestEmail || "—", supplier: c.supplierName || "", items: c.items || "",
-              reason: returnReasonText(c), status: getReturnStatusMeta(c.status).label,
-              refund: c.refundAmount ? `${returnMoney(c.refundAmount)} · ${(RETURN_REFUND_META[c.refundStatus] || { label: "" }).label}` : "",
-              updatedAt: new Date(c.updatedAt).toLocaleDateString(),
-            })),
+      {loadState === "ready" && (
+        <div data-testid="returns-kpis" style={{ padding: "12px 20px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
+          {kpis.map((k) => (
+            <button key={k.id} type="button" aria-pressed={filter === k.id} onClick={() => setFilter(k.id)} data-testid={`returns-kpi-${k.id}`}
+              style={{ ...body, textAlign: "left", minWidth: 0, cursor: "pointer", border: "none", borderRadius: 12, padding: "9px 12px", color: "#fff",
+                background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: filter === k.id ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal, ...ell }}>{k.label}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2, minWidth: 0 }}>
+                <span style={{ ...mono, fontSize: 20, fontWeight: 700, color: k.hot ? "#FF8A7A" : "#fff" }}>{k.value}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted, ...ell }}>{k.note}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div role="group" aria-label="Filter returns" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {tabs.map(([id, label]) => {
+            const active = filter === id; const n = count(id); const red = id === "needs" && overdue.length > 0;
+            return (
+              <button key={id} type="button" aria-pressed={active} onClick={() => setFilter(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{n}</span>
+              </button>
+            );
           })}
-          style={{ ...toolbarButtonStyle(cases.length === 0), marginLeft: "auto" }}
-        >
-          <Download size={13} /> Export
-        </button>
+        </div>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Search case, order, buyer…" aria-label="Search returns"
+            style={{ ...body, height: 32, width: 270, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, outline: "none" }} />
+          <button
+            disabled={cases.length === 0}
+            onClick={() => exportToExcel({
+              filename: `returns-${new Date().toISOString().slice(0, 10)}`,
+              sheetName: "Returns",
+              columns: [
+                { header: "Case", key: "id", width: 14 },
+                { header: "Order", key: "orderId", width: 16 },
+                { header: "Buyer", key: "buyer", width: 30 },
+                { header: "Supplier", key: "supplier", width: 24 },
+                { header: "Parts", key: "items", width: 34 },
+                { header: "Reason", key: "reason", width: 30 },
+                { header: "Status", key: "status", width: 16 },
+                { header: "Refund", key: "refund", width: 22 },
+                { header: "Updated", key: "updatedAt", width: 16 },
+              ],
+              rows: cases.map((c) => ({
+                id: c.id, orderId: c.orderId, buyer: c.buyerEmail || c.guestEmail || "—", supplier: c.supplierName || "", items: c.items || "",
+                reason: returnReasonText(c), status: getReturnStatusMeta(c.status).label,
+                refund: c.refundAmount ? `${returnMoney(c.refundAmount)} · ${(RETURN_REFUND_META[c.refundStatus] || { label: "" }).label}` : "",
+                updatedAt: new Date(c.updatedAt).toLocaleDateString(),
+              })),
+            })}
+            style={{ ...toolbarButtonStyle(cases.length === 0), height: 32, flexShrink: 0, background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)" }}
+          >
+            <Download size={13} /> Export
+          </button>
+        </span>
       </div>
-      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-        {overdue.length > 0 && (
-          <div role="alert" style={{ ...body, display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 12, background: C.redBg, border: `1px solid ${C.red}`, color: C.redInk, fontSize: 13 }}>
-            <Clock size={16} />
-            <span style={{ flex: 1 }}><b>{overdue.length} {overdue.length === 1 ? "return has" : "returns have"} waited more than 48 hours</b> for your answer.</span>
-            {overdue.length === 1 && <button type="button" onClick={() => onOpenCase(overdue[0].id)} style={{ ...body, height: 32, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.red}`, background: "#fff", color: C.redInk, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Open {overdue[0].id}</button>}
-          </div>
-        )}
+      <div style={{ padding: "12px 20px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading return cases…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load return cases: {errorMessage}</div></Card>}
         {loadState === "ready" && (
-          <Card>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><Th>Case</Th><Th>Order</Th><Th>Buyer</Th><Th>Part</Th><Th>Reason</Th><Th>Status</Th><Th>Refund</Th><Th>Updated</Th></tr></thead>
+          <Card style={{ minWidth: 0, overflow: "hidden" }}>
+            <table data-testid="returns-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+              <colgroup><col style={{ width: 150 }} /><col style={{ width: "26%" }} /><col style={{ width: "22%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /><col style={{ width: 86 }} /><col /></colgroup>
+              <thead><tr>{th("Case")}{th("Part · supplier → buyer")}{th("Reason")}{th("Status")}{th("Refund")}{th("Updated")}{th("")}</tr></thead>
               <tbody>
                 {shown.length === 0 && (
-                  <tr><td colSpan={8} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{filter === "needs" ? "Nothing waits for you." : "No return cases here."}</td></tr>
+                  <tr><td colSpan={7} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{q ? "No case matches your search." : filter === "needs" ? "Nothing waits for you." : "No return cases here."}</td></tr>
                 )}
                 {shown.map((c) => {
                   const meta = getReturnStatusMeta(c.status);
                   const refund = RETURN_REFUND_META[c.refundStatus];
+                  const who = [c.unreadHub ? "hub" : "", c.unreadSupplier ? "supplier" : "", c.unreadBuyer ? "buyer" : ""].filter(Boolean);
                   return (
-                    <tr key={c.id} onClick={() => onOpenCase(c.id)} style={{ cursor: "pointer" }}>
+                    <tr key={c.id} onClick={() => onOpenCase(c.id)} style={{ cursor: "pointer", background: c.overdue ? "#FFF6F4" : undefined }}>
                       <Td>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           <PlateChip small>{c.id}</PlateChip>
-                          {(c.unreadSupplier > 0 || c.unreadBuyer > 0 || c.unreadHub > 0) && (() => {
-                            const who = [c.unreadHub ? "hub" : "", c.unreadSupplier ? "supplier" : "", c.unreadBuyer ? "buyer" : ""].filter(Boolean);
-                            return <span title={`${c.unreadHub + c.unreadSupplier + c.unreadBuyer} new`} style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.onSignal, background: C.signal, borderRadius: 999, padding: "2px 7px", whiteSpace: "nowrap" }}>New message{who.length > 1 ? "s" : ""} · {who.join(" + ")}</span>;
-                          })()}
-                          {c.source === "hub" && <span title="The hub found this problem at inspection" style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.torqueInk, background: C.torqueBg, borderRadius: 999, padding: "2px 7px", whiteSpace: "nowrap" }}>From the hub</span>}
-                          {c.overdue && <span title="Waiting more than 48 hours" style={{ ...body, fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 999, padding: "2px 7px" }}>48h+</span>}
+                          {c.overdue && tag("48h+", "#fff", C.red, "Waiting more than 48 hours")}
                         </span>
+                        <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3, ...ell }}>order {c.orderId}</div>
                       </Td>
-                      <Td><PlateChip small>{c.orderId}</PlateChip></Td>
-                      <Td>{c.buyerEmail || c.guestEmail || "—"}</Td>
-                      <Td style={{ maxWidth: 240 }}><div style={{ fontWeight: 600 }}>{c.items || "—"}</div><div style={{ fontSize: 12, color: C.muted }}>{c.supplierName}</div></Td>
-                      <Td style={{ maxWidth: 220 }}>{returnReasonText(c)}</Td>
-                      <Td>
+                      <Td style={{ minWidth: 0 }}>
+                        <div style={{ ...body, fontSize: 12.5, fontWeight: 700, ...ell }}>{c.items || "—"}</div>
+                        <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 2, ...ell }}>{c.supplierName || "—"} → {c.buyerEmail || c.guestEmail || "—"}</div>
+                      </Td>
+                      <Td style={{ minWidth: 0 }}>
+                        <div style={{ ...body, fontSize: 12.5, ...ell }}>{returnReasonText(c) || "—"}</div>
+                        {(who.length > 0 || c.source === "hub") && (
+                          <div style={{ display: "flex", gap: 4, marginTop: 3, overflow: "hidden" }}>
+                            {who.length > 0 && tag(`New message${who.length > 1 ? "s" : ""} · ${who.join(" + ")}`, C.onSignal, C.signal, `${(c.unreadHub || 0) + (c.unreadSupplier || 0) + (c.unreadBuyer || 0)} new`)}
+                            {c.source === "hub" && tag("From the hub", C.torqueInk, C.torqueBg, "The hub found this problem at inspection")}
+                          </div>
+                        )}
+                      </Td>
+                      <Td style={{ overflow: "hidden" }}>
                         <Badge label={meta.label} color={meta.color} bg={meta.bg} />
-                        {returnWaitingPart(c) && <div style={{ ...body, fontSize: 11.5, color: C.amberInk, marginTop: 4 }}>Part on its way back</div>}
-                        {c.supplierAnswer && ["awaiting", "in_progress"].includes(c.status) && <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: c.supplierAnswer === "accept" ? C.gaugeInk : C.redInk, marginTop: 4 }}>{c.supplierAnswer === "accept" ? "Supplier accepts" : "Supplier does not accept"}</div>}
+                        {returnWaitingPart(c) && <div style={{ ...body, fontSize: 11.5, color: C.amberInk, marginTop: 3, ...ell }}>Part on its way back</div>}
+                        {c.supplierAnswer && ["awaiting", "in_progress"].includes(c.status) && <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: c.supplierAnswer === "accept" ? C.gaugeInk : C.redInk, marginTop: 3, ...ell }}>{c.supplierAnswer === "accept" ? "Supplier accepts" : "Supplier does not accept"}</div>}
                       </Td>
-                      <Td>{c.refundAmount > 0 && refund ? <><div style={{ ...mono, fontSize: 12.5, fontWeight: 700 }}>{returnMoney(c.refundAmount)}</div><Badge label={refund.label} color={refund.color} bg={refund.bg} /></> : <span style={{ color: C.muted }}>—</span>}</Td>
-                      <Td style={{ color: C.muted, whiteSpace: "nowrap" }}>{new Date(c.updatedAt).toLocaleString()}</Td>
+                      <Td style={{ overflow: "hidden" }}>{c.refundAmount > 0 && refund ? <><div style={{ ...mono, fontSize: 12.5, fontWeight: 700 }}>{returnMoney(c.refundAmount)}</div><div style={{ marginTop: 2, ...ell }}><Badge label={refund.label} color={refund.color} bg={refund.bg} /></div></> : <span style={{ color: C.muted }}>—</span>}</Td>
+                      <Td style={{ color: C.muted, whiteSpace: "nowrap", fontSize: 12 }}><span title={new Date(c.updatedAt).toLocaleString()}>{ago(c.updatedAt)}</span></Td>
+                      <Td align="right" style={{ padding: "8px 10px 8px 0" }}><ChevronRight size={15} color={C.muted} /></Td>
                     </tr>
                   );
                 })}
