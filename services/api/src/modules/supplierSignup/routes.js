@@ -5,12 +5,19 @@ const db = require('../../../db/pool');
 const { normalizeEmail } = require('../auth/emailAddress');
 const { sendTransactionalEmail } = require('../email/client');
 const { logSecurityEvent } = require('../security/log');
+const { signupCodeEmail } = require('../email/supplierEmails');      // patch-supplier-emails: the code email in the supplier's language
+const { pausedCurrencies, isCountryPaused, COUNTRY_CURRENCY } = require('../shared/supplierSignupOpen');
+const { currencyForCountry } = require('../shared/supplierCurrency');
+const LANGS = ['zh', 'en', 'tr', 'ar'];
+const langOf = (v) => (LANGS.includes(v) ? v : 'en');
 
 /**
  * Supplier self sign-up (patch-supplier-signup, migration 160). Mounted at /supplier-signup.
  *   POST /         { companyName, country, contactName, email, phone?, password, agree, lang? } -> account made, a 6-digit code emailed
  *   POST /verify   { email, code }  -> email confirmed; the supplier then signs in as usual (and sets up two-step sign-in)
  *   POST /resend   { email }        -> a new code (at most one a minute)
+ *   GET  /open                      -> { paused: ['TRY'], countryCurrency } which countries cannot sign up yet (patch-supplier-emails)
+ *   POST /         { waitlist: true, companyName, country, email, lang } -> a paused country's supplier joins the waiting list
  * A new supplier is 'pending': it can fill in its details and prepare products, but no product can go live before Leap approves it
  * (catalog moderation refuses it, see catalog/routes.js). Sign-ups are limited per address (middleware/rateLimit.js).
  * Until the email is confirmed the account cannot sign in; signing up again with the same unconfirmed email replaces it.
@@ -30,7 +37,7 @@ function readForm(body) {
   const form = {
     companyName: clean(b.companyName, 120), country: clean(b.country, 60), contactName: clean(b.contactName, 80),
     email: normalizeEmail(b.email), phone: clean(b.phone, 40), password: typeof b.password === 'string' ? b.password : '', agree: b.agree === true,
-    lang: b.lang === 'zh' ? 'zh' : 'en',
+    lang: langOf(b.lang),      // patch-supplier-emails: zh / en / tr / ar
   };
   if (form.companyName.length < 2) throw new SignupError('Please enter the company name.', 'company_name_required');
   if (!form.country) throw new SignupError('Please choose the country.', 'country_required');
@@ -47,19 +54,39 @@ async function sendCode(user, email, lang) {
     `INSERT INTO email_codes (user_id, code_hash, expires_at, attempts, sent_at, lang) VALUES ($1, $2, now() + make_interval(mins => $3), 0, now(), $4)
      ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, sent_at = now(), lang = EXCLUDED.lang`,
     [user, hashCode(code), CODE_MINUTES, lang]);
-  const zh = `您的 Leap 供应商注册验证码是 <b style="font-size:22px;letter-spacing:3px">${code}</b>，${CODE_MINUTES} 分钟内有效。如果不是您本人操作，请忽略此邮件。`;
-  const en = `Your Leap supplier sign-up code is <b style="font-size:22px;letter-spacing:3px">${code}</b>. It is valid for ${CODE_MINUTES} minutes. If you did not sign up, ignore this email.`;
-  const parts = lang === 'zh' ? [zh, en] : [en, zh];
-  await sendTransactionalEmail({
-    to: email, subject: lang === 'zh' ? `Leap 供应商验证码 ${code} · Your code` : `Your Leap supplier code ${code} · 验证码`,
-    html: `<div style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:15px;line-height:1.6;color:#14171c">${parts.map((p) => `<p>${p}</p>`).join('<hr style="border:none;border-top:1px solid #e4e6ea">')}</div>`,
-    text: `${lang === 'zh' ? '验证码' : 'Code'}: ${code} (${CODE_MINUTES} min)`, fallbackLogLabel: 'supplier-signup-code',
-  });
+  const mail = signupCodeEmail({ lang: langOf(lang), code, minutes: CODE_MINUTES });
+  await sendTransactionalEmail({ to: email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-signup-code' });
 }
+
+// patch-supplier-emails: a supplier from a country whose currency is paused leaves their email; the same answer whatever happens next.
+async function joinWaitlist(body) {
+  const b = body || {};
+  const item = { companyName: clean(b.companyName, 120), country: clean(b.country, 60), email: normalizeEmail(b.email), lang: langOf(b.lang) };
+  if (item.companyName.length < 2) throw new SignupError('Please enter the company name.', 'company_name_required');
+  if (!item.country) throw new SignupError('Please choose the country.', 'country_required');
+  if (!item.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(item.email)) throw new SignupError('Please enter a valid email address.', 'email_invalid');
+  const currency = currencyForCountry(item.country);
+  if (!(await pausedCurrencies()).includes(currency)) throw new SignupError('Sign-ups from this country are open: please create your account.', 'signups_open');
+  await db.query(
+    `INSERT INTO supplier_signup_waitlist (company_name, email, country, currency_code, lang) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (lower(email), currency_code) DO UPDATE SET company_name = EXCLUDED.company_name, country = EXCLUDED.country, lang = EXCLUDED.lang, notified_at = NULL`,
+    [item.companyName, item.email, item.country, currency, item.lang]);
+  return item;
+}
+
+router.get('/open', async (req, res, next) => {
+  try { return res.json({ paused: await pausedCurrencies(), countryCurrency: COUNTRY_CURRENCY }); } catch (err) { return next(err); }
+});
 
 router.post('/', async (req, res, next) => {
   try {
+    if (req.body && req.body.waitlist === true) {      // patch-supplier-emails: the waiting list (same address limit as a sign-up)
+      const item = await joinWaitlist(req.body);
+      logSecurityEvent(req, 'supplier_waitlist', { email: item.email, repeatable: true });
+      return res.status(201).json({ ok: true, waitlisted: true });
+    }
     const form = readForm(req.body);
+    if (await isCountryPaused(form.country)) throw new SignupError('Leap is not accepting suppliers from this country yet.', 'signups_paused', 403);
     const { rows: [existing] } = await db.query('SELECT id, role, supplier_id, email_verified_at FROM users WHERE lower(email) = $1', [form.email]);
     if (existing && (existing.role !== 'supplier' || existing.email_verified_at)) {
       // Never says which: an address already in use (any kind of account) gets the same answer as a confirmed supplier.
@@ -73,16 +100,16 @@ router.post('/', async (req, res, next) => {
       if (existing) {
         // the same email signed up before but never confirmed it: the new details replace the old ones
         userId = existing.id;
-        await client.query(`UPDATE suppliers SET name = $2, country = $3, contact_name = $4, contact_phone = $5, contact_email = $6, agreement_accepted_at = now(), agreement_version = $7 WHERE id = $1`,
-          [existing.supplier_id, form.companyName, form.country, form.contactName, form.phone || null, form.email, AGREEMENT_VERSION]);
+        await client.query(`UPDATE suppliers SET name = $2, country = $3, contact_name = $4, contact_phone = $5, contact_email = $6, agreement_accepted_at = now(), agreement_version = $7, portal_language = $8 WHERE id = $1`,
+          [existing.supplier_id, form.companyName, form.country, form.contactName, form.phone || null, form.email, AGREEMENT_VERSION, form.lang]);
         await client.query('UPDATE users SET name = $2, password_hash = $3 WHERE id = $1', [userId, form.contactName, hash]);
       } else {
         const supplierId = `sup_${crypto.randomBytes(8).toString('hex')}`;
         userId = `u_${crypto.randomBytes(12).toString('hex')}`;
         await client.query(
-          `INSERT INTO suppliers (id, name, country, contact_email, contact_name, contact_phone, verification_status, signup_source, agreement_accepted_at, agreement_version)
-           VALUES ($1, $2, $3, $4, $5, $6, 'pending', 'self', now(), $7)`,
-          [supplierId, form.companyName, form.country, form.email, form.contactName, form.phone || null, AGREEMENT_VERSION]);
+          `INSERT INTO suppliers (id, name, country, contact_email, contact_name, contact_phone, verification_status, signup_source, agreement_accepted_at, agreement_version, portal_language)
+           VALUES ($1, $2, $3, $4, $5, $6, 'pending', 'self', now(), $7, $8)`,
+          [supplierId, form.companyName, form.country, form.email, form.contactName, form.phone || null, AGREEMENT_VERSION, form.lang]);      // patch-supplier-emails: the language they signed up in
         await client.query(`INSERT INTO users (id, email, name, role, supplier_id, password_hash) VALUES ($1, $2, $3, 'supplier', $4, $5)`,
           [userId, form.email, form.contactName, supplierId, hash]);
       }
@@ -136,7 +163,7 @@ router.post('/resend', async (req, res, next) => {
     // The same answer whether or not the address exists (it never tells who has an account).
     if (u && !u.email_verified_at) {
       if (u.sent_at && Date.now() - new Date(u.sent_at).getTime() < 60 * 1000) return res.status(429).json({ error: 'Please wait a minute before asking for a new code.', code: 'code_wait' });
-      await sendCode(u.id, u.email, u.lang === 'zh' ? 'zh' : 'en');
+      await sendCode(u.id, u.email, langOf(u.lang));
     }
     return res.json({ ok: true });
   } catch (err) { return next(err); }

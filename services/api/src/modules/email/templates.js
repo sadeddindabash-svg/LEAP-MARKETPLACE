@@ -227,4 +227,4 @@ function supplierRejectedEmail({ supplierName }) {
   return { html, text };
 }
 
-module.exports = { escapeHtml: h, passwordResetEmail, orderConfirmationEmail, shippingNotificationEmail, deliveryNotificationEmail, payoutConfirmationEmail, welcomeEmail, supplierVerifiedEmail, supplierRejectedEmail, wrapEmailBody };
+module.exports = { shell, section, escapeHtml: h, passwordResetEmail, orderConfirmationEmail, shippingNotificationEmail, deliveryNotificationEmail, payoutConfirmationEmail, welcomeEmail, supplierVerifiedEmail, supplierRejectedEmail, wrapEmailBody };

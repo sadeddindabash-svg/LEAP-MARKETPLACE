@@ -19,6 +19,7 @@ export function savedLang() {
   return null;
 }
 export function startLang() {
+  try { const q = new URLSearchParams(window.location.search).get("lang"); if (ENABLED_LANGS.includes(q)) return q; } catch { /* no address */ }      // patch-supplier-emails: ?lang= from an email link
   const saved = savedLang();
   if (saved) return saved;
   try { const b = String(navigator.language || "").slice(0, 2).toLowerCase(); if (ENABLED_LANGS.includes(b) && b !== "en") return b; } catch { /* no browser info */ }

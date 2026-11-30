@@ -908,4 +908,10 @@ export default {
   "Please wait a minute before asking for a new code.": "Yeni bir kod istemeden önce lütfen bir dakika bekleyin.",
   "Please confirm your email first: enter the code we sent you.": "Lütfen önce e-postanızı doğrulayın: size gönderdiğimiz kodu girin.",
   "Too many attempts. Please try again later.": "Çok fazla deneme. Lütfen daha sonra tekrar deneyin.",
+  // patch-supplier-emails
+  "Leap is not accepting suppliers from this country yet.": "Leap henüz bu ülkeden tedarikçi kabul etmiyor.",
+  "Leave your email and we will send you the sign-up link when we open.": "E-postanızı bırakın; açıldığımızda size kayıt bağlantısını gönderelim.",
+  "Notify me when you open": "Açıldığında bana haber verin",
+  "Thank you! We will email you when sign-ups open for your country.": "Teşekkürler! Ülkeniz için kayıtlar açıldığında size e-posta göndereceğiz.",
+  "Sign-ups from this country are open: please create your account.": "Bu ülkeden kayıtlar açık: lütfen hesabınızı oluşturun.",
 };

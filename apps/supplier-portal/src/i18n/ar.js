@@ -911,4 +911,10 @@ export default {
   "Please wait a minute before asking for a new code.": "يرجى الانتظار دقيقة قبل طلب رمز جديد.",
   "Please confirm your email first: enter the code we sent you.": "يرجى تأكيد بريدك الإلكتروني أولًا: أدخل الرمز الذي أرسلناه إليك.",
   "Too many attempts. Please try again later.": "محاولات كثيرة جدًا. يرجى المحاولة لاحقًا.",
+  // patch-supplier-emails
+  "Leap is not accepting suppliers from this country yet.": "لا تقبل Leap موردين من هذا البلد حاليًا.",
+  "Leave your email and we will send you the sign-up link when we open.": "اترك بريدك الإلكتروني وسنرسل إليك رابط التسجيل عند الافتتاح.",
+  "Notify me when you open": "أبلغني عند الافتتاح",
+  "Thank you! We will email you when sign-ups open for your country.": "شكرًا! سنراسلك عندما يُفتح التسجيل لبلدك.",
+  "Sign-ups from this country are open: please create your account.": "التسجيل مفتوح لهذا البلد: يرجى إنشاء حسابك.",
 };

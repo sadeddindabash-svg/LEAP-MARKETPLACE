@@ -224,8 +224,11 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts')
       try {
         const { rows: userRows } = await db.query('SELECT email, name FROM users WHERE supplier_id = $1 AND role = $2', [supplierId, 'supplier']);
         if (userRows.length > 0) {
-          const { html, text } = payoutConfirmationEmail({ recipientName: userRows[0].name, amount: totalAmount, currencyCode: payoutRows[0].currency_code, subOrderCount: eligibleRows.length });
-          await sendTransactionalEmail({ to: userRows[0].email, subject: 'Payout recorded', html, text, fallbackLogLabel: 'payout-confirmation' });
+          // patch-supplier-emails: in the supplier's language and currency
+          const { payoutEmail, supplierEmailLang } = require('../email/supplierEmails');
+          const { rows: sup } = await db.query('SELECT country, portal_language FROM suppliers WHERE id = $1', [supplierId]);
+          const mail = payoutEmail({ lang: supplierEmailLang(sup[0]), amount: totalAmount, currency: payoutRows[0].currency_code, orderCount: eligibleRows.length });
+          await sendTransactionalEmail({ to: userRows[0].email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'payout-confirmation' });
         }
       } catch (err) {
         console.error('Payout confirmation email failed (non-fatal):', err.message);

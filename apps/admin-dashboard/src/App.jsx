@@ -6231,6 +6231,25 @@ function SupplierRatesCard({ onSessionExpired }) {
     try { await adminApi("PATCH", "/pricing/fx-margin", { percent: Number(margin) }); setMsg({ text: "Safety margin saved." }); load(); }
     catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
   };
+  // patch-supplier-emails: open / pause new sign-ups per currency, and the waiting list of a paused one
+  const [list, setList] = useState(null);      // { currency, items }
+  const setSignups = async (r, open) => {
+    if (open && r.waiting > 0 && !window.confirm(`Open sign-ups for ${CURRENCY_NAME[r.currencyCode] || r.currencyCode} suppliers? The ${r.waiting} waiting will get an email with the sign-up link.`)) return;
+    if (!open && !window.confirm(`Pause new sign-ups for ${CURRENCY_NAME[r.currencyCode] || r.currencyCode} suppliers? Suppliers already registered are not affected.`)) return;
+    setMsg(null);
+    try { const d = await adminApi("PATCH", "/pricing/supplier-signups", { currencyCode: r.currencyCode, open }); setMsg({ text: open ? `${r.currencyCode} sign-ups are open${d.emailed ? ` · ${d.emailed} emailed` : ""}.` : `${r.currencyCode} sign-ups are paused.` }); load(); if (list && list.currency === r.currencyCode) showList(r.currencyCode); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+  };
+  const showList = async (currency) => {
+    try { const d = await adminApi("GET", `/pricing/supplier-waitlist?currency=${currency}`); setList({ currency, items: d.items }); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+  };
+  const removeWaiting = async (item) => {
+    if (!window.confirm(`Remove ${item.companyName} (${item.email}) from the waiting list?`)) return;
+    try { await adminApi("DELETE", `/pricing/supplier-waitlist/${item.id}`); showList(list.currency); load(); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+  };
+  const seg = (on, bad) => ({ ...body, border: "none", borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 800, cursor: on ? "default" : "pointer", background: on ? (bad ? C.red : "#fff") : "transparent", color: on ? (bad ? "#fff" : C.ink) : C.muted, boxShadow: on && !bad ? "0 1px 3px rgba(0,0,0,.12)" : "none" });
   const old = (d) => d && Date.now() - new Date(d).getTime() > 3 * 24 * 3600 * 1000;
   const cell = { ...body, padding: "10px 14px", fontSize: 13, borderBottom: `1px solid ${C.line}` };
   return (
@@ -6242,7 +6261,7 @@ function SupplierRatesCard({ onSessionExpired }) {
         </div>
         {data && (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : ""].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : "", "New suppliers"].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
             <tbody>
               {data.rates.map((r) => (
                 <tr key={r.pair}>
@@ -6257,10 +6276,51 @@ function SupplierRatesCard({ onSessionExpired }) {
                       <button disabled={!(Number(edit[r.pair]) > 0)} onClick={() => saveRate(r.pair)} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: Number(edit[r.pair]) > 0 ? C.signal : C.line, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
                     </span>
                   )}</td>
+                  <td style={cell} data-testid={`signups-${r.currencyCode}`}>
+                    {r.signupOpen !== undefined && (
+                      <>
+                        <span style={{ display: "inline-flex", background: C.canvas || "#EEF1F4", borderRadius: 999, padding: 3 }}>
+                          <button onClick={() => !r.signupOpen && setSignups(r, true)} style={seg(r.signupOpen, false)}>Open</button>
+                          <button onClick={() => r.signupOpen && setSignups(r, false)} style={seg(!r.signupOpen, true)}>Paused</button>
+                        </span>
+                        {(!r.signupOpen || r.waiting > 0) && (
+                          <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 5 }}>
+                            {!r.signupOpen ? "Can't sign up" : ""}{!r.signupOpen && r.waiting > 0 ? " · " : ""}
+                            {r.waiting > 0 && <><b style={{ color: C.ink }}>{r.waiting} waiting</b> · </>}
+                            <button onClick={() => (list && list.currency === r.currencyCode ? setList(null) : showList(r.currencyCode))} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 11.5, color: C.ink, textDecoration: "underline", cursor: "pointer" }}>
+                              {list && list.currency === r.currencyCode ? "hide list" : "see list"}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {data && <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 8 }}>New suppliers: when a currency is Paused, people from its countries cannot make an account; they can leave their email. Opening it emails everyone waiting (in their language) with the sign-up link. Suppliers already registered are not affected.</div>}
+        {list && (
+          <div data-testid="supplier-waitlist" style={{ marginTop: 12, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
+            <div style={{ ...body, fontSize: 12.5, fontWeight: 800, padding: "8px 14px", background: C.canvas || "#F5F6F8" }}>Waiting list · {CURRENCY_NAME[list.currency] || list.currency} ({list.items.length})</div>
+            {list.items.length === 0 ? <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: "10px 14px" }}>Nobody is waiting.</div> : (
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <tbody>
+                  {list.items.map((it) => (
+                    <tr key={it.id}>
+                      <td style={cell}><b>{it.companyName}</b></td>
+                      <td style={cell}>{it.email}</td>
+                      <td style={cell}>{it.country}</td>
+                      <td style={cell}>{({ zh: "Chinese", en: "English", tr: "Turkish", ar: "Arabic" })[it.lang] || it.lang}</td>
+                      <td style={cell}>{new Date(it.createdAt).toLocaleDateString()}{it.notifiedAt ? ` · emailed ${new Date(it.notifiedAt).toLocaleDateString()}` : ""}</td>
+                      <td style={{ ...cell, textAlign: "right" }}><button onClick={() => removeWaiting(it)} style={{ ...body, background: "none", border: `1px solid ${C.line}`, borderRadius: 8, padding: "4px 10px", fontSize: 12, cursor: "pointer", color: C.red }}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
           <b style={{ ...body, fontSize: 13 }}>Safety margin</b>

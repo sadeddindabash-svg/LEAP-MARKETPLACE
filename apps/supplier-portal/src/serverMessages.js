@@ -96,6 +96,8 @@ const RULES = [
   [/^Please wait a minute before asking for a new code\.$/, () => "请等待一分钟后再重新发送。"],
   [/^Please confirm your email first/, () => "请先验证邮箱：输入我们发送给您的验证码。"],
   [/^Too many (.+) attempts|^Too many requests/i, () => "尝试次数过多，请稍后再试。"],
+  [/^Leap is not accepting suppliers from this country yet\.$/, () => "Leap 暂不接受来自该国家/地区的供应商。"],      // patch-supplier-emails
+  [/^Sign-ups from this country are open: please create your account\.$/, () => "该国家/地区已开放注册，请直接创建账户。"],
 ];
 
 // patch-lang-currency-fixes: the English form of each rule above ({0}, {1}… = its groups), used to translate the message into Turkish and Arabic.
@@ -178,6 +180,8 @@ const EN_TEMPLATES = [
   "Please wait a minute before asking for a new code.",
   "Please confirm your email first: enter the code we sent you.",
   "Too many attempts. Please try again later.",
+  "Leap is not accepting suppliers from this country yet.",
+  "Sign-ups from this country are open: please create your account.",
 ];
 
 /** A message in the current language: the Chinese one when the portal is in Chinese, the server's words otherwise. */

@@ -65,15 +65,10 @@ async function sendDigestForSupplier(supplier) {
     [supplier.id, 'supplier']
   );
   if (supplierUserRows.length > 0 && supplierUserRows[0].email) {
-    await sendTransactionalEmail({
-      to: supplierUserRows[0].email,
-      subject: 'Your weekly Leap summary',
-      html: wrapEmailBody({
-        heading: 'Your weekly summary',
-        bodyHtml: digestEmailBody(data, supplierUserRows[0].name),
-      }),
-      fallbackLogLabel: 'supplier-digest',
-    });
+    // patch-supplier-emails: in the supplier's language, the money in their own currency (it showed ¥ for every supplier)
+    const { weeklyDigestEmail, supplierEmailLang } = require('../email/supplierEmails');
+    const mail = weeklyDigestEmail({ lang: supplierEmailLang(supplier), name: supplierUserRows[0].name, currency: supplier.currency_code || 'CNY', ...data });
+    await sendTransactionalEmail({ to: supplierUserRows[0].email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-digest' });
   }
 
   await db.query('UPDATE suppliers SET last_digest_sent_at = now() WHERE id = $1', [supplier.id]);

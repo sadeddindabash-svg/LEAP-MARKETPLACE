@@ -136,23 +136,17 @@ VERDICT.unfrozen = {
 const CHINESE_SPEAKING = ['China', 'Hong Kong', 'Taiwan', 'Macau'];
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Tells the supplier's users (bell and email). Never throws: a failed notice must not undo the decision. */
+/** Tells the supplier's users (bell and email). Never throws: a failed notice must not undo the decision.
+ *  patch-supplier-emails: in the supplier's own language (Chinese, English, Turkish or Arabic), with a short English copy under it. */
 async function tellSupplierOfDecision(supplier, status, message) {
   try {
-    const v = VERDICT[status];
-    const zhFirst = CHINESE_SPEAKING.includes(supplier.country);
+    const { decisionEmail, supplierEmailLang } = require('../email/supplierEmails');
+    const mail = decisionEmail({ lang: supplierEmailLang(supplier), status, message });
     const { rows: users } = await db.query("SELECT id, email FROM users WHERE supplier_id = $1 AND role = 'supplier' AND disabled_at IS NULL", [supplier.id]);
-    const title = zhFirst ? `${v.zh[0]} · ${v.en[0]}` : `${v.en[0]} · ${v.zh[0]}`;
-    const body = [v.zh[1], v.en[1], message ? `Leap: ${message}` : null].filter(Boolean).join(' | ');
-    const portal = process.env.SUPPLIER_PORTAL_URL || 'https://supplier.leapautoparts.com';
-    const block = (lang) => `<p><b>${escHtml(v[lang][0])}</b></p><p>${escHtml(v[lang][1])}</p>`;
-    const html = `<div style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:15px;line-height:1.6;color:#14171c">`
-      + (zhFirst ? block('zh') + block('en') : block('en') + block('zh'))
-      + (message ? `<p style="background:#f5f6f8;border-left:4px solid #f9b317;padding:10px 14px;white-space:pre-wrap">${escHtml(message)}</p>` : '')
-      + `<p><a href="${portal}" style="color:#0b3146;font-weight:bold">${portal}</a></p></div>`;
+    const body = [mail.body, message ? `Leap: ${message}` : null].filter(Boolean).join(' | ');
     for (const u of users) {
-      try { await createNotification({ userId: u.id, type: 'supplier_verification', title, body }); } catch (err) { console.error('[supplier verification] notification failed (non-fatal):', err.message); }
-      await sendTransactionalEmail({ to: u.email, subject: title, html, text: `${title}\n\n${body}\n\n${portal}`, fallbackLogLabel: 'supplier-verification' });
+      try { await createNotification({ userId: u.id, type: 'supplier_verification', title: mail.subject, body }); } catch (err) { console.error('[supplier verification] notification failed (non-fatal):', err.message); }
+      await sendTransactionalEmail({ to: u.email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-verification' });
     }
   } catch (err) {
     console.error('[supplier verification] could not tell the supplier (non-fatal):', err.message);

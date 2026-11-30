@@ -51,7 +51,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [twoStep, setTwoStep] = useState(null);      // patch-portals-mfa: { userId, ticket } after the right password, when the code is needed
-  const [signUp, setSignUp] = useState(null);      // patch-supplier-signup: null | { codeFor: null | { email, password } }
+  const [signUp, setSignUp] = useState(() => { try { return /[?&]signup=1\b/.test(window.location.search) ? { codeFor: null } : null; } catch { return null; } });      // patch-supplier-emails: ?signup=1 (the "we are open" email)      // patch-supplier-signup: null | { codeFor: null | { email, password } }
   const [note, setNote] = useState(null);
   const [forgot, setForgot] = useState(startForgot);      // patch-supplier-forgot-password
 
