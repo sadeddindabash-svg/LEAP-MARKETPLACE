@@ -9369,6 +9369,8 @@ function PromoCodesPage({ onSessionExpired }) {
   const [newMinOrderCount, setNewMinOrderCount] = useState("");
   const [newMinInactiveDays, setNewMinInactiveDays] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [promoFilter, setPromoFilter] = useState("all");      // patch-support-navy: all | live | scheduled | off | referral
+  const [promoQuery, setPromoQuery] = useState("");
 
   const load = () => {
     setLoadState("loading");
@@ -9438,10 +9440,57 @@ function PromoCodesPage({ onSessionExpired }) {
     }
   };
 
+  // patch-support-navy (mockup): navy number cards that open a list, and a navy bar with the lists, a search and Export
+  const isScheduled = (c) => Boolean(c.startsAt && new Date(c.startsAt) > new Date());
+  const PROMO_LISTS = { all: () => true, live: (c) => c.isActive && !isScheduled(c), scheduled: isScheduled, off: (c) => !c.isActive, referral: (c) => c.source === "referral" };
+  const pq = promoQuery.trim().toLowerCase();
+  const shownCodes = codes.filter(PROMO_LISTS[promoFilter]).filter((c) => !pq || String(c.code).toLowerCase().includes(pq));
+  const promoCount = (k) => codes.filter(PROMO_LISTS[k]).length;
+  const usedAll = codes.reduce((n, c) => n + (Number(c.usedCount) || 0), 0);
+  const promoKpis = [
+    { id: "live", label: "Active now", value: promoCount("live"), note: "buyers can use them" },
+    { id: "scheduled", label: "Scheduled", value: promoCount("scheduled"), note: "start later" },
+    { id: "off", label: "Turned off", value: promoCount("off"), note: "not usable" },
+    { id: "all", label: "Times used", value: usedAll.toLocaleString(), note: "all codes together" },
+    { id: "referral", label: "From referrals", value: promoCount("referral"), note: "made by buyers' invites" },
+  ];
+  const filter = promoFilter; const setFilter = setPromoFilter;
+
   return (
     <div>
       <TopBar title="Promo Codes" subtitle="Real admin-created event/campaign codes, and real referral-generated rewards — one system" />
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "flex-end" }}>
+      {loadState === "ready" && (
+        <div data-testid="promo-kpis" style={{ padding: "12px 20px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>      {/* patch-support-navy */}
+          {promoKpis.map((k) => (
+            <button key={k.id} type="button" aria-pressed={filter === k.id && k.id !== "all"} onClick={() => setFilter(k.id)} data-testid={`promo-kpi-${k.id}`}
+              style={{ ...body, textAlign: "left", minWidth: 0, cursor: "pointer", border: "none", borderRadius: 12, padding: "9px 12px", color: "#fff",
+                background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: filter === k.id && k.id !== "all" ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.label}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2, minWidth: 0 }}>
+                <span style={{ ...mono, fontSize: 20, fontWeight: 700, color: k.hot ? "#FF8A7A" : "#fff" }}>{k.value}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.note}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-support-navy */}
+        <div role="group" aria-label="Which codes" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {[["all", "All"], ["live", "Active"], ["scheduled", "Scheduled"], ["off", "Off"], ["referral", "Referral"]].map(([id, label]) => {
+            const active = promoFilter === id;
+            return (
+              <button key={id} type="button" aria-pressed={active} onClick={() => setPromoFilter(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: false ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: false ? "#fff" : active ? C.signal : "#fff" }}>{loadState === "ready" ? promoCount(id) : "…"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+          <input type="search" value={promoQuery} onChange={(e) => setPromoQuery(e.target.value)} placeholder="🔎 Search a code…" aria-label="Search codes"
+            style={{ ...body, height: 32, width: 200, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, outline: "none" }} />
         {/* Real export (new) -- same reusable exportToExcel() util
             already used for Orders/Suppliers/Payouts/Returns/Audit
             Log/Tickets, just never added here. */}
@@ -9472,35 +9521,21 @@ function PromoCodesPage({ onSessionExpired }) {
               expiresAt: c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : "—",
             })),
           })}
-          style={{ display: "flex", alignItems: "center", gap: 6, ...body, fontSize: 12.5, fontWeight: 700, padding: "8px 14px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, cursor: codes.length === 0 ? "default" : "pointer", opacity: codes.length === 0 ? 0.5 : 1 }}
+          style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: codes.length === 0 ? "default" : "pointer", opacity: codes.length === 0 ? 0.5 : 1 }}
         >
           <Download size={13} /> Export
         </button>
+        </span>
       </div>
-      <div style={{ padding: 24 }}>
+      <div style={{ padding: "14px 20px 24px" }}>
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 16 }}>{errorMessage}</div>}
-        {/* patch-support-redesign: the numbers on top */}
-        {loadState === "ready" && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 16 }}>
-            {[
-              [codes.filter((c) => c.isActive && !(c.startsAt && new Date(c.startsAt) > new Date())).length, "active now", C.gaugeInk],
-              [codes.filter((c) => c.startsAt && new Date(c.startsAt) > new Date()).length, "scheduled", C.torqueInk],
-              [codes.filter((c) => !c.isActive).length, "turned off", C.muted],
-              [codes.reduce((n, c) => n + (Number(c.usedCount) || 0), 0), "times used, all codes", C.ink],
-              [codes.filter((c) => c.source === "referral").length, "from referrals", C.ink],
-            ].map(([n, label, fg]) => (
-              <div key={label} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-                <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: fg }}>{n.toLocaleString()}</div>
-                <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
         <Card>
           <div style={{ padding: 18 }}>
-            <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink, marginBottom: 8 }}>Create a code</div>
-            <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center", border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 12, padding: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>      {/* patch-support-navy */}
+              <span style={{ width: 30, height: 30, borderRadius: 9, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 16, fontWeight: 800, color: C.signal }}>+</span>
+              <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>Create a code</span>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center", border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 12, padding: 12, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
               <input value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="Code (e.g. SUMMER10)" style={{ ...body, flex: 1, minWidth: 140, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <select value={newType} onChange={(e) => setNewType(e.target.value)} style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }}>
                 <option value="percentage">% off</option>
@@ -9525,9 +9560,9 @@ function PromoCodesPage({ onSessionExpired }) {
               </button>
             </div>
 
-            <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", background: C.torqueBg, border: `1px solid #D3E0F7`, borderRadius: 12 }}>
-              <span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>Audience targeting (optional, combinable):</span>
-              <label style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 12.5 }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: 12 }}>      {/* patch-support-navy */}
+              <span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>Who can use it (optional, combinable):</span>
+              <label style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "#fff" }}>
                 <input type="checkbox" checked={newRequireNewUser} onChange={(e) => setNewRequireNewUser(e.target.checked)} />
                 New users only
               </label>
@@ -9537,10 +9572,10 @@ function PromoCodesPage({ onSessionExpired }) {
             </div>
 
             {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
-            {loadState === "ready" && codes.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 20, textAlign: "center" }}>No promo codes yet.</div>}
+            {loadState === "ready" && shownCodes.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 20, textAlign: "center" }}>{codes.length === 0 ? "No promo codes yet." : "No code in this list."}</div>}
             {/* patch-support-redesign: each code as a coupon card: the code, where it came from, what it gives, how much it has been used, its dates and audience */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 14 }}>
-            {loadState === "ready" && codes.map((c) => {
+            {loadState === "ready" && shownCodes.map((c) => {
               const scheduled = c.startsAt && new Date(c.startsAt) > new Date();
               const full = c.maxTotalUses && c.usedCount >= c.maxTotalUses;
               const near = c.maxTotalUses && c.usedCount / c.maxTotalUses >= 0.8;
@@ -9708,11 +9743,12 @@ function ReviewsPage({ onSessionExpired }) {
     <div>
       <TopBar title="Reviews" subtitle={loadState === "ready" ? `${reviews.length} ${activeTab} review${reviews.length === 1 ? "" : "s"}` : "Loading…"} />
       <div style={{ padding: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", padding: "14px 16px", marginBottom: 16 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 11, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Check size={18} color={C.signal} /></span>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.22)", padding: "14px 16px", marginBottom: 12 }}>      {/* patch-support-navy */}
+          <span style={{ width: 40, height: 40, borderRadius: 11, background: C.signal, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Check size={18} color={C.onSignal} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...body, fontSize: 13.5, fontWeight: 800, color: C.ink }}>Require verified purchase to review</div>
-            <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>When on, only buyers who actually received the product can submit a review.</div>
+            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>Review rule</div>
+            <div style={{ ...body, fontSize: 13.5, fontWeight: 800, color: "#fff" }}>Require verified purchase to review</div>
+            <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 2 }}>When on, only buyers who actually received the product can submit a review.</div>
           </div>
           <button
             onClick={handleToggleRequireVerified}
@@ -9722,9 +9758,20 @@ function ReviewsPage({ onSessionExpired }) {
           >{requireVerified ? "On" : "Off"}<span aria-hidden="true" style={{ width: 36, height: 22, borderRadius: 20, background: requireVerified ? C.gauge : "#D1D5DB", position: "relative", display: "inline-block" }}><span style={{ position: "absolute", top: 2, left: requireVerified ? 16 : 2, width: 18, height: 18, borderRadius: "50%", background: "#fff", transition: "left 0.15s" }} /></span></button>
         </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <FilterButtons label="Which reviews" activeId={activeTab} onSelect={setActiveTab}
-            items={[{ id: "pending", label: "Pending" }, { id: "flagged", label: "Flagged" }]} />
+        <div style={{ marginBottom: 16, padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-support-navy */}
+          <div role="group" aria-label="Which reviews" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {[["pending", "Pending"], ["flagged", "Reported"]].map(([id, label]) => {
+              const active = activeTab === id;
+              return (
+                <button key={id} type="button" aria-pressed={active} onClick={() => setActiveTab(id)}
+                  style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 12px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap", background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                  {label}
+                  {active && loadState === "ready" && <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: C.navy, color: C.signal }}>{reviews.length}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <span style={{ marginLeft: "auto", ...body, fontSize: 12, color: C.onNavyMuted }}>{activeTab === "pending" ? "New reviews wait here until you approve them" : "Reviews buyers reported as wrong or rude"}</span>
         </div>
 
         {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 16 }}>{errorMessage}</div>}
@@ -9738,12 +9785,16 @@ function ReviewsPage({ onSessionExpired }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: 14 }}>
         {loadState === "ready" && reviews.map((r) => (
           <div key={r.id} data-testid="review-card" style={{ background: "#fff", border: `1px solid ${activeTab === "flagged" ? "#EBC2BD" : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", display: "flex", flexDirection: "column" }}>
-            <div style={{ padding: "14px 16px", flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, boxShadow: activeTab === "flagged" ? `inset 0 -3px 0 ${C.red}` : `inset 0 -3px 0 ${C.signal}` }}>      {/* patch-support-navy */}
+              <div style={{ ...body, flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, color: "#fff" }}>{r.productName}</div>
+              <StarRatingDisplay rating={r.rating} />
+            </div>
+            <div style={{ padding: "12px 16px 14px", flex: 1 }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-                <div style={{ ...body, flex: 1, fontSize: 14, fontWeight: 800, color: C.ink }}>{r.productName}</div>
+                <div style={{ ...body, flex: 1, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted }}>{r.isVerifiedPurchase ? "Verified buyer" : "Review"}</div>
                 <span style={{ ...mono, fontSize: 13, fontWeight: 800, color: r.rating >= 4 ? C.gaugeInk : r.rating <= 2 ? C.redInk : C.amberInk, background: r.rating >= 4 ? C.gaugeBg : r.rating <= 2 ? C.redBg : C.amberBg, borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap" }}>{r.rating}.0 ★</span>
               </div>
-              <div style={{ margin: "6px 0 8px" }}><StarRatingDisplay rating={r.rating} /></div>
+              <div style={{ height: 8 }} />
               {r.comment && <div style={{ ...body, fontSize: 13, color: C.ink, lineHeight: 1.5, background: C.surfaceHigh, borderLeft: `3px solid ${C.signal}`, borderRadius: "0 8px 8px 0", padding: "8px 12px", marginBottom: 8 }}>{r.comment}</div>}
               {r.photos && r.photos.length > 0 && (
                 <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
@@ -9777,7 +9828,7 @@ function ReviewsPage({ onSessionExpired }) {
                   <button
                     disabled={actioningId === r.id}
                     onClick={() => handleModerate(r.id, "approve")}
-                    style={{ ...body, flex: 1, height: 36, borderRadius: 10, border: "none", background: C.gauge, color: "#fff", fontSize: 13, fontWeight: 800, cursor: "pointer", opacity: actioningId === r.id ? 0.6 : 1 }}
+                    style={{ ...body, flex: 1, height: 36, borderRadius: 10, border: "none", background: C.navy, color: C.signal, fontSize: 13, fontWeight: 800, cursor: "pointer", opacity: actioningId === r.id ? 0.6 : 1 }}
                   >Approve</button>
                   <button
                     disabled={actioningId === r.id}
@@ -10002,6 +10053,7 @@ function TicketsPage({ onOpenTicket, onSessionExpired }) {
   const [errorMessage, setErrorMessage] = useState(null);
   const priorityColor = { high: C.red, medium: C.amber, low: C.muted };
   const [filter, setFilter] = useState("all");          // the status buttons: all | open | in_progress | resolved
+  const [query, setQuery] = useState("");      // patch-support-navy: search by ticket, subject, buyer or order
 
   useEffect(() => {
     fetchTickets(getStoredToken())
@@ -10023,31 +10075,55 @@ function TicketsPage({ onOpenTicket, onSessionExpired }) {
     { id: "resolved", label: "Resolved", tone: "green" },
   ];
   const countOf = (id) => (id === "all" ? tickets.length : tickets.filter((t) => t.status === id).length);
-  const shown = filter === "all" ? tickets : tickets.filter((t) => t.status === filter);
-  const filterLabel = TICKET_FILTERS.find((f) => f.id === filter).label;
+  const tq = query.trim().toLowerCase();
+  const shown = (filter === "all" ? tickets : filter === "high" ? tickets.filter((t) => t.status !== "resolved" && t.priority === "high") : tickets.filter((t) => t.status === filter))
+    .filter((t) => !tq || [t.id, t.subject, t.buyerId, t.guestEmail, t.orderId].some((v) => String(v || "").toLowerCase().includes(tq)));      // patch-support-navy
+  // patch-support-navy (mockup): navy number cards and a navy filter bar, like Returns
+  const highOpen = tickets.filter((t) => t.status !== "resolved" && t.priority === "high").length;
+  const ticketKpis = [
+    { id: "open", label: "Open", value: countOf("open"), note: "waiting for you", hot: countOf("open") > 0 },
+    { id: "in_progress", label: "In progress", value: countOf("in_progress"), note: "being handled", hot: false },
+    { id: "high", label: "High priority", value: highOpen, note: "not resolved yet", hot: highOpen > 0 },
+    { id: "resolved", label: "Resolved", value: countOf("resolved"), note: "closed tickets", hot: false },
+  ];
+  const th = (label, align = "left") => <th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: align, padding: "9px 12px", whiteSpace: "nowrap" }}>{label}</th>;
+  const filterLabel = (TICKET_FILTERS.find((f) => f.id === filter) || { label: "High priority" }).label;
 
   return (
     <div>
       <TopBar title="Support tickets" subtitle={loadState === "ready" ? `${openCount} open · buyer ↔ platform only` : "Loading…"} />
-      {/* patch-support-redesign: the numbers on top; each opens its filter */}
       {loadState === "ready" && (
-        <div style={{ padding: "18px 24px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-          {[
-            ["open", tickets.filter((t) => t.status === "open").length, "open, waiting for you", C.redInk, C.redBg],
-            ["in_progress", tickets.filter((t) => t.status === "in_progress").length, "in progress", C.torqueInk, C.torqueBg],
-            ["resolved", tickets.filter((t) => t.status === "resolved").length, "resolved", C.gaugeInk, "#fff"],
-            ["all", tickets.filter((t) => t.status !== "resolved" && t.priority === "high").length, "high priority, not resolved", C.amberInk, C.amberBg],
-          ].map(([id, n, label, fg, bg]) => (
-            <button key={label} type="button" onClick={() => setFilter(id)} style={{ ...body, textAlign: "left", background: n > 0 ? bg : "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px", cursor: "pointer", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-              <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: n > 0 ? fg : C.ink }}>{n}</div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
+        <div data-testid="ticket-kpis" style={{ padding: "12px 20px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>      {/* patch-support-navy */}
+          {ticketKpis.map((k) => (
+            <button key={k.id} type="button" aria-pressed={filter === k.id && k.id !== "all"} onClick={() => setFilter(k.id)} data-testid={`ticket-kpi-${k.id}`}
+              style={{ ...body, textAlign: "left", minWidth: 0, cursor: "pointer", border: "none", borderRadius: 12, padding: "9px 12px", color: "#fff",
+                background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: filter === k.id && k.id !== "all" ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.label}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2, minWidth: 0 }}>
+                <span style={{ ...mono, fontSize: 20, fontWeight: 700, color: k.hot ? "#FF8A7A" : "#fff" }}>{k.value}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.note}</span>
+              </div>
             </button>
           ))}
         </div>
       )}
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <FilterButtons label="Filter tickets by status" activeId={filter} onSelect={setFilter}
-          items={TICKET_FILTERS.map((f) => ({ id: f.id, label: f.label, count: loadState === "ready" ? countOf(f.id) : "…", tone: f.tone, countTestId: `ticket-count-${f.id}` }))} />
+      <div style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>      {/* patch-support-navy */}
+        <div role="group" aria-label="Filter tickets by status" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {TICKET_FILTERS.map(({ id, label }) => {
+            const active = filter === id;
+            return (
+              <button key={id} type="button" aria-pressed={active} onClick={() => setFilter(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                <span aria-hidden="true" data-testid={`ticket-count-${id}`} style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: id === "open" && countOf("open") > 0 && !active ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: id === "open" && countOf("open") > 0 && !active ? "#fff" : active ? C.signal : "#fff" }}>{loadState === "ready" ? countOf(id) : "…"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Search ticket, subject, buyer, order…" aria-label="Search tickets"
+            style={{ ...body, height: 32, width: 260, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, outline: "none" }} />
         {/* Real export (new) -- same reusable exportToExcel() util
             already used for Orders/Suppliers/Payouts/Returns/Audit Log,
             just never added here. */}
@@ -10071,24 +10147,25 @@ function TicketsPage({ onOpenTicket, onSessionExpired }) {
               updatedAt: new Date(t.updatedAt).toLocaleDateString(),
             })),
           })}
-          style={toolbarButtonStyle(shown.length === 0)}
+          style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: shown.length === 0 ? "default" : "pointer", opacity: shown.length === 0 ? 0.5 : 1 }}
         >
           <Download size={13} /> Export
         </button>
+        </span>
       </div>
-      <div style={{ padding: 24 }}>
+      <div style={{ padding: "14px 20px 24px" }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading tickets…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load tickets: {errorMessage}</div></Card>}
         {loadState === "ready" && (
           <Card>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><Th>Ticket</Th><Th>Subject</Th><Th>Buyer</Th><Th>Order</Th><Th>Priority</Th><Th>Status</Th><Th>Updated</Th></tr></thead>
+              <thead><tr>{th("Ticket")}{th("Subject")}{th("Buyer")}{th("Order")}{th("Priority")}{th("Status")}{th("Updated")}</tr></thead>
               <tbody>
                 {shown.length === 0 && (
-                  <tr><td colSpan={7} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{tickets.length === 0 || filter === "all" ? "No support tickets." : `No ${filterLabel.toLowerCase()} tickets.`}</td></tr>
+                  <tr><td colSpan={7} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{tq ? "No ticket matches your search." : tickets.length === 0 || filter === "all" ? "No support tickets." : `No ${filterLabel.toLowerCase()} tickets.`}</td></tr>
                 )}
                 {shown.map(t => (
-                  <tr key={t.id} onClick={() => onOpenTicket(t.id)} style={{ cursor: "pointer" }}>
+                  <tr key={t.id} onClick={() => onOpenTicket(t.id)} style={{ cursor: "pointer", boxShadow: t.status === "open" ? `inset 3px 0 0 ${C.red}` : t.status === "in_progress" ? `inset 3px 0 0 ${C.torque}` : "none" }}>      {/* patch-support-navy: a colour edge by status */}
                     <Td><PlateChip small>{t.id}</PlateChip></Td>
                     <Td style={{ fontWeight: 600 }}>{t.subject}</Td>
                     <Td>{t.buyerId || t.guestEmail || "—"}</Td>
@@ -10210,10 +10287,10 @@ function TicketDetailPage({ ticketId, onBack, onSessionExpired }) {
       </div>
       <div style={{ padding: 24, display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(280px, 1fr)", gap: 18, alignItems: "start" }}>
         <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: `1px solid ${C.line}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>      {/* patch-support-navy */}
             <span style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />
-            <span style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink }}>Conversation</span>
-            <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, color: C.muted }}>Leap in gold · the buyer in green</span>
+            <span style={{ ...disp, fontSize: 15, fontWeight: 800, color: "#fff" }}>Conversation</span>
+            <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, color: C.onNavyMuted }}>Leap in gold · the buyer in green</span>
           </div>
           <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10, background: C.canvas, minHeight: 220 }}>
             {ticket.messages.map((m, i) => {
@@ -10262,24 +10339,24 @@ function TicketDetailPage({ ticketId, onBack, onSessionExpired }) {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", padding: 16 }}>
+          <div style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#fff", borderRadius: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.22)", padding: 16 }}>      {/* patch-support-navy */}
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: msgColor("buyer").bg, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{String(who).charAt(0).toUpperCase()}</span>
               <div style={{ minWidth: 0 }}>
-                <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted }}>Buyer</div>
-                <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: C.ink, wordBreak: "break-all" }}>{ticket.buyerId || ticket.guestEmail}</div>
-                {!ticket.buyerId && ticket.guestEmail && <div style={{ ...body, fontSize: 11.5, color: C.muted }}>guest (not logged in)</div>}
+                <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>Buyer</div>
+                <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: "#fff", wordBreak: "break-all" }}>{ticket.buyerId || ticket.guestEmail}</div>
+                {!ticket.buyerId && ticket.guestEmail && <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>guest (not logged in)</div>}
               </div>
             </div>
             {ticket.orderId && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.line}` }}>
-                <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>Related order</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.14)" }}>
+                <span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>Related order</span>
                 <PlateChip small>{ticket.orderId}</PlateChip>
               </div>
             )}
           </div>
           <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
-            <div style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink, padding: "12px 16px", borderBottom: `1px solid ${C.line}` }}>Status</div>
+            <div style={{ ...disp, fontSize: 15, fontWeight: 800, color: "#fff", padding: "12px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, display: "flex", alignItems: "center", gap: 10 }}><span style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />Status</div>
             <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               {TICKET_STEPS.map((s, i) => {
                 const current = ticket.status === s;
