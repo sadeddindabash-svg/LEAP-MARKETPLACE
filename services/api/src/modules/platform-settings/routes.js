@@ -151,4 +151,45 @@ router.patch('/announcements', requireAuth, requireRole('admin'), requireAnyPage
   }
 });
 
+// patch-email-test-route: POST /platform-settings/test-email (Settings > Email test). The admin page already called it, but it was never built
+// ("No route for POST /platform-settings/test-email"). It sends one email, in the same design as every other email, to the signed-in admin's
+// own address and answers { recipientEmail }. A failure says what went wrong (the mail server's own words, never a password); once every
+// 30 seconds per admin, so it cannot be used to flood a mailbox.
+const lastTestEmailAt = new Map();
+router.post('/test-email', requireAuth, requireRole('admin'), requireAnyPageAccess('settings'), async (req, res, next) => {
+  try {
+    const { isEmailConfigured, sendEmail } = require('../email/client');
+    const { shell, section, escapeHtml } = require('../email/templates');
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: 'Email is not set up on the server: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL must all be in the API settings.' });
+    }
+    const userId = req.user?.sub;
+    const { rows } = await db.query('SELECT email, name FROM users WHERE id = $1', [userId]);
+    const to = rows[0]?.email;
+    if (!to) return res.status(400).json({ error: 'Your admin account has no email address.' });
+    const last = lastTestEmailAt.get(String(userId)) || 0;
+    if (Date.now() - last < 30 * 1000) return res.status(429).json({ error: 'A test email was just sent. Wait 30 seconds, then try again.' });
+    lastTestEmailAt.set(String(userId), Date.now());
+    const when = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const html = shell(section({
+      heading: 'Test email: sending works',
+      bodyHtml: `Hi${rows[0].name ? ` ${escapeHtml(rows[0].name)}` : ''},<br><br>This test email was sent from Leap's admin (Settings &rarr; Email test) at ${when} UTC.<br><br>`
+        + `If you can read it, the server can send email: buyers and suppliers receive their emails the same way.`,
+    }));
+    const text = `Test email: sending works\n\nThis test email was sent from Leap's admin (Settings > Email test) at ${when} UTC. If you can read it, the server can send email.`;
+    try {
+      await sendEmail({ to, subject: 'Leap test email', html, text });
+    } catch (err) {
+      lastTestEmailAt.delete(String(userId));
+      const reason = String(err && (err.response || err.message) || 'unknown error').replace(/\s+/g, ' ').slice(0, 200);
+      console.error('[test-email] sending failed:', err && err.code, reason);
+      return res.status(502).json({ error: `The mail server did not accept the email${err && err.code ? ` (${err.code})` : ''}: ${reason}` });
+    }
+    await logAdminAction(req, 'test_email_sent', 'platform_setting', 'email', {});
+    res.json({ recipientEmail: to });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
