@@ -10,11 +10,15 @@ import { shiftDate, money } from "./profitsApi";
 // Financial -> Shipping costs (migration 127): what every parcel really cost to ship, as the inspection hub entered it, against the shipping
 // already inside its parts' prices (planned). Within +-2% is "equal"; cheaper is "saved" (extra profit); dearer stops the parcel until an admin
 // approves it here (extra cost) or sends it back to the hub. Only admins see these amounts.
+// patch-financial-navy: the period bar, the five figures and the table header in navy.
 const PERIODS = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["quarter", "Quarterly"], ["year", "Yearly"]];
 const num = { ...body, fontVariantNumeric: "tabular-nums" };
 const small = { ...body, fontSize: 12.5, color: C.muted };
 const button = { ...body, display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 600, color: C.ink, cursor: "pointer" };
 const dark = { ...button, background: C.navy, color: "#fff", borderColor: C.navy };
+const NAVBAR = { display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "8px 10px", borderRadius: 14, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" };
+const glass = { ...body, display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", fontSize: 12.5, fontWeight: 600, color: "#fff", cursor: "pointer" };
+const navyTh = { background: C.navy, color: "#C9D6E0", borderBottom: "none", fontWeight: 800 };
 const photoSrc = (url) => (!url ? null : /^https?:\/\//.test(url) ? url : `${API_BASE_URL}${url}`);
 const local = (amount, currency) => `${currency} ${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const signed = (n) => (n === null || n === undefined ? "—" : `${n > 0 ? "+" : n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`);
@@ -38,12 +42,11 @@ function ResultChip({ p }) {
 }
 
 function Box({ label, value, tone, children }) {
-  const bg = tone === "good" ? C.gaugeBg : tone === "bad" ? C.redBg : C.card;
   return (
-    <div style={{ flex: 1, minWidth: 0, background: bg, border: `1px solid ${tone ? "transparent" : C.line}`, borderRadius: 12, padding: 14 }}>
-      <div style={{ ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: C.muted }}>{label}</div>
-      <div style={{ ...disp, fontSize: 24, fontWeight: 800, marginTop: 4, color: tone === "good" ? C.gauge : tone === "bad" ? C.red : tone === "amber" ? C.amber : C.ink }}>{value}</div>
-      {children}
+    <div style={{ flex: 1, minWidth: 0, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, padding: 14, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+      <div style={{ ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: C.signal }}>{label}</div>
+      <div style={{ ...disp, fontSize: 24, fontWeight: 800, marginTop: 4, color: tone === "good" ? "#6FD39A" : tone === "bad" ? "#FF8A7A" : tone === "amber" ? C.signal : "#fff" }}>{value}</div>
+      <div style={{ color: C.onNavyMuted }}>{children}</div>
     </div>
   );
 }
@@ -126,18 +129,18 @@ export default function ShippingCostsPanel({ onSessionExpired }) {
         </Card>
       )}
 
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <div role="group" aria-label="Period" data-leap-segments="" style={{ display: "inline-flex", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 3 }}>
+      <div style={NAVBAR}>
+        <div role="group" aria-label="Period" data-leap-segments="" style={{ display: "inline-flex", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 12, padding: 3 }}>
           {PERIODS.map(([id, name]) => (
             <button key={id} type="button" aria-pressed={period === id} onClick={() => { setPeriod(id); setDate(report?.running ? null : report?.start || null); }}
-              style={{ ...body, border: "none", cursor: "pointer", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, background: period === id ? C.navy : "transparent", color: period === id ? "#fff" : C.muted }}>{name}</button>
+              style={{ ...body, border: "none", cursor: "pointer", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, background: period === id ? C.signal : "transparent", color: period === id ? C.onSignal : "#C9D6E0" }}>{name}</button>
           ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button type="button" aria-label="Previous" onClick={() => report && setDate(shiftDate(report.start, period, -1))} style={{ ...button, padding: 7 }}><ChevronLeft size={16} /></button>
-          <span style={{ ...button, cursor: "default", minWidth: 200, justifyContent: "center", fontWeight: 700 }}>{report ? `${report.label}${report.running ? " · so far" : ""}` : "…"}</span>
-          <button type="button" aria-label="Next" disabled={!report || report.running} onClick={() => report && setDate(shiftDate(report.start, period, 1))} style={{ ...button, padding: 7, opacity: !report || report.running ? 0.4 : 1 }}><ChevronRight size={16} /></button>
-          {report && <button type="button" onClick={exportRows} style={button}><Download size={14} /> Export</button>}
+          <button type="button" aria-label="Previous" onClick={() => report && setDate(shiftDate(report.start, period, -1))} style={{ ...glass, padding: 7 }}><ChevronLeft size={16} /></button>
+          <span style={{ ...glass, cursor: "default", minWidth: 200, justifyContent: "center", fontWeight: 800, color: C.signal }}>{report ? `${report.label}${report.running ? " · so far" : ""}` : "…"}</span>
+          <button type="button" aria-label="Next" disabled={!report || report.running} onClick={() => report && setDate(shiftDate(report.start, period, 1))} style={{ ...glass, padding: 7, opacity: !report || report.running ? 0.4 : 1 }}><ChevronRight size={16} /></button>
+          {report && <button type="button" onClick={exportRows} style={glass}><Download size={14} /> Export</button>}
         </div>
       </div>
 
@@ -148,7 +151,7 @@ export default function ShippingCostsPanel({ onSessionExpired }) {
             <Box label="Planned" value={money(t.plannedUsd)} />
             <Box label="Paid" value={money(t.paidUsd)} />
             <Box label="Shipping result" value={signed(t.shippingResultUsd)} tone={t.shippingResultUsd > 0 ? "good" : t.shippingResultUsd < 0 ? "bad" : undefined}>
-              <div style={{ ...small, fontSize: 11.5 }}>{t.saved.parcels} saved {signed(t.saved.usd)} · {t.over.parcels} over {signed(-t.over.usd)}{t.waiting ? ` · ${t.waiting} not decided yet` : ""}</div>
+              <div style={{ ...small, fontSize: 11.5, color: C.onNavyMuted }}>{t.saved.parcels} saved {signed(t.saved.usd)} · {t.over.parcels} over {signed(-t.over.usd)}{t.waiting ? ` · ${t.waiting} not decided yet` : ""}</div>
             </Box>
             <Box label="Waiting approval" value={report.waiting.length} tone={report.waiting.length ? "amber" : undefined} />
           </div>
@@ -156,7 +159,7 @@ export default function ShippingCostsPanel({ onSessionExpired }) {
             {report.parcels.length === 0 ? <div style={{ padding: 24, textAlign: "center", ...small }}>No shipping cost was entered in this period.</div> : (
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr>{["Parcel", "Date", "Hub · carrier", "Weight", "Planned", "Paid", "Paid (hub currency)", "Difference", "Result", "Photos"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                  <thead><tr>{["Parcel", "Date", "Hub · carrier", "Weight", "Planned", "Paid", "Paid (hub currency)", "Difference", "Result", "Photos"].map((h) => <th key={h} style={{ ...th, ...navyTh }}>{h}</th>)}</tr></thead>
                   <tbody>
                     {report.parcels.map((p) => (
                       <tr key={p.id}>

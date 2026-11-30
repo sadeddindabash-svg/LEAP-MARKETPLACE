@@ -6771,7 +6771,7 @@ function PricingPage({ onSessionExpired }) {
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
         {/* patch-financial-redesign: how a price is made, in one line; each part opens its section */}
         {loadState === "ready" && fxRate && (
-          <div data-testid="pricing-equation" style={{ display: "flex", alignItems: "stretch", gap: 0, flexWrap: "wrap", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
+          <div data-testid="pricing-equation" style={{ display: "flex", alignItems: "stretch", gap: 0, flexWrap: "wrap", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, boxShadow: "0 6px 16px rgba(7,32,47,0.18)", overflow: "hidden" }}>      {/* patch-financial-navy */}
             {[
               ["Supplier's price", "¥ in RMB", null, null],
               ["+ Fees", `${fees.filter((f) => f.isActive).length} active, in order`, "fees", null],
@@ -6779,9 +6779,9 @@ function PricingPage({ onSessionExpired }) {
               ["− Discounts", "rules, loyalty tiers", "discounts", null],
               ["= Buyer pays", "in US dollars", "preview", "gold"],
             ].map(([title, sub, target, tone], i, all) => (
-              <button key={title} type="button" onClick={() => target && setSection(target)} style={{ ...body, flex: "1 1 160px", textAlign: "left", border: "none", borderLeft: i ? `1px solid ${C.line}` : "none", background: tone === "gold" ? C.goldTint : section === target ? "#F3F6FA" : "#fff", padding: "12px 16px", cursor: target ? "pointer" : "default", boxShadow: section === target ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
-                <div style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.ink }}>{title}</div>
-                <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>{sub}</div>
+              <button key={title} type="button" onClick={() => target && setSection(target)} style={{ ...body, flex: "1 1 160px", textAlign: "left", border: "none", borderLeft: i ? "1px solid rgba(255,255,255,0.1)" : "none", background: tone === "gold" ? "rgba(249,179,23,0.16)" : section === target ? "rgba(255,255,255,0.08)" : "transparent", padding: "12px 16px", cursor: target ? "pointer" : "default", boxShadow: section === target ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
+                <div style={{ ...disp, fontSize: 14, fontWeight: 800, color: tone === "gold" ? C.signal : "#fff" }}>{title}</div>
+                <div style={{ fontSize: 11.5, color: C.onNavyMuted, marginTop: 2 }}>{sub}</div>
               </button>
             ))}
           </div>
@@ -7785,9 +7785,9 @@ function PaymentMethodsBody({ onSessionExpired }) {
   const noProvider = methods.filter((m) => !m.providerId).length;
   const activeCount = methods.filter((m) => m.isActive).length;
   const tile = (value, label, tone) => (
-    <div key={label} style={{ background: tone === "red" ? C.redBg : "#fff", border: `1px solid ${tone === "red" ? "#EBC2BD" : C.line}`, borderRadius: 14, padding: "12px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-      <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: tone === "red" ? C.redInk : tone === "green" ? C.gaugeInk : C.ink }}>{value}</div>
-      <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
+    <div key={label} style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, padding: "11px 16px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-financial-navy */}
+      <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: tone === "red" ? "#FF8A7A" : tone === "green" ? "#6FD39A" : "#fff" }}>{value}</div>
+      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{label}</div>
     </div>
   );
   return (
@@ -7800,7 +7800,7 @@ function PaymentMethodsBody({ onSessionExpired }) {
         {tile(countries.length, "countries")}
       </div>
 
-      <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18 }}>
+      <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
           <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>Add a payment method</span>
           <span style={{ ...body, fontSize: 11.5, color: C.muted }}>the name buyers see in English and Arabic, its logo, and the gateway that charges it</span>
@@ -7831,15 +7831,15 @@ function PaymentMethodsBody({ onSessionExpired }) {
           const pct = countries.length ? Math.round((m.activeCountries.length / countries.length) * 100) : 0;
           const providerLabel = m.providerId ? (providers.find((p) => p.providerId === m.providerId)?.label || m.providerId) : null;
           return (
-            <div key={m.id} data-testid="payment-method-card" style={{ background: "#fff", border: `1px solid ${m.isActive ? C.line : C.lineStrong}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", display: "flex", flexDirection: "column", opacity: m.isActive ? 1 : 0.8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 10px" }}>
+            <div key={m.id} data-testid="payment-method-card" style={{ background: "#fff", border: `1px solid ${m.isActive ? C.line : C.lineStrong}`, borderRadius: 14, boxShadow: "0 2px 8px rgba(11,49,70,0.08)", overflow: "hidden", display: "flex", flexDirection: "column", opacity: m.isActive ? 1 : 0.8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", background: m.isActive ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#5B6B78" }}>
                 <label title="Click to replace this photo" style={{ position: "relative", width: 52, height: 52, borderRadius: 12, flexShrink: 0, cursor: replacingPhotoId === m.id ? "default" : "pointer", display: "block", border: `1px solid ${C.line}`, overflow: "hidden", background: C.surfaceHigh }}>
                   <img src={methodSrc(m.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", opacity: replacingPhotoId === m.id ? 0.5 : 1 }} />
                   <input type="file" accept="image/jpeg,image/png,image/webp" disabled={replacingPhotoId === m.id} onChange={(e) => handleReplacePhoto(m.id, e.target.files?.[0])} style={{ display: "none" }} />
                 </label>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{m.nameEn}</div>
-                  <div dir="rtl" style={{ ...body, fontSize: 12, color: C.muted, textAlign: "left" }}>{m.nameAr}</div>
+                  <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: "#fff" }}>{m.nameEn}</div>
+                  <div dir="rtl" style={{ ...body, fontSize: 12, color: C.onNavyMuted, textAlign: "left" }}>{m.nameAr}</div>
                 </div>
                 <button
                   disabled={togglingActiveId === m.id}
@@ -8034,29 +8034,29 @@ function PaymentProvidersBody({ onSessionExpired }) {
   return (
     <div style={{ padding: 24 }}>
       {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 14 }}>{errorMessage}</div>}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap", padding: "12px 16px", borderRadius: 12, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-financial-navy */}
         <div>
-          <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>{configured} of {providers.length} providers set up</div>
-          <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2 }}>Each payment method charges through one of these. Open one to enter or change its keys.</div>
+          <div style={{ ...disp, fontSize: 17, fontWeight: 800, color: "#fff" }}>{configured} of {providers.length} providers set up</div>
+          <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 2 }}>Each payment method charges through one of these. Open one to enter or change its keys.</div>
         </div>
-        <div style={{ marginLeft: "auto", width: 220, height: 8, borderRadius: 4, background: "#E8EBEF", overflow: "hidden" }}><div style={{ height: "100%", width: `${providers.length ? (configured / providers.length) * 100 : 0}%`, background: C.gauge }} /></div>
+        <div style={{ marginLeft: "auto", width: 220, height: 8, borderRadius: 4, background: "rgba(255,255,255,0.14)", overflow: "hidden" }}><div style={{ height: "100%", width: `${providers.length ? (configured / providers.length) * 100 : 0}%`, background: C.signal }} /></div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
         {providers.map((p) => (
           <div key={p.providerId} data-testid="provider-card" onClick={() => handleOpenProvider(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") handleOpenProvider(p); }}
-            style={{ background: "#fff", border: `1px solid ${p.isConfigured ? "#BFE3CF" : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
+            style={{ background: p.isConfigured ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", border: `1px solid ${p.isConfigured ? C.navyDeep : C.line}`, borderRadius: 14, boxShadow: p.isConfigured ? "0 6px 16px rgba(7,32,47,0.18)" : "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px" }}>
-              <span style={{ width: 44, height: 44, borderRadius: 12, background: p.isConfigured ? C.navy : C.surfaceHigh, color: p.isConfigured ? C.signal : C.muted, border: p.isConfigured ? "none" : `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 17, fontWeight: 800, flexShrink: 0 }}>{String(p.label || "?").charAt(0).toUpperCase()}</span>
+              <span style={{ width: 44, height: 44, borderRadius: 12, background: p.isConfigured ? "#fff" : C.surfaceHigh, color: p.isConfigured ? C.navy : C.muted, border: p.isConfigured ? "none" : `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 17, fontWeight: 800, flexShrink: 0 }}>{String(p.label || "?").charAt(0).toUpperCase()}</span>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{p.label}</div>
-                <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{(p.fields || []).length} {(p.fields || []).length === 1 ? "field" : "fields"} · {(p.fields || []).filter((f) => f.secret).length} secret</div>
+                <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: p.isConfigured ? "#fff" : C.ink }}>{p.label}</div>
+                <div style={{ ...body, fontSize: 11.5, color: p.isConfigured ? C.onNavyMuted : C.muted }}>{(p.fields || []).length} {(p.fields || []).length === 1 ? "field" : "fields"} · {(p.fields || []).filter((f) => f.secret).length} secret</div>
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: p.isConfigured ? "1px solid rgba(255,255,255,0.1)" : `1px solid ${C.line}`, background: p.isConfigured ? "rgba(0,0,0,0.14)" : C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
               <span style={{ ...body, fontSize: 11.5, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: p.isConfigured ? C.gaugeBg : "#EEEFF1", color: p.isConfigured ? C.gaugeInk : C.muted }}>
                 {p.isConfigured ? "Configured" : "Not configured"}
               </span>
-              <span style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 800, color: C.torque }}>{p.isConfigured ? "Edit keys" : "Set up"} <ChevronRight size={14} color={C.torque} /></span>
+              <span style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 800, color: p.isConfigured ? C.signal : C.torque }}>{p.isConfigured ? "Edit keys" : "Set up"} <ChevronRight size={14} color={p.isConfigured ? C.signal : C.torque} /></span>
             </div>
           </div>
         ))}
@@ -9876,10 +9876,10 @@ function PayoutsPage({ onSessionExpired }) {
           const owedText = perCurrency(owed, (o) => o.currencyCode, (o) => o.amountOwed);
           const noBank = loadState === "ready" ? owed.filter((o) => !payoutMethods[o.supplierId]).length : 0;
           const tile = (label, value, sub, tone) => (
-            <div key={label} style={{ background: tone === "navy" ? `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` : tone === "red" ? C.redBg : "#fff", border: `1px solid ${tone === "navy" ? C.navy : tone === "red" ? "#EBC2BD" : C.line}`, borderRadius: 14, padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-              <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: tone === "navy" ? C.onNavyMuted : C.muted }}>{label}</div>
-              <div style={{ ...mono, fontSize: 24, fontWeight: 800, color: tone === "navy" ? C.signal : tone === "red" ? C.redInk : C.ink, marginTop: 2 }}>{value}</div>
-              {sub && <div style={{ ...body, fontSize: 11.5, color: tone === "navy" ? C.onNavyMuted : C.muted }}>{sub}</div>}
+            <div key={label} style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`,      /* patch-financial-navy: every tile navy */ border: "none", borderRadius: 14, padding: "14px 16px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+              <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.signal }}>{label}</div>
+              <div style={{ ...mono, fontSize: 24, fontWeight: 800, color: tone === "navy" ? C.signal : tone === "red" ? "#FF8A7A" : "#fff", marginTop: 2 }}>{value}</div>
+              {sub && <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>{sub}</div>}
             </div>
           );
           return (
@@ -9974,7 +9974,7 @@ function PayoutsPage({ onSessionExpired }) {
                 <div style={{ padding: 24, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>No payouts recorded yet.</div>
               ) : (
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr><Th>Supplier</Th><Th align="right">Amount</Th><Th align="right">Orders covered</Th><Th>Date</Th><Th>Notes</Th></tr></thead>
+                  <thead><tr>{[["Supplier"], ["Amount", "right"], ["Orders covered", "right"], ["Date"], ["Notes"]].map(([h, al]) => <th key={h} style={{ ...body, textAlign: al || "left", background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", padding: "9px 12px", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
                   <tbody>
                     {history.map((p) => (
                       <tr key={p.id}>

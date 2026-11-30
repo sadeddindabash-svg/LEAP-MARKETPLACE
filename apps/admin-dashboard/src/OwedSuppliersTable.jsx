@@ -6,6 +6,7 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 /**
  * Admin -> Payouts, "Amount owed" (migration 122). Per supplier: their payment terms, owed now, to recover (paid, then cancelled / refused /
  * returned), what "Record payout" pays now (owed - to recover) and what is not due yet. "Details" lists the orders and why.
+ * patch-financial-navy: the header row in navy; "Pay this time" in gold.
  */
 const yuan = (n) => `¥${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const STATE = { owed: ["Owed", C.gauge], recover: ["To recover", C.red], not_due: ["Not due yet", C.amber], on_hold: ["On hold", C.muted] };
@@ -29,7 +30,9 @@ export default function OwedSuppliersTable({ owed, payoutMethods, payingSupplier
   };
   return (
     <table style={{ width: "100%", borderCollapse: "collapse" }}>
-      <thead><tr><Th>Supplier</Th><Th>Payment terms</Th><Th align="right">Owed now</Th><Th align="right">To recover</Th><Th align="right">Pay this time</Th><Th align="right">Not due yet</Th><Th>Payout method</Th><Th></Th></tr></thead>
+      <thead><tr>{[["Supplier"], ["Payment terms"], ["Owed now", "right"], ["To recover", "right"], ["Pay this time", "right"], ["Not due yet", "right"], ["Payout method"], [""]].map(([h, al], i) => (
+        <th key={i} style={{ ...body, textAlign: al || "left", background: C.navy, color: h === "Pay this time" ? C.signal : "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", padding: "9px 12px", whiteSpace: "nowrap" }}>{h}</th>
+      ))}</tr></thead>
       <tbody>
         {owed.map((o) => {
           const method = payoutMethods[o.supplierId];

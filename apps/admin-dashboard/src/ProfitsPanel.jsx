@@ -10,6 +10,7 @@ import { fetchProfits, shiftDate, money, moneyShort } from "./profitsApi";
 
 // Financial -> Profits: what Leap keeps after paying the suppliers, for a day, a week (Saturday to Friday), a month, a quarter or a year, in Riyadh time.
 // An order's part counts once its return window ends, when the money is final; the parts still inside it are shown apart ("Not final yet").
+// patch-financial-navy: the period bar, the four figures and the table header in navy; the bars navy (today gold).
 const PERIODS = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["quarter", "Quarterly"], ["year", "Yearly"]];
 const NOUN = { day: "day", week: "week", month: "month", quarter: "quarter", year: "year" };
 const ROWS_TITLE = { day: "Every day", week: "Every week", month: "Every month", quarter: "Every quarter", year: "Every year" };
@@ -17,20 +18,23 @@ const CHART_TITLE = { day: "Profit by day · this week", week: "Profit by day", 
 const num = { ...body, fontVariantNumeric: "tabular-nums" };
 const small = { ...body, fontSize: 12.5, color: C.muted };
 const button = { ...body, display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 600, color: C.ink, cursor: "pointer" };
+const NAVBAR = { display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "8px 10px", borderRadius: 14, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" };
+const glass = { ...body, display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", fontSize: 12.5, fontWeight: 600, color: "#fff", cursor: "pointer" };
+const navyTh = { background: C.navy, color: "#C9D6E0", borderBottom: "none", fontWeight: 800 };
 
-function Change({ value, unit = "%", invert = false, children }) {
-  if (value === null || value === undefined) return <span style={{ ...small, opacity: 0.8 }}>{children || "no figures before"}</span>;
+function Change({ value, unit = "%", invert = false, children, onNavy = false }) {
+  if (value === null || value === undefined) return <span style={{ ...small, opacity: 0.8, color: onNavy ? C.onNavyMuted : C.muted }}>{children || "no figures before"}</span>;
   const up = value > 0; const good = invert ? !up : up;
-  const color = value === 0 ? C.muted : good ? C.gauge : C.red;
+  const color = value === 0 ? (onNavy ? C.onNavyMuted : C.muted) : good ? (onNavy ? "#6FD39A" : C.gauge) : (onNavy ? "#FF8A7A" : C.red);
   const Icon = up ? TrendingUp : TrendingDown;
-  return <span style={{ ...body, fontSize: 12.5, fontWeight: 700, color, display: "inline-flex", alignItems: "center", gap: 4 }}>{value !== 0 && <Icon size={13} />}{value > 0 ? "+" : value < 0 ? "−" : ""}{Math.abs(value)}{unit}{children ? <span style={{ fontWeight: 500, color: C.muted }}>&nbsp;{children}</span> : null}</span>;
+  return <span style={{ ...body, fontSize: 12.5, fontWeight: 700, color, display: "inline-flex", alignItems: "center", gap: 4 }}>{value !== 0 && <Icon size={13} />}{value > 0 ? "+" : value < 0 ? "−" : ""}{Math.abs(value)}{unit}{children ? <span style={{ fontWeight: 500, color: onNavy ? C.onNavyMuted : C.muted }}>&nbsp;{children}</span> : null}</span>;
 }
 
 function Kpi({ label, value, dark, children }) {
   return (
-    <div data-testid={`profit-kpi-${label}`} style={{ flex: dark ? 1.3 : 1, minWidth: 0, background: dark ? C.ink : C.card, border: `1px solid ${dark ? C.navy : C.line}`, borderRadius: 12, padding: 16 }}>
-      <div style={{ ...body, fontSize: 11.5, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: dark ? C.signal : C.muted }}>{label}</div>
-      <div style={{ ...disp, fontSize: 28, fontWeight: 800, color: dark ? "#fff" : C.ink, margin: "6px 0 4px" }}>{value}</div>
+    <div data-testid={`profit-kpi-${label}`} style={{ flex: dark ? 1.3 : 1, minWidth: 0, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, border: `1px solid ${dark ? C.signal : C.navyDeep}`, borderRadius: 12, padding: 16, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+      <div style={{ ...body, fontSize: 11.5, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: C.signal }}>{label}</div>
+      <div style={{ ...disp, fontSize: 28, fontWeight: 800, color: dark ? C.signal : "#fff", margin: "6px 0 4px" }}>{value}</div>
       {children}
     </div>
   );
@@ -91,7 +95,7 @@ function Bars({ chart }) {
     <div style={{ display: "flex", alignItems: "stretch", gap: chart.length > 20 ? 3 : 8, height: height + 44, padding: "8px 4px 0" }}>
       {chart.map((b) => {
         const h = (Math.abs(b.netProfit) / max) * (anyNegative ? zero - 8 : height - 22);
-        const fill = b.future ? "transparent" : b.netProfit < 0 ? C.red : b.current ? C.signal : "#3A3F47";
+        const fill = b.future ? "transparent" : b.netProfit < 0 ? C.red : b.current ? C.signal : C.navy;
         return (
           <div key={b.start} title={`${b.label}: ${money(b.netProfit)} profit · ${money(b.sales)} sales · ${b.orders} orders`} style={{ flex: 1, minWidth: 0, position: "relative", height: height + 44 }}>
             <div style={{ position: "absolute", left: 0, right: 0, top: b.netProfit >= 0 ? zero - h : zero, height: Math.max(h, b.netProfit === 0 && !b.future ? 2 : 0), background: fill, borderRadius: 4, border: b.future ? `1px dashed ${C.line}` : "none" }} />
@@ -134,19 +138,19 @@ export default function ProfitsPanel({ onSessionExpired }) {
 
   return (
     <div style={{ padding: 24, display: "grid", gap: 16 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <div role="group" aria-label="Period" data-leap-segments="" style={{ display: "inline-flex", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 3 }}>
+      <div style={NAVBAR}>
+        <div role="group" aria-label="Period" data-leap-segments="" style={{ display: "inline-flex", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 12, padding: 3 }}>
           {PERIODS.map(([id, name]) => (
             <button key={id} type="button" aria-pressed={period === id} onClick={() => { setPeriod(id); setDate(report?.running ? null : here || null); }}      // from the running period: the one containing today; else: the one containing its first day
-              style={{ ...body, border: "none", cursor: "pointer", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, background: period === id ? C.navy : "transparent", color: period === id ? "#fff" : C.muted }}>{name}</button>
+              style={{ ...body, border: "none", cursor: "pointer", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, background: period === id ? C.signal : "transparent", color: period === id ? C.onSignal : "#C9D6E0" }}>{name}</button>
           ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button type="button" aria-label={`Previous ${NOUN[period]}`} onClick={() => go(-1)} style={{ ...button, padding: 7 }}><ChevronLeft size={16} /></button>
-          <span data-testid="profit-period" style={{ ...button, cursor: "default", minWidth: 200, justifyContent: "center", fontWeight: 700 }}>{report ? report.label : "…"}{report?.running ? " · so far" : ""}</span>
-          <button type="button" aria-label={`Next ${NOUN[period]}`} onClick={() => go(1)} disabled={!report || report.running} style={{ ...button, padding: 7, opacity: !report || report.running ? 0.4 : 1, cursor: !report || report.running ? "default" : "pointer" }}><ChevronRight size={16} /></button>
-          {date && !report?.running && <button type="button" onClick={() => setDate(null)} style={button}>Today</button>}
-          {report && <button type="button" onClick={exportRows} style={button}><Download size={14} /> Export</button>}
+          <button type="button" aria-label={`Previous ${NOUN[period]}`} onClick={() => go(-1)} style={{ ...glass, padding: 7 }}><ChevronLeft size={16} /></button>
+          <span data-testid="profit-period" style={{ ...glass, cursor: "default", minWidth: 200, justifyContent: "center", fontWeight: 800, color: C.signal }}>{report ? report.label : "…"}{report?.running ? " · so far" : ""}</span>
+          <button type="button" aria-label={`Next ${NOUN[period]}`} onClick={() => go(1)} disabled={!report || report.running} style={{ ...glass, padding: 7, opacity: !report || report.running ? 0.4 : 1, cursor: !report || report.running ? "default" : "pointer" }}><ChevronRight size={16} /></button>
+          {date && !report?.running && <button type="button" onClick={() => setDate(null)} style={glass}>Today</button>}
+          {report && <button type="button" onClick={exportRows} style={glass}><Download size={14} /> Export</button>}
         </div>
       </div>
 
@@ -156,10 +160,10 @@ export default function ProfitsPanel({ onSessionExpired }) {
       {report && (
         <div style={{ display: "grid", gap: 16, opacity: loading ? 0.55 : 1, transition: "opacity .15s" }}>
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            <Kpi label="Net profit" value={money(t.netProfit)} dark><Change value={ch.netProfit}><span style={{ color: "#9AA3AE" }}>{versus}</span></Change></Kpi>
-            <Kpi label="Sales" value={money(t.sales)}><Change value={ch.sales} /></Kpi>
-            <Kpi label="Margin" value={t.margin === null ? "—" : `${t.margin}%`}><Change value={ch.margin} unit=" pts" /></Kpi>
-            <Kpi label="Orders counted" value={t.orders}><Change value={ch.orders} unit="" /></Kpi>
+            <Kpi label="Net profit" value={money(t.netProfit)} dark><Change onNavy value={ch.netProfit}><span style={{ color: "#9AA3AE" }}>{versus}</span></Change></Kpi>
+            <Kpi label="Sales" value={money(t.sales)}><Change onNavy value={ch.sales} /></Kpi>
+            <Kpi label="Margin" value={t.margin === null ? "—" : `${t.margin}%`}><Change onNavy value={ch.margin} unit=" pts" /></Kpi>
+            <Kpi label="Orders counted" value={t.orders}><Change onNavy value={ch.orders} unit="" /></Kpi>
             <InProgress notFinal={report.notFinal} today={String(report.now).slice(0, 10)} />
           </div>
 
@@ -190,7 +194,7 @@ export default function ProfitsPanel({ onSessionExpired }) {
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.35fr) minmax(320px, 1fr)", gap: 16 }}>
             <Card title={ROWS_TITLE[period]}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead><tr>{["Period", "Orders", "Sales", "Net profit", "Margin", `vs the ${NOUN[period]} before`].map((h) => <th key={h} style={{ ...body, textAlign: "start", fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: C.muted, padding: "10px 14px", borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
+                <thead><tr>{["Period", "Orders", "Sales", "Net profit", "Margin", `vs the ${NOUN[period]} before`].map((h) => <th key={h} style={{ ...body, textAlign: "start", fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: C.muted, padding: "10px 14px", borderBottom: `1px solid ${C.line}`, ...navyTh }}>{h}</th>)}</tr></thead>
                 <tbody>
                   {report.rows.map((r) => (
                     <tr key={r.start} onClick={() => setDate(r.start)} style={{ cursor: "pointer", background: r.start === report.start ? "#FFF8E8" : "transparent" }}>
