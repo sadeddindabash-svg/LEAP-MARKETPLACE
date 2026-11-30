@@ -24,6 +24,7 @@ const { wrapEmailBody, escapeHtml } = require('../email/templates');      // pat
 // always updates the real snapshot to the current price afterward
 // (a real, sliding comparison window, not a fixed original price
 // compared against forever).
+const PRICE_DROP_MIN_PERCENT = 5;      // patch-price-drop-5pct: the smallest drop a buyer is told about
 async function checkProductForPriceDrop(product) {
   let currentPriceUsd;
   if (!isEngineCurrency(product.currency_code)) {
@@ -42,11 +43,11 @@ async function checkProductForPriceDrop(product) {
   }
 
   const lastKnown = product.last_known_buyer_price_usd === null ? null : Number(product.last_known_buyer_price_usd);
-  // Real, deliberate epsilon -- floating-point USD computation can
-  // differ by fractions of a cent between two real runs with the
-  // exact same underlying inputs; only a real, meaningful drop (at
-  // least half a cent) counts, not rounding noise.
-  const isRealDrop = lastKnown !== null && currentPriceUsd < lastKnown - 0.005;
+  // patch-price-drop-5pct: a buyer is told only when the price is at least PRICE_DROP_MIN_PERCENT (5%) below the price they last heard of.
+  // Small moves come mostly from the exchange rate (the price is worked out live from the supplier's CNY / SAR / TRY price), and are not news.
+  // last_known_buyer_price_usd is that reference price: it moves DOWN only when the buyers are told (so several small drops that add up to 5%
+  // are told once, measured from the reference), and UP whenever the price rises (a later drop is measured from what buyers were shown).
+  const isRealDrop = lastKnown !== null && lastKnown > 0 && (lastKnown - currentPriceUsd) / lastKnown >= PRICE_DROP_MIN_PERCENT / 100 - 1e-9;
 
   if (isRealDrop) {
     const { rows: wishlisters } = await db.query(
@@ -84,7 +85,10 @@ async function checkProductForPriceDrop(product) {
     }
   }
 
-  await db.query('UPDATE products SET last_known_buyer_price_usd = $1 WHERE id = $2', [currentPriceUsd, product.id]);
+  // patch-price-drop-5pct: the reference moves only on the first check, after a drop that was told, or when the price went up
+  if (lastKnown === null || isRealDrop || currentPriceUsd > lastKnown + 0.005) {
+    await db.query('UPDATE products SET last_known_buyer_price_usd = $1 WHERE id = $2', [currentPriceUsd, product.id]);
+  }
   return { productId: product.id, currentPriceUsd, wasDrop: isRealDrop };
 }
 
