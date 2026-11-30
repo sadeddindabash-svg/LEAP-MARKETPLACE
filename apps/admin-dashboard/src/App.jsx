@@ -4925,6 +4925,8 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
 // unambiguous (single, confident model) rows -- the ambiguous ones
 // stay backend-only, used purely for the decoder's own honest
 // fallback, never surfaced here for editing.
+// patch-vehicle-data-navy: the VIN tables' header row in navy
+const vinTh = { textAlign: "left", background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", borderBottom: "none" };
 function VinModelPatternsSettings({ onSessionExpired }) {
   const [patterns, setPatterns] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -5126,12 +5128,12 @@ function VinModelPatternsSettings({ onSessionExpired }) {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>VIN prefix (8 chars)</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Brand</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Model</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Year range</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Type</th>
-                <th style={cellStyle}></th>
+                <th style={{ ...cellStyle, ...vinTh }}>VIN prefix (8 chars)</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Brand</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Model</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Year range</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Type</th>
+                <th style={{ ...cellStyle, ...vinTh }}></th>
               </tr>
             </thead>
             <tbody>
@@ -5260,10 +5262,10 @@ function VinWmiCodesSettings({ onSessionExpired }) {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>WMI prefix</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Make</th>
-                <th style={{ ...cellStyle, textAlign: "left", color: C.muted, fontWeight: 600 }}>Country</th>
-                <th style={cellStyle}></th>
+                <th style={{ ...cellStyle, ...vinTh }}>WMI prefix</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Make</th>
+                <th style={{ ...cellStyle, ...vinTh }}>Country</th>
+                <th style={{ ...cellStyle, ...vinTh }}></th>
               </tr>
             </thead>
             <tbody>
@@ -5595,7 +5597,7 @@ function VehicleDataPage({ onSessionExpired }) {
   const vdShownBrands = brands.filter(vdMatch);
   const vdShownModels = models.filter(vdMatch);
   const vdListEmpty = vdLevel === 0 ? brands.length === 0 : vdLevel === 1 ? modelsLoaded && models.length === 0 : vdLevel === 2 ? yearsLoaded && sortedYears.length === 0 : false;
-  const vdCard = { position: "relative", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", display: "flex", flexDirection: "column", justifyContent: "space-between" };
+  const vdCard = { position: "relative", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 2px 8px rgba(11,49,70,0.08)", display: "flex", flexDirection: "column", justifyContent: "space-between" };
   const vdEmpty = { ...body, gridColumn: "1 / -1", fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12 };
   const vdMenuItem = { ...body, display: "flex", alignItems: "center", gap: 9, width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 7, border: "none", background: "none", fontSize: 13, fontWeight: 700, color: C.ink, cursor: "pointer", textAlign: "left" };
   const vdLangInput = (tag, label, value, set, placeholder, rtl = false, width = null) => (
@@ -5634,7 +5636,7 @@ function VehicleDataPage({ onSessionExpired }) {
   );
   const vdFooter = (countText, warnText, move) => (
     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-      <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{countText}</span>
+      <span style={{ ...body, fontSize: 12, fontWeight: 800, color: C.navy }}>{countText}</span>
       {warnText && <span style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 999, padding: "2px 8px" }}>{warnText}</span>}
       {move && (
         <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
@@ -5665,19 +5667,19 @@ function VehicleDataPage({ onSessionExpired }) {
           {/* patch-vehicle-data-redesign: a step bar (Brand > Model > Year > Version), then the chosen step's page: a grid of cards, each with a "..." menu,
               a search on Brands and Models, and an "Add" form that opens from a button (and is open by itself when the list is empty). */}
           <div data-testid="vehicle-browser">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: SHADOW.card, marginBottom: 16, overflow: "hidden" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: 14, boxShadow: "0 6px 16px rgba(7,32,47,0.18)", marginBottom: 16, overflow: "hidden" }}>      {/* patch-vehicle-data-navy (view B): the step bar in navy */}
               {vdSteps.map((s, i) => {
                 const state = i < vdLevel ? "done" : i === vdLevel ? "now" : "next";
                 return (
                   <button key={s.key} type="button" onClick={state === "done" ? s.go : undefined} disabled={state !== "done"} aria-current={state === "now" ? "step" : undefined}
-                    style={{ ...body, display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", border: "none", borderLeft: i ? `1px solid ${C.line}` : "none", background: state === "now" ? C.goldTint : "#fff", boxShadow: state === "now" ? `inset 0 -3px 0 ${C.signal}` : "none", cursor: state === "done" ? "pointer" : "default", textAlign: "left", minWidth: 0 }}>
+                    style={{ ...body, display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", border: "none", borderLeft: i ? "1px solid rgba(255,255,255,0.1)" : "none", background: state === "now" ? "rgba(249,179,23,0.14)" : "transparent", boxShadow: state === "now" ? `inset 0 -3px 0 ${C.signal}` : "none", cursor: state === "done" ? "pointer" : "default", textAlign: "left", minWidth: 0 }}>
                     <span style={{ width: 28, height: 28, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12.5, fontWeight: 800,
-                      background: state === "done" ? C.navy : state === "now" ? C.signal : C.canvas, color: state === "done" ? "#fff" : state === "now" ? C.onSignal : C.muted, border: state === "next" ? `1px solid ${C.lineStrong}` : "none" }}>
+                      background: state === "done" ? C.gauge : state === "now" ? C.signal : "transparent", color: state === "done" ? "#fff" : state === "now" ? C.onSignal : C.onNavyMuted, border: state === "next" ? "1px solid rgba(255,255,255,0.3)" : "none" }}>
                       {state === "done" ? <Check size={14} /> : i + 1}
                     </span>
                     <span style={{ minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted }}>{s.label}</span>
-                      <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, color: state === "next" ? C.muted : C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.value}</span>
+                      <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{s.label}</span>
+                      <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, color: state === "next" ? C.onNavyMuted : "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.value}</span>
                     </span>
                   </button>
                 );
@@ -5711,7 +5713,7 @@ function VehicleDataPage({ onSessionExpired }) {
             )}
 
             {vdLevel < 3 && (vdAddOpen || vdListEmpty) && (
-              <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 16 }}>
+              <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 16, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                   <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{vdLevel === 0 ? "Add a brand" : vdLevel === 1 ? `Add a model to ${selectedBrand.name}` : `Add a year to ${selectedBrand.name} ${selectedModel.name}`}</span>
                   <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{vdLevel === 0 ? "the name in English, Arabic and Chinese, and a logo (at least 400 px)" : vdLevel === 1 ? "the name in English, Arabic and Chinese" : "four English digits; the photos go on its versions"}</span>
@@ -5749,12 +5751,13 @@ function VehicleDataPage({ onSessionExpired }) {
                   const i = brands.findIndex((x) => x.id === b.id);
                   return (
                     <div key={b.id} data-testid="brand-card" style={vdCard}>
-                      <div onClick={() => openBrand(b)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") openBrand(b); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 44px 12px 14px", cursor: "pointer" }}>
-                        <div style={{ width: 54, height: 54, borderRadius: 12, flexShrink: 0, background: C.canvas, border: `1px solid ${C.line}`, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <div onClick={() => openBrand(b)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") openBrand(b); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, padding: "0 14px 12px", cursor: "pointer" }}>
+                        <div aria-hidden="true" style={{ alignSelf: "stretch", margin: "0 -14px -38px", height: 62, borderRadius: "13px 13px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }} />
+                        <div style={{ width: 58, height: 58, borderRadius: 14, flexShrink: 0, position: "relative", background: "#fff", boxShadow: "0 4px 12px rgba(7,32,47,0.25)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                           {b.photoUrl ? <img src={mediaSrc(b.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", opacity: replacingBrandPhotoId === b.id ? 0.4 : 1 }} /> : <ImagePlus size={18} color={C.muted} />}
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</div>
+                          <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{b.name}</div>
                           <div style={{ ...body, fontSize: 12, color: C.muted, display: "flex", gap: 8, flexWrap: "wrap" }}>{b.nameAr && <span dir="rtl">{b.nameAr}</span>}{b.nameZh && <span>{b.nameZh}</span>}</div>
                         </div>
                       </div>
@@ -5777,8 +5780,9 @@ function VehicleDataPage({ onSessionExpired }) {
                   const i = models.findIndex((x) => x.id === m.id);
                   return (
                     <div key={m.id} data-testid="model-card" style={vdCard}>
-                      <div onClick={() => openModel(m)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") openModel(m); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 44px 12px 14px", cursor: "pointer" }}>
-                        <div style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0, background: `linear-gradient(135deg, ${C.navy}, ${C.navySoft})`, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 18, fontWeight: 800 }}>{(m.name || "?").trim().charAt(0).toUpperCase()}</div>
+                      <div onClick={() => openModel(m)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") openModel(m); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, padding: "0 14px 12px", cursor: "pointer" }}>
+                        <div aria-hidden="true" style={{ alignSelf: "stretch", margin: "0 -14px -38px", height: 62, borderRadius: "13px 13px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }} />
+                        <div style={{ width: 58, height: 58, borderRadius: 14, flexShrink: 0, position: "relative", background: "#fff", boxShadow: "0 4px 12px rgba(7,32,47,0.25)", color: C.navy, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 22, fontWeight: 800 }}>{(m.name || "?").trim().charAt(0).toUpperCase()}</div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}</div>
                           <div style={{ ...body, fontSize: 12, color: C.muted, display: "flex", gap: 8, flexWrap: "wrap" }}>{m.nameAr && <span dir="rtl">{m.nameAr}</span>}{m.nameZh && <span>{m.nameZh}</span>}</div>
@@ -5803,11 +5807,11 @@ function VehicleDataPage({ onSessionExpired }) {
                   return (
                     <div key={g.id} data-testid="year-card" style={vdCard}>
                       <div onClick={() => openYear(g)} role="button" tabIndex={0} aria-label={`Versions of ${g.name}`} onKeyDown={(e) => { if (e.key === "Enter") openYear(g); }} style={{ cursor: "pointer" }}>
-                        <div style={{ position: "relative", aspectRatio: "16 / 9", background: C.canvas, borderRadius: "14px 14px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          {g.photoUrl ? <img src={mediaSrc(g.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <ImagePlus size={22} color={C.muted} />}
+                        <div style={{ position: "relative", aspectRatio: "16 / 9", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: "13px 13px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", borderBottom: `3px solid ${C.signal}` }}>
+                          {g.photoUrl ? <img src={mediaSrc(g.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <ImagePlus size={22} color={C.onNavyMuted} />}
                           <span style={{ ...mono, position: "absolute", left: 10, bottom: 8, fontSize: 20, fontWeight: 800, color: "#fff", textShadow: "0 1px 6px rgba(0,0,0,0.55)" }}>{single ? g.yearStart : g.name}</span>
                         </div>
-                        <div style={{ padding: "10px 12px 2px" }}>
+                        <div style={{ padding: single ? 0 : "10px 12px 2px" }}>
                           {!single && <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{g.yearStart} to {g.yearEnd || "present"} <span style={{ fontSize: 10.5, fontWeight: 700, color: "#4B5563", background: "#EEF0F3", borderRadius: 999, padding: "1px 7px", marginLeft: 4 }}>Older entry</span></div>}
                         </div>
                       </div>

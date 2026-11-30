@@ -8,6 +8,7 @@ import UnusedPicturesCard from "./UnusedPicturesCard";
 // "Import from Excel" on the Vehicle Data page: choose a file in the template's layout, CHECK it (nothing is saved), read what will happen, then IMPORT (all or nothing).
 // patch-vehicle-excel-redesign: the three steps (template, file, import) as a step bar; the file is chosen in a drop area (drag the file in, or click);
 // "rows that already exist" as two option cards; the check's numbers as tiles; the rows in a table with a fixed header; the Import button in a bar under it.
+// patch-vehicle-data-navy: the step bar, the cards' titles and the table's header in navy.
 const STATUS = {
   new: { label: "New", color: "#16794F", bg: "#E6F5EE" },
   update: { label: "Update", color: "#1D4E89", bg: "#E5EEF9" },
@@ -103,18 +104,18 @@ export default function VehicleImportPanel({ onSessionExpired, onGoToBrands }) {
   return (
     <div data-testid="vehicle-import">
       {/* the three steps */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden", marginBottom: 16, boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: 14, overflow: "hidden", marginBottom: 16, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
         {steps.map(([title, sub], i) => {
           const state = i < stepNow ? "done" : i === stepNow ? "now" : "next";
           return (
-            <div key={title} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderLeft: i ? `1px solid ${C.line}` : "none", background: state === "now" ? C.goldTint : "#fff", boxShadow: state === "now" ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
+            <div key={title} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderLeft: i ? "1px solid rgba(255,255,255,0.1)" : "none", background: state === "now" ? "rgba(249,179,23,0.14)" : "transparent", boxShadow: state === "now" ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
               <span style={{ ...body, width: 28, height: 28, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12.5, fontWeight: 800,
-                background: state === "done" ? C.navy : state === "now" ? C.signal : C.canvas, color: state === "done" ? "#fff" : state === "now" ? C.onSignal : C.muted, border: state === "next" ? `1px solid ${C.lineStrong}` : "none" }}>
+                background: state === "done" ? C.gauge : state === "now" ? C.signal : "transparent", color: state === "done" ? "#fff" : state === "now" ? C.onSignal : C.onNavyMuted, border: state === "next" ? "1px solid rgba(255,255,255,0.3)" : "none" }}>
                 {state === "done" ? <Check size={14} /> : i + 1}
               </span>
               <span style={{ ...body, minWidth: 0 }}>
-                <span style={{ display: "block", fontSize: 13, fontWeight: 800, color: state === "next" ? C.muted : C.ink }}>{title}</span>
-                <span style={{ display: "block", fontSize: 11.5, color: C.muted }}>{sub}</span>
+                <span style={{ display: "block", fontSize: 13, fontWeight: 800, color: state === "next" ? C.onNavyMuted : "#fff" }}>{title}</span>
+                <span style={{ display: "block", fontSize: 11.5, color: C.onNavyMuted }}>{sub}</span>
               </span>
             </div>
           );
@@ -123,7 +124,7 @@ export default function VehicleImportPanel({ onSessionExpired, onGoToBrands }) {
 
       {/* step 1: what the file is, and the template */}
       <div style={{ ...card, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <div style={{ width: 46, height: 46, borderRadius: 12, background: "#E7F4EC", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><FileSpreadsheet size={22} color="#1D6F42" /></div>
+        <div style={{ width: 46, height: 46, borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><FileSpreadsheet size={22} color={C.signal} /></div>
         <div style={{ flex: "1 1 380px", minWidth: 0 }}>
           <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink }}>Import vehicles from an Excel sheet</div>
           <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 3, lineHeight: 1.5 }}>
@@ -138,7 +139,7 @@ export default function VehicleImportPanel({ onSessionExpired, onGoToBrands }) {
       {/* step 2: the file and the options */}
       {phase !== "done" && (
         <div style={card}>
-          <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink, marginBottom: 10 }}>Choose the file</div>
+          <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", borderRadius: "13px 13px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>Choose the file</div>
           <label
             onDragOver={(e) => { e.preventDefault(); if (!busy) setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
@@ -186,7 +187,7 @@ export default function VehicleImportPanel({ onSessionExpired, onGoToBrands }) {
       {preview && (phase === "checked" || phase === "importing") && s && (
         <div style={{ ...card, padding: 0, overflow: "hidden" }}>
           <div style={{ padding: 18 }}>
-            <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink, marginBottom: 12 }}>What the check found</div>
+            <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>What the check found</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 10, marginBottom: 14 }}>
               {tile(s.rows, "rows read")}
               {tile(s.newBrands || 0, "new brands", (s.newBrands || 0) > 0 ? "add" : "plain")}
@@ -223,7 +224,7 @@ export default function VehicleImportPanel({ onSessionExpired, onGoToBrands }) {
             </div>
             <div style={{ maxHeight: 460, overflow: "auto", border: `1px solid ${C.line}`, borderRadius: 12 }}>
               <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, ...body, fontSize: 12.5 }}>
-                <thead><tr>{["Row", "Model", "Year", "Version", "Seats", "Picture", "Result"].map((h) => <th key={h} style={{ position: "sticky", top: 0, zIndex: 1, textAlign: "left", padding: "9px 10px", background: C.surfaceHigh, borderBottom: `1px solid ${C.line}`, color: C.muted, fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
+                <thead><tr>{["Row", "Model", "Year", "Version", "Seats", "Picture", "Result"].map((h) => <th key={h} style={{ position: "sticky", top: 0, zIndex: 1, textAlign: "left", padding: "9px 10px", background: C.navy, borderBottom: "none", color: "#C9D6E0", fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
                 <tbody>
                   {visibleRows.map((r) => (
                     <tr key={r.rowNumber} data-status={r.status} style={{ background: r.status === "error" ? "#FFF7F6" : "#fff" }}>

@@ -7,6 +7,7 @@ import { API_BASE_URL, SessionExpiredError, getStoredToken, fetchBrands, downloa
 // columns side by side and the vehicle photo in its cell -- the same layout as the import sheet.
 // patch-vehicle-excel-redesign: the brand chosen in a list with its logo and how many models it has, a picture of the sheet's columns, and the
 // download in a bar (with what is being prepared, and the file name when it is done).
+// patch-vehicle-data-navy: the card opens with a navy band (title and what the sheet holds).
 const mediaSrc = (url) => (url.startsWith("http") ? url : `${API_BASE_URL}${url}`);
 const COLUMNS = [["Brand", true], ["Model", true], ["Year", false], ["Version", true], ["Engine", true], ["Seats", false], ["Photo", false]];
 const SHEET_COLS = COLUMNS.reduce((n, [, three]) => n + (three ? 3 : 1), 0);
@@ -48,11 +49,11 @@ export default function VehicleExportPanel({ onSessionExpired }) {
   return (
     <div data-testid="vehicle-export">
       <div style={card}>
-        <div style={{ display: "flex", gap: 14, alignItems: "center", padding: 18, flexWrap: "wrap" }}>
-          <div style={{ width: 46, height: 46, borderRadius: 12, background: "#E7F4EC", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><FileSpreadsheet size={22} color="#1D6F42" /></div>
+        <div style={{ display: "flex", gap: 14, alignItems: "center", padding: 18, flexWrap: "wrap", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, marginBottom: 18 }}>
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><FileSpreadsheet size={22} color={C.signal} /></div>
           <div style={{ flex: "1 1 380px", minWidth: 0 }}>
-            <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink }}>Download the vehicle data as an Excel sheet</div>
-            <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 3, lineHeight: 1.5 }}>
+            <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: "#fff" }}>Download the vehicle data as an Excel sheet</div>
+            <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 3, lineHeight: 1.5 }}>
               One row = one version of a vehicle in one year: brand, model, year, version, engine and seats in English, Arabic and Chinese, and the vehicle photo in its cell (click it to open it full size). All brands can take a minute because of the photos.
             </div>
           </div>
