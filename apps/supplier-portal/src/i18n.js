@@ -40,6 +40,17 @@ export function langForCountry(country) {
 }
 export const LANG_NAMES = { zh: "中文", en: "English", tr: "Türkçe", ar: "العربية" };
 const DICTS = { tr: TR, ar: AR };
+// patch-supplier-texts: corrections made in the admin (Settings > Supplier portal texts) are laid over the dictionaries when they arrive.
+const BASE_DICTS = { tr: TR, ar: AR };
+let TEXTS_VERSION = 0;
+export function applyTextOverrides(lang, map) {
+  if (!BASE_DICTS[lang] || !map || typeof map !== "object") return false;
+  const clean = {};
+  for (const [k, v] of Object.entries(map)) if (typeof v === "string" && v.trim()) clean[k] = v;
+  DICTS[lang] = Object.keys(clean).length ? { ...BASE_DICTS[lang], ...clean } : BASE_DICTS[lang];
+  TEXTS_VERSION += 1;
+  return true;
+}
 const LOCALES = { zh: "zh-CN", en: "en-GB", tr: "tr-TR", ar: "ar-SA-u-nu-latn" };
 export const localeOf = (lang) => LOCALES[lang] || "en-GB";
 export const isRtl = (lang) => lang === "ar";
@@ -117,8 +128,8 @@ export function withLangs(obj) {
   if (COLLECT && !LANG_OBJECTS.includes(obj)) { LANG_OBJECTS.push(obj); window.__I18N_OBJECTS = LANG_OBJECTS; }
   for (const lang of Object.keys(DICTS)) {
     if (Object.prototype.hasOwnProperty.call(obj, lang)) continue;
-    let cache;
-    Object.defineProperty(obj, lang, { enumerable: false, configurable: true, get() { if (cache === undefined) cache = translateDeep(obj.en, DICTS[lang], new Map()); return cache; } });
+    let cache; let cacheVersion = -1;
+    Object.defineProperty(obj, lang, { enumerable: false, configurable: true, get() { if (cache === undefined || cacheVersion !== TEXTS_VERSION) { cache = translateDeep(obj.en, DICTS[lang], new Map()); cacheVersion = TEXTS_VERSION; } return cache; } });
   }
   return obj;
 }

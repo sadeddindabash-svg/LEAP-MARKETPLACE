@@ -102,7 +102,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
   const [priceMin, setPriceMin] = useState("");
   const [priceMax, setPriceMax] = useState("");
 
-  const catName = (id) => { const c = categoryById[id]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn) : id || "—"; };
+  const catName = (id) => { const c = categoryById[id]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn) : id || "—"; };
   const partName = (p) => (lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "";
   const nameOf = (p) => (lang === "zh" ? p.nameZh || p.name : p.name || p.nameZh) || "—";
 

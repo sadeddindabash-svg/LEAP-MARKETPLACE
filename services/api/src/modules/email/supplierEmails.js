@@ -31,6 +31,18 @@ function money(amount, currency) {
   if (currency === 'USD') return `$${s}`;
   return `¥${s}`;
 }
+// patch-supplier-texts: Leap's corrections to the Turkish / Arabic wording (admin > Settings > Supplier portal texts), keyed by the English text
+function ov(l, en) {
+  if (l !== 'tr' && l !== 'ar') return null;
+  try { return require('../supplierTexts/store').override(l, en); } catch { return null; }
+}
+/** entry = { zh, en, tr, ar } of strings, lists or objects: this language's, with any correction laid over it */
+function pick(entry, l) {
+  const own = entry[l];
+  if (typeof own === 'string') return ov(l, entry.en) ?? own;
+  if (Array.isArray(own)) return own.map((x, i) => ov(l, entry.en[i]) ?? x);
+  return Object.fromEntries(Object.keys(own).map((k) => [k, ov(l, entry.en[k]) ?? own[k]]));
+}
 const firstLang = (lang) => (SUPPLIER_LANGS.includes(lang) ? lang : 'en');
 const fill = (tpl, v) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (v[k] === undefined || v[k] === null ? '' : String(v[k])));
 
@@ -66,10 +78,10 @@ const CODE = {
 function signupCodeEmail({ lang, code, minutes }) {
   const big = `<b style="font-size:22px;letter-spacing:3px">${h(code)}</b>`;
   return compose(lang, (l) => ({
-    heading: CODE[l][0],
-    bodyHtml: fill(h(CODE[l][1]), { code: big, m: minutes }),
-    text: fill(CODE[l][1], { code, m: minutes }),
-  }), (langs) => `${CODE[langs[0]][0]}: ${code}${langs.length > 1 ? ' · Your code' : ''}`);
+    heading: pick(CODE, l)[0],
+    bodyHtml: fill(h(pick(CODE, l)[1]), { code: big, m: minutes }),
+    text: fill(pick(CODE, l)[1], { code, m: minutes }),
+  }), (langs) => `${pick(CODE, langs[0])[0]}: ${code}${langs.length > 1 ? ' · Your code' : ''}`);
 }
 
 // ---- Leap's decision on the supplier's application, and freezing
@@ -111,12 +123,15 @@ function decisionEmail({ lang, status, message }) {
   // Leap's own words keep their direction (an English note inside an Arabic email), the gold edge on the reading side
   const side = firstLang(lang) === 'ar' ? 'right' : 'left';
   const note = message ? `<p dir="auto" style="background:#f5f6f8;border-${side}:4px solid #f9b317;padding:10px 14px;white-space:pre-wrap;margin:12px 0 0">${h(message)}</p>` : '';
-  return compose(lang, (l) => ({
-    heading: v[l][0],
-    bodyHtml: `${h(v[l][1])}${l === firstLang(lang) ? note : ''}`,      // Leap's own words once, under the first language
-    text: `${v[l][1]}${message ? `\n\nLeap: ${message}` : ''}`,
-    ctaUrl: PORTAL(), ctaLabel: LABEL.portal[l],
-  }));
+  return compose(lang, (l) => {
+    const [title, text] = pick(v, l);
+    return {
+      heading: title,
+      bodyHtml: `${h(text)}${l === firstLang(lang) ? note : ''}`,      // Leap's own words once, under the first language
+      text: `${text}${message ? `\n\nLeap: ${message}` : ''}`,
+      ctaUrl: PORTAL(), ctaLabel: pick(LABEL.portal, l),
+    };
+  });
 }
 
 // ---- the weekly summary
@@ -128,7 +143,7 @@ const DIGEST = {
 };
 function weeklyDigestEmail({ lang, name, currency, orderCount, totalValue, reviewCount, avgRating, messageCount }) {
   return compose(lang, (l) => {
-    const d = DIGEST[l];
+    const d = pick(DIGEST, l);
     const sep = l === 'zh' ? '' : ' ';
     const iso = (x) => (l === 'ar' ? `\u2066${x}\u2069` : x);      // "SAR 4,860.00" and "4.7★" keep their order inside Arabic
     const lines = [
@@ -141,7 +156,7 @@ function weeklyDigestEmail({ lang, name, currency, orderCount, totalValue, revie
       heading: d.heading,
       bodyHtml: `${h(hi)}<br><br>${lines.map((x) => h(x).replace(/^(\d+)/, '<b>$1</b>')).join('<br>')}<br><br>${h(d.end)}`,
       text: `${hi}\n\n${lines.join('\n')}\n\n${d.end}`,
-      ctaUrl: PORTAL(), ctaLabel: LABEL.portal[l],
+      ctaUrl: PORTAL(), ctaLabel: pick(LABEL.portal, l),
     };
   });
 }
@@ -155,8 +170,9 @@ const PAYOUT = {
 };
 function payoutEmail({ lang, amount, currency, orderCount }) {
   return compose(lang, (l) => {
-    const body = fill(PAYOUT[l][1], { money: l === 'ar' ? `\u2066${money(amount, currency)}\u2069` : money(amount, currency), n: orderCount });
-    return { heading: PAYOUT[l][0], bodyHtml: h(body), text: body, ctaUrl: PORTAL(), ctaLabel: LABEL.portal[l] };
+    const P = pick(PAYOUT, l);
+    const body = fill(P[1], { money: l === 'ar' ? `\u2066${money(amount, currency)}\u2069` : money(amount, currency), n: orderCount });
+    return { heading: P[0], bodyHtml: h(body), text: body, ctaUrl: PORTAL(), ctaLabel: pick(LABEL.portal, l) };
   });
 }
 
@@ -168,7 +184,19 @@ const OPEN = {
   ar: ['يمكنك الآن التسجيل كمورد في Leap', 'شكرًا على انتظارك. تقبل Leap الآن موردين من بلدك، ويسعدنا تسجيلك.', 'سجّل الآن'],
 };
 function signupsOpenEmail({ lang }) {
-  return compose(lang, (l) => ({ heading: OPEN[l][0], bodyHtml: h(OPEN[l][1]), text: OPEN[l][1], ctaUrl: `${PORTAL()}/?signup=1&lang=${firstLang(lang)}`, ctaLabel: OPEN[l][2] }));
+  return compose(lang, (l) => { const o = pick(OPEN, l); return { heading: o[0], bodyHtml: h(o[1]), text: o[1], ctaUrl: `${PORTAL()}/?signup=1&lang=${firstLang(lang)}`, ctaLabel: o[2] }; });
 }
 
-module.exports = { SUPPLIER_LANGS, langForCountry, supplierEmailLang, money, signupCodeEmail, decisionEmail, weeklyDigestEmail, payoutEmail, signupsOpenEmail, VERDICT };
+/** Every email text: [English, Turkish, Arabic] (for the Supplier portal texts page). */
+function emailTexts() {
+  const out = [];
+  const add = (entry) => {
+    const en = entry.en;
+    if (typeof en === 'string') out.push([en, entry.tr, entry.ar]);
+    else for (const k of Object.keys(en)) out.push([en[k], entry.tr[k], entry.ar[k]]);
+  };
+  [CODE, ...Object.values(VERDICT), DIGEST, PAYOUT, OPEN, LABEL.portal].forEach(add);
+  return out;
+}
+
+module.exports = { emailTexts, SUPPLIER_LANGS, langForCountry, supplierEmailLang, money, signupCodeEmail, decisionEmail, weeklyDigestEmail, payoutEmail, signupsOpenEmail, VERDICT };

@@ -8261,6 +8261,94 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
   );
 }
 
+
+// patch-turkish-part-names: Categories > Turkish names. Every category and part with its English, Chinese and Arabic names and an editable Turkish
+// name; "Fill empty Turkish names" asks Google Translate for the empty ones (marked "auto · check" until a person types or ticks them).
+// Turkish suppliers see these names in the portal (English while a name is empty). Car brands and models are not here: they read the same.
+function TurkishNamesPanel({ onBack, onSessionExpired }) {
+  const [data, setData] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [q, setQ] = useState("");
+  const [draft, setDraft] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [filling, setFilling] = useState(false);
+  const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); };
+  const load = () => adminApi("GET", "/catalog/admin/turkish-names").then(setData).catch(fail);
+  useEffect(() => { load(); }, []);
+  const save = async (kind, id, body2) => {
+    setMsg(null);
+    try { await adminApi("PATCH", "/catalog/admin/turkish-names", { kind, id, ...body2 }); setDraft((d) => { const n = { ...d }; delete n[`${kind}|${id}`]; return n; }); await load(); }
+    catch (e) { fail(e); }
+  };
+  const fill = async () => {
+    if (!window.confirm(`Fill the ${data.counts.missing} empty Turkish names with Google Translate? They are marked "auto · check" until someone checks them.`)) return;
+    setFilling(true); setMsg(null);
+    try { const r = await adminApi("POST", "/catalog/admin/turkish-names/fill"); setMsg({ text: `${r.filled} Turkish name(s) filled. Please check them.` }); await load(); }
+    catch (e) { fail(e); } finally { setFilling(false); }
+  };
+  const needle = q.trim().toLowerCase();
+  const keep = (r) => (filter === "all" || (filter === "missing" && !r.nameTr) || (filter === "check" && r.nameTr && r.trAuto))
+    && (!needle || [r.nameEn, r.nameZh, r.nameAr, r.nameTr].some((x) => String(x || "").toLowerCase().includes(needle)));
+  const th = { ...body, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase", padding: "8px 12px", borderBottom: `1px solid ${C.line}` };
+  const td = { ...body, padding: "8px 12px", borderBottom: `1px solid ${C.line}`, fontSize: 13, verticalAlign: "middle" };
+  const row = (kind, r, isCat) => {
+    const key = `${kind}|${r.id}`; const value = draft[key] ?? r.nameTr ?? ""; const dirty = draft[key] !== undefined && draft[key] !== (r.nameTr ?? "");
+    return (
+      <tr key={key} style={isCat ? { background: "#F8FAFC" } : undefined}>
+        <td style={{ ...td, paddingLeft: isCat ? 12 : 28, fontWeight: isCat ? 800 : 600 }}>{r.nameEn}</td>
+        <td style={td}>{r.nameZh || "—"}</td>
+        <td style={{ ...td, direction: "rtl", textAlign: "right" }}>{r.nameAr || "—"}</td>
+        <td style={td}>
+          <input value={value} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter" && dirty) save(kind, r.id, { nameTr: draft[key] }); }}
+            aria-label={`Turkish name: ${r.nameEn}`} placeholder="Turkish name" style={{ ...body, width: "100%", boxSizing: "border-box", border: `1px solid ${dirty ? C.signal : C.line}`, borderRadius: 8, padding: "6px 9px", fontSize: 13 }} />
+        </td>
+        <td style={{ ...td, whiteSpace: "nowrap" }}>
+          {dirty ? (<>
+            <button type="button" onClick={() => save(kind, r.id, { nameTr: draft[key] })} style={{ ...body, border: "none", borderRadius: 7, padding: "4px 10px", fontSize: 11.5, fontWeight: 800, cursor: "pointer", background: C.signal, color: C.onSignal || C.ink }}>Save</button>
+            <button type="button" onClick={() => setDraft((d) => { const n = { ...d }; delete n[key]; return n; })} style={{ ...body, background: "none", border: "none", fontSize: 11.5, cursor: "pointer", color: C.muted }}>Cancel</button>
+          </>) : !r.nameTr ? <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: C.redBg, color: C.redInk || C.red }}>missing</span>
+            : r.trAuto ? (<>
+              <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: C.amberBg, color: C.amber }}>auto · check</span>{" "}
+              <button type="button" onClick={() => save(kind, r.id, { checked: true })} style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 7, padding: "2px 8px", fontSize: 11.5, fontWeight: 800, cursor: "pointer", background: "#fff", color: C.gauge }}>✓ Right</button>
+            </>) : <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: C.gaugeBg, color: C.gauge }}>✓ checked</span>}
+        </td>
+      </tr>
+    );
+  };
+  const chip = (id, label) => (
+    <button key={id} type="button" onClick={() => setFilter(id)} style={{ ...body, border: "none", borderRadius: 999, padding: "5px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer", background: filter === id ? "#fff" : "transparent", color: filter === id ? C.ink : C.muted, boxShadow: filter === id ? "0 1px 3px rgba(0,0,0,.12)" : "none" }}>{label}</button>
+  );
+  return (
+    <div style={{ padding: 24 }} data-testid="turkish-names">
+      <button type="button" onClick={onBack} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: C.ink, cursor: "pointer", marginBottom: 10 }}>← All categories</button>
+      <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>Turkish names</div>
+      <div style={{ ...body, fontSize: 12.5, color: C.muted, margin: "2px 0 14px" }}>What Turkish suppliers see for each category and part (English while empty). Car brands and models are not here: they read the same in Turkish.</div>
+      {!data ? <div style={{ ...body, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div> : (<>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names…" aria-label="Search names" style={{ ...body, width: 240, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", fontSize: 12.5 }} />
+          <span style={{ display: "inline-flex", background: C.surfaceHigh || "#EEF1F4", borderRadius: 999, padding: 3 }}>{chip("all", `All ${data.counts.all}`)}{chip("missing", `Missing ${data.counts.missing}`)}{chip("check", `To check ${data.counts.toCheck}`)}</span>
+          <button type="button" disabled={filling || data.counts.missing === 0} onClick={fill} style={{ ...body, marginLeft: "auto", height: 38, padding: "0 16px", borderRadius: 10, border: "none", background: data.counts.missing ? C.signal : C.line, color: C.onSignal || C.ink, fontSize: 12.5, fontWeight: 800, cursor: filling || !data.counts.missing ? "default" : "pointer" }}>
+            {filling ? "Filling…" : `✦ Fill empty Turkish names (Google)${data.counts.missing ? ` · ${data.counts.missing}` : ""}`}
+          </button>
+        </div>
+        {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, marginBottom: 10, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
+        <Card title="Categories and parts">
+          <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+            <thead><tr><th style={{ ...th, width: "26%" }}>English</th><th style={{ ...th, width: "14%" }}>Chinese</th><th style={{ ...th, width: "18%" }}>Arabic</th><th style={{ ...th, width: "26%" }}>Turkish</th><th style={{ ...th, width: "16%" }}></th></tr></thead>
+            <tbody>
+              {data.categories.map((c) => {
+                const parts = data.parts.filter((p) => p.categoryId === c.id && keep(p));
+                if (!keep(c) && parts.length === 0) return null;
+                return [row("category", c, true), ...parts.map((p) => row("part", p, false))];
+              })}
+            </tbody>
+          </table>
+        </Card>
+      </>)}
+    </div>
+  );
+}
+
 function CategoriesPage({ onSessionExpired }) {
   return <CategoriesTabs main={<CategoriesPageMain onSessionExpired={onSessionExpired} withHeader={false} />} onSessionExpired={onSessionExpired}
     header={(tabs) => <TopBar title="Categories" subtitle="Major categories and the real parts a supplier picks from within each" tabs={tabs} />} />;
@@ -8284,6 +8372,7 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
   const [pendingEditCat, setPendingEditCat] = useState(null); // the full category object
   const [isSavingCatEdit, setIsSavingCatEdit] = useState(false);
   const [catQuery, setCatQuery] = useState("");      // patch-categories-redesign
+  const [showTurkish, setShowTurkish] = useState(false);      // patch-turkish-part-names
 
   const loadCategories = () => {
     setLoadState("loading");
@@ -8386,6 +8475,7 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
     }
   };
 
+  if (showTurkish) return <TurkishNamesPanel onBack={() => setShowTurkish(false)} onSessionExpired={onSessionExpired} />;
   if (openCategory) {
     return (
       <CategoryPartsPage
@@ -8432,7 +8522,8 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
             <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>All categories</div>
             <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2 }}>{categories.length} {categories.length === 1 ? "category" : "categories"} · the order here is the order buyers see · open one for its parts</div>
           </div>
-          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 240 }}>
+          <button type="button" onClick={() => setShowTurkish(true)} data-testid="open-turkish-names" style={{ ...body, marginLeft: "auto", height: 38, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer" }}>TR Turkish names</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 240 }}>
             <Search size={14} color={C.muted} />
             <input value={catQuery} onChange={(e) => setCatQuery(e.target.value)} placeholder="Search categories…" aria-label="Search categories" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
           </div>
@@ -11344,6 +11435,129 @@ function EmailTestSection() {
 }
 
 // Settings: every container is its own page, chosen with the main tabs under the header (the common page design). 7 tabs are shown, the rest under "More".
+
+// patch-supplier-texts: Settings > Supplier portal texts. Every text of the supplier portal (and the supplier emails) in Turkish and Arabic:
+// a native speaker corrects a text or ticks it as checked; suppliers get the correction within minutes, no update needed.
+// The Excel (download / upload) is for an outside translator: only changed cells are saved.
+function SupplierTextsSection({ onSessionExpired }) {
+  const [data, setData] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [where, setWhere] = useState("");
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(60);
+  const [draft, setDraft] = useState({});      // "tr|english" -> text being typed
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); };
+  const load = () => adminApi("GET", "/supplier-texts/admin/all").then(setData).catch(fail);
+  useEffect(() => { load(); }, []);
+  const save = async (lang, en, body) => {
+    setMsg(null);
+    try { await adminApi("PUT", `/supplier-texts/admin/${lang}`, { en, ...body }); setDraft((d) => { const n = { ...d }; delete n[`${lang}|${en}`]; return n; }); await load(); }
+    catch (e) { fail(e); }
+  };
+  const places = useMemo(() => (data ? [...new Set(data.items.map((i) => i.where))].sort() : []), [data]);
+  const list = useMemo(() => {
+    if (!data) return [];
+    const needle = q.trim().toLowerCase();
+    return data.items.filter((i) => (filter === "all" || (filter === "tr" && !i.tr.checked) || (filter === "ar" && !i.ar.checked) || (filter === "changed" && (i.tr.changed || i.ar.changed)))
+      && (!where || i.where === where)
+      && (!needle || [i.en, i.tr.text, i.ar.text].some((x) => String(x || "").toLowerCase().includes(needle))));
+  }, [data, filter, where, q]);
+  const downloadExcel = async () => {
+    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("Texts");
+    ws.columns = [{ header: "English (do not change)", key: "en", width: 50 }, { header: "Where", key: "where", width: 16 }, { header: "Turkish", key: "tr", width: 50 }, { header: "Turkish checked (yes/no)", key: "trc", width: 12 },
+      { header: "Arabic", key: "ar", width: 50 }, { header: "Arabic checked (yes/no)", key: "arc", width: 12 }];
+    ws.getRow(1).font = { bold: true };
+    data.items.forEach((i) => ws.addRow({ en: i.en, where: i.where, tr: i.tr.text || "", trc: i.tr.checked ? "yes" : "no", ar: i.ar.text || "", arc: i.ar.checked ? "yes" : "no" }));
+    ws.getColumn("ar").alignment = { horizontal: "right", readingOrder: "rtl", wrapText: true };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    const buf = await wb.xlsx.writeBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const a = document.createElement("a"); a.href = url; a.download = `supplier-portal-texts-${new Date().toISOString().slice(0, 10)}.xlsx`; a.click(); URL.revokeObjectURL(url);
+  };
+  const uploadExcel = async (file) => {
+    if (!file) return;
+    setBusy(true); setMsg(null);
+    try {
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+      const ws = wb.worksheets[0]; const col = {};
+      ws.getRow(1).eachCell((c, n) => { const h = String(c.value || "").toLowerCase(); if (h.startsWith("english")) col.en = n; else if (h.startsWith("turkish checked")) col.trc = n; else if (h.startsWith("turkish")) col.tr = n; else if (h.startsWith("arabic checked")) col.arc = n; else if (h.startsWith("arabic")) col.ar = n; });
+      if (!col.en) throw new Error('This is not the texts Excel: the first row must have "English".');
+      const cellText = (row, n) => { if (!n) return undefined; const v = row.getCell(n).value; if (v == null) return undefined; return typeof v === "object" && v.richText ? v.richText.map((x) => x.text).join("") : String(v); };
+      const yes = (v) => (v === undefined ? undefined : /^(yes|y|true|1|✓|evet|نعم)$/i.test(String(v).trim()));
+      const rows = [];
+      ws.eachRow((row, n) => { if (n === 1) return; const en = cellText(row, col.en); if (!en) return; rows.push({ en, tr: cellText(row, col.tr), ar: cellText(row, col.ar), trChecked: yes(cellText(row, col.trc)), arChecked: yes(cellText(row, col.arc)) }); });
+      const r = await adminApi("POST", "/supplier-texts/admin/bulk", { rows });
+      setMsg({ bad: r.problems.length > 0, text: `${r.saved} change(s) saved.${r.problems.length ? ` ${r.problems.length} not saved: ${r.problems.slice(0, 3).map((p) => `"${p.en}"${p.lang ? ` (${p.lang})` : ""}: ${p.error}`).join(" · ")}` : ""}` });
+      await load();
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const chip = (id, label) => (
+    <button key={id} type="button" onClick={() => { setFilter(id); setShown(60); }} style={{ ...body, border: "none", borderRadius: 999, padding: "5px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer", background: filter === id ? "#fff" : "transparent", color: filter === id ? C.ink : C.muted, boxShadow: filter === id ? "0 1px 3px rgba(0,0,0,.12)" : "none" }}>{label}</button>
+  );
+  const pill = (side) => side.changed && side.checked ? <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: "#E6EEF5", color: "#1F5574", whiteSpace: "nowrap" }}>changed</span>
+    : side.checked ? <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: C.gaugeBg, color: C.gauge, whiteSpace: "nowrap" }}>✓ checked</span>
+    : <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: C.amberBg, color: C.amber, whiteSpace: "nowrap" }}>to check</span>;
+  const editor = (item, lang) => {
+    const side = item[lang]; const key = `${lang}|${item.en}`;
+    const value = draft[key] ?? side.text ?? "";
+    const dirty = draft[key] !== undefined && draft[key] !== (side.text ?? "");
+    return (
+      <td style={{ padding: "8px 10px", borderBottom: `1px solid ${C.line}`, verticalAlign: "top" }}>
+        <textarea dir={lang === "ar" ? "rtl" : "ltr"} value={value} rows={Math.min(4, Math.max(1, Math.ceil(value.length / 48)))} aria-label={`${lang === "tr" ? "Turkish" : "Arabic"}: ${item.en}`}
+          onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+          style={{ ...body, width: "100%", boxSizing: "border-box", resize: "vertical", border: `1px solid ${dirty ? C.signal : C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 13, ...(lang === "ar" ? { fontFamily: "'Noto Sans Arabic', sans-serif" } : {}) }} />
+        <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
+          {pill(side)}
+          {dirty && <button type="button" onClick={() => save(lang, item.en, { text: draft[key] })} style={{ ...body, border: "none", borderRadius: 7, padding: "3px 10px", fontSize: 11.5, fontWeight: 800, cursor: "pointer", background: C.signal, color: C.onSignal || C.ink }}>Save</button>}
+          {dirty && <button type="button" onClick={() => setDraft((d) => { const n = { ...d }; delete n[key]; return n; })} style={{ ...body, background: "none", border: "none", fontSize: 11.5, cursor: "pointer", color: C.muted }}>Cancel</button>}
+          {!dirty && !side.checked && <button type="button" onClick={() => save(lang, item.en, { checked: true })} title="The text is right" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 7, padding: "2px 9px", fontSize: 11.5, fontWeight: 800, cursor: "pointer", background: "#fff", color: C.gauge }}>✓ Right</button>}
+          {!dirty && side.changed && <button type="button" onClick={() => window.confirm("Go back to the original translation?") && save(lang, item.en, { reset: true })} style={{ ...body, background: "none", border: "none", fontSize: 11.5, cursor: "pointer", color: C.muted, textDecoration: "underline" }}>Reset</button>}
+          {side.changed && <span title={side.original || ""} style={{ ...body, fontSize: 11, color: C.muted }}>was: {String(side.original || "—").slice(0, 40)}{String(side.original || "").length > 40 ? "…" : ""}</span>}
+        </div>
+      </td>
+    );
+  };
+  if (!data) return <Card title="Supplier portal texts"><div style={{ ...body, padding: 18, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></Card>;
+  return (
+    <div data-testid="supplier-texts" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <input value={q} onChange={(e) => { setQ(e.target.value); setShown(60); }} placeholder="Search English, Turkish or Arabic…" aria-label="Search texts" style={{ ...body, width: 280, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", fontSize: 12.5 }} />
+        <span style={{ display: "inline-flex", background: C.surfaceHigh || "#EEF1F4", borderRadius: 999, padding: 3 }}>
+          {chip("all", `All ${data.counts.all}`)}{chip("tr", `Turkish to check ${data.counts.trToCheck}`)}{chip("ar", `Arabic to check ${data.counts.arToCheck}`)}{chip("changed", `Changed ${data.counts.changed}`)}
+        </span>
+        <select value={where} onChange={(e) => { setWhere(e.target.value); setShown(60); }} aria-label="Where" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 10, padding: "7px 10px", fontSize: 12.5 }}>
+          <option value="">Every page</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" onClick={downloadExcel} style={{ ...body, display: "inline-flex", gap: 6, alignItems: "center", border: `1px solid ${C.line}`, background: "#fff", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", color: C.ink }}><Download size={14} /> Excel for the translator</button>
+        <label style={{ ...body, display: "inline-flex", gap: 6, alignItems: "center", border: `1px solid ${C.line}`, background: "#fff", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, fontWeight: 800, cursor: busy ? "default" : "pointer", color: C.ink }}>
+          ⬆ {busy ? "Reading…" : "Upload corrected Excel"}<input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { uploadExcel(e.target.files[0]); e.target.value = ""; }} style={{ display: "none" }} />
+        </label>
+        <span style={{ ...body, fontSize: 12, color: C.muted }}>Keep every {"{0}"}, {"{1}"} or {"{name}"} in a text: the number or name goes there. Suppliers see a correction within about 5 minutes.</span>
+      </div>
+      {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
+      <Card title={`Texts (${list.length})`}>
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <thead><tr>{[["English", "28%"], ["Turkish", "36%"], ["Arabic", "36%"]].map(([h, w]) => <th key={h} style={{ ...body, width: w, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase", padding: "8px 10px", borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {list.slice(0, shown).map((item) => (
+              <tr key={item.en}>
+                <td style={{ ...body, padding: "8px 10px", borderBottom: `1px solid ${C.line}`, verticalAlign: "top", fontSize: 13 }}><b style={{ wordBreak: "break-word" }}>{item.en}</b><div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{item.where}</div></td>
+                {editor(item, "tr")}{editor(item, "ar")}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {list.length > shown && <div style={{ padding: 12, textAlign: "center" }}><button type="button" onClick={() => setShown((n) => n + 100)} style={{ ...body, border: `1px solid ${C.line}`, background: "#fff", borderRadius: 10, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Show more ({list.length - shown} left)</button></div>}
+        {list.length === 0 && <div style={{ ...body, padding: 18, color: C.muted, fontSize: 13 }}>No text matches.</div>}
+      </Card>
+    </div>
+  );
+}
+
 const SETTINGS_TABS = [
   { id: "team", label: "Team", render: (p) => <TeamPermissionsSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
   { id: "audit", label: "Audit log", render: (p) => <AuditLogSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
@@ -11359,6 +11573,7 @@ const SETTINGS_TABS = [
   { id: "footerText", label: "Footer text", render: (p) => <FooterTextSection onSessionExpired={p.onSessionExpired} /> },
   { id: "socialLinks", label: "Social links", render: (p) => <SocialLinksSection onSessionExpired={p.onSessionExpired} /> },
   { id: "legalPages", label: "Legal pages", render: (p) => <LegalPagesSection onSessionExpired={p.onSessionExpired} /> },
+  { id: "supplierTexts", label: "Supplier portal texts", render: (p) => <SupplierTextsSection onSessionExpired={p.onSessionExpired} /> },      // patch-supplier-texts
   { id: "emailTest", label: "Email test", render: () => <EmailTestSection /> },
 ];
 
@@ -11368,6 +11583,7 @@ const SETTINGS_GROUPS = [
   ["People & safety", ["team", "audit"]],
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
   ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
+  ["Supplier portal", ["supplierTexts"]],
   ["Documents & checks", ["receiptFooter", "emailTest"]],
 ];
 const SETTINGS_META = {
@@ -11385,6 +11601,7 @@ const SETTINGS_META = {
   footerText: [Layers, "The text at the bottom of the website"],
   socialLinks: [Globe, "Leap's social media links"],
   legalPages: [CheckCircle2, "Terms, privacy and the other legal pages"],
+  supplierTexts: [Globe, "The supplier portal and supplier emails in Turkish and Arabic: correct a word or tick it as checked"],
   emailTest: [Send, "Send a test email to check that sending works"],
 };
 function SettingsPage({ currentUser, onSessionExpired }) {

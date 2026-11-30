@@ -15,7 +15,7 @@ export default function PartShippingBlock({ part, shipping, square = false, fill
   const font = useBodyFont();
   const { lang } = useLang();
   const t = T[lang];
-  const name = lang === "zh" ? (part.nameZh || part.nameEn) : (lang === "ar" && part.nameAr) || part.nameEn;
+  const name = lang === "zh" ? (part.nameZh || part.nameEn) : (lang === "ar" && part.nameAr) || (lang === "tr" && part.nameTr) || part.nameEn;
   const val = (v, unit) => (v === null || v === undefined ? "—" : `\u2066${v} ${unit}\u2069`);      // patch-lang-currency-fixes: "30 cm" stays in that order in Arabic
   const cell = (label, value) => (
     <div style={fill ? { background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: "8px 6px", minWidth: 0 } : undefined}>

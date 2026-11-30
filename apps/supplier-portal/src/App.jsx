@@ -50,7 +50,7 @@ import { partShippingOf, partShippingPartial, findPartByName } from "./partShipp
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
-import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry } from "./i18n";
+import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides } from "./i18n";
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
@@ -1273,14 +1273,14 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
               </Field>
               <Field label={cascadeLabel("类别", "Category")}>
                 <select style={selectStyle} value={category} onChange={(e) => setCategory(e.target.value)}>
-                  {categories.map(c => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn}</option>)}
+                  {categories.map(c => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn}</option>)}
                 </select>
               </Field>
               <Field label={cascadeLabel("部件类型", "Part Class.")}>
                 <select style={selectStyle} value={part} onChange={(e) => setPart(e.target.value)} disabled={isLoadingParts || parts.length === 0}>
                   {isLoadingParts && <option>{cascadeLabel("加载中…", "Loading…")}</option>}
                   {!isLoadingParts && parts.length === 0 && <option>{cascadeLabel("此类别暂无部件", "No parts yet for this category")}</option>}
-                  {!isLoadingParts && parts.map(p => <option key={p.id} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
+                  {!isLoadingParts && parts.map(p => <option key={p.id} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
                 </select>
               </Field>
               <Field label={cascadeLabel("OEM 编号", "OEM Number")}>
@@ -1617,7 +1617,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   useEffect(() => { fetchProductRequirements().then(setRequirements).catch(() => {}); }, []);
 
   const updateRow = (i, patch) => setRows((prev) => prev.map((r, k) => (k === i ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)));
-  const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn);
+  const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn);
   const partsOf = (categoryId) => (catalog.find((c) => c.id === categoryId) || { parts: [] }).parts;
   const partInfo = (r) => partsOf(r.category).find((p) => p.nameEn === r.part) || null;
   const photosOk = (r) => (requirements.photosRequired ? r.images.length === requirements.minPhotos : true);
@@ -1900,7 +1900,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         <Td style={{ minWidth: 160 }}>
                           <select aria-label={L(tt`第 ${i + 1} 行部件类型`, tt`Part class of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.part} onChange={(e) => updateRow(i, { part: e.target.value, match: 'chosen' })} disabled={!r.category}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
-                            {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
+                            {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
                           </select>
                         </Td>
                         <Td>
@@ -2134,12 +2134,12 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Field label={cascadeLabel('分类', 'Category')}>
               <select style={selectStyle} value={category} onChange={(e) => setCategory(e.target.value)}>
-                {categories.map((c) => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn}</option>)}
+                {categories.map((c) => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn}</option>)}
               </select>
             </Field>
             <Field label={cascadeLabel('部件', 'Part Class.')}>
               <select style={selectStyle} value={part} onChange={(e) => setPart(e.target.value)} disabled={parts.length === 0}>
-                {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
+                {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
               </select>
             </Field>
           </div>
@@ -2278,7 +2278,7 @@ function DraftsPanel({ onCancel }) {
               const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
               const img = d.images && d.images[0];
               const catRow = draftCats[d.category];
-              const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
+              const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || (lang === "tr" && catRow.nameTr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
               return (
                 <div key={d.id} data-testid="draft-card" style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${d.rejected ? '#F3C9C5' : C.line}`, borderRadius: 14, boxShadow: '0 1px 2px rgba(11,49,70,0.05)' }}>
                   <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2580,7 +2580,7 @@ function ProductsPage({ openProductId = null } = {}) {
         products: list,
         fitment: fitment.filter((f) => ids.has(f.productId)),
         lang,
-        categoryText: (p) => { const c = categoryById[p.category]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn) : p.category || ""; },
+        categoryText: (p) => { const c = categoryById[p.category]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn) : p.category || ""; },
         partText: (p) => (lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "",
         statusText: (p) => t.statusProduct[p.rejected ? "rejected" : p.status] || p.status,
       });
@@ -2729,7 +2729,7 @@ function EditProductModal({ product, onClose, onSaved }) {
 
   const label = { fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 };
   const input = { width: "100%", padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13, marginBottom: 12, boxSizing: "border-box", background: "#fff" };
-  const catLabel = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn);
+  const catLabel = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn);
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
       <div role="dialog" aria-label={L("编辑商品", "Edit product")} style={{ background: "#fff", borderRadius: 12, padding: 24, width: 440, maxWidth: "92vw" }}>
@@ -2752,7 +2752,7 @@ function EditProductModal({ product, onClose, onSaved }) {
             <select id="edit-part" value={part} onChange={(e) => setPart(e.target.value)} style={input} disabled={!category}>
               <option value="">{L("请选择…", "Choose…")}</option>
               {part && !parts.some((p) => p.nameEn === part) && <option value={part}>{part}</option>}
-              {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
+              {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
             </select>
           </div>
         </div>
@@ -4515,7 +4515,18 @@ export default function LeapSupplierPortalApp() {
   // patch-supplier-currency: the supplier's currency (CNY, SAR or TRY): every amount and price label follows it
   const moneyCode = (authState.profile && authState.profile.currencyCode) || "CNY";
   setMoneyCurrency(moneyCode);
-  const t = useMemo(() => fixMoneyDeep(STRINGS[lang]), [lang, moneyCode]);
+  // patch-supplier-texts: Leap's corrections to the Turkish / Arabic texts (admin > Settings > Supplier portal texts), checked again every 5 minutes
+  const [textsVersion, setTextsVersion] = useState(0);
+  useEffect(() => {
+    if (lang !== "tr" && lang !== "ar") return undefined;
+    let live = true;
+    const get = () => fetch(`${API_BASE_URL}/supplier-texts/${lang}`).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d && d.texts && applyTextOverrides(lang, d.texts)) setTextsVersion((v) => v + 1); }).catch(() => {});
+    get();
+    const id = setInterval(get, 5 * 60 * 1000);
+    return () => { live = false; clearInterval(id); };
+  }, [lang]);
+  const t = useMemo(() => fixMoneyDeep(STRINGS[lang]), [lang, moneyCode, textsVersion]);
   const setLang = (l) => {
     if (!ENABLED_LANGS.includes(l)) return; setLangState(l); saveLang(l);
     const token = getStoredToken(); if (token && authState.status === "loggedIn") saveMyLanguage(token, l).catch(() => {});      // Leap's messages follow it

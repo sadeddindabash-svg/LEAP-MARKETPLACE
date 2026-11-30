@@ -1509,12 +1509,12 @@ function parseShipping(body) {
 }
 
 function toCategoryDto(row) {
-  return { id: row.id, nameEn: row.name_en, nameAr: row.name_ar, nameZh: row.name_zh || null, photoUrl: row.photo_url, sortOrder: row.sort_order, commissionPercent: Number(row.commission_percent) };
+  return { id: row.id, nameEn: row.name_en, nameAr: row.name_ar, nameZh: row.name_zh || null, nameTr: row.name_tr || null, photoUrl: row.photo_url, sortOrder: row.sort_order, commissionPercent: Number(row.commission_percent) };
 }
 
 function toPartDto(row) {
   const num = (v) => (v === null || v === undefined ? null : Number(v));
-  return { id: row.id, categoryId: row.category_id, nameEn: row.name_en, nameAr: row.name_ar, nameZh: row.name_zh || null, sortOrder: row.sort_order, photoUrl: row.photo_url,
+  return { id: row.id, categoryId: row.category_id, nameEn: row.name_en, nameAr: row.name_ar, nameZh: row.name_zh || null, nameTr: row.name_tr || null, sortOrder: row.sort_order, photoUrl: row.photo_url,
     // The admin-set weight and package size the shipping cost uses for every product with this part (null until set; migration 104). All four or none.
     weightKg: num(row.weight_kg), lengthCm: num(row.length_cm), widthCm: num(row.width_cm), heightCm: num(row.height_cm),
   };
@@ -1959,6 +1959,34 @@ router.delete('/categories/:id', requireAuth, requireRole('admin'), requirePageA
     await logAdminAction(req, 'category_deleted', 'category', req.params.id, { nameEn: categoryRow[0]?.name_en });
     res.status(204).end();
   } catch (err) {
+    next(err);
+  }
+});
+
+// patch-turkish-part-names: Categories > Turkish names. GET the list; PATCH { kind: 'category'|'part', id, nameTr? , checked? }; POST .../fill (Google Translate)
+router.get('/admin/turkish-names', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+  try { res.json(await require('../catalogTurkish/names').listNames()); } catch (err) { next(err); }
+});
+router.patch('/admin/turkish-names', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+  const names = require('../catalogTurkish/names');
+  try {
+    const { kind, id, nameTr, checked } = req.body || {};
+    const out = await names.setName(kind, String(id || ''), nameTr, checked);
+    await logAdminAction(req, 'turkish_name_set', kind, String(id), { nameTr: out.nameTr, checked: !out.trAuto });
+    res.json(out);
+  } catch (err) {
+    if (err instanceof names.NamesError) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+router.post('/admin/turkish-names/fill', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+  const names = require('../catalogTurkish/names');
+  try {
+    const out = await names.fillEmpty();
+    await logAdminAction(req, 'turkish_names_filled', 'catalog', 'turkish-names', out);
+    res.json(out);
+  } catch (err) {
+    if (err instanceof names.NamesError) return res.status(err.status).json({ error: err.message });
     next(err);
   }
 });
