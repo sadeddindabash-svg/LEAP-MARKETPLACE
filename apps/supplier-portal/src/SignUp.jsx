@@ -16,7 +16,7 @@ const COPY = withLangs({
     codeTitle: "验证邮箱", codeText: (e, m) => `我们已向 ${e} 发送 6 位验证码，${m} 分钟内有效。请查看收件箱和垃圾邮件。`,
     confirm: "确认", confirming: "正在确认…", resend: "重新发送验证码", resent: "已发送新的验证码。", wait: (s) => `${s} 秒后可重新发送`, wrongEmail: "邮箱填错了？返回修改",
     pausedTitle: "Leap 暂不接受来自该国家/地区的供应商。", pausedText: "请留下邮箱，开放后我们会把注册链接发给您。", notify: "开放时通知我", notifying: "正在提交…",
-    notified: "谢谢！开放注册后我们会发邮件通知您。",
+    notified: "谢谢！开放注册后我们会发邮件通知您。", notListed: "我的国家/地区不在列表中", yourCountry: "您所在的国家/地区",
   },
   en: {
     title: "Create a supplier account", intro: "Sell car parts to buyers in 40 countries. Free to join.",
@@ -26,7 +26,7 @@ const COPY = withLangs({
     codeTitle: "Check your email", codeText: (e, m) => `We sent a 6-digit code to ${e}. It is valid for ${m} minutes. Look in the inbox and in spam.`,
     confirm: "Confirm", confirming: "Confirming…", resend: "Send a new code", resent: "A new code is on its way.", wait: (s) => `New code possible in ${s} s`, wrongEmail: "Wrong email? Go back",
     pausedTitle: "Leap is not accepting suppliers from this country yet.", pausedText: "Leave your email and we will send you the sign-up link when we open.", notify: "Notify me when you open", notifying: "Sending…",
-    notified: "Thank you! We will email you when sign-ups open for your country.",
+    notified: "Thank you! We will email you when sign-ups open for your country.", notListed: "My country isn't listed", yourCountry: "Your country",
   },
 });
 // patch-supplier-countries: every country and territory (ISO 3166). The English name is what is saved; the Chinese name comes from the
@@ -108,15 +108,19 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   const [note, setNote] = useState(null);
   const [waitUntil, setWaitUntil] = useState(0);
   const [, tick] = useState(0);
-  // patch-supplier-emails: countries whose sign-ups Leap has paused (Turkey until its bank account is ready): they join a waiting list
-  const [openInfo, setOpenInfo] = useState({ paused: [], countryCurrency: {} });
+  // patch-supplier-countries: only the countries Leap has opened can sign up (Suppliers > Sign-up countries in the admin). The list shows
+  // only those, plus "My country isn't listed": the others leave their email (the waiting list) and are told when their country opens.
+  const [openCountries, setOpenCountries] = useState(null);      // null until known (then the server still checks)
+  const [waitCountry, setWaitCountry] = useState("");
   const [waitlisted, setWaitlisted] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch(`${API_BASE_URL}/supplier-signup/open`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (live && d && Array.isArray(d.paused)) setOpenInfo({ paused: d.paused, countryCurrency: d.countryCurrency || {} }); }).catch(() => {});
+    fetch(`${API_BASE_URL}/supplier-signup/open`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (live && d && Array.isArray(d.countries)) setOpenCountries(d.countries); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  const countryPaused = !!form.country && openInfo.paused.includes(openInfo.countryCurrency[form.country] || "CNY");
+  const OTHER = "__other";
+  const isOpen = (en) => !openCountries || openCountries.includes(en);
+  const countryPaused = form.country === OTHER || (!!form.country && !isOpen(form.country));
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const waitLeft = Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
   useEffect(() => {      // the "new code in .. s" countdown
@@ -136,7 +140,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   };
   const joinWaitlist = async (e) => {
     e.preventDefault(); setError(null); setBusy(true);
-    try { await post("", { waitlist: true, companyName: form.companyName, country: form.country, email: form.email, lang }); setWaitlisted(true); }
+    try { await post("", { waitlist: true, companyName: form.companyName, country: form.country === OTHER ? waitCountry : form.country, email: form.email, lang }); setWaitlisted(true); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const confirm = async (e) => {
@@ -191,18 +195,30 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
         <label style={S.label} htmlFor="su-country">{c.country}</label>
         <select id="su-country" required value={form.country} onChange={set("country")} style={S.input}>
           <option value="">{c.choose}</option>
-          <optgroup label={tx(lang, "常用", "Common")}>
-            {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
-          </optgroup>
-          <optgroup label={tx(lang, "全部国家和地区", "All countries and regions")}>
-            {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
-          </optgroup>
+          {openCountries ? (<>
+            {[...countries.common, ...countries.rest].filter((o) => isOpen(o.en)).map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+            <option value={OTHER}>＋ {c.notListed}</option>
+          </>) : (<>
+            <optgroup label={tx(lang, "常用", "Common")}>
+              {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+            </optgroup>
+            <optgroup label={tx(lang, "全部国家和地区", "All countries and regions")}>
+              {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+            </optgroup>
+          </>)}
         </select>
         {countryPaused && (
           <div data-testid="signup-paused">
             <div style={{ background: "#FDF3DC", borderInlineStart: "4px solid #F9B317", borderRadius: 10, padding: "12px 14px", fontSize: 13, lineHeight: 1.55, color: "#33414F", marginTop: 12 }}>
               <b>{c.pausedTitle}</b><br />{c.pausedText}
             </div>
+            {form.country === OTHER && (<>
+              <label style={S.label} htmlFor="su-wl-country">{c.yourCountry}</label>
+              <select id="su-wl-country" required value={waitCountry} onChange={(e) => setWaitCountry(e.target.value)} style={S.input}>
+                <option value="">{c.choose}</option>
+                {[...countries.common, ...countries.rest].filter((o) => !isOpen(o.en)).sort((a, b) => (a.key || a.label).localeCompare(b.key || b.label)).map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+              </select>
+            </>)}
             <label style={S.label} htmlFor="su-wl-email">{c.email}</label>
             <input id="su-wl-email" type="email" required value={form.email} onChange={set("email")} style={S.input} autoComplete="email" />
             {error && <div style={S.error} role="alert">{error}</div>}

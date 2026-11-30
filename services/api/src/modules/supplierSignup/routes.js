@@ -6,7 +6,9 @@ const { normalizeEmail } = require('../auth/emailAddress');
 const { sendTransactionalEmail } = require('../email/client');
 const { logSecurityEvent } = require('../security/log');
 const { signupCodeEmail } = require('../email/supplierEmails');      // patch-supplier-emails: the code email in the supplier's language
-const { pausedCurrencies, isCountryPaused, COUNTRY_CURRENCY } = require('../shared/supplierSignupOpen');
+const { openCountries, isCountryOpen, setOpenCountries, isKnownCountry } = require('../shared/supplierSignupOpen');      // patch-supplier-countries
+const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
+const { logAdminAction } = require('../audit/helpers');
 const { currencyForCountry } = require('../shared/supplierCurrency');
 const LANGS = ['zh', 'en', 'tr', 'ar'];
 const langOf = (v) => (LANGS.includes(v) ? v : 'en');
@@ -16,8 +18,10 @@ const langOf = (v) => (LANGS.includes(v) ? v : 'en');
  *   POST /         { companyName, country, contactName, email, phone?, password, agree, lang? } -> account made, a 6-digit code emailed
  *   POST /verify   { email, code }  -> email confirmed; the supplier then signs in as usual (and sets up two-step sign-in)
  *   POST /resend   { email }        -> a new code (at most one a minute)
- *   GET  /open                      -> { paused: ['TRY'], countryCurrency } which countries cannot sign up yet (patch-supplier-emails)
- *   POST /         { waitlist: true, companyName, country, email, lang } -> a paused country's supplier joins the waiting list
+ *   GET  /open                      -> { countries: [...] } the countries that can sign up now (patch-supplier-countries)
+ *   POST /         { waitlist: true, companyName, country, email, lang } -> someone from a country not open yet joins the waiting list
+ *   Admin (Suppliers > Sign-up countries): GET /admin/countries, PUT /admin/countries { countries: [...] } (newly opened countries'
+ *   waiting lists are emailed), GET /admin/waitlist?country=, DELETE /admin/waitlist/:id
  * A new supplier is 'pending': it can fill in its details and prepare products, but no product can go live before Leap approves it
  * (catalog moderation refuses it, see catalog/routes.js). Sign-ups are limited per address (middleware/rateLimit.js).
  * Until the email is confirmed the account cannot sign in; signing up again with the same unconfirmed email replaces it.
@@ -65,17 +69,77 @@ async function joinWaitlist(body) {
   if (item.companyName.length < 2) throw new SignupError('Please enter the company name.', 'company_name_required');
   if (!item.country) throw new SignupError('Please choose the country.', 'country_required');
   if (!item.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(item.email)) throw new SignupError('Please enter a valid email address.', 'email_invalid');
+  if (!isKnownCountry(item.country)) throw new SignupError('Please choose the country.', 'country_required');
   const currency = currencyForCountry(item.country);
-  if (!(await pausedCurrencies()).includes(currency)) throw new SignupError('Sign-ups from this country are open: please create your account.', 'signups_open');
+  if (await isCountryOpen(item.country)) throw new SignupError('Sign-ups from this country are open: please create your account.', 'signups_open');
   await db.query(
     `INSERT INTO supplier_signup_waitlist (company_name, email, country, currency_code, lang) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (lower(email), currency_code) DO UPDATE SET company_name = EXCLUDED.company_name, country = EXCLUDED.country, lang = EXCLUDED.lang, notified_at = NULL`,
+     ON CONFLICT (lower(email), country) DO UPDATE SET company_name = EXCLUDED.company_name, currency_code = EXCLUDED.currency_code, lang = EXCLUDED.lang, notified_at = NULL`,
     [item.companyName, item.email, item.country, currency, item.lang]);
   return item;
 }
 
 router.get('/open', async (req, res, next) => {
-  try { return res.json({ paused: await pausedCurrencies(), countryCurrency: COUNTRY_CURRENCY }); } catch (err) { return next(err); }
+  try { res.set('Cache-Control', 'no-store'); return res.json({ countries: await openCountries() }); } catch (err) { return next(err); }
+});
+
+// ---- admin: Suppliers > Sign-up countries (patch-supplier-countries)
+const adminOnly = [requireAuth, requireRole('admin'), requirePageAccess('suppliers')];
+router.get('/admin/countries', ...adminOnly, async (req, res, next) => {
+  try {
+    const { COUNTRIES, REGIONS } = require('../supplierCountries/list');
+    const open = new Set(await openCountries());
+    const { rows: w } = await db.query('SELECT country, COUNT(*)::int AS n FROM supplier_signup_waitlist WHERE notified_at IS NULL GROUP BY country');
+    const waiting = Object.fromEntries(w.map((r) => [r.country, r.n]));
+    const { rows: s } = await db.query('SELECT country, COUNT(*)::int AS n FROM suppliers WHERE country IS NOT NULL GROUP BY country');
+    const suppliers = Object.fromEntries(s.map((r) => [r.country, r.n]));
+    res.json({
+      regions: REGIONS,
+      countries: COUNTRIES.map(([code, name, region]) => ({ code, name, region, open: open.has(name), currency: currencyForCountry(name), waiting: waiting[name] || 0, suppliers: suppliers[name] || 0 })),
+    });
+  } catch (err) { next(err); }
+});
+router.put('/admin/countries', ...adminOnly, async (req, res, next) => {
+  try {
+    const list = (req.body || {}).countries;
+    if (!Array.isArray(list) || list.length > 400) return res.status(400).json({ error: 'countries must be a list' });
+    const by = (req.user && (req.user.email || req.user.sub)) || null;
+    const { opened, closed } = await setOpenCountries(list, by);
+    let toTell = [];
+    if (opened.length) {
+      const { rows } = await db.query('UPDATE supplier_signup_waitlist SET notified_at = now() WHERE country = ANY($1) AND notified_at IS NULL RETURNING email, lang', [opened]);
+      toTell = rows;
+    }
+    if (opened.length || closed.length) await logAdminAction(req, 'supplier_signup_countries', 'platform_setting', 'supplier_signup_countries', { opened, closed, emailed: toTell.length });
+    res.json({ opened, closed, emailed: toTell.length, countries: await openCountries() });
+    if (toTell.length) {      // after answering: one failed email does not stop the others
+      const { signupsOpenEmail } = require('../email/supplierEmails');
+      for (const p of toTell) {
+        try { const mail = signupsOpenEmail({ lang: p.lang }); await sendTransactionalEmail({ to: p.email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-waitlist-open' }); }
+        catch (err) { console.error('[supplier waitlist] email failed (non-fatal):', err.message); }
+      }
+    }
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+router.get('/admin/waitlist', ...adminOnly, async (req, res, next) => {
+  try {
+    const country = String(req.query.country || '');
+    const { rows } = await db.query(
+      `SELECT id, company_name, email, country, currency_code, lang, created_at, notified_at FROM supplier_signup_waitlist
+       WHERE ($1 = '' OR country = $1) ORDER BY notified_at IS NOT NULL, created_at DESC LIMIT 500`, [country]);
+    res.json({ items: rows.map((r) => ({ id: Number(r.id), companyName: r.company_name, email: r.email, country: r.country, currencyCode: r.currency_code, lang: r.lang, createdAt: r.created_at, notifiedAt: r.notified_at })) });
+  } catch (err) { next(err); }
+});
+router.delete('/admin/waitlist/:id', ...adminOnly, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('DELETE FROM supplier_signup_waitlist WHERE id = $1 RETURNING id', [Number(req.params.id) || 0]);
+    if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    await logAdminAction(req, 'supplier_waitlist_removed', 'supplier_signup_waitlist', String(req.params.id), {});
+    res.json({ ok: true });
+  } catch (err) { next(err); }
 });
 
 router.post('/', async (req, res, next) => {
@@ -86,7 +150,7 @@ router.post('/', async (req, res, next) => {
       return res.status(201).json({ ok: true, waitlisted: true });
     }
     const form = readForm(req.body);
-    if (await isCountryPaused(form.country)) throw new SignupError('Leap is not accepting suppliers from this country yet.', 'signups_paused', 403);
+    if (!(await isCountryOpen(form.country))) throw new SignupError('Leap is not accepting suppliers from this country yet.', 'signups_paused', 403);      // patch-supplier-countries
     const { rows: [existing] } = await db.query('SELECT id, role, supplier_id, email_verified_at FROM users WHERE lower(email) = $1', [form.email]);
     if (existing && (existing.role !== 'supplier' || existing.email_verified_at)) {
       // Never says which: an address already in use (any kind of account) gets the same answer as a confirmed supplier.

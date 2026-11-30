@@ -214,65 +214,11 @@ router.get('/supplier-rates', requireAuth, requireRole('admin'), requirePageAcce
        FROM (VALUES ('CNY'), ('SAR'), ('TRY')) AS c(code) LEFT JOIN fx_rates f ON f.currency_pair = c.code || '_USD'`);
     const { rows: s } = await db.query("SELECT key, value FROM platform_settings WHERE key IN ('fx_rate_mode', 'fx_margin_percent')");
     const setting = Object.fromEntries(s.map((r) => [r.key, r.value]));
-    // patch-supplier-emails: whether new suppliers of each currency can sign up, and how many wait for it to open
-    const paused = await require('../shared/supplierSignupOpen').pausedCurrencies();
-    const { rows: w } = await db.query('SELECT currency_code, COUNT(*)::int AS n FROM supplier_signup_waitlist WHERE notified_at IS NULL GROUP BY currency_code');
-    const waiting = Object.fromEntries(w.map((r) => [r.currency_code, r.n]));
     res.json({
       mode: setting.fx_rate_mode || 'manual',
       marginPercent: Number(setting.fx_margin_percent ?? 0),
-      rates: rows.map((r) => ({ currencyCode: r.code, pair: `${r.code}_USD`, rate: r.rate === null ? null : Number(r.rate), source: r.source || null, updatedAt: r.updated_at || null, suppliers: r.suppliers,
-        signupOpen: !paused.includes(r.code), waiting: waiting[r.code] || 0 })),
+      rates: rows.map((r) => ({ currencyCode: r.code, pair: `${r.code}_USD`, rate: r.rate === null ? null : Number(r.rate), source: r.source || null, updatedAt: r.updated_at || null, suppliers: r.suppliers })),
     });
-  } catch (err) {
-    next(err);
-  }
-});
-// patch-supplier-emails: open or pause NEW supplier sign-ups for one currency's countries. Opening emails everyone on its waiting list
-// (in their language, with the sign-up link), once. GET /pricing/supplier-waitlist?currency=TRY lists them; DELETE removes one.
-router.patch('/supplier-signups', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
-  try {
-    const { currencyCode, open } = req.body || {};
-    const { SUPPLIER_CURRENCIES } = require('../shared/supplierCurrency');
-    if (!SUPPLIER_CURRENCIES.includes(currencyCode)) return res.status(400).json({ error: `currencyCode must be one of: ${SUPPLIER_CURRENCIES.join(', ')}` });
-    if (typeof open !== 'boolean') return res.status(400).json({ error: 'open must be true or false' });
-    const paused = await require('../shared/supplierSignupOpen').setPaused(currencyCode, !open);
-    await logAdminAction(req, open ? 'supplier_signups_opened' : 'supplier_signups_paused', 'platform_setting', 'supplier_signup_paused', { currencyCode });
-    let toTell = [];
-    if (open) {
-      const { rows } = await db.query('UPDATE supplier_signup_waitlist SET notified_at = now() WHERE currency_code = $1 AND notified_at IS NULL RETURNING email, lang', [currencyCode]);
-      toTell = rows;
-    }
-    res.json({ currencyCode, signupOpen: open, paused, emailed: toTell.length });
-    if (toTell.length) {      // after answering: a slow mail server must not hold the admin up; one failed email does not stop the others
-      const { sendTransactionalEmail } = require('../email/client');
-      const { signupsOpenEmail } = require('../email/supplierEmails');
-      for (const p of toTell) {
-        try { const mail = signupsOpenEmail({ lang: p.lang }); await sendTransactionalEmail({ to: p.email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-waitlist-open' }); }
-        catch (err) { console.error('[supplier waitlist] email failed (non-fatal):', err.message); }
-      }
-    }
-  } catch (err) {
-    next(err);
-  }
-});
-router.get('/supplier-waitlist', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
-  try {
-    const currency = String(req.query.currency || '');
-    const { rows } = await db.query(
-      `SELECT id, company_name, email, country, currency_code, lang, created_at, notified_at FROM supplier_signup_waitlist
-       WHERE ($1 = '' OR currency_code = $1) ORDER BY notified_at IS NOT NULL, created_at DESC LIMIT 500`, [currency]);
-    res.json({ items: rows.map((r) => ({ id: Number(r.id), companyName: r.company_name, email: r.email, country: r.country, currencyCode: r.currency_code, lang: r.lang, createdAt: r.created_at, notifiedAt: r.notified_at })) });
-  } catch (err) {
-    next(err);
-  }
-});
-router.delete('/supplier-waitlist/:id', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
-  try {
-    const { rowCount } = await db.query('DELETE FROM supplier_signup_waitlist WHERE id = $1', [Number(req.params.id) || 0]);
-    if (!rowCount) return res.status(404).json({ error: 'Not found' });
-    await logAdminAction(req, 'supplier_waitlist_removed', 'supplier_signup_waitlist', String(req.params.id), {});
-    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

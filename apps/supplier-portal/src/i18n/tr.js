@@ -919,4 +919,7 @@ export default {
   "Sign in to your Leap supplier account": "Leap tedarikçi hesabınıza giriş yapın",
   "New supplier?": "Yeni tedarikçi misiniz?",
   "Create an account": "Hesap oluşturun",
+  // patch-supplier-countries
+  "My country isn't listed": "Ülkem listede yok",
+  "Your country": "Ülkeniz",
 };

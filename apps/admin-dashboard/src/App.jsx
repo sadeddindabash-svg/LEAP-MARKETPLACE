@@ -2491,6 +2491,125 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
   );
 }
 
+
+// patch-supplier-countries: Suppliers > Sign-up countries. Only the ticked countries can sign up as a supplier; Leap opens them in stages.
+// Saving a newly ticked country emails its waiting list (in each person's language) with the sign-up link. Unticking stops new sign-ups
+// from there; suppliers already registered keep working. The currency still follows the country (Saudi Arabia SAR, Turkey TRY, others CNY).
+function SignupCountriesPanel({ onBack, onSessionExpired }) {
+  const [data, setData] = useState(null);
+  const [ticked, setTicked] = useState(null);      // Set of names being edited
+  const [filter, setFilter] = useState("all");
+  const [q, setQ] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [list, setList] = useState(null);      // { country, items }
+  const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); };
+  const load = () => adminApi("GET", "/supplier-signup/admin/countries").then((d) => { setData(d); setTicked(new Set(d.countries.filter((c) => c.open).map((c) => c.name))); }).catch(fail);
+  useEffect(() => { load(); }, []);
+  if (!data || !ticked) return <div style={{ padding: 24 }}><div style={{ ...body, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></div>;
+  const openNow = new Set(data.countries.filter((c) => c.open).map((c) => c.name));
+  const toOpen = [...ticked].filter((n) => !openNow.has(n));
+  const toClose = [...openNow].filter((n) => !ticked.has(n));
+  const changes = toOpen.length + toClose.length;
+  const waitingTotal = data.countries.reduce((n, c) => n + c.waiting, 0);
+  const needle = q.trim().toLowerCase();
+  const keep = (c) => (filter === "all" || (filter === "open" && ticked.has(c.name)) || (filter === "waiting" && c.waiting > 0)) && (!needle || c.name.toLowerCase().includes(needle) || c.code.toLowerCase() === needle);
+  const toggle = (name) => setTicked((t) => { const n = new Set(t); if (n.has(name)) n.delete(name); else n.add(name); return n; });
+  const setMany = (names, on) => setTicked((t) => { const n = new Set(t); names.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; });
+  const save = async () => {
+    const waitingOpened = data.countries.filter((c) => toOpen.includes(c.name)).reduce((n, c) => n + c.waiting, 0);
+    const lines = [toOpen.length ? `Open: ${toOpen.join(", ")}` : "", toClose.length ? `Close to new sign-ups: ${toClose.join(", ")}` : "", waitingOpened ? `${waitingOpened} people waiting will get an email with the sign-up link.` : ""].filter(Boolean);
+    if (!window.confirm(`${lines.join("\n")}\n\nSave?`)) return;
+    setSaving(true); setMsg(null);
+    try { const r = await adminApi("PUT", "/supplier-signup/admin/countries", { countries: [...ticked] }); setMsg({ text: `Saved.${r.emailed ? ` ${r.emailed} waiting ${r.emailed === 1 ? "person was" : "people were"} emailed.` : ""}` }); await load(); }
+    catch (e) { fail(e); } finally { setSaving(false); }
+  };
+  const showList = async (country) => {
+    try { const d = await adminApi("GET", `/supplier-signup/admin/waitlist?country=${encodeURIComponent(country)}`); setList({ country, items: d.items }); } catch (e) { fail(e); }
+  };
+  const removeWaiting = async (it) => {
+    if (!window.confirm(`Remove ${it.companyName} (${it.email}) from the waiting list?`)) return;
+    try { await adminApi("DELETE", `/supplier-signup/admin/waitlist/${it.id}`); await showList(list.country); await load(); } catch (e) { fail(e); }
+  };
+  const chip = (id, label) => (
+    <button key={id} type="button" onClick={() => setFilter(id)} style={{ ...body, border: "none", borderRadius: 999, padding: "5px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer", background: filter === id ? "#fff" : "transparent", color: filter === id ? C.ink : C.muted, boxShadow: filter === id ? "0 1px 3px rgba(0,0,0,.12)" : "none" }}>{label}</button>
+  );
+  const pill = (text, bg, color) => <span style={{ ...body, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "1px 7px", background: bg, color, whiteSpace: "nowrap" }}>{text}</span>;
+  return (
+    <div data-testid="signup-countries">
+      <TopBar title="Suppliers › Sign-up countries" subtitle="Only the countries ticked here can sign up as a supplier. Open them in stages." />
+      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
+        <button type="button" onClick={onBack} style={{ ...body, alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: C.ink, cursor: "pointer" }}>← All suppliers</button>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", position: "sticky", top: 0, zIndex: 2, background: C.canvas || "#F5F6F8", padding: "6px 0" }}>
+          <div style={{ display: "flex", gap: 24, alignItems: "center", borderRadius: 14, padding: "10px 18px", background: `linear-gradient(135deg, ${C.navyDeep || "#07202F"}, ${C.navy || "#0B3146"} 55%, ${C.navySoft || "#1F5574"})`, color: "#fff" }}>
+            <div><div style={{ ...body, fontSize: 11.5, color: "#9FB4C3" }}>Open now</div><div style={{ ...body, fontSize: 20, fontWeight: 900 }}>{openNow.size} {openNow.size === 1 ? "country" : "countries"}</div></div>
+            <div><div style={{ ...body, fontSize: 11.5, color: "#9FB4C3" }}>Waiting to open</div><div style={{ ...body, fontSize: 20, fontWeight: 900 }}>{waitingTotal} {waitingTotal === 1 ? "person" : "people"}</div></div>
+          </div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a country…" aria-label="Search a country" style={{ ...body, width: 220, border: `1px solid ${C.line}`, borderRadius: 10, padding: "9px 12px", fontSize: 12.5 }} />
+          <span style={{ display: "inline-flex", background: C.surfaceHigh || "#EEF1F4", borderRadius: 999, padding: 3 }}>
+            {chip("all", `All ${data.countries.length}`)}{chip("open", `Open ${ticked.size}`)}{chip("waiting", `With people waiting ${data.countries.filter((c) => c.waiting > 0).length}`)}
+          </span>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 10, alignItems: "center" }}>
+            {changes > 0 && <span style={{ ...body, fontSize: 12.5, color: C.muted }}><b style={{ color: C.ink }}>{changes} {changes === 1 ? "change" : "changes"}</b> not saved</span>}
+            {changes > 0 && <button type="button" onClick={() => setTicked(new Set(openNow))} style={{ ...body, background: "none", border: "none", fontSize: 12.5, color: C.muted, cursor: "pointer", textDecoration: "underline" }}>Undo</button>}
+            <button type="button" disabled={!changes || saving} onClick={save} style={{ ...body, height: 38, padding: "0 18px", borderRadius: 10, border: "none", background: changes ? C.signal : C.line, color: C.onSignal || C.ink, fontWeight: 800, fontSize: 13, cursor: changes && !saving ? "pointer" : "default" }}>{saving ? "Saving…" : "Save"}</button>
+          </span>
+        </div>
+        {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
+        {list && (
+          <Card title={`Waiting list · ${list.country} (${list.items.length})`}>
+            <div style={{ padding: "6px 0" }}>
+              {list.items.length === 0 ? <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: "8px 16px" }}>Nobody is waiting.</div> : list.items.map((it) => (
+                <div key={it.id} style={{ ...body, display: "grid", gridTemplateColumns: "2fr 2fr 1fr 1.4fr auto", gap: 10, alignItems: "center", padding: "8px 16px", borderBottom: `1px solid ${C.line}`, fontSize: 13 }}>
+                  <b>{it.companyName}</b><span>{it.email}</span><span>{({ zh: "Chinese", en: "English", tr: "Turkish", ar: "Arabic" })[it.lang] || it.lang}</span>
+                  <span style={{ color: C.muted }}>{new Date(it.createdAt).toLocaleDateString()}{it.notifiedAt ? ` · emailed ${new Date(it.notifiedAt).toLocaleDateString()}` : ""}</span>
+                  <button type="button" onClick={() => removeWaiting(it)} style={{ ...body, background: "none", border: `1px solid ${C.line}`, borderRadius: 8, padding: "4px 10px", fontSize: 12, cursor: "pointer", color: C.red }}>Remove</button>
+                </div>
+              ))}
+              <div style={{ padding: "8px 16px" }}><button type="button" onClick={() => setList(null)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", color: C.muted }}>Close the list</button></div>
+            </div>
+          </Card>
+        )}
+        {data.regions.map((region) => {
+          const all = data.countries.filter((c) => c.region === region);
+          const shown = all.filter(keep);
+          if (!shown.length) return null;
+          return (
+            <div key={region} style={{ background: "#fff", borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,.06), 0 4px 12px rgba(11,49,70,.06)", padding: "14px 16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <span style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{region}</span>
+                <span style={{ ...body, fontSize: 12, color: C.muted }}>{all.filter((c) => ticked.has(c.name)).length} of {all.length} open</span>
+                <span style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
+                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), true)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.muted, textDecoration: "underline", cursor: "pointer" }}>tick all</button>
+                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), false)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.muted, textDecoration: "underline", cursor: "pointer" }}>untick all</button>
+                </span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "4px 12px" }}>
+                {shown.map((c) => {
+                  const on = ticked.has(c.name); const changed = on !== c.open;
+                  return (
+                    <label key={c.code} style={{ ...body, display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "6px 8px", borderRadius: 9, cursor: "pointer", background: on ? "#F3F8F4" : "transparent", outline: changed ? `2px dashed ${C.signal}` : "none", outlineOffset: -2 }}>
+                      <input type="checkbox" checked={on} onChange={() => toggle(c.name)} aria-label={c.name} style={{ width: 16, height: 16, accentColor: "#1E7A43", margin: 0 }} />
+                      <span style={{ fontWeight: on ? 700 : 500 }}>{c.name}</span>
+                      {c.currency !== "CNY" && pill(c.currency, "#E6EEF5", "#1F5574")}
+                      {c.suppliers > 0 && pill(`${c.suppliers} supplier${c.suppliers === 1 ? "" : "s"}`, "#EEF1F4", C.muted)}
+                      {c.waiting > 0 && <button type="button" onClick={(e) => { e.preventDefault(); showList(c.name); }} title="See who is waiting" style={{ border: "none", background: "none", padding: 0, cursor: "pointer" }}>{pill(`${c.waiting} waiting`, C.amberBg || "#FDF3DC", C.amber || "#8A5A12")}</button>}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+        <div style={{ ...body, fontSize: 12.5, color: C.muted, lineHeight: 1.7 }}>
+          <b style={{ color: C.ink }}>Ticking a country and saving:</b> its people can sign up at once, and everyone on its waiting list gets an email (in their language) with the sign-up link.{" "}
+          <b style={{ color: C.ink }}>Unticking:</b> nobody new from there can sign up; suppliers already registered keep working. The currency follows the country (Saudi Arabia SAR, Turkey TRY, others CNY).
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [suppliers, setSuppliers] = useState([]);
   const [supplierFilter, setSupplierFilter] = useState("all");      // all | pending | verified | rejected (the redesign's pills)
@@ -2501,6 +2620,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [supSort, setSupSort] = useState("newest");      // patch-supplier-freeze: sort, country filter, the freeze / delete dialog
   const [supCountry, setSupCountry] = useState("");
   const [supAction, setSupAction] = useState(null);
+  const [showCountries, setShowCountries] = useState(false);      // patch-supplier-countries
   const [decision, setDecision] = useState(null);      // patch-supplier-signup: { id, status: 'more_info' | 'rejected', text } while the message is written
 
   const load = () => {
@@ -2568,6 +2688,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
     );
   };
 
+  if (showCountries) return <SignupCountriesPanel onBack={() => setShowCountries(false)} onSessionExpired={onSessionExpired} />;
   return (
     <div>
       <TopBar title="Suppliers" subtitle={loadState === "ready" ? `${verifiedCount} verified · ${pendingCount} pending review` : "Loading…"} />
@@ -2591,6 +2712,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
             { id: "frozen", label: "❄ Frozen", count: suppliers.filter((s) => s.frozenAt).length },      // patch-supplier-freeze
           ]} />
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 38, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
           <SupplierSortControls suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 250 }}>
             <Search size={14} color={C.muted} />
@@ -6231,25 +6353,6 @@ function SupplierRatesCard({ onSessionExpired }) {
     try { await adminApi("PATCH", "/pricing/fx-margin", { percent: Number(margin) }); setMsg({ text: "Safety margin saved." }); load(); }
     catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
   };
-  // patch-supplier-emails: open / pause new sign-ups per currency, and the waiting list of a paused one
-  const [list, setList] = useState(null);      // { currency, items }
-  const setSignups = async (r, open) => {
-    if (open && r.waiting > 0 && !window.confirm(`Open sign-ups for ${CURRENCY_NAME[r.currencyCode] || r.currencyCode} suppliers? The ${r.waiting} waiting will get an email with the sign-up link.`)) return;
-    if (!open && !window.confirm(`Pause new sign-ups for ${CURRENCY_NAME[r.currencyCode] || r.currencyCode} suppliers? Suppliers already registered are not affected.`)) return;
-    setMsg(null);
-    try { const d = await adminApi("PATCH", "/pricing/supplier-signups", { currencyCode: r.currencyCode, open }); setMsg({ text: open ? `${r.currencyCode} sign-ups are open${d.emailed ? ` · ${d.emailed} emailed` : ""}.` : `${r.currencyCode} sign-ups are paused.` }); load(); if (list && list.currency === r.currencyCode) showList(r.currencyCode); }
-    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
-  };
-  const showList = async (currency) => {
-    try { const d = await adminApi("GET", `/pricing/supplier-waitlist?currency=${currency}`); setList({ currency, items: d.items }); }
-    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
-  };
-  const removeWaiting = async (item) => {
-    if (!window.confirm(`Remove ${item.companyName} (${item.email}) from the waiting list?`)) return;
-    try { await adminApi("DELETE", `/pricing/supplier-waitlist/${item.id}`); showList(list.currency); load(); }
-    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
-  };
-  const seg = (on, bad) => ({ ...body, border: "none", borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 800, cursor: on ? "default" : "pointer", background: on ? (bad ? C.red : "#fff") : "transparent", color: on ? (bad ? "#fff" : C.ink) : C.muted, boxShadow: on && !bad ? "0 1px 3px rgba(0,0,0,.12)" : "none" });
   const old = (d) => d && Date.now() - new Date(d).getTime() > 3 * 24 * 3600 * 1000;
   const cell = { ...body, padding: "10px 14px", fontSize: 13, borderBottom: `1px solid ${C.line}` };
   return (
@@ -6261,7 +6364,7 @@ function SupplierRatesCard({ onSessionExpired }) {
         </div>
         {data && (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : "", "New suppliers"].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : ""].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
             <tbody>
               {data.rates.map((r) => (
                 <tr key={r.pair}>
@@ -6276,52 +6379,12 @@ function SupplierRatesCard({ onSessionExpired }) {
                       <button disabled={!(Number(edit[r.pair]) > 0)} onClick={() => saveRate(r.pair)} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: Number(edit[r.pair]) > 0 ? C.signal : C.line, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
                     </span>
                   )}</td>
-                  <td style={cell} data-testid={`signups-${r.currencyCode}`}>
-                    {r.signupOpen !== undefined && (
-                      <>
-                        <span style={{ display: "inline-flex", background: C.canvas || "#EEF1F4", borderRadius: 999, padding: 3 }}>
-                          <button onClick={() => !r.signupOpen && setSignups(r, true)} style={seg(r.signupOpen, false)}>Open</button>
-                          <button onClick={() => r.signupOpen && setSignups(r, false)} style={seg(!r.signupOpen, true)}>Paused</button>
-                        </span>
-                        {(!r.signupOpen || r.waiting > 0) && (
-                          <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 5 }}>
-                            {!r.signupOpen ? "Can't sign up" : ""}{!r.signupOpen && r.waiting > 0 ? " · " : ""}
-                            {r.waiting > 0 && <><b style={{ color: C.ink }}>{r.waiting} waiting</b> · </>}
-                            <button onClick={() => (list && list.currency === r.currencyCode ? setList(null) : showList(r.currencyCode))} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 11.5, color: C.ink, textDecoration: "underline", cursor: "pointer" }}>
-                              {list && list.currency === r.currencyCode ? "hide list" : "see list"}
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {data && <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 8 }}>New suppliers: when a currency is Paused, people from its countries cannot make an account; they can leave their email. Opening it emails everyone waiting (in their language) with the sign-up link. Suppliers already registered are not affected.</div>}
-        {list && (
-          <div data-testid="supplier-waitlist" style={{ marginTop: 12, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
-            <div style={{ ...body, fontSize: 12.5, fontWeight: 800, padding: "8px 14px", background: C.canvas || "#F5F6F8" }}>Waiting list · {CURRENCY_NAME[list.currency] || list.currency} ({list.items.length})</div>
-            {list.items.length === 0 ? <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: "10px 14px" }}>Nobody is waiting.</div> : (
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <tbody>
-                  {list.items.map((it) => (
-                    <tr key={it.id}>
-                      <td style={cell}><b>{it.companyName}</b></td>
-                      <td style={cell}>{it.email}</td>
-                      <td style={cell}>{it.country}</td>
-                      <td style={cell}>{({ zh: "Chinese", en: "English", tr: "Turkish", ar: "Arabic" })[it.lang] || it.lang}</td>
-                      <td style={cell}>{new Date(it.createdAt).toLocaleDateString()}{it.notifiedAt ? ` · emailed ${new Date(it.notifiedAt).toLocaleDateString()}` : ""}</td>
-                      <td style={{ ...cell, textAlign: "right" }}><button onClick={() => removeWaiting(it)} style={{ ...body, background: "none", border: `1px solid ${C.line}`, borderRadius: 8, padding: "4px 10px", fontSize: 12, cursor: "pointer", color: C.red }}>Remove</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
+        {data && <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 8 }}>Which countries can sign up as a supplier is set in Suppliers → Sign-up countries.</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
           <b style={{ ...body, fontSize: 13 }}>Safety margin</b>
           <input aria-label="Safety margin percent" type="number" step="0.1" min="0" max="10" value={margin} onChange={(e) => setMargin(e.target.value)} style={{ ...body, width: 80, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }} />

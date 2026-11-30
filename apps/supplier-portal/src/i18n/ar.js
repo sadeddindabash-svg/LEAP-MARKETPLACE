@@ -922,4 +922,7 @@ export default {
   "Sign in to your Leap supplier account": "سجّل الدخول إلى حسابك كمورد في Leap",
   "New supplier?": "مورد جديد؟",
   "Create an account": "أنشئ حسابًا",
+  // patch-supplier-countries
+  "My country isn't listed": "دولتي غير موجودة في القائمة",
+  "Your country": "دولتك",
 };
