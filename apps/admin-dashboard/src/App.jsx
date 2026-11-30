@@ -3510,11 +3510,11 @@ function DeliveryFlowCard({ rules, groups, countries, warehouseCountries, onSess
           </div>
           {hint("Size is optional; without it, rules with a size (volume) limit cannot fit. The rules table (step 3) says why each rule fits or not.")}
         </div>
-        <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-          <div style={{ ...disp, fontSize: 14, fontWeight: 800, marginBottom: 8 }}>In plain words</div>
-          <ol style={{ paddingLeft: 18, margin: 0, ...body, fontSize: 12.5, lineHeight: 1.6 }}>{plain.map((p, i) => <li key={i}>{p}</li>)}</ol>
+        <div style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, color: "#fff", borderRadius: 14, padding: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.25)" }}>      {/* patch-delivery-navy */}
+          <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal, marginBottom: 8 }}>In plain words</div>
+          <ol style={{ paddingLeft: 18, margin: 0, ...body, fontSize: 12.5, lineHeight: 1.6, color: "#DDE6EE" }}>{plain.map((p, i) => <li key={i}>{p}</li>)}</ol>
         </div>
-        <div style={{ background: C.navy, borderRadius: 14, padding: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.25)" }}>
+        <div style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: 14, padding: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.25)" }}>
           {changed && <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.signal, marginBottom: 8 }}>● You have unsaved changes</div>}
           <button type="button" data-testid="delivery-flow-save" disabled={!changed} onClick={save} style={{ display: "block", width: "100%", ...body, fontSize: 13.5, fontWeight: 800, color: C.onSignal, background: changed ? C.signal : "#5B7282", border: "none", borderRadius: 10, height: 42, cursor: changed ? "pointer" : "default" }}>Save rules</button>
           <div style={{ marginTop: 8, ...body, fontSize: 11.5, color: C.onNavyMuted }}>{state || (saved.updatedAt ? `Last saved ${new Date(saved.updatedAt).toLocaleString()}` : "")}</div>
@@ -3702,7 +3702,7 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
         <div data-testid="delivery-groups">
           {/* patch-delivery-rules-redesign: the add form in a gold card, a warning card for the countries in no group, then one card per group:
               its countries as chips (+ Add country), which rules use it, and Delete (asks first). */}
-          <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 16, display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 16, display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", boxShadow: `inset 4px 0 0 ${C.navy}` }}>      {/* patch-delivery-navy */}
             <label style={{ display: "block", flex: "1 1 260px", maxWidth: 420 }}>
               <span style={{ ...disp, display: "block", fontSize: 14.5, fontWeight: 800, color: C.ink, marginBottom: 2 }}>Add a group</span>
               <span style={{ ...body, display: "block", fontSize: 11.5, color: C.muted, marginBottom: 8 }}>e.g. “Gulf countries”: then add its countries, and write rules for it</span>
@@ -3732,20 +3732,20 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
             {groups.map((g) => {
               const usedBy = rules.map((r, i) => (String(r.destinationGroupId) === String(g.id) ? i + 1 : null)).filter(Boolean);
               return (
-                <div key={g.id} data-testid="country-group" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", display: "flex", flexDirection: "column" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderBottom: `1px solid ${C.line}` }}>
-                    <span style={{ width: 34, height: 34, borderRadius: 10, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Globe size={16} color={C.signal} /></span>
+                <div key={g.id} data-testid="country-group" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 2px 8px rgba(11,49,70,0.08)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+                    <span style={{ width: 34, height: 34, borderRadius: 10, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Globe size={16} color={C.navy} /></span>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{g.name}</div>
-                      <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{g.members.length} {g.members.length === 1 ? "country" : "countries"} · {usedBy.length ? `used by rule${usedBy.length === 1 ? "" : "s"} ${usedBy.map((n) => `#${n}`).join(", ")}` : "no rule uses it yet"}</div>
+                      <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: "#fff" }}>{g.name}</div>
+                      <div style={{ ...body, fontSize: 11.5, color: usedBy.length ? C.signal : C.onNavyMuted }}>{g.members.length} {g.members.length === 1 ? "country" : "countries"} · {usedBy.length ? `used by rule${usedBy.length === 1 ? "" : "s"} ${usedBy.map((n) => `#${n}`).join(", ")}` : "no rule uses it yet"}</div>
                     </div>
                     {pendingGroupDelete === g.id ? (
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                         <button type="button" onClick={() => { setPendingGroupDelete(null); handleDeleteGroup(g.id); }} style={{ ...body, fontSize: 12, fontWeight: 800, color: "#fff", background: C.red, border: "none", borderRadius: 8, height: 28, padding: "0 10px", cursor: "pointer" }}>Delete</button>
-                        <button type="button" onClick={() => setPendingGroupDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
+                        <button type="button" onClick={() => setPendingGroupDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.onNavyMuted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
                       </span>
                     ) : (
-                      <button onClick={() => setPendingGroupDelete(g.id)} title="Delete group" aria-label={`Delete ${g.name}`} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={14} color={C.red} /></button>
+                      <button onClick={() => setPendingGroupDelete(g.id)} title="Delete group" aria-label={`Delete ${g.name}`} style={{ width: 28, height: 28, borderRadius: 8, border: "1px solid rgba(255,138,122,0.5)", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={14} color="#FF8A7A" /></button>
                     )}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "12px 14px", flex: 1, alignContent: "flex-start" }}>
@@ -3775,12 +3775,12 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
         <div data-testid="delivery-rules">
           {/* patch-delivery-rules-redesign: each rule as a card (its number, a sentence that says what it does, the fields, the country prices),
               the order arrows and Delete (asks first) in its header; a big "+ Add rule" at the end. */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14, padding: "10px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-delivery-navy */}
             <div>
-              <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>{rules.length} delivery {rules.length === 1 ? "rule" : "rules"}</div>
-              <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2 }}>Checked from the top: the <b>first rule that fits</b> gives the days and the shipping price. Use the arrows to change the order.</div>
+              <div style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff" }}>{rules.length} delivery {rules.length === 1 ? "rule" : "rules"}</div>
+              <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 1 }}>Checked from the top: the <b>first rule that fits</b> gives the days and the shipping price. Use the arrows to change the order.</div>
             </div>
-            <button onClick={() => onGoTo && onGoTo("flow")} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Try a product in “How it works” →</button>
+            <button onClick={() => onGoTo && onGoTo("flow")} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Try a product in “How it works” →</button>
           </div>
           {rules.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff", marginBottom: 14 }}>No rules yet: every product gets the “no rule fits” result (How it works, step 4).</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -3796,24 +3796,24 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
               const box = { ...body, height: 36, boxSizing: "border-box", fontSize: 13, border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "0 10px", background: "#fff", color: C.ink };
               const numBox = { ...box, width: 80, minHeight: 0 };
               return (
-                <div key={rule.id} data-testid="delivery-rule" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: C.surfaceHigh, borderBottom: `1px solid ${C.line}` }}>
-                    <span style={{ width: 30, height: 30, borderRadius: "50%", background: C.navy, color: C.signal, ...body, fontWeight: 900, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</span>
-                    <span style={{ ...body, fontSize: 13.5, color: C.ink, minWidth: 0, flex: 1 }}>{sentence}</span>
+                <div key={rule.id} data-testid="delivery-rule" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 2px 8px rgba(11,49,70,0.08)", overflow: "hidden" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+                    <span style={{ width: 30, height: 30, borderRadius: "50%", background: C.signal, color: C.navy, ...body, fontWeight: 900, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</span>
+                    <span style={{ ...body, fontSize: 13.5, color: "#fff", minWidth: 0, flex: 1 }}>{sentence}</span>
                     <span style={{ ...body, fontSize: 13, fontWeight: 800, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "4px 12px", whiteSpace: "nowrap" }}>{rule.deliveryDays} days</span>
-                    <span style={{ ...mono, fontSize: 12.5, fontWeight: 800, color: rule.priceCnyPerKg != null ? C.ink : C.muted, whiteSpace: "nowrap" }}>{rule.priceCnyPerKg != null ? `¥${rule.priceCnyPerKg}/kg` : "general price"}</span>
+                    <span style={{ ...mono, fontSize: 12.5, fontWeight: 800, color: rule.priceCnyPerKg != null ? C.signal : C.onNavyMuted, whiteSpace: "nowrap" }}>{rule.priceCnyPerKg != null ? `¥${rule.priceCnyPerKg}/kg` : "general price"}</span>
                     <span style={{ display: "inline-flex", gap: 4 }}>
                       {[["up", ChevronUp, "Move up", i === 0], ["down", ChevronDown, "Move down", i === rules.length - 1]].map(([dir, Icon, title, off]) => (
-                        <button key={dir} type="button" onClick={() => handleMove(i, dir)} disabled={off} title={title} aria-label={`${title} rule ${i + 1}`} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", cursor: off ? "default" : "pointer", opacity: off ? 0.3 : 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><Icon size={14} color={C.ink} /></button>
+                        <button key={dir} type="button" onClick={() => handleMove(i, dir)} disabled={off} title={title} aria-label={`${title} rule ${i + 1}`} style={{ width: 28, height: 28, borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.1)", cursor: off ? "default" : "pointer", opacity: off ? 0.3 : 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><Icon size={14} color="#fff" /></button>
                       ))}
                     </span>
                     {pendingRuleDelete === rule.id ? (
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                         <button type="button" onClick={() => { setPendingRuleDelete(null); handleDeleteRule(rule.id); }} style={{ ...body, fontSize: 12, fontWeight: 800, color: "#fff", background: C.red, border: "none", borderRadius: 8, height: 28, padding: "0 10px", cursor: "pointer" }}>Delete rule {i + 1}</button>
-                        <button type="button" onClick={() => setPendingRuleDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
+                        <button type="button" onClick={() => setPendingRuleDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.onNavyMuted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
                       </span>
                     ) : (
-                      <button type="button" onClick={() => setPendingRuleDelete(rule.id)} title="Delete rule" aria-label={`Delete rule ${i + 1}`} style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={14} color={C.red} /></button>
+                      <button type="button" onClick={() => setPendingRuleDelete(rule.id)} title="Delete rule" aria-label={`Delete rule ${i + 1}`} style={{ width: 28, height: 28, borderRadius: 8, border: "1px solid rgba(255,138,122,0.5)", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={14} color="#FF8A7A" /></button>
                     )}
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 14, padding: "14px 14px 6px" }}>
