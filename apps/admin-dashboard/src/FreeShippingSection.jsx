@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { C, body } from "./theme";
-import { Card } from "./components/ui";
+// patch-settings-navy: the card's title in a navy band with a gold mark; group titles as navy tags.
 import { SessionExpiredError, getStoredToken } from "./auth";
 import { fetchFreeShippingAdmin, saveFreeShipping } from "./freeShippingApi";
 
@@ -67,7 +67,8 @@ export default function FreeShippingSection({ onSessionExpired }) {
   };
 
   return (
-    <Card title="Free shipping" style={{ flex: 1, minWidth: 420 }}>
+    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", overflow: "hidden" }}>
+      <h2 style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: 0, padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}><span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />Free shipping</h2>
       <div style={{ padding: 20 }}>
         <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 14, lineHeight: 1.45 }}>
           Orders whose goods total reaches the limit ship free. Below it, the buyer pays the shipping fee. One limit for every country; amounts are in US dollars and buyers see them in their own currency.
@@ -81,7 +82,7 @@ export default function FreeShippingSection({ onSessionExpired }) {
         )}
         {loadState === "ready" && (
           <div>
-            <label style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.ink, marginBottom: 16, cursor: "pointer" }}>
+            <label style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.ink, marginBottom: 16, cursor: "pointer", background: C.goldTint, border: `1px solid ${C.signal}`, borderRadius: 10, padding: "10px 12px", boxShadow: `inset 4px 0 0 ${C.navy}` }}>
               <input type="checkbox" role="switch" aria-label="Charge a shipping fee on small orders" checked={enabled} onChange={(e) => { setEnabled(e.target.checked); setMessage(null); setError(null); }} />
               <span>Charge a shipping fee on small orders <span style={{ color: C.muted }}>(off = shipping is always free, as today)</span></span>
             </label>
@@ -103,18 +104,18 @@ export default function FreeShippingSection({ onSessionExpired }) {
                 {checked.problems.fee && <div role="alert" style={{ ...body, fontSize: 12, color: C.red, marginTop: 6 }}>{checked.problems.fee}</div>}
               </div>
             </div>
-            <div data-testid="free-shipping-preview" style={{ ...body, fontSize: 12.5, color: C.ink, background: "#F4F6F8", border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", marginBottom: 14, lineHeight: 1.5 }}>
-              <b>Preview.</b> {invalid ? "Fix the amounts above to see it." : previewText(enabled, checked.limit, checked.fee)}
+            <div data-testid="free-shipping-preview" style={{ ...body, fontSize: 12.5, color: "#fff", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 10, padding: "12px 14px", marginBottom: 14, lineHeight: 1.5 }}>
+              <b style={{ color: C.signal }}>Preview.</b> {invalid ? "Fix the amounts above to see it." : previewText(enabled, checked.limit, checked.fee)}
             </div>
             {error && <div role="alert" style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 12 }}>{error}</div>}
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <button type="button" onClick={save} disabled={busy || invalid || !changed} style={{ ...body, background: "#14212B", color: "#fff", border: 0, borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: busy || invalid || !changed ? "default" : "pointer", opacity: busy || invalid || !changed ? 0.5 : 1 }}>{busy ? "Saving…" : "Save"}</button>
+              <button type="button" onClick={save} disabled={busy || invalid || !changed} style={{ ...body, background: C.navy, color: "#fff", border: 0, borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 700, cursor: busy || invalid || !changed ? "default" : "pointer", opacity: busy || invalid || !changed ? 0.5 : 1 }}>{busy ? "Saving…" : "Save"}</button>
               {message && <span role="status" style={{ ...body, fontSize: 12, color: C.gauge }}>{message}</span>}
               <span style={note}>Applies to new orders only. Orders already placed keep the shipping they were charged.</span>
             </div>
           </div>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import { C, body } from "./theme";
+// patch-settings-navy: the card's title in a navy band with a gold mark; group titles as navy tags.
 import { SessionExpiredError, getStoredToken } from "./auth";
 import { fetchFooter, fetchPage, savePage, PAGE_KEYS, PAGE_NAMES } from "./footerApi";
 import MiniPreview from "./MiniPreview";
@@ -46,12 +47,12 @@ export default function LegalPagesSection({ onSessionExpired }) {
   };
 
   return (
-    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 18 }}>
-      <h2 style={{ ...body, fontSize: 15, fontWeight: 700, color: C.ink, margin: 0 }}>Pages</h2>
+    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", padding: 18 }}>
+      <h2 style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}><span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />Pages</h2>
       <p style={{ ...body, fontSize: 12.5, color: C.muted, margin: "6px 0 12px", lineHeight: 1.5 }}>The six pages the footer's "Useful links" open inside the website. Until a page has text, its link still opens the same page on the old website.</p>
-      <div role="tablist" data-leap-segments="" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+      <div role="tablist" data-leap-segments="" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 14, padding: "6px 8px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})` }}>
         {PAGE_KEYS.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={k === active} onClick={() => { setActive(k); setError(null); setMessage(null); }} style={k === active ? primary : button}>
+          <button key={k} type="button" role="tab" aria-selected={k === active} onClick={() => { setActive(k); setError(null); setMessage(null); }} style={k === active ? { ...button, background: C.signal, borderColor: C.signal, color: C.onSignal, fontWeight: 800 } : { ...button, background: "transparent", borderColor: "transparent", color: "#C9D6E0" }}>
             {PAGE_NAMES[k]}{unsaved(k) ? " ●" : ""}{flags[k] === false ? "" : ""}
           </button>
         ))}
@@ -80,7 +81,7 @@ export default function LegalPagesSection({ onSessionExpired }) {
               <textarea ref={area} aria-label={`Text of ${PAGE_NAMES[active]} (${lang === "en" ? "English" : "Arabic"})`} rows={16} dir={lang === "ar" ? "rtl" : "ltr"} maxLength={MAX.body} value={draft.body[lang]} onChange={(e) => edit("body", lang, e.target.value)} style={{ ...field, fontFamily: "inherit", resize: "vertical", lineHeight: 1.5 }} />
               <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 4 }}>{draft.body[lang].length.toLocaleString("en-US")} / {MAX.body.toLocaleString("en-US")} characters. <code>## Heading</code> · <code>- item</code> · <code>**bold**</code> · <code>[words](https://address)</code> · a blank line starts a new paragraph.</div>
             </div>
-            <div style={{ flex: 1, minWidth: 260, borderWidth: 1, borderStyle: "dashed", borderColor: C.line, borderRadius: 8, padding: "6px 12px", background: C.canvas }}>
+            <div style={{ flex: 1, minWidth: 260, borderWidth: 1, borderStyle: "dashed", borderColor: C.line, borderRadius: 8, padding: "6px 12px", background: C.canvas, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
               <div style={{ ...body, fontSize: 11, color: C.muted }}>Preview (as on the website)</div>
               <MiniPreview source={draft.body[lang]} dir={lang === "ar" ? "rtl" : "ltr"} />
             </div>

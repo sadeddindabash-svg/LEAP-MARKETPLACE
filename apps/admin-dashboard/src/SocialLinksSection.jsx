@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { C, body } from "./theme";
+// patch-settings-navy: the card's title in a navy band with a gold mark; group titles as navy tags.
 import { SessionExpiredError, getStoredToken } from "./auth";
 import { fetchFooter, saveSocial, uploadSocialIcon, removeSocialIcon } from "./footerApi";
 import { pictureSrc } from "./homePicturesApi";
@@ -56,8 +57,8 @@ export default function SocialLinksSection({ onSessionExpired }) {
   };
 
   return (
-    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 18 }}>
-      <h2 style={{ ...body, fontSize: 15, fontWeight: 700, color: C.ink, margin: 0 }}>Footer social media</h2>
+    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", padding: 18 }}>
+      <h2 style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}><span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />Footer social media</h2>
       <p style={{ ...body, fontSize: 12.5, color: C.muted, margin: "6px 0 14px", lineHeight: 1.5 }}>The icons under the footer's tagline: up to {MAX_ITEMS}. An icon shows on the website only when it has a link, and shows the Leap logo until you choose its picture (square, at least {ICON_MIN_PX} × {ICON_MIN_PX} px; saved at {ICON_PX} × {ICON_PX}).</p>
       {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
       {loadState === "error" && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red }}>{error}</div>}

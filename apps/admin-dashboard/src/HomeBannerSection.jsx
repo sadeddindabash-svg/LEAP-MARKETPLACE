@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import { Image as ImageIcon, ChevronUp, ChevronDown, Plus } from "lucide-react";
 import { C, body } from "./theme";
+// patch-settings-navy: the card's title in a navy band with a gold mark; group titles as navy tags.
 import { SessionExpiredError, getStoredToken, fetchCategories, fetchAdminProducts } from "./auth";
 import { fetchBannerAdmin, setBannerMode, addBannerSlide, saveBannerSlide, removeBannerSlide, reorderBannerSlides, uploadBannerPhoto, removeBannerPhoto } from "./homeBannerApi";
 import { pictureSrc } from "./homePicturesApi";
@@ -137,8 +138,8 @@ function HomeBannerCard({ onSessionExpired }) {
   const slides = data ? data.slides : [];
   const anyPhoto = slides.some((x) => x.imageEn || x.imageAr);
   return (
-    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 18 }}>
-      <h2 style={{ ...body, fontSize: 15, fontWeight: 700, color: C.ink, margin: 0 }}>Home banner</h2>
+    <div style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", padding: 18 }}>
+      <h2 style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}><span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />Home banner</h2>
       <p style={{ ...body, fontSize: 12.5, color: C.muted, margin: "6px 0 14px", lineHeight: 1.5 }}>
         Beside the “Find parts for your car” box the home page shows <b>either</b> the headline and sub-headline <b>or</b> this banner, never both. The banner takes up to 10 photos; each has an English and an Arabic photo (the site and the app show the one for their language),
         its own seconds on screen, and can lead to a part, a category or a web page. Photos are cropped to {OUTPUT_W} × {OUTPUT_H} px (choose pictures of at least {MIN_SOURCE_W} × {MIN_SOURCE_H} px: JPG, PNG or WebP).
@@ -149,8 +150,8 @@ function HomeBannerCard({ onSessionExpired }) {
         <>
           {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 10 }}>{error}</div>}
           {saved && <div role="status" style={{ ...body, fontSize: 12.5, color: "#16794F", marginBottom: 10 }}>{saved}</div>}
-          <fieldset style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", margin: "0 0 14px" }} disabled={busy === "mode"}>
-            <legend style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.ink, padding: "0 6px" }}>The home page shows</legend>
+          <fieldset style={{ border: `1px solid ${C.line}`, borderRadius: 10, boxShadow: `inset 4px 0 0 ${C.navy}`, padding: "8px 12px", margin: "0 0 14px" }} disabled={busy === "mode"}>
+            <legend style={{ ...body, fontSize: 12, fontWeight: 800, color: "#fff", background: C.navy, borderRadius: 7, padding: "3px 10px" }}>The home page shows</legend>
             <label style={{ ...body, fontSize: 13, color: C.ink, display: "block", padding: "3px 0" }}><input type="radio" name="home-hero-mode" checked={data.mode === "headline"} onChange={() => changeMode("headline")} /> The headline and sub-headline</label>
             <label style={{ ...body, fontSize: 13, color: C.ink, display: "block", padding: "3px 0" }}><input type="radio" name="home-hero-mode" checked={data.mode === "banner"} onChange={() => changeMode("banner")} /> The banner</label>
             {data.mode === "banner" && !anyPhoto && <div role="note" style={{ ...body, fontSize: 12, color: "#8a4b00", background: "#fff4e0", borderRadius: 6, padding: "6px 8px", marginTop: 6 }}>No slide has a photo yet, so the home page still shows the headline. Add a photo to a slide below.</div>}
@@ -159,7 +160,7 @@ function HomeBannerCard({ onSessionExpired }) {
             {slides.map((slide, i) => {
               const d = drafts[slide.id] || draftOf(slide); const number = i + 1; const dirty = isDirty(slide, d); const working = busy === slide.id;
               return (
-                <li key={slide.id} data-testid={`slide-${number}`} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                <li key={slide.id} data-testid={`slide-${number}`} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, marginBottom: 12, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                     <b style={{ ...body, fontSize: 13.5, color: C.ink, flex: 1 }}>Slide {number}</b>
                     <button type="button" aria-label={`Move slide ${number} up`} style={{ ...button, padding: 4 }} disabled={i === 0 || busy === "order"} onClick={() => move(i, -1)}><ChevronUp size={14} /></button>
@@ -230,7 +231,7 @@ export class BannerCardBoundary extends React.Component {
     if (!this.state.failed) return this.props.children;
     return (
       <div role="alert" style={{ flex: 1, minWidth: 420, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)", padding: 18 }}>
-        <h2 style={{ ...body, fontSize: 15, fontWeight: 700, color: C.ink, margin: 0 }}>Home banner</h2>
+        <h2 style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, fontWeight: 800, color: "#fff", margin: "-18px -18px 14px", padding: "12px 18px", borderRadius: "14px 14px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}><span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />Home banner</h2>
         <div style={{ ...body, fontSize: 12.5, color: C.red, marginTop: 8 }}>This card could not be shown. The rest of Settings is not affected. Reload the page; if it happens again, tell the Leap team.</div>
       </div>
     );

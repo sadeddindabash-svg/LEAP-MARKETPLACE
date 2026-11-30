@@ -10995,6 +10995,20 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
 // "owner" admin manages permissions for every other admin account;
 // page-level access control (can a given admin see a given page,
 // yes/no), not finer view-vs-edit control within a page.
+// patch-settings-navy: every Settings section in a white card with a navy head (gold mark, white title, its buttons on the right)
+function SettingsCard({ title, action, style, children }) {
+  return (
+    <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", overflow: "hidden", display: "flex", flexDirection: "column", minWidth: 0, ...style }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 46, boxSizing: "border-box", padding: "8px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+        <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal, flexShrink: 0 }} />
+        <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: "#fff" }}>{title}</span>
+        {action ? <div style={{ marginLeft: "auto" }}>{action}</div> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function TeamPermissionsSection({ currentUser, onSessionExpired }) {
   const [admins, setAdmins] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -11028,11 +11042,11 @@ function TeamPermissionsSection({ currentUser, onSessionExpired }) {
 
   if (!currentUser.isOwner) {
     return (
-      <Card title="Team & permissions" style={{ flex: 1 }}>
+      <SettingsCard title="Team & permissions" style={{ flex: 1 }}>
         <div style={{ padding: 20, ...body, fontSize: 12.5, color: C.muted }}>
           Only the owner account can manage other admins' permissions.
         </div>
-      </Card>
+      </SettingsCard>
     );
   }
 
@@ -11098,7 +11112,7 @@ function TeamPermissionsSection({ currentUser, onSessionExpired }) {
   const team = loadState === "ready" ? admins : [];
   const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
   return (
-    <Card title="Team & permissions" style={{ flex: 1 }}>
+    <SettingsCard title="Team & permissions" style={{ flex: 1 }}>
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>}
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
@@ -11111,12 +11125,12 @@ function TeamPermissionsSection({ currentUser, onSessionExpired }) {
           const chosen = editingPages[a.id] || new Set();
           const changed = !a.isOwner && !sameSet(chosen, new Set(a.allowedPages || []));
           return (
-            <div key={a.id} style={{ border: `1px solid ${a.isOwner ? C.signal : C.line}`, background: a.isOwner ? C.goldTint : "#fff", borderRadius: 12, padding: 14 }}>
+            <div key={a.id} style={{ border: `1px solid ${a.isOwner ? C.navyDeep : C.line}`, background: a.isOwner ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", boxShadow: a.isOwner ? "0 6px 16px rgba(7,32,47,0.18)" : `inset 4px 0 0 ${C.navy}`, borderRadius: 12, padding: 14 }}>      {/* patch-settings-navy */}
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <span style={{ width: 40, height: 40, borderRadius: "50%", background: a.isOwner ? C.signal : C.navy, color: a.isOwner ? C.onSignal : "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 14, flexShrink: 0 }}>{initials(a)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{a.name || a.email}</div>
-                  <div style={{ ...body, fontSize: 12, color: C.muted }}>{a.email}</div>
+                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: a.isOwner ? "#fff" : C.ink }}>{a.name || a.email}</div>
+                  <div style={{ ...body, fontSize: 12, color: a.isOwner ? C.onNavyMuted : C.muted }}>{a.email}</div>
                 </div>
                 {a.isOwner ? (
                   <PlateChip small>Owner — full access</PlateChip>
@@ -11151,7 +11165,7 @@ function TeamPermissionsSection({ currentUser, onSessionExpired }) {
             <Plus size={15} /> Add admin
           </button>
         ) : (
-          <div style={{ padding: 16, background: C.goldTint, border: `1px solid ${C.signal}`, borderRadius: 12 }}>
+          <div style={{ padding: 16, background: C.goldTint, border: `1px solid ${C.signal}`, borderRadius: 12, boxShadow: `inset 4px 0 0 ${C.navy}` }}>      {/* patch-settings-navy */}
             <div style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink, marginBottom: 10 }}>New admin</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, marginBottom: 12 }}>
               <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Email" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, background: "#fff" }} />
@@ -11177,7 +11191,7 @@ function TeamPermissionsSection({ currentUser, onSessionExpired }) {
           </div>
         )}
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11229,16 +11243,16 @@ function CommissionRulesSection({ onSessionExpired }) {
   const top = Math.max(30, ...rates);
   const fmtP = (v) => `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
   return (
-    <Card title="Commission rules" style={{ flex: 1 }}>
+    <SettingsCard title="Commission rules" style={{ flex: 1 }}>
       <div style={{ padding: 16 }}>
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 12 }}>{errorMessage}</div>}
         {loadState === "loading" && <div style={{ padding: 20, ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
         {loadState === "ready" && ready.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
             {[["Categories", ready.length], ["Average", fmtP(avg)], ["Lowest", fmtP(Math.min(...rates))], ["Highest", fmtP(Math.max(...rates))]].map(([k, v]) => (
-              <div key={k} style={{ flex: "1 1 120px", background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px" }}>
-                <div style={{ ...mono, fontSize: 20, fontWeight: 800, color: C.ink }}>{v}</div>
-                <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>{k}</div>
+              <div key={k} style={{ flex: "1 1 120px", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, padding: "10px 14px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-settings-navy */}
+                <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{k}</div>
+                <div style={{ ...mono, fontSize: 20, fontWeight: 800, color: "#fff" }}>{v}</div>
               </div>
             ))}
           </div>
@@ -11283,7 +11297,7 @@ function CommissionRulesSection({ onSessionExpired }) {
           })}
         </div>
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11322,7 +11336,7 @@ function ReturnWindowSection({ onSessionExpired }) {
 
   // patch-settings-redesign: the days as chips, and a line showing what happens on which day
   return (
-    <Card title="Return window" style={{ flex: 1 }}>
+    <SettingsCard title="Return window" style={{ flex: 1 }}>
       <div style={{ padding: 20 }}>
         <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>
           How many days after delivery a buyer can file a return. This also determines when an order becomes eligible for payout on the Payouts page.
@@ -11345,20 +11359,20 @@ function ReturnWindowSection({ onSessionExpired }) {
               {isSaving && <span style={{ ...body, fontSize: 12, color: C.muted }}>Saving…</span>}
               {!isSaving && savedMessage && <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.gauge }}>✓ {savedMessage}</span>}
             </div>
-            <div style={{ marginTop: 22, background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: "16px 18px" }}>
-              <div style={{ position: "relative", height: 4, background: "#DDE2E7", borderRadius: 2, margin: "8px 6px 0" }}>
+            <div style={{ marginTop: 22, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, padding: "16px 18px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-settings-navy */}
+              <div style={{ position: "relative", height: 4, background: "rgba(255,255,255,0.2)", borderRadius: 2, margin: "8px 6px 0" }}>
                 <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "100%", background: `linear-gradient(90deg, ${C.gauge}, ${C.signal})`, borderRadius: 2 }} />
                 {[["0%", C.gauge], ["100%", C.signal]].map(([x, c]) => <span key={x} style={{ position: "absolute", left: x, top: -5, width: 14, height: 14, marginLeft: -7, borderRadius: "50%", background: c, border: "2px solid #fff", boxShadow: "0 0 0 1px rgba(11,49,70,0.15)" }} />)}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 12, ...body, fontSize: 12 }}>
-                <div><b style={{ color: C.ink }}>Day 0 · Delivered</b><div style={{ color: C.muted }}>The buyer can ask for a return</div></div>
-                <div style={{ textAlign: "right" }}><b style={{ color: C.ink }}>Day {days} · Window closes</b><div style={{ color: C.muted }}>No more returns; the supplier's money can be paid out</div></div>
+                <div><b style={{ color: "#fff" }}>Day 0 · Delivered</b><div style={{ color: C.onNavyMuted }}>The buyer can ask for a return</div></div>
+                <div style={{ textAlign: "right" }}><b style={{ color: C.signal }}>Day {days} · Window closes</b><div style={{ color: C.onNavyMuted }}>No more returns; the supplier's money can be paid out</div></div>
               </div>
             </div>
           </>
         )}
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11405,7 +11419,7 @@ function ReceiptFooterSection() {
   );
   const receipt = (lang, note) => (
     <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.muted, marginBottom: 6 }}>{lang === "ar" ? "Arabic receipt" : "English receipt"}</div>
+      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal, marginBottom: 6 }}>{lang === "ar" ? "Arabic receipt" : "English receipt"}</div>
       <div dir={lang === "ar" ? "rtl" : "ltr"} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, boxShadow: "0 6px 18px rgba(11,49,70,0.08)", ...body, fontSize: 11, color: C.ink }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 12 }}><span>LEAP</span><span dir="ltr" style={{ ...mono, color: C.muted, fontWeight: 600, unicodeBidi: "isolate" }}>#LP-10482</span></div>
         {[0, 1, 2].map((i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, marginTop: 8 }}><span style={{ height: 6, width: `${60 - i * 12}%`, background: "#E8EBEF", borderRadius: 3 }} /><span style={{ height: 6, width: 34, background: "#E8EBEF", borderRadius: 3 }} /></div>)}
@@ -11417,7 +11431,7 @@ function ReceiptFooterSection() {
   );
   const box = { ...body, width: "100%", boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, resize: "vertical", background: "#fff" };
   return (
-    <Card title="Receipt footer" style={{ flex: 1 }}>
+    <SettingsCard title="Receipt footer" style={{ flex: 1 }}>
       <div style={{ padding: 20 }}>
         <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>
           Shown at the bottom of every order receipt PDF a buyer downloads -- the English or Arabic version below is used depending on which language the receipt was requested in. Leave either blank for no footer note in that language.
@@ -11438,7 +11452,7 @@ function ReceiptFooterSection() {
                 {bar(footerNoteAr.length)}
               </div>
             </div>
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 18, background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 18, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, padding: 16 }}>      {/* patch-settings-navy */}
               {receipt("en", footerNoteEn)}
               {receipt("ar", footerNoteAr)}
             </div>
@@ -11455,7 +11469,7 @@ function ReceiptFooterSection() {
           </div>
         )}
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11516,7 +11530,7 @@ function AnnouncementsSection({ onSessionExpired }) {
   };
 
   return (
-    <Card title="Home page announcements" style={{ flex: 1, minWidth: 420 }}>
+    <SettingsCard title="Home page announcements" style={{ flex: 1, minWidth: 420 }}>
       <style>{`
         @keyframes leapAnnRtl { from { transform: translateX(0) } to { transform: translateX(-50%) } }
         @keyframes leapAnnLtr { from { transform: translateX(0) } to { transform: translateX(50%) } }
@@ -11551,9 +11565,9 @@ function AnnouncementsSection({ onSessionExpired }) {
               <span style={{ ...body, fontSize: 12, color: C.muted }}>{rows.length} of {MAX_ANNOUNCEMENTS}</span>
             </div>
 
-            <div style={{ ...body, fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Preview: English site (right to left)</div>
+            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.navy, marginBottom: 4 }}>Preview: English site (right to left)</div>
             <div style={{ marginBottom: 10 }}>{preview.length > 0 ? strip("en") : <div style={{ ...body, fontSize: 12, color: C.muted }}>Nothing to show yet.</div>}</div>
-            <div style={{ ...body, fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Preview: Arabic site (left to right)</div>
+            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.navy, marginBottom: 4 }}>Preview: Arabic site (left to right)</div>
             <div style={{ marginBottom: 16 }}>{preview.length > 0 ? strip("ar") : <div style={{ ...body, fontSize: 12, color: C.muted }}>Nothing to show yet.</div>}</div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -11566,7 +11580,7 @@ function AnnouncementsSection({ onSessionExpired }) {
           </div>
         )}
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11643,7 +11657,7 @@ function AuditLogSection({ currentUser, onSessionExpired }) {
   if (!currentUser.isOwner) return null;
 
   return (
-    <Card
+    <SettingsCard
       title="Audit log"
       style={{ flex: 1, minWidth: 420 }}
       action={
@@ -11680,7 +11694,7 @@ function AuditLogSection({ currentUser, onSessionExpired }) {
         <div style={{ ...body, fontSize: 11.5, color: C.muted, marginBottom: 12 }}>
           A real record of sensitive admin actions — supplier verification, review moderation, payouts, promo codes, admin account changes, and pricing/settings changes.
         </div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap", alignItems: "center", background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: 10 }}>
+        <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap", alignItems: "center", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: 12, padding: 10 }}>      {/* patch-settings-navy */}
           <FilterIcon size={14} color={C.muted} />
           <select
             value={actionFilter}
@@ -11690,14 +11704,14 @@ function AuditLogSection({ currentUser, onSessionExpired }) {
             <option value="">All actions</option>
             {AUDIT_ACTION_TYPES.map((a) => <option key={a} value={a}>{a.replace(/_/g, " ")}</option>)}
           </select>
-          <span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>From</span>
+          <span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>From</span>
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
             style={{ ...body, fontSize: 12, padding: "6px 8px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff" }}
           />
-          <span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>to</span>
+          <span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>to</span>
           <input
             type="date"
             value={endDate}
@@ -11707,10 +11721,10 @@ function AuditLogSection({ currentUser, onSessionExpired }) {
           {(actionFilter || startDate || endDate) && (
             <button
               onClick={() => { setActionFilter(""); setStartDate(""); setEndDate(""); }}
-              style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, background: "none", border: "none", cursor: "pointer" }}
+              style={{ ...body, fontSize: 12, fontWeight: 700, color: "#C9D6E0", background: "none", border: "none", cursor: "pointer" }}
             >Clear</button>
           )}
-          {loadState === "ready" && <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, fontWeight: 800, color: C.ink }}>{entries.length} {entries.length === 1 ? "action" : "actions"}</span>}
+          {loadState === "ready" && <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, fontWeight: 800, color: C.signal }}>{entries.length} {entries.length === 1 ? "action" : "actions"}</span>}
         </div>
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
         {loadState === "error" && <div style={{ ...body, fontSize: 12.5, color: C.red }}>Couldn't load the audit log: {errorMessage}</div>}
@@ -11754,7 +11768,7 @@ function AuditLogSection({ currentUser, onSessionExpired }) {
           );
         })()}
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11781,9 +11795,9 @@ function EmailTestSection() {
 
   // patch-settings-redesign: one clear card: what it does, the button, and the answer in a coloured box
   return (
-    <Card title="Email delivery" style={{ flex: 1 }}>
+    <SettingsCard title="Email delivery" style={{ flex: 1 }}>
       <div style={{ padding: 20, display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <span style={{ width: 56, height: 56, borderRadius: 14, background: C.goldTint, border: `1px solid ${C.signal}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Send size={24} color={C.signalDark} /></span>
+        <span style={{ width: 56, height: 56, borderRadius: 14, background: C.navy, border: `1px solid ${C.navyDeep}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Send size={24} color={C.signal} /></span>
         <div style={{ flex: "1 1 320px", minWidth: 0 }}>
           <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>
             Sends a real test email to your own account's email address — the fastest way to confirm real SMTP credentials are actually working, without waiting for a real order or shipment to trigger one.
@@ -11804,7 +11818,7 @@ function EmailTestSection() {
           {result && !result.success && <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 8 }}>Check the email settings on the server (SMTP host, port, user and password), restart the API, then try again.</div>}
         </div>
       </div>
-    </Card>
+    </SettingsCard>
   );
 }
 
@@ -11893,7 +11907,7 @@ function SupplierTextsSection({ onSessionExpired }) {
       </td>
     );
   };
-  if (!data) return <Card title="Supplier portal texts"><div style={{ ...body, padding: 18, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></Card>;
+  if (!data) return <SettingsCard title="Supplier portal texts"><div style={{ ...body, padding: 18, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></SettingsCard>;
   return (
     <div data-testid="supplier-texts" style={{ width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -11913,9 +11927,9 @@ function SupplierTextsSection({ onSessionExpired }) {
         <span style={{ ...body, fontSize: 12, color: C.muted }}>Keep every {"{0}"}, {"{1}"} or {"{name}"} in a text: the number or name goes there. Suppliers see a correction within about 5 minutes.</span>
       </div>
       {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
-      <Card title={`Texts (${list.length})`}>
+      <SettingsCard title={`Texts (${list.length})`}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <thead><tr>{[["English", "28%"], ["Turkish", "36%"], ["Arabic", "36%"]].map(([h, w]) => <th key={h} style={{ ...body, width: w, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase", padding: "8px 10px", borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
+          <thead><tr>{[["English", "28%"], ["Turkish", "36%"], ["Arabic", "36%"]].map(([h, w]) => <th key={h} style={{ ...body, width: w, textAlign: "left", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", background: C.navy, color: "#C9D6E0", textTransform: "uppercase", padding: "8px 10px", borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
           <tbody>
             {list.slice(0, shown).map((item) => (
               <tr key={item.en}>
@@ -11927,7 +11941,7 @@ function SupplierTextsSection({ onSessionExpired }) {
         </table>
         {list.length > shown && <div style={{ padding: 12, textAlign: "center" }}><button type="button" onClick={() => setShown((n) => n + 100)} style={{ ...body, border: `1px solid ${C.line}`, background: "#fff", borderRadius: 10, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Show more ({list.length - shown} left)</button></div>}
         {list.length === 0 && <div style={{ ...body, padding: 18, color: C.muted, fontSize: 13 }}>No text matches.</div>}
-      </Card>
+      </SettingsCard>
     </div>
   );
 }
@@ -11942,7 +11956,7 @@ function SupplierLanguagesSection({ onSessionExpired }) {
   const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); };
   const load = () => adminApi("GET", "/supplier-texts/admin/languages").then((d) => { setData(d); setOn(new Set(d.languages.filter((l) => l.enabled).map((l) => l.code))); }).catch(fail);
   useEffect(() => { load(); }, []);
-  if (!data || !on) return <Card title="Supplier portal languages"><div style={{ ...body, padding: 18, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></Card>;
+  if (!data || !on) return <SettingsCard title="Supplier portal languages"><div style={{ ...body, padding: 18, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></SettingsCard>;
   const changed = data.languages.filter((l) => l.enabled !== on.has(l.code));
   const save = async () => {
     const off = changed.filter((l) => !on.has(l.code)); const onNow = changed.filter((l) => on.has(l.code));
@@ -11966,7 +11980,7 @@ function SupplierLanguagesSection({ onSessionExpired }) {
   const small = { ...body, fontSize: 11.5, color: C.muted };
   return (
     <div data-testid="supplier-languages" style={{ width: "100%" }}>
-      <Card title="Supplier portal languages">
+      <SettingsCard title="Supplier portal languages">
         <div style={{ ...body, padding: "12px 18px 4px", fontSize: 12.5, color: C.muted }}>The languages suppliers can choose on the sign-in page and in the portal. A hidden language is not deleted: its texts and your corrections stay, ready for later.</div>
         {data.languages.map((l) => {
           const active = on.has(l.code);
@@ -11999,7 +12013,7 @@ function SupplierLanguagesSection({ onSessionExpired }) {
           {msg && <span style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</span>}
           <button type="button" disabled={!changed.length || saving} onClick={save} style={{ ...body, marginLeft: "auto", height: 38, padding: "0 18px", borderRadius: 10, border: "none", background: changed.length ? C.signal : C.line, color: C.onSignal || C.ink, fontWeight: 800, fontSize: 13, cursor: changed.length && !saving ? "pointer" : "default" }}>{saving ? "Saving…" : "Save"}</button>
         </div>
-      </Card>
+      </SettingsCard>
       <div style={{ ...body, fontSize: 12.5, color: C.muted, lineHeight: 1.7, marginTop: 12 }}>
         <b style={{ color: C.ink }}>Switching a language off:</b> it disappears from the language picker; suppliers using it see English, and their emails are in English. Their choice is remembered: switch it on again and they are back in their language.
       </div>
@@ -12071,30 +12085,30 @@ function SettingsPage({ currentUser, onSessionExpired }) {
     <div>
       <TopBar title="Settings" subtitle="Team permissions, money rules, storefront content and system checks" />
       <div style={{ padding: 24, display: "grid", gridTemplateColumns: "260px minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
-        <nav style={{ position: "sticky", top: 12, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", padding: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 10px", marginBottom: 8 }}>
-            <Search size={14} color={C.muted} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting…" aria-label="Find a setting" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
+        <nav style={{ position: "sticky", top: 12, background: `linear-gradient(170deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 160%)`, borderRadius: 14, boxShadow: "0 8px 24px rgba(7,32,47,0.22)", padding: 10 }}>      {/* patch-settings-navy: the section menu in navy */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 10px", marginBottom: 8 }}>
+            <Search size={14} color={C.onNavyMuted} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting…" aria-label="Find a setting" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: "#fff" }} />
           </div>
           <div role="tablist" aria-label="Settings sections" aria-orientation="vertical">
             {grouped.map(([g, ids]) => (
               <div key={g} style={{ marginBottom: 6 }}>
-                <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.muted, padding: "6px 8px 3px" }}>{g}</div>
+                <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal, padding: "8px 8px 3px" }}>{g}</div>
                 {ids.map((id) => {
                   const on = id === current.id;
                   const [Icon] = SETTINGS_META[id] || [Settings];
                   return (
                     <button key={id} type="button" role="tab" aria-selected={on} aria-label={byId[id].label} onClick={() => setTab(id)}
                       style={{ ...body, display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "5px 8px", borderRadius: 9, border: "none", cursor: "pointer", marginBottom: 1,
-                        background: on ? C.goldTint : "transparent", boxShadow: on ? `inset 3px 0 0 ${C.signal}` : "none", color: C.ink }}>
-                      <span style={{ width: 24, height: 24, borderRadius: 7, background: on ? C.navy : C.surfaceHigh, border: on ? "none" : `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={14} color={on ? C.signal : C.muted} /></span>
+                        background: on ? C.signal : "transparent", boxShadow: "none", color: on ? C.onSignal : "#DCE5EC" }}>
+                      <span style={{ width: 24, height: 24, borderRadius: 7, background: on ? C.navy : "rgba(255,255,255,0.08)", border: on ? "none" : "1px solid rgba(255,255,255,0.14)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={14} color={on ? C.signal : C.onNavyMuted} /></span>
                       <span style={{ fontSize: 13, fontWeight: on ? 800 : 600 }}>{byId[id].label}</span>
                     </button>
                   );
                 })}
               </div>
             ))}
-            {grouped.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 10 }}>No setting matches “{query}”.</div>}
+            {grouped.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, padding: 10 }}>No setting matches “{query}”.</div>}
           </div>
         </nav>
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 16, maxWidth: 1100 }}>
