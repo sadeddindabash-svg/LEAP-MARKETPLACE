@@ -6498,7 +6498,7 @@ function HubsPage({ onSessionExpired }) {
 // retroactively in already-placed orders — see the Preview calculator's
 // note below on why).
 const PRICING_SECTIONS = [
-  { id: "fx", label: "Exchange rate (CNY → USD)" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },
+  { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },
   { id: "discounts", label: "Discount rules" }, { id: "loyalty", label: "Loyalty tiers" },
 ];
 // patch-supplier-currency (migration 167): the suppliers' currencies (CNY, SAR, TRY) -> USD, how many suppliers use each, and the safety
@@ -6512,17 +6512,20 @@ async function adminApi(method, path, body) {
 }
 const CURRENCY_NAME = { CNY: "Chinese yuan", SAR: "Saudi riyal", TRY: "Turkish lira" };
 const CUR_SYM = { CNY: "¥", SAR: "SAR ", TRY: "₺", USD: "$" };      // patch-supplier-currency
-function SupplierRatesCard({ onSessionExpired }) {
+// patch-fx-merge: ONE "Exchange rates" card. The CNY rate used to have its own card above this one; it is the same rate (CNY_USD) as the CNY row
+// here, so the two are one now: the Automatic / Manual switch on top, then each currency as a navy tile (1 unit = $, and 1 $ = the unit back),
+// how many suppliers use it, live or set by hand, when it was updated (red when older than 3 days), the hand-set field in Manual; the margin under them.
+function SupplierRatesCard({ onSessionExpired, mode: pageMode, onToggleMode, savingMode, onChanged }) {
   const [data, setData] = useState(null);
   const [edit, setEdit] = useState({});
   const [margin, setMargin] = useState("");
   const [msg, setMsg] = useState(null);
   const load = () => adminApi("GET", "/pricing/supplier-rates").then((d) => { setData(d); setMargin(String(d.marginPercent)); })
     .catch((e) => (e instanceof SessionExpiredError ? onSessionExpired() : setMsg({ bad: true, text: e.message })));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [pageMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveRate = async (pair) => {
     setMsg(null);
-    try { await adminApi("PATCH", "/pricing/fx-rate", { pair, rate: Number(edit[pair]) }); setEdit((e) => ({ ...e, [pair]: undefined })); setMsg({ text: `${pair} saved.` }); load(); }
+    try { await adminApi("PATCH", "/pricing/fx-rate", { pair, rate: Number(edit[pair]) }); setEdit((e) => ({ ...e, [pair]: undefined })); setMsg({ text: `${pair.replace("_", " → ")} saved.` }); load(); if (onChanged) onChanged(); }
     catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
   };
   const saveMargin = async () => {
@@ -6531,45 +6534,74 @@ function SupplierRatesCard({ onSessionExpired }) {
     catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
   };
   const old = (d) => d && Date.now() - new Date(d).getTime() > 3 * 24 * 3600 * 1000;
-  const cell = { ...body, padding: "10px 14px", fontSize: 13, borderBottom: `1px solid ${C.line}` };
+  const mode = data ? data.mode : pageMode;
+  const auto = mode === "automatic";
+  const NAVY = `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`;
+  const cap = { ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal };
+  const seg = (on) => ({ ...body, border: "none", cursor: onToggleMode && !savingMode ? "pointer" : "default", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 800, background: on ? C.signal : "transparent", color: on ? C.onSignal : "#C9D6E0" });
   return (
-    <Card title="Suppliers' currencies (to USD)">
-      <div data-testid="supplier-rates" style={{ padding: 18 }}>
-        <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 12 }}>
+    <Card title="Exchange rates (to USD)">
+      <div data-testid="supplier-rates" style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "12px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+          <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+            <div style={cap}>How the rates are kept</div>
+            <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 3 }}>
+              {auto ? "Automatic: CNY and TRY are refreshed once a day from a free live rate (Frankfurter.app); SAR is fixed at 3.75 per dollar." : "Manual: you type each rate below. Nothing changes until you save it."}
+            </div>
+          </div>
+          <div role="group" aria-label="How the rates are kept" style={{ display: "inline-flex", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 11, padding: 3 }}>
+            <button type="button" aria-pressed={auto} disabled={savingMode || auto || !onToggleMode} onClick={onToggleMode} style={seg(auto)}>Automatic</button>
+            <button type="button" aria-pressed={!auto} disabled={savingMode || !auto || !onToggleMode} onClick={onToggleMode} style={seg(!auto)}>Manual</button>
+          </div>
+        </div>
+        <div style={{ ...body, fontSize: 12.5, color: C.muted }}>
           Each supplier prices in their own currency (set from their country; change it on the supplier's page). Prices are turned into the equation's RMB with these rates;
-          every order keeps the rate of its day, and the supplier is paid exactly their own price. Mode: <b>{data ? (data.mode === "automatic" ? "Automatic (CNY and TRY refreshed daily; SAR is fixed at 3.75 per dollar)" : "Manual") : "…"}</b>.
+          every order keeps the rate of its day, and the supplier is paid exactly their own price.
         </div>
         {data && (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : ""].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
-            <tbody>
-              {data.rates.map((r) => (
-                <tr key={r.pair}>
-                  <td style={cell}><b>{r.currencyCode}</b> {CURRENCY_NAME[r.currencyCode]}</td>
-                  <td style={cell}>{r.suppliers}</td>
-                  <td style={{ ...cell, ...mono, fontWeight: 800 }}>{r.rate === null ? <span style={{ color: C.red }}>not set</span> : Number(r.rate).toFixed(6)}</td>
-                  <td style={cell}>{r.source ? <Badge label={r.source === "live" ? "Live" : "Manual"} color={r.source === "live" ? C.gauge : C.amber} bg={r.source === "live" ? C.gaugeBg : C.amberBg} /> : "—"}</td>
-                  <td style={{ ...cell, color: old(r.updatedAt) ? C.red : C.ink }}>{r.updatedAt ? new Date(r.updatedAt).toLocaleString() : "—"}{old(r.updatedAt) ? " · older than 3 days" : ""}</td>
-                  <td style={cell}>{data.mode === "manual" && (
-                    <span style={{ display: "inline-flex", gap: 6 }}>
-                      <input aria-label={`${r.pair} rate`} type="number" step="0.000001" value={edit[r.pair] ?? ""} placeholder={r.rate === null ? "rate" : String(r.rate)} onChange={(e) => setEdit((x) => ({ ...x, [r.pair]: e.target.value }))} style={{ ...body, width: 110, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }} />
-                      <button disabled={!(Number(edit[r.pair]) > 0)} onClick={() => saveRate(r.pair)} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: Number(edit[r.pair]) > 0 ? C.signal : C.line, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
-                    </span>
-                  )}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
+            {data.rates.map((r) => {
+              const sym = CUR_SYM[r.currencyCode] || "";
+              const stale = old(r.updatedAt);
+              return (
+                <div key={r.pair} data-testid={`rate-${r.currencyCode}`} style={{ background: NAVY, borderRadius: 14, padding: 14, color: "#fff", boxShadow: "0 6px 16px rgba(7,32,47,0.18)", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ ...mono, fontSize: 13, fontWeight: 800, color: C.onSignal, background: C.signal, borderRadius: 6, padding: "2px 7px" }}>{r.currencyCode}</span>
+                    <span style={{ ...body, fontSize: 13, fontWeight: 700 }}>{CURRENCY_NAME[r.currencyCode]}</span>
+                    <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, fontWeight: 700, color: C.onNavyMuted }}>{r.suppliers} {r.suppliers === 1 ? "supplier" : "suppliers"}</span>
+                  </div>
+                  {r.rate === null ? <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: "#FF8A7A" }}>not set</div> : (
+                    <div>
+                      <div style={{ ...mono, fontSize: 24, fontWeight: 800, color: C.signal }}>1 {r.currencyCode} = ${Number(r.rate).toFixed(4)}</div>
+                      <div style={{ ...mono, fontSize: 12, color: C.onNavyMuted }}>1 USD = {sym}{(1 / Number(r.rate)).toFixed(4)}</div>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", ...body, fontSize: 11.5 }}>
+                    {r.source && <span style={{ fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: r.source === "live" ? "rgba(111,211,154,0.16)" : "rgba(249,179,23,0.16)", color: r.source === "live" ? "#6FD39A" : C.signal }}>{r.source === "live" ? "Live" : "Set by hand"}</span>}
+                    <span style={{ color: stale ? "#FF8A7A" : C.onNavyMuted, fontWeight: stale ? 800 : 500 }}>{r.updatedAt ? `Updated ${new Date(r.updatedAt).toLocaleString()}` : "Never updated"}{stale ? " · older than 3 days" : ""}</span>
+                  </div>
+                  {!auto && (
+                    <div style={{ display: "flex", gap: 6, marginTop: 2, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.12)" }}>
+                      <input aria-label={`${r.pair} rate`} type="number" step="0.000001" value={edit[r.pair] ?? ""} placeholder={r.rate === null ? "1 unit in USD" : String(r.rate)} onChange={(e) => setEdit((x) => ({ ...x, [r.pair]: e.target.value }))}
+                        style={{ ...mono, flex: 1, minWidth: 0, height: 32, boxSizing: "border-box", border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", borderRadius: 8, padding: "0 10px", fontSize: 12.5, outline: "none" }} />
+                      <button disabled={!(Number(edit[r.pair]) > 0)} onClick={() => saveRate(r.pair)} style={{ ...body, height: 32, padding: "0 14px", borderRadius: 8, border: "none", background: Number(edit[r.pair]) > 0 ? C.signal : "rgba(255,255,255,0.12)", color: Number(edit[r.pair]) > 0 ? C.onSignal : C.onNavyMuted, fontWeight: 800, fontSize: 12, cursor: Number(edit[r.pair]) > 0 ? "pointer" : "default" }}>Save</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
-        {data && <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 8 }}>Which countries can sign up as a supplier is set in Suppliers → Sign-up countries.</div>}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-          <b style={{ ...body, fontSize: 13 }}>Safety margin</b>
-          <input aria-label="Safety margin percent" type="number" step="0.1" min="0" max="10" value={margin} onChange={(e) => setMargin(e.target.value)} style={{ ...body, width: 80, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }} />
+        {!data && !msg && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: C.goldTint, border: `1px solid ${C.signal}`, borderRadius: 12, padding: "10px 14px", boxShadow: `inset 4px 0 0 ${C.navy}` }}>
+          <b style={{ ...body, fontSize: 13, color: C.ink }}>Safety margin</b>
+          <input aria-label="Safety margin percent" type="number" step="0.1" min="0" max="10" value={margin} onChange={(e) => setMargin(e.target.value)} style={{ ...body, width: 80, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5, background: "#fff" }} />
           <span style={{ ...body, fontSize: 12.5 }}>%</span>
-          <button onClick={saveMargin} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: C.signal, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
+          <button onClick={saveMargin} style={{ ...body, padding: "6px 14px", borderRadius: 8, border: "none", background: C.navy, color: "#fff", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>Save</button>
           <span style={{ ...body, fontSize: 12, color: C.muted }}>added to the buyer price of SAR and TRY suppliers' parts, to cover a rate move before they are paid (0 to 10).</span>
         </div>
-        {msg && <div style={{ ...body, marginTop: 10, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
+        {data && <div style={{ ...body, fontSize: 12, color: C.muted }}>Which countries can sign up as a supplier is set in Suppliers → Sign-up countries.</div>}
+        {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
       </div>
     </Card>
   );
@@ -6789,55 +6821,7 @@ function PricingPage({ onSessionExpired }) {
         <div><FilterButtons label="Pricing sections" items={PRICING_SECTIONS} activeId={section} onSelect={setSection} /></div>
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>}
 
-        {section === "fx" && (<Card title="Exchange rate (CNY → USD)">
-          <div style={{ padding: 18 }}>
-            {loadState === "ready" && (
-              <>
-                {/* patch-financial-redesign: the rate, large */}
-                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-                  <div style={{ flex: "1 1 220px", borderRadius: 12, padding: "14px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
-                    <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.onNavyMuted }}>1 Chinese yuan</div>
-                    <div style={{ ...mono, fontSize: 26, fontWeight: 800, color: C.signal }}>= ${Number(fxRate.rate).toFixed(4)}</div>
-                  </div>
-                  <div style={{ flex: "1 1 220px", borderRadius: 12, padding: "14px 16px", background: C.surfaceHigh, border: `1px solid ${C.line}` }}>
-                    <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted }}>1 US dollar</div>
-                    <div style={{ ...mono, fontSize: 26, fontWeight: 800, color: C.ink }}>= ¥{fxRate.rate ? (1 / Number(fxRate.rate)).toFixed(4) : "—"}</div>
-                  </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                  <Badge label={fxRate.source === "live" ? "Live" : "Manual"} color={fxRate.source === "live" ? C.gauge : C.amber} bg={fxRate.source === "live" ? C.gaugeBg : C.amberBg} />
-                  <span style={{ ...body, fontSize: 11.5, color: C.muted }}>Last updated {new Date(fxRate.updatedAt).toLocaleString()}</span>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}`, marginBottom: 14 }}>
-                  <div>
-                    <div style={{ ...body, fontSize: 13, fontWeight: 700, color: C.ink }}>{fxRateMode === "automatic" ? "Automatic" : "Manual"}</div>
-                    <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 2 }}>
-                      {fxRateMode === "automatic" ? "Refreshed once a day from a real, free live rate (Frankfurter.app)." : "You set the rate by hand below."}
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleToggleFxRateMode}
-                    disabled={isSavingMode}
-                    style={{ ...body, padding: "7px 14px", borderRadius: 8, border: "none", background: fxRateMode === "automatic" ? C.gauge : C.line, color: fxRateMode === "automatic" ? "#fff" : C.muted, fontSize: 12, fontWeight: 700, cursor: isSavingMode ? "default" : "pointer" }}
-                  >{isSavingMode ? "…" : fxRateMode === "automatic" ? "Automatic" : "Manual"}</button>
-                </div>
-                {fxRateMode === "manual" ? (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input type="number" step="0.0001" value={rateInput} onChange={(e) => setRateInput(e.target.value)} style={{ ...body, width: 160, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-                    <button disabled={isSavingRate} onClick={handleSaveRate} style={{ ...body, padding: "8px 16px", borderRadius: 8, border: "none", background: isSavingRate ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSavingRate ? "default" : "pointer" }}>
-                      {isSavingRate ? "Saving…" : "Update rate"}
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ ...body, fontSize: 13, fontWeight: 700, color: C.ink }}>{fxRate.rate}</div>
-                )}
-              </>
-            )}
-            {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
-          </div>
-        </Card>)}
-
-        {section === "fx" && <SupplierRatesCard onSessionExpired={onSessionExpired} />}      {/* patch-supplier-currency */}
+        {section === "fx" && <SupplierRatesCard onSessionExpired={onSessionExpired} mode={fxRateMode} onToggleMode={handleToggleFxRateMode} savingMode={isSavingMode} onChanged={load} />}      {/* patch-supplier-currency; patch-fx-merge: the one rates card */}
 
         {section === "fees" && (<Card title="Fee components (applied in order, top to bottom)">
           <div style={{ padding: 18 }}>
