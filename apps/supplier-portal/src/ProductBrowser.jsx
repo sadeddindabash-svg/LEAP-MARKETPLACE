@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react";
 import { Search, Check, X, AlertTriangle, Store } from "lucide-react";
 import { C, mono } from "./theme";
 
+const SYMBOLS = { CNY: "¥", SAR: "SAR ", TRY: "₺" };      // patch-supplier-currency: the price in the supplier's own currency
+import { fixMoneyDeep } from "./money";
 import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-product-cards: Products (All / Low stock) as cards (the same look as the admin's product cards), with filters:
 // search (name or OEM number), sort, status, stock, category, part, car brand and a price range. Every product of the supplier is
@@ -85,7 +87,7 @@ function Pick({ label, value, onChange, options, font, allText }) {
 }
 
 export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null }) {      // patch-bulk-edit-in-filters: bulkAction
-  const L = TEXT[lang];
+  const L = fixMoneyDeep(TEXT[lang]);      // patch-supplier-currency: the price filter in the supplier's currency
   const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
   const [qOwn, setQOwn] = useState("");
@@ -224,7 +226,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
                 )}
               </div>
               <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>
-                <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{p.currencyCode === "CNY" ? "¥" : "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
+                <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{SYMBOLS[p.currencyCode] || "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
                 <span>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
                 <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
               </div>

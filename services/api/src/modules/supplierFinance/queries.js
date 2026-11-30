@@ -35,7 +35,7 @@ async function getUnpaidDelivered(supplierId) {
   const { rows: adjustmentRows } = await db.query(
     `SELECT a.kind, a.amount, so.order_id
      FROM payout_adjustments a JOIN fault_cases fc ON fc.id = a.fault_case_id JOIN supplier_sub_orders so ON so.id = fc.sub_order_id
-     WHERE a.supplier_id = $1 AND a.payout_id IS NULL AND a.currency_code = 'CNY' ORDER BY a.id`, [supplierId]
+     WHERE a.supplier_id = $1 AND a.payout_id IS NULL AND a.currency_code <> 'USD' ORDER BY a.id`, [supplierId]
   );
   const adjustments = adjustmentRows.map((r) => ({ kind: r.kind, amount: Number(r.amount), orderId: r.order_id }));
   return {
@@ -81,8 +81,8 @@ async function getPayoutHistory(supplierId) {
       notes: r.notes,
       paidAt: r.created_at,
       orderCount: Number(r.order_count),
-      sales: r.currency_code === 'CNY' ? sales : amount,
-      commission: r.currency_code === 'CNY' ? Number((sales - amount - recovered).toFixed(2)) : 0,
+      sales: r.currency_code !== 'USD' ? sales : amount,
+      commission: r.currency_code !== 'USD' ? Number((sales - amount - recovered).toFixed(2)) : 0,
     };
   });
 }
@@ -90,13 +90,13 @@ async function getPayoutHistory(supplierId) {
 // Lifetime total across EVERY payout -- deliberately its own query, not a sum of the (capped)
 // history list above, so the total stays right for a supplier with more than 100 payouts.
 async function getTotalPaid(supplierId) {
-  const { rows } = await db.query('SELECT COALESCE(SUM(amount), 0) AS total FROM payouts WHERE supplier_id = $1 AND currency_code = \'CNY\'', [supplierId]);
+  const { rows } = await db.query('SELECT COALESCE(SUM(amount), 0) AS total FROM payouts WHERE supplier_id = $1 AND currency_code <> \'USD\'', [supplierId]);
   return Number(Number(rows[0].total).toFixed(2));
 }
 
 // Payouts recorded in US DOLLARS before the change to RMB: they cannot be converted exactly (no rate was saved), so they are not added to the RMB total; the portal shows them apart.
 async function getLegacyUsdPaid(supplierId) {
-  const { rows } = await db.query("SELECT COALESCE(SUM(amount), 0) AS total FROM payouts WHERE supplier_id = $1 AND currency_code <> 'CNY'", [supplierId]);
+  const { rows } = await db.query("SELECT COALESCE(SUM(amount), 0) AS total FROM payouts WHERE supplier_id = $1 AND currency_code = 'USD'", [supplierId]);
   return Number(Number(rows[0].total).toFixed(2));
 }
 
@@ -131,12 +131,12 @@ async function getSupplierFinance(supplierId) {
     getTotalPaid(supplierId),
     Promise.resolve(NO_COMMISSION),
     getLegacyUsdPaid(supplierId),
-    db.query('SELECT payment_term, payment_term_days FROM suppliers WHERE id = $1', [supplierId]).then((r) => r.rows),
+    db.query('SELECT payment_term, payment_term_days, currency_code FROM suppliers WHERE id = $1', [supplierId]).then((r) => r.rows),
     supplierOrders(db, supplierId),
   ]);
   const term = termRows[0] || {};
   return {
-    currencyCode: 'CNY',
+    currencyCode: term.currency_code || 'CNY',      // patch-supplier-currency: every amount here is in the supplier's own currency
     returnWindowDays,
     readyToPay: unpaid.readyToPay,
     inReturnWindow: unpaid.inReturnWindow,

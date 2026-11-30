@@ -7,6 +7,7 @@
 //   localeOf(lang)          the locale for dates and numbers
 import TR from "./i18n/tr.js";
 import AR from "./i18n/ar.js";
+import { fixMoneyText } from "./money";
 
 export const LANGS = ["zh", "en", "tr", "ar"];
 export const ENABLED_LANGS = ["zh", "en", "tr", "ar"];      // the languages a supplier can choose
@@ -55,7 +56,8 @@ const render = (v) => (v && v.__tt ? fill(v.tpl, v.args) : v);
 // The text-listing tool (not the live site) sets window.__I18N_COLLECT to note every English text a page shows.
 const COLLECT = typeof window !== "undefined" && window.__I18N_COLLECT ? (window.__I18N_KEYS = window.__I18N_KEYS || new Set()) : null;
 
-export function tx(lang, zh, en) {
+export function tx(lang, zh, en) { return fixMoneyText(txText(lang, zh, en)); }      // patch-supplier-currency: ¥ / RMB in the supplier's currency
+function txText(lang, zh, en) {
   if (COLLECT) { const k = en && en.__tt ? en.tpl : en; if (typeof k === "string") COLLECT.add(k); }
   if (lang === "zh") return render(zh);
   const d = DICTS[lang];
@@ -69,7 +71,7 @@ export function tx(lang, zh, en) {
 // One text from the dictionary (or the English itself).
 export function trText(lang, en) {
   const d = DICTS[lang];
-  return d && typeof en === "string" && Object.prototype.hasOwnProperty.call(d, en) ? d[en] : en;
+  return fixMoneyText(d && typeof en === "string" && Object.prototype.hasOwnProperty.call(d, en) ? d[en] : en);
 }
 
 // A function text (n) => `${n} orders`: called once with markers to find its English template, then translated with the real values.

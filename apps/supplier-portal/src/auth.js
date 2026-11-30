@@ -286,6 +286,11 @@ export function updateMyPayoutMethod(token, { bankName, accountNumber, accountHo
   return authedMutate("PUT", "/supplier/me/payout-method", token, { bankName, accountNumber, accountHolderName });
 }
 
+// patch-supplier-currency: the portal language the supplier chose (Leap's messages are translated into it)
+export function saveMyLanguage(token, language) {
+  return authedMutate("PATCH", "/supplier/me/language", token, { language });
+}
+
 export function sendMyMessage(token, text) {
   return authedMutate("POST", "/supplier-messages/me", token, { text });
 }

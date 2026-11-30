@@ -1,4 +1,5 @@
 const db = require('../../../db/pool');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { calculateBuyerPriceUsd } = require('../pricing/engine');
 const { withEffectiveShipping } = require('../shared/partShipping');
 const { createNotification } = require('../notifications/helpers');
@@ -25,13 +26,13 @@ const { wrapEmailBody, escapeHtml } = require('../email/templates');      // pat
 // compared against forever).
 async function checkProductForPriceDrop(product) {
   let currentPriceUsd;
-  if (product.currency_code !== 'CNY') {
+  if (!isEngineCurrency(product.currency_code)) {
     currentPriceUsd = Number(product.price);
   } else {
     // The weight and size of the product, else its part's (migration 104).
     const shipped = await withEffectiveShipping(product);
     const result = await calculateBuyerPriceUsd({
-      supplierCostCny: Number(product.price),
+      supplierCostCny: Number(product.price), supplierCurrency: product.currency_code,
       weightKg: shipped.weight_kg === null ? null : Number(shipped.weight_kg),
       lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
       widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),

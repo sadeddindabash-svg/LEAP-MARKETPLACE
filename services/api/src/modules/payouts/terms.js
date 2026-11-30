@@ -129,7 +129,7 @@ async function supplierTotals(db, supplierId = null) {
   );
   const { rows: adj } = await db.query(
     `SELECT supplier_id, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM payout_adjustments
-     WHERE payout_id IS NULL AND currency_code = 'CNY' ${supplierId ? 'AND supplier_id = $1' : ''} GROUP BY supplier_id`, params
+     WHERE payout_id IS NULL AND currency_code <> 'USD' ${supplierId ? 'AND supplier_id = $1' : ''} GROUP BY supplier_id`, params
   );
   const out = {};
   const get = (id) => (out[id] ||= { supplierId: id, owed: { amount: 0, count: 0 }, toRecover: { amount: 0, count: 0 }, notDue: { amount: 0, count: 0, nextDueAt: null }, onHold: { amount: 0, count: 0 }, adjustments: { amount: 0, count: 0 } });

@@ -31,8 +31,21 @@ function toMessageDto(row) {
 // "original" (supplier always writes zh, admin always writes en, per
 // the confirmed requirement), not the underlying mechanics.
 async function sendMessage({ supplierId, senderRole, senderId, text }) {
-  const originalLanguage = senderRole === 'supplier' ? 'zh' : 'en';
-  const translatedLanguage = senderRole === 'supplier' ? 'en' : 'zh';
+  // patch-supplier-currency (migration 167): the supplier's portal language (Chinese if they never chose): a Turkish or Arabic supplier writes
+  // in it and reads Leap's messages in it; an English one needs no translation either way.
+  const { rows: lr } = await db.query('SELECT portal_language FROM suppliers WHERE id = $1', [supplierId]);
+  const supplierLanguage = lr[0]?.portal_language || 'zh';
+  const originalLanguage = senderRole === 'supplier' ? supplierLanguage : 'en';
+  const translatedLanguage = senderRole === 'supplier' ? 'en' : supplierLanguage;
+  if (originalLanguage === translatedLanguage) {
+    const { rows } = await db.query(
+      `INSERT INTO supplier_messages
+         (supplier_id, sender_role, sender_id, original_text, original_language, translated_text, translated_language, translation_status)
+       VALUES ($1, $2, $3, $4, $5, $4, $5, 'success') RETURNING *`,
+      [supplierId, senderRole, senderId || null, text, originalLanguage]
+    );
+    return toMessageDto(rows[0]);
+  }
   const { translatedText, status } = await translateText(text, originalLanguage, translatedLanguage);
 
   const { rows } = await db.query(

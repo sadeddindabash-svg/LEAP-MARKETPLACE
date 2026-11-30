@@ -1,4 +1,5 @@
 const { calculateBuyerPriceUsd } = require('../pricing/engine');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { withEffectiveShipping } = require('../shared/partShipping');
 const { startOf, step, label, KINDS } = require('../profits/service');
 
@@ -51,10 +52,10 @@ async function plannedFor(db, shipmentId) {
     // an order from before migration 127: today's Pricing, for this product's weight and size
     estimated = true;
     try {
-      if (row.currency_code !== 'CNY') return { usd: null, estimated };
+      if (!isEngineCurrency(row.currency_code)) return { usd: null, estimated };
       const shipped = await withEffectiveShipping(row, db);
       const n = (v) => (v === null || v === undefined ? null : Number(v));
-      const result = await calculateBuyerPriceUsd({ supplierCostCny: Number(row.price), weightKg: n(shipped.weight_kg), lengthCm: n(shipped.length_cm), widthCm: n(shipped.width_cm), heightCm: n(shipped.height_cm) });
+      const result = await calculateBuyerPriceUsd({ supplierCostCny: Number(row.price), supplierCurrency: row.currency_code, weightKg: n(shipped.weight_kg), lengthCm: n(shipped.length_cm), widthCm: n(shipped.width_cm), heightCm: n(shipped.height_cm) });
       const cny = result.breakdown.filter((b) => b.type === 'shipping_volumetric').reduce((s, b) => s + b.amountCny, 0);
       total += cny * result.fxRate * row.quantity;
     } catch {

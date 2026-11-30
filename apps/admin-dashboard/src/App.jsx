@@ -1945,6 +1945,7 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
               {supplier.verificationStatus === "more_info" && <Badge label="More info asked" color={C.amber} bg={C.amberBg} />}
               {supplier.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
               <SupplierDetailActions supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onDeleted={onBack} onSessionExpired={onSessionExpired} />
+              <SupplierCurrencyControl supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onSessionExpired={onSessionExpired} />      {/* patch-supplier-currency */}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               <div style={{ ...body, fontSize: 12.5, color: "#fff", display: "flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 999, padding: "4px 12px" }}>
@@ -6201,6 +6202,103 @@ const PRICING_SECTIONS = [
   { id: "fx", label: "Exchange rate (CNY → USD)" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },
   { id: "discounts", label: "Discount rules" }, { id: "loyalty", label: "Loyalty tiers" },
 ];
+// patch-supplier-currency (migration 167): the suppliers' currencies (CNY, SAR, TRY) -> USD, how many suppliers use each, and the safety
+// margin added to the buyer price of a SAR / TRY supplier's parts. A rate is set by hand in Manual mode (the same rule as the CNY rate above).
+async function adminApi(method, path, body) {
+  const res = await fetch(`${API_BASE_URL}${path}`, { method, headers: { Authorization: `Bearer ${getStoredToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401) throw new SessionExpiredError();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { code: data.code });
+  return data;
+}
+const CURRENCY_NAME = { CNY: "Chinese yuan", SAR: "Saudi riyal", TRY: "Turkish lira" };
+function SupplierRatesCard({ onSessionExpired }) {
+  const [data, setData] = useState(null);
+  const [edit, setEdit] = useState({});
+  const [margin, setMargin] = useState("");
+  const [msg, setMsg] = useState(null);
+  const load = () => adminApi("GET", "/pricing/supplier-rates").then((d) => { setData(d); setMargin(String(d.marginPercent)); })
+    .catch((e) => (e instanceof SessionExpiredError ? onSessionExpired() : setMsg({ bad: true, text: e.message })));
+  useEffect(() => { load(); }, []);
+  const saveRate = async (pair) => {
+    setMsg(null);
+    try { await adminApi("PATCH", "/pricing/fx-rate", { pair, rate: Number(edit[pair]) }); setEdit((e) => ({ ...e, [pair]: undefined })); setMsg({ text: `${pair} saved.` }); load(); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+  };
+  const saveMargin = async () => {
+    setMsg(null);
+    try { await adminApi("PATCH", "/pricing/fx-margin", { percent: Number(margin) }); setMsg({ text: "Safety margin saved." }); load(); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+  };
+  const old = (d) => d && Date.now() - new Date(d).getTime() > 3 * 24 * 3600 * 1000;
+  const cell = { ...body, padding: "10px 14px", fontSize: 13, borderBottom: `1px solid ${C.line}` };
+  return (
+    <Card title="Suppliers' currencies (to USD)">
+      <div data-testid="supplier-rates" style={{ padding: 18 }}>
+        <div style={{ ...body, fontSize: 12.5, color: C.muted, marginBottom: 12 }}>
+          Each supplier prices in their own currency (set from their country; change it on the supplier's page). Prices are turned into the equation's RMB with these rates;
+          every order keeps the rate of its day, and the supplier is paid exactly their own price. Mode: <b>{data ? (data.mode === "automatic" ? "Automatic (CNY and TRY refreshed daily; SAR is fixed at 3.75 per dollar)" : "Manual") : "…"}</b>.
+        </div>
+        {data && (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr>{["Currency", "Suppliers", "1 unit = USD", "Source", "Updated", data.mode === "manual" ? "Set by hand" : ""].map((h) => <th key={h} style={{ ...cell, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase" }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {data.rates.map((r) => (
+                <tr key={r.pair}>
+                  <td style={cell}><b>{r.currencyCode}</b> {CURRENCY_NAME[r.currencyCode]}</td>
+                  <td style={cell}>{r.suppliers}</td>
+                  <td style={{ ...cell, ...mono, fontWeight: 800 }}>{r.rate === null ? <span style={{ color: C.red }}>not set</span> : Number(r.rate).toFixed(6)}</td>
+                  <td style={cell}>{r.source ? <Badge label={r.source === "live" ? "Live" : "Manual"} color={r.source === "live" ? C.gauge : C.amber} bg={r.source === "live" ? C.gaugeBg : C.amberBg} /> : "—"}</td>
+                  <td style={{ ...cell, color: old(r.updatedAt) ? C.red : C.ink }}>{r.updatedAt ? new Date(r.updatedAt).toLocaleString() : "—"}{old(r.updatedAt) ? " · older than 3 days" : ""}</td>
+                  <td style={cell}>{data.mode === "manual" && (
+                    <span style={{ display: "inline-flex", gap: 6 }}>
+                      <input aria-label={`${r.pair} rate`} type="number" step="0.000001" value={edit[r.pair] ?? ""} placeholder={r.rate === null ? "rate" : String(r.rate)} onChange={(e) => setEdit((x) => ({ ...x, [r.pair]: e.target.value }))} style={{ ...body, width: 110, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }} />
+                      <button disabled={!(Number(edit[r.pair]) > 0)} onClick={() => saveRate(r.pair)} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: Number(edit[r.pair]) > 0 ? C.signal : C.line, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
+                    </span>
+                  )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
+          <b style={{ ...body, fontSize: 13 }}>Safety margin</b>
+          <input aria-label="Safety margin percent" type="number" step="0.1" min="0" max="10" value={margin} onChange={(e) => setMargin(e.target.value)} style={{ ...body, width: 80, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }} />
+          <span style={{ ...body, fontSize: 12.5 }}>%</span>
+          <button onClick={saveMargin} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: C.signal, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Save</button>
+          <span style={{ ...body, fontSize: 12, color: C.muted }}>added to the buyer price of SAR and TRY suppliers' parts, to cover a rate move before they are paid (0 to 10).</span>
+        </div>
+        {msg && <div style={{ ...body, marginTop: 10, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}
+      </div>
+    </Card>
+  );
+}
+
+// patch-supplier-currency: the supplier's currency on their page; changing it converts their product prices at today's rates
+function SupplierCurrencyControl({ supplier, onChanged, onSessionExpired }) {
+  const [to, setTo] = useState(supplier.currencyCode || "CNY");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const current = supplier.currencyCode || "CNY";
+  const change = async () => {
+    if (!window.confirm(`Change ${supplier.name}'s currency from ${current} to ${to}? Their product prices are converted at today's rates.`)) return;
+    setBusy(true); setMsg(null);
+    try { const r = await adminApi("PATCH", `/supplier/${supplier.id}/currency`, { currencyCode: to }); onChanged({ currencyCode: r.currencyCode }); setMsg({ text: `Changed to ${r.currencyCode}; ${r.productsConverted} product price(s) converted.` }); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid="supplier-currency" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+      <span style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.muted }}>Currency (prices and payouts)</span>
+      <select aria-label="Supplier currency" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }}>
+        {["CNY", "SAR", "TRY"].map((c) => <option key={c} value={c}>{c} — {CURRENCY_NAME[c]}</option>)}
+      </select>
+      {to !== current && <button disabled={busy} onClick={change} style={{ ...body, padding: "6px 12px", borderRadius: 8, border: "none", background: C.signal, color: C.ink, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>{busy ? "Changing…" : "Change"}</button>}
+      {msg && <span style={{ ...body, fontSize: 12, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</span>}
+    </div>
+  );
+}
+
 function PricingPage({ onSessionExpired }) {
   const [section, setSection] = useState("fx");      // the button chosen under the tabs: one box at a time
   const [fees, setFees] = useState([]);
@@ -6437,6 +6535,8 @@ function PricingPage({ onSessionExpired }) {
             {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
           </div>
         </Card>)}
+
+        {section === "fx" && <SupplierRatesCard onSessionExpired={onSessionExpired} />}      {/* patch-supplier-currency */}
 
         {section === "fees" && (<Card title="Fee components (applied in order, top to bottom)">
           <div style={{ padding: 18 }}>

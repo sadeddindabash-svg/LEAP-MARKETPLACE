@@ -1,4 +1,5 @@
 const express = require('express');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const db = require('../../../db/pool');
 const { calculateBuyerPriceUsd, MissingShippingDataError } = require('../pricing/engine');
 const { withEffectiveShipping } = require('../shared/partShipping');
@@ -40,7 +41,7 @@ async function ensureCartExists(cartId) {
 // genuinely begins.
 async function computeLivePrice(r) {
   const discountPercentage = await findMatchingDiscountRule(r.product_id);
-  if (r.currency_code !== 'CNY') {
+  if (!isEngineCurrency(r.currency_code)) {
     // Legacy pre-pricing-engine product — pass through unchanged (see
     // the same handling in the catalog module for why).
     const basePrice = Number(r.price);
@@ -51,7 +52,7 @@ async function computeLivePrice(r) {
   // The weight and size of the product, else its part's (migration 104).
   const shipped = await withEffectiveShipping(r);
   const result = await calculateBuyerPriceUsd({
-    supplierCostCny: Number(r.price),
+    supplierCostCny: Number(r.price), supplierCurrency: r.currency_code,
     weightKg: shipped.weight_kg === null ? null : Number(shipped.weight_kg),
     lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
     widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),

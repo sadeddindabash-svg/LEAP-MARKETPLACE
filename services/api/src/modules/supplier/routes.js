@@ -48,6 +48,8 @@ function toSupplierDto(row) {
     frozenAt: row.frozen_at || null,
     frozenReason: row.frozen_reason || null,
     logoUrl: row.logo_url || null,      // patch-supplier-search-logo (migration 166)
+    currencyCode: row.currency_code || 'CNY',      // patch-supplier-currency (migration 167): prices, amounts and payouts in it
+    portalLanguage: row.portal_language || null,
     ...(row.order_count === undefined ? {} : {
       orderCount: Number(row.order_count) || 0, lastOrderAt: row.last_order_at || null, sales90Cny: Number(row.sales_90_cny) || 0,
       rating: row.rating == null ? null : Math.round(Number(row.rating) * 10) / 10, ratingCount: Number(row.rating_count) || 0,
@@ -192,6 +194,44 @@ router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess
 // Freeze: the supplier's live products are hidden (and remembered), and no new order can include them (order/routes.js); the supplier can still
 // sign in, finish orders already sent to it, answer returns and see payouts. Unfreeze puts back exactly the products the freeze hid (only for a
 // verified supplier). Both tell the supplier (bell and email, Chinese and English) and go to the audit log.
+// PATCH /supplier/:id/currency { currencyCode } -- patch-supplier-currency: the admin changes a supplier's currency. Their product prices are
+// converted at today's rates (no margin), so a part keeps the same value. Refused while an order of theirs is not paid out yet (its
+// amounts are in the old currency).
+router.patch('/:id/currency', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  const client = await db.getPool().connect();
+  try {
+    const { SUPPLIER_CURRENCIES, clearRateCache } = require('../shared/supplierCurrency');
+    const to = String((req.body || {}).currencyCode || '').toUpperCase();
+    if (!SUPPLIER_CURRENCIES.includes(to)) return res.status(400).json({ error: `currencyCode must be one of: ${SUPPLIER_CURRENCIES.join(', ')}` });
+    const { rows: s } = await client.query('SELECT id, name, currency_code FROM suppliers WHERE id = $1', [req.params.id]);
+    if (s.length === 0) return res.status(404).json({ error: 'Supplier not found' });
+    const from = s[0].currency_code || 'CNY';
+    if (from === to) return res.json({ currencyCode: to, productsConverted: 0 });
+    const { rows: open } = await client.query(
+      `SELECT COUNT(*)::int AS n FROM supplier_sub_orders so
+       WHERE so.supplier_id = $1 AND so.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM payout_sub_orders ps WHERE ps.sub_order_id = so.id)`, [req.params.id]);
+    if (open[0].n > 0) return res.status(409).json({ error: `This supplier has ${open[0].n} order(s) not paid out yet, in ${from}. Pay them out first, then change the currency.`, code: 'open_orders' });
+    const { rows: fx } = await client.query("SELECT currency_pair, rate FROM fx_rates WHERE currency_pair IN ('CNY_USD', 'SAR_USD', 'TRY_USD')");
+    const usd = Object.fromEntries(fx.map((r) => [r.currency_pair.slice(0, 3), Number(r.rate)]));
+    if (!(usd[from] > 0) || !(usd[to] > 0)) return res.status(400).json({ error: `Set the ${!(usd[from] > 0) ? from : to} exchange rate first (Pricing → Exchange rates).`, code: 'no_rate' });
+    const factor = usd[from] / usd[to];
+    await client.query('BEGIN');
+    await client.query('UPDATE suppliers SET currency_code = $2 WHERE id = $1', [req.params.id, to]);
+    const { rows: changed } = await client.query(
+      `UPDATE products SET price = ROUND(price * $3::numeric, 2), currency_code = $2 WHERE supplier_id = $1 AND currency_code = $4 RETURNING id`,
+      [req.params.id, to, factor, from]);
+    await client.query('COMMIT');
+    clearRateCache();
+    await logAdminAction(req, 'supplier_currency_changed', 'supplier', req.params.id, { supplierName: s[0].name, from, to, rate: factor, productsConverted: changed.length });
+    res.json({ currencyCode: to, productsConverted: changed.length, rate: factor });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally {
+    client.release();
+  }
+});
+
 router.post('/:id/freeze', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : '';
   if (!reason) return res.status(400).json({ error: 'Write why the supplier is frozen (the supplier reads it).' });
@@ -445,6 +485,18 @@ router.get('/me', requireAuth, requireRole('supplier'), async (req, res, next) =
     const { rows } = await db.query('SELECT * FROM suppliers WHERE id = $1', [req.user.supplierId]);
     if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
     res.json(toSupplierDto({ ...rows[0], listing_count: 0 }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /supplier/me/language { language } -- patch-supplier-currency: the portal language the supplier chose (Leap's messages are translated into it)
+router.patch('/me/language', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const language = String((req.body || {}).language || '');
+    if (!['zh', 'en', 'tr', 'ar'].includes(language)) return res.status(400).json({ error: 'language must be one of: zh, en, tr, ar' });
+    await db.query('UPDATE suppliers SET portal_language = $2 WHERE id = $1', [req.user.supplierId, language]);
+    res.json({ language });
   } catch (err) {
     next(err);
   }
@@ -799,8 +851,11 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
   // directly. Locking this here rather than just documenting it,
   // because a stray non-RMB submission would silently corrupt the
   // pricing equation (treating, say, a USD amount as if it were RMB).
-  if (currencyCode !== 'CNY') {
-    return res.status(400).json({ error: "currencyCode must be 'CNY' — suppliers price in RMB; the buyer-facing USD price is computed automatically" });
+  // patch-supplier-currency: a supplier prices in THEIR currency (CNY, SAR or TRY, set by Leap); the price is stored in it, whatever the form sent
+  const { currencyOfSupplier } = require('../shared/supplierCurrency');
+  const supplierCurrency = await currencyOfSupplier(req.user.supplierId);
+  if (currencyCode !== 'CNY' && currencyCode !== supplierCurrency) {
+    return res.status(400).json({ error: `currencyCode must be '${supplierCurrency}' — your prices are in ${supplierCurrency}; the buyer-facing USD price is computed automatically` });
   }
   const { rows: reqRows } = await db.query('SELECT * FROM product_requirements WHERE id = 1');
   const requirements = reqRows[0] || { min_photos: 4, photos_required: true, video_required: true };
@@ -878,7 +933,7 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
           weight_kg, length_cm, width_cm, height_cm, video_url)
        VALUES ($1, $2, $3, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11, 'translating', $12, $13, $14, $15, $16)`,
       [id, req.user.supplierId, nameZh, descriptionZh || null, category, part, derivedPosition, oemNumber,
-        price, currencyCode, stockQuantity || 0,
+        price, supplierCurrency, stockQuantity || 0,
         // a product whose part has a weight and size stores none of its own: it always uses the part's (migration 104)
         shippingFromPart ? null : weightKg, shippingFromPart ? null : lengthCm, shippingFromPart ? null : widthCm, shippingFromPart ? null : heightCm, videoUrl || null]
     );
@@ -1044,7 +1099,7 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
         `INSERT INTO products
            (id, supplier_id, name, name_zh, category, part, position, oem_number,
             price, currency_code, status, weight_kg, length_cm, width_cm, height_cm, video_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'CNY', $10, $11, $12, $13, $14, $15)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT currency_code FROM suppliers WHERE id = $2), $10, $11, $12, $13, $14, $15)`,      // patch-supplier-currency: the supplier's own currency
         [
           id, req.user.supplierId, itemName, nameLanguage === 'zh' ? itemName : null,
           category, part, position, oemNumber, price, status,

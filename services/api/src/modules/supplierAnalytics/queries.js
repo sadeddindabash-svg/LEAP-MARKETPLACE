@@ -79,14 +79,15 @@ async function getLowStockProducts(supplierId) {
 // rather than a second, potentially-drifting reimplementation.
 async function getPayoutSummary(supplierId) {
   const { rows: paidRows } = await db.query(
-    `SELECT COALESCE(SUM(amount), 0) AS total_paid FROM payouts WHERE supplier_id = $1 AND currency_code = 'CNY'`,
+    `SELECT COALESCE(SUM(amount), 0) AS total_paid FROM payouts WHERE supplier_id = $1 AND currency_code <> 'USD'`,
     [supplierId]
   );
   // migration 122: the same figure as the Finance page -- owed by the supplier's payment terms + released fault payments, minus what must be
   // recovered (never below zero here; the Finance page shows the amount to recover on its own)
   const t = await supplierTotals(db, supplierId);
+  const { currencyOfSupplier } = require('../shared/supplierCurrency');
   return {
-    currencyCode: 'CNY',
+    currencyCode: await currencyOfSupplier(supplierId),      // patch-supplier-currency
     totalPaid: Number(paidRows[0].total_paid),
     amountOwed: Math.max(0, t.payNow),
   };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, createContext, useContext } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, createContext, useContext, useMemo } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { FONT_IMPORT, C, disp, mono, useBodyFont, SHADOW } from "./theme";
 import { exportToExcel } from "./exportToExcel";
@@ -38,8 +38,9 @@ import {
   fetchMyFinance, fetchMyPayoutMethod, updateMyPayoutMethod,
   fetchMyNotifications, fetchUnreadNotificationCount, markNotificationRead, markAllNotificationsRead, fetchMyProductsFitmentForExport,
   bulkImportProducts, matchBulkItemNames, fetchMyDrafts, completeDraftProduct, resubmitRejectedProduct,
-  fetchPartRequestQueue, fetchPartRequestDetail, sendPartRequestQuote,
+  fetchPartRequestQueue, fetchPartRequestDetail, sendPartRequestQuote, saveMyLanguage,
 } from "./auth";
+import { setMoneyCurrency, fixMoneyDeep, moneySymbol, moneyCurrency } from "./money";
 import { vehicleSummary } from "./vehicleLabels";
 import OrderVehicle, { OrderVehicleCell, carHeader } from "./OrderVehicle";
 import VehiclePicker from "./VehiclePicker";
@@ -485,7 +486,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
                 <CartesianGrid stroke={C.line} vertical={false} />
                 <XAxis dataKey="d" tick={{ fontSize: 11, fill: C.muted }} axisLine={{ stroke: C.line }} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: C.muted }} axisLine={false} tickLine={false} width={40} />
-                <Tooltip formatter={(v, name) => [name === "revenue" ? `¥${Number(v).toFixed(2)}` : v, name === "revenue" ? (tx(lang, "收入", "Revenue")) : (tx(lang, "订单", "Orders"))]} contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
+                <Tooltip formatter={(v, name) => [name === "revenue" ? `${moneySymbol()}${Number(v).toFixed(2)}` : v, name === "revenue" ? (tx(lang, "收入", "Revenue")) : (tx(lang, "订单", "Orders"))]} contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
                 <Bar dataKey="revenue" fill={C.signal} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -600,7 +601,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
 }
 
 // ---------------------------------------------------------------- RMB: the supplier portal shows the supplier's own price in yuan (¥), never dollars
-const cny = (n) => `¥${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cny = (n) => `${moneySymbol()}${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;      // patch-supplier-currency: the supplier's currency
 
 // ---------------------------------------------------------------- Overview: how the orders ended up (one pie chart)
 const OUTCOME_TEXT = withLangs({
@@ -2122,7 +2123,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
           </>
         ) : (
           <div style={{ ...font, fontSize: 12, color: C.muted }}>
-            {draft.oemNumber} · ¥{Number(draft.price).toFixed(2)}
+            {draft.oemNumber} · {moneySymbol()}{Number(draft.price).toFixed(2)}
           </div>
         )}
 
@@ -2298,7 +2299,7 @@ function DraftsPanel({ onCancel }) {
                     )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: '0 0 14px 14px' }}>
-                    {Number(d.price) > 0 && <span style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, whiteSpace: 'nowrap' }}>{d.currencyCode === 'CNY' ? '¥' : '$'}{Number(d.price).toFixed(2)} <span style={{ fontSize: 10.5, color: C.muted }}>{d.currencyCode === 'CNY' ? 'RMB' : d.currencyCode}</span></span>}
+                    {Number(d.price) > 0 && <span style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, whiteSpace: 'nowrap' }}>{({ CNY: '¥', SAR: 'SAR ', TRY: '₺' })[d.currencyCode] || '$'}{Number(d.price).toFixed(2)} <span style={{ fontSize: 10.5, color: C.muted }}>{d.currencyCode === 'CNY' ? 'RMB' : d.currencyCode}</span></span>}
                     <button onClick={() => setEditingId(d.id)} style={{ ...font, marginInlineStart: 'auto', padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.signalDark}`, background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                       {d.rejected ? cascadeLabel('修改并重新提交', 'Fix and resubmit') : cascadeLabel('完善', 'Complete')}
                     </button>
@@ -3925,7 +3926,7 @@ function FinancePage({ focusPayout = false } = {}) {
   };
 
   // Amounts are RMB (¥): the supplier's own price x quantity (Leap's fees are inside the buyer's price, so nothing is taken from it).
-  const cny = (n) => `¥${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const cny = (n) => `${moneySymbol()}${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;      // patch-supplier-currency: the supplier's currency
   const font = useBodyFont();
   const legacyText = tx(lang, tt`此前以美元 (USD) 记录的结算（不计入上方合计）：$${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`, tt`Earlier payouts recorded in US dollars (not included in the total above): $${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`);
 
@@ -4059,7 +4060,7 @@ function FinancePage({ focusPayout = false } = {}) {
                       <tr key={p.id}>
                         <Td style={{ fontWeight: 600 }}>{new Date(p.paidAt).toLocaleDateString(uiLocale())}</Td>
                         <Td align="right">{p.orderCount}</Td>
-                        <Td align="right" style={{ fontWeight: 700 }}>{p.currencyCode === "CNY" ? cny(p.amount) : `$${Number(p.amount).toFixed(2)} USD`}</Td>
+                        <Td align="right" style={{ fontWeight: 700 }}>{p.currencyCode !== "USD" ? cny(p.amount) : `$${Number(p.amount).toFixed(2)} USD`}</Td>
                         <Td style={{ color: C.muted }}>{p.notes || ""}</Td>
                       </tr>
                     ))}
@@ -4507,8 +4508,15 @@ function PortalShell() {
 export default function LeapSupplierPortalApp() {
   // patch-i18n-2/3: Chinese, English, Turkish or Arabic (right to left); remembered on this computer. A supplier who never chose starts in their country's language.
   const [lang, setLangState] = useState(startLang);
-  const t = STRINGS[lang];
-  const setLang = (l) => { if (!ENABLED_LANGS.includes(l)) return; setLangState(l); saveLang(l); };
+  const [authState, setAuthState] = useState({ status: "checking", user: null, profile: null });
+  // patch-supplier-currency: the supplier's currency (CNY, SAR or TRY): every amount and price label follows it
+  const moneyCode = (authState.profile && authState.profile.currencyCode) || "CNY";
+  setMoneyCurrency(moneyCode);
+  const t = useMemo(() => fixMoneyDeep(STRINGS[lang]), [lang, moneyCode]);
+  const setLang = (l) => {
+    if (!ENABLED_LANGS.includes(l)) return; setLangState(l); saveLang(l);
+    const token = getStoredToken(); if (token && authState.status === "loggedIn") saveMyLanguage(token, l).catch(() => {});      // Leap's messages follow it
+  };
   const toggle = () => setLang(ENABLED_LANGS[(ENABLED_LANGS.indexOf(lang) + 1) % ENABLED_LANGS.length]);
   setApiLanguage(lang);      // the server's messages, dates and numbers follow the chosen language
   useEffect(() => {
@@ -4527,12 +4535,11 @@ export default function LeapSupplierPortalApp() {
     } catch { /* no document */ }
   }, [lang]);
 
-  const [authState, setAuthState] = useState({ status: "checking", user: null, profile: null });
-
   const loadProfile = (token, user) => {
     fetchMySupplierProfile(token)
       .then((profile) => {
-        if (!savedLang()) { const l = langForCountry(profile && profile.country); if (l) setLangState(l); }
+        if (!savedLang()) { const l = (profile && ENABLED_LANGS.includes(profile.portalLanguage) && profile.portalLanguage) || langForCountry(profile && profile.country); if (l) setLangState(l); }
+        else if (profile && profile.portalLanguage !== savedLang()) saveMyLanguage(token, savedLang()).catch(() => {});      // the server learns the language chosen here
         setAuthState({ status: "loggedIn", user, profile });
       })
       .catch(() => {

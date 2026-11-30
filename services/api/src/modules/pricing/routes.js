@@ -198,7 +198,41 @@ router.patch('/fx-rate', requireAuth, requireRole('admin'), requirePageAccess('p
     const { rows } = await db.query('SELECT * FROM fx_rates WHERE currency_pair = $1', [pair]);
     const r = rows[0];
     await logAdminAction(req, 'fx_rate_set_manual', 'fx_rate', pair, { rate: Number(r.rate) });
+    require('../shared/supplierCurrency').clearRateCache();      // patch-supplier-currency: new prices use it at once
     res.json({ currencyPair: r.currency_pair, rate: Number(r.rate), source: r.source, updatedAt: r.updated_at });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /pricing/supplier-rates -- patch-supplier-currency: the rates of the suppliers' currencies (to USD), how many suppliers use each, the
+// mode (automatic / manual) and the safety margin; PATCH /pricing/fx-margin { percent } (0 to 10).
+router.get('/supplier-rates', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT c.code, f.rate, f.source, f.updated_at, (SELECT COUNT(*)::int FROM suppliers s WHERE s.currency_code = c.code) AS suppliers
+       FROM (VALUES ('CNY'), ('SAR'), ('TRY')) AS c(code) LEFT JOIN fx_rates f ON f.currency_pair = c.code || '_USD'`);
+    const { rows: s } = await db.query("SELECT key, value FROM platform_settings WHERE key IN ('fx_rate_mode', 'fx_margin_percent')");
+    const setting = Object.fromEntries(s.map((r) => [r.key, r.value]));
+    res.json({
+      mode: setting.fx_rate_mode || 'manual',
+      marginPercent: Number(setting.fx_margin_percent ?? 0),
+      rates: rows.map((r) => ({ currencyCode: r.code, pair: `${r.code}_USD`, rate: r.rate === null ? null : Number(r.rate), source: r.source || null, updatedAt: r.updated_at || null, suppliers: r.suppliers })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+router.patch('/fx-margin', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
+  try {
+    const percent = Number((req.body || {}).percent);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 10) return res.status(400).json({ error: 'percent must be a number from 0 to 10' });
+    await db.query(
+      `INSERT INTO platform_settings (key, value, updated_at) VALUES ('fx_margin_percent', $1, now())
+       ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [String(percent)]);
+    require('../shared/supplierCurrency').clearRateCache();
+    await logAdminAction(req, 'fx_margin_changed', 'platform_setting', 'fx_margin_percent', { percent });
+    res.json({ marginPercent: percent });
   } catch (err) {
     next(err);
   }

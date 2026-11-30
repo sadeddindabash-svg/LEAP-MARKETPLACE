@@ -61,7 +61,7 @@ async function moneyAndProducts(req) {
     if (await hasPageAccess(req.user.sub, 'profits')) {
       const { rows: [s] } = await db.query(`
         SELECT COALESCE(SUM(oli.unit_price * oli.quantity), 0) AS sales,
-               COALESCE(SUM(COALESCE(oli.supplier_unit_price_cny, 0) * oli.quantity * COALESCE(o.fx_cny_usd, (SELECT rate FROM fx_rates WHERE currency_pair = 'CNY_USD'), 0)), 0) AS supplier,
+               COALESCE(SUM(COALESCE(oli.supplier_unit_price_cny, 0) * oli.quantity * COALESCE(CASE WHEN oli.supplier_currency IN ('SAR', 'TRY') THEN oli.supplier_fx_usd END, o.fx_cny_usd, (SELECT rate FROM fx_rates WHERE currency_pair = 'CNY_USD'), 0)), 0) AS supplier,
                COALESCE(SUM(COALESCE(oli.shipping_planned_usd, 0) * oli.quantity), 0) AS shipping
         FROM order_line_items oli
         JOIN supplier_sub_orders so ON so.id = oli.sub_order_id

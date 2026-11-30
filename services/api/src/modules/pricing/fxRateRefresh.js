@@ -99,6 +99,8 @@ function startScheduledFxRateRefresh(currencyPair = 'CNY_USD') {
       const mode = await getFxRateMode();
       if (mode === 'automatic') {
         await refreshLiveFxRate(currencyPair);
+        // patch-supplier-currency: the Turkish lira for Turkish suppliers (the riyal is fixed at 3.75 per dollar: SAR_USD is set by hand)
+        if (currencyPair === 'CNY_USD') await refreshLiveFxRate('TRY_USD');
       }
     } catch (err) {
       console.error('[fx-rate] Scheduled tick failed (non-fatal, will retry next interval):', err.message);

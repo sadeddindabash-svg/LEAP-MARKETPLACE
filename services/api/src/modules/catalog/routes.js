@@ -1,4 +1,5 @@
 const express = require('express');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { createListCache } = require('./listCache');
 const crypto = require('crypto');
 const db = require('../../../db/pool');
@@ -164,7 +165,7 @@ async function attachBuyerPrice(dto, row) {
   // discountEndsAt: when the discount ends, sent only when the product page should show the countdown (the rule's "show countdown" choice).
   const discountEndsAt = discountPercentage !== null ? countdownEndsAt(active) : null;
 
-  if (row.currency_code !== 'CNY') {
+  if (!isEngineCurrency(row.currency_code)) {
     const basePrice = Number(row.price);
     const finalPrice = discountPercentage !== null ? basePrice * (1 - discountPercentage / 100) : basePrice;
     return {
@@ -177,7 +178,7 @@ async function attachBuyerPrice(dto, row) {
     };
   }
   const result = await calculateBuyerPriceUsd({
-    supplierCostCny: Number(row.price),
+    supplierCostCny: Number(row.price), supplierCurrency: row.currency_code,
     weightKg: shipped.weight_kg === null ? null : Number(shipped.weight_kg),
     lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
     widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),
@@ -1191,11 +1192,11 @@ router.get('/admin/products', requireAuth, requireRole('admin'), requirePageAcce
     const buyerPrices = await Promise.all(rows.map(async (r) => {
       const cost = Number(r.price);
       if (!(cost > 0)) return { buyerPrice: null, buyerCurrency: null, buyerPriceProblem: 'no_price' };
-      if (r.currency_code !== 'CNY') return { buyerPrice: cost, buyerCurrency: r.currency_code, buyerPriceProblem: null };
+      if (!isEngineCurrency(r.currency_code)) return { buyerPrice: cost, buyerCurrency: r.currency_code, buyerPriceProblem: null };
       const num = (v) => (v === null || v === undefined ? null : Number(v));
       try {
         const result = await calculateBuyerPriceUsd({
-          supplierCostCny: cost, weightKg: num(r.weight_kg), lengthCm: num(r.length_cm), widthCm: num(r.width_cm), heightCm: num(r.height_cm),
+          supplierCostCny: cost, supplierCurrency: r.currency_code, weightKg: num(r.weight_kg), lengthCm: num(r.length_cm), widthCm: num(r.width_cm), heightCm: num(r.height_cm),
           destinationIsoCode: buyerCountry, supplierId: r.supplier_id,
         });
         return { buyerPrice: Number(Number(result.buyerPriceUsd).toFixed(2)), buyerCurrency: 'USD', buyerPriceProblem: null };

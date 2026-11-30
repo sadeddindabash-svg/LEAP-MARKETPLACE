@@ -113,7 +113,8 @@ const PARTS_SQL = `${ledgerCte()},
                  WHERE so.status <> 'cancelled' AND so.refused_at IS NULL GROUP BY so.order_id)
   SELECT l.sub_order_id, l.order_id, COALESCE(o.replacement_of, o.id) AS root_order_id, l.lost_reason, l.returned,
          COALESCE(g.amount, 0) AS sales, l.net_amount AS supplier_cny, COALESCE(g.ship_planned, 0) AS ship_planned_lines,
-         pc.amount_usd AS ship_paid, pc.planned_usd AS ship_planned_parcel, pc.state AS ship_state, pc.result AS ship_result, (l.shipment_id IS NOT NULL) AS shipped, COALESCE(o.fx_cny_usd, s.today) AS rate,
+         pc.amount_usd AS ship_paid, pc.planned_usd AS ship_planned_parcel, pc.state AS ship_state, pc.result AS ship_result, (l.shipment_id IS NOT NULL) AS shipped,
+         COALESCE((SELECT MAX(x.supplier_fx_usd) FROM order_line_items x WHERE x.sub_order_id = l.sub_order_id AND x.supplier_currency IN ('SAR', 'TRY')), o.fx_cny_usd, s.today) AS rate,      -- patch-supplier-currency: a SAR / TRY supplier's own rate
          COALESCE(o.shipping_fee, 0) AS shipping_fee, COALESCE(o.discount_amount, 0) AS discount_amount, COALESCE(lg.amount, 0) AS order_goods,
          to_char(l.delivered_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD"T"HH24:MI:SS') AS delivered_local,
          to_char((l.delivered_at + (s.days || ' days')::interval) AT TIME ZONE '${TZ}', 'YYYY-MM-DD"T"HH24:MI:SS') AS final_local
@@ -128,7 +129,8 @@ const PARTS_SQL = `${ledgerCte()},
     AND (l.delivered_at + (s.days || ' days')::interval) AT TIME ZONE '${TZ}' < $1::timestamp`;
 
 const FAULTS_SQL = `
-  SELECT a.id, a.amount, a.currency_code, COALESCE(o.fx_cny_usd, (SELECT rate FROM fx_rates WHERE currency_pair = 'CNY_USD')) AS rate,
+  SELECT a.id, a.amount, a.currency_code,
+         CASE WHEN a.currency_code IN ('SAR', 'TRY') THEN (SELECT rate FROM fx_rates WHERE currency_pair = a.currency_code || '_USD') ELSE COALESCE(o.fx_cny_usd, (SELECT rate FROM fx_rates WHERE currency_pair = 'CNY_USD')) END AS rate,
          to_char(a.created_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD"T"HH24:MI:SS') AS at_local
   FROM payout_adjustments a
   JOIN fault_cases fc ON fc.id = a.fault_case_id

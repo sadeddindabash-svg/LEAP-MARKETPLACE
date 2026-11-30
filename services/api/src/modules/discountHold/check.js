@@ -1,4 +1,5 @@
 const db = require('../../../db/pool');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { calculateBuyerPriceUsd } = require('../pricing/engine');
 const { withEffectiveShipping } = require('../shared/partShipping');
 const { findActiveDiscount } = require('../pricing/discountRules');
@@ -17,10 +18,10 @@ const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 // The buyer price now without any discount (the same sums as the basket).
 async function basePriceUsd(p) {
-  if (p.currency_code !== 'CNY') return Number(p.price);
+  if (!isEngineCurrency(p.currency_code)) return Number(p.price);
   const shipped = await withEffectiveShipping(p);
   const r = await calculateBuyerPriceUsd({
-    supplierCostCny: Number(p.price),
+    supplierCostCny: Number(p.price), supplierCurrency: p.currency_code,
     weightKg: shipped.weight_kg === null ? null : Number(shipped.weight_kg),
     lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
     widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),

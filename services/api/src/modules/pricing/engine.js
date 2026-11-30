@@ -98,7 +98,9 @@ function chargeableWeightKg({ weightKg, lengthCm, widthCm, heightCm }) {
  * component in sequence. Returns a full breakdown (not just the final
  * number) — a money calculation should be auditable, not a black box.
  */
-async function calculateBuyerPriceUsd({ supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry, supplierId }) {
+// patch-supplier-currency: supplierCurrency is the currency the supplier typed the price in (CNY, SAR or TRY; none: CNY). A SAR or TRY price
+// is turned into RMB first (shared/supplierCurrency.js: the day's rates plus the safety margin); everything after that is as before.
+async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry, supplierId }) {
   if (supplierCostCny == null || supplierCostCny <= 0) {
     throw new Error('supplierCostCny must be a positive number');
   }
@@ -108,7 +110,15 @@ async function calculateBuyerPriceUsd({ supplierCostCny, weightKg, lengthCm, wid
   );
 
   let runningTotalCny = Number(supplierCostCny);
-  const breakdown = [{ step: 'Supplier cost (RMB)', amountCny: runningTotalCny, runningTotalCny }];
+  const breakdown = [];
+  if (supplierCurrency && supplierCurrency !== 'CNY') {
+    const { toCny, MissingRateError } = require('../shared/supplierCurrency');
+    try { runningTotalCny = await toCny(supplierCostCny, supplierCurrency); } catch (err) {
+      if (err instanceof MissingRateError) throw new MissingShippingDataError(err.message);      // cannot be priced yet: skipped like a product without weight
+      throw err;
+    }
+    breakdown.push({ step: `Supplier cost (${supplierCurrency} ${Number(supplierCostCny).toFixed(2)}, in RMB at the day's rate + margin)`, amountCny: runningTotalCny, runningTotalCny, supplierCurrency, supplierAmount: Number(supplierCostCny) });
+  } else breakdown.push({ step: 'Supplier cost (RMB)', amountCny: runningTotalCny, runningTotalCny });
 
   for (const c of components) {
     let feeAmountCny;

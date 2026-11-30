@@ -12,6 +12,7 @@
  *  - Sellers are never named to buyers or parties: the same anonymous labels as an order (shared/supplierAnonymize.js).
  */
 const crypto = require('crypto');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { calculateBuyerPriceUsd } = require('../pricing/engine');
 const { withEffectiveShipping } = require('../shared/partShipping');
 const { findMatchingDiscountRule } = require('../pricing/discountRules');
@@ -37,12 +38,12 @@ function fail(status, message, code) {
 async function livePriceUsd(p, q) {
   const discount = await findMatchingDiscountRule(p.id);
   let base;
-  if (p.currency_code !== 'CNY') base = Number(p.price);
+  if (!isEngineCurrency(p.currency_code)) base = Number(p.price);
   else {
     const shipped = await withEffectiveShipping(p, q);
     const n = (v) => (v === null || v === undefined ? null : Number(v));
     const result = await calculateBuyerPriceUsd({
-      supplierCostCny: Number(p.price), weightKg: n(shipped.weight_kg), lengthCm: n(shipped.length_cm), widthCm: n(shipped.width_cm), heightCm: n(shipped.height_cm),
+      supplierCostCny: Number(p.price), supplierCurrency: p.currency_code, weightKg: n(shipped.weight_kg), lengthCm: n(shipped.length_cm), widthCm: n(shipped.width_cm), heightCm: n(shipped.height_cm),
     });
     base = result.buyerPriceUsd;
   }

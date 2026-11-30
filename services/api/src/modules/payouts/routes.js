@@ -42,7 +42,7 @@ const ELIGIBLE_SUB_ORDERS_CTE = `${ledgerCte()},
 router.get('/owed', requireAuth, requireRole('admin'), requirePageAccess('payouts'), async (req, res, next) => {
   try {
     const totals = await supplierTotals(db);
-    const { rows: suppliers } = await db.query('SELECT id, name, payment_term, payment_term_days FROM suppliers');
+    const { rows: suppliers } = await db.query('SELECT id, name, payment_term, payment_term_days, currency_code FROM suppliers');
     const out = [];
     for (const s of suppliers) {
       const t = totals[s.id];
@@ -53,7 +53,7 @@ router.get('/owed', requireAuth, requireRole('admin'), requirePageAccess('payout
         supplierId: s.id,
         supplierName: s.name,
         amountOwed: owedNow,                    // owed now: due orders + released fault payments (before anything is recovered)
-        currencyCode: 'CNY',
+        currencyCode: s.currency_code || 'CNY',      // patch-supplier-currency
         eligibleSubOrderCount: t.owed.count,
         adjustmentCount: t.adjustments.count,
         paymentTerm: s.payment_term || DEFAULT_TERM,
@@ -168,7 +168,7 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts')
        SELECT sub_order_id, net_amount FROM eligible WHERE supplier_id = $1`,
       [supplierId]
     );
-    const { rows: adjustmentRows } = await client.query('SELECT id, amount FROM payout_adjustments WHERE supplier_id = $1 AND payout_id IS NULL AND currency_code = \'CNY\' FOR UPDATE', [supplierId]);
+    const { rows: adjustmentRows } = await client.query('SELECT id, amount FROM payout_adjustments WHERE supplier_id = $1 AND payout_id IS NULL AND currency_code <> \'USD\' FOR UPDATE', [supplierId]);
     // paid earlier, then cancelled / refused / returned (migration 122): taken off this payout
     const { rows: recoverRows } = await client.query(`${ledgerCte('so.supplier_id = $1')} SELECT sub_order_id, net_amount, lost_reason FROM ledger WHERE state = 'recover'`, [supplierId]);
     // The eligible rows are one per order LINE: add them up per sub-order, so a sub-order with several lines is recorded once (it used to fail with a duplicate key) and is counted once.
@@ -181,7 +181,7 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts')
     const totalAmount = eligibleRows.reduce((sum, r) => sum + Number(r.net_amount), 0) + adjustmentRows.reduce((sum, r) => sum + Number(r.amount), 0) - recoverAmount;
     if (totalAmount <= 0) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: `Nothing to pay this time: ¥${recoverAmount.toFixed(2)} must still be recovered from this supplier, which is more than is owed. It will be taken off a later payout.`, code: 'recover_exceeds_owed' });
+      return res.status(400).json({ error: `Nothing to pay this time: ${recoverAmount.toFixed(2)} must still be recovered from this supplier, which is more than is owed. It will be taken off a later payout.`, code: 'recover_exceeds_owed' });
     }
 
     const { rows: payoutRows } = await client.query(

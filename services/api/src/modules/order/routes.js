@@ -1,4 +1,5 @@
 const express = require('express');
+const { isEngineCurrency } = require('../shared/supplierCurrency');      // patch-supplier-currency: CNY, SAR and TRY prices go through the pricing engine
 const { supplierUnitPriceCny } = require('../shared/supplierMoney');
 const { normalizeEmail, sameEmail } = require('../auth/emailAddress');
 const { emailLanguageForAddress, emailSubject } = require('../email/language');
@@ -254,7 +255,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
     for (const productId of Object.keys(productById)) {
       const product = productById[productId];
       const quantity = items.find((i) => i.productId === productId)?.quantity || 1;
-      if (product.currency_code !== 'CNY') {
+      if (!isEngineCurrency(product.currency_code)) {
         // Legacy pre-pricing-engine product — pass through unchanged
         // (see the same handling in the catalog/cart modules for why).
         buyerUnitPrices[productId] = Number(product.price);
@@ -262,7 +263,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
         // The weight and size of the product, else its part's (migration 104): the price LOCKED into the order uses the same ones the buyer saw.
         const shipped = await withEffectiveShipping(product, client);
         const result = await calculateBuyerPriceUsd({
-          supplierCostCny: Number(product.price),
+          supplierCostCny: Number(product.price), supplierCurrency: product.currency_code,
           weightKg: shipped.weight_kg === null ? null : Number(shipped.weight_kg),
           lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
           widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),
