@@ -37,28 +37,12 @@ async function setName(kind, id, nameTr, checked) {
   return { id: String(rows[0].id), nameTr: rows[0].name_tr, trAuto: rows[0].name_tr_auto };
 }
 
-// Google Translate v2, up to 100 texts a call (the same key as the messages: GOOGLE_TRANSLATE_API_KEY)
+// patch-deepl: DeepL or Google (shared/machineTranslate.js), whichever key is on the server
 async function translateMany(texts, from = 'en', to = 'tr') {
-  const key = process.env.GOOGLE_TRANSLATE_API_KEY;
-  if (!key) throw new NamesError('Google Translate is not set up yet (GOOGLE_TRANSLATE_API_KEY on the server).', 409);
-  const out = [];
-  for (let i = 0; i < texts.length; i += 100) {
-    const chunk = texts.slice(i, i + 100);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    let data;
-    try {
-      const url = new URL('https://translation.googleapis.com/language/translate/v2');
-      url.searchParams.set('key', key);
-      const res = await fetch(url.toString(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: chunk, source: from, target: to, format: 'text' }), signal: controller.signal });
-      data = await res.json();
-    } catch (err) {
-      throw new NamesError(`Google Translate did not answer (${err.name === 'AbortError' ? 'timeout' : err.message}). Try again.`, 502);
-    } finally { clearTimeout(timer); }
-    if (data.error || !data.data || !Array.isArray(data.data.translations)) throw new NamesError(`Google Translate refused: ${(data.error && data.error.message) || 'no answer'}`, 502);
-    out.push(...data.data.translations.map((t) => t.translatedText));
-  }
-  return out;
+  const machine = require('../shared/machineTranslate');
+  if (!machine.isConfigured()) throw new NamesError('Machine translation is not set up yet (DEEPL_API_KEY or GOOGLE_TRANSLATE_API_KEY on the server).', 409);
+  try { return await machine.translateMany(texts, from, to); }
+  catch (err) { throw new NamesError(`The translation service did not answer (${err.message}). Try again.`, 502); }
 }
 
 async function fillEmpty() {
@@ -68,7 +52,7 @@ async function fillEmpty() {
     if (!rows.length) continue;
     const tr = await translateMany(rows.map((r) => r.name_en));
     for (let i = 0; i < rows.length; i += 1) {
-      const name = String(tr[i] || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim().slice(0, 120);
+      const name = String(tr[i] || '').trim().slice(0, 120);
       if (!name) continue;
       // only if still empty (an admin may have typed one meanwhile)
       const r = await db.query(`UPDATE ${table} SET name_tr = $2, name_tr_auto = true WHERE id = $1 AND (name_tr IS NULL OR btrim(name_tr) = '') RETURNING id`, [rows[i].id, name]);

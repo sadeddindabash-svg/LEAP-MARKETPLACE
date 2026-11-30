@@ -8326,7 +8326,7 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
 
 
 // patch-turkish-part-names: Categories > Turkish names. Every category and part with its English, Chinese and Arabic names and an editable Turkish
-// name; "Fill empty Turkish names" asks Google Translate for the empty ones (marked "auto · check" until a person types or ticks them).
+// name; "Fill empty Turkish names" asks the translation service (DeepL or Google) for the empty ones (marked "auto · check" until a person types or ticks them).
 // Turkish suppliers see these names in the portal (English while a name is empty). Car brands and models are not here: they read the same.
 function TurkishNamesPanel({ onBack, onSessionExpired }) {
   const [data, setData] = useState(null);
@@ -8344,7 +8344,7 @@ function TurkishNamesPanel({ onBack, onSessionExpired }) {
     catch (e) { fail(e); }
   };
   const fill = async () => {
-    if (!window.confirm(`Fill the ${data.counts.missing} empty Turkish names with Google Translate? They are marked "auto · check" until someone checks them.`)) return;
+    if (!window.confirm(`Fill the ${data.counts.missing} empty Turkish names with automatic translation (DeepL or Google)? They are marked "auto · check" until someone checks them.`)) return;
     setFilling(true); setMsg(null);
     try { const r = await adminApi("POST", "/catalog/admin/turkish-names/fill"); setMsg({ text: `${r.filled} Turkish name(s) filled. Please check them.` }); await load(); }
     catch (e) { fail(e); } finally { setFilling(false); }
@@ -8391,7 +8391,7 @@ function TurkishNamesPanel({ onBack, onSessionExpired }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names…" aria-label="Search names" style={{ ...body, width: 240, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", fontSize: 12.5 }} />
           <span style={{ display: "inline-flex", background: C.surfaceHigh || "#EEF1F4", borderRadius: 999, padding: 3 }}>{chip("all", `All ${data.counts.all}`)}{chip("missing", `Missing ${data.counts.missing}`)}{chip("check", `To check ${data.counts.toCheck}`)}</span>
           <button type="button" disabled={filling || data.counts.missing === 0} onClick={fill} style={{ ...body, marginLeft: "auto", height: 38, padding: "0 16px", borderRadius: 10, border: "none", background: data.counts.missing ? C.signal : C.line, color: C.onSignal || C.ink, fontSize: 12.5, fontWeight: 800, cursor: filling || !data.counts.missing ? "default" : "pointer" }}>
-            {filling ? "Filling…" : `✦ Fill empty Turkish names (Google)${data.counts.missing ? ` · ${data.counts.missing}` : ""}`}
+            {filling ? "Filling…" : `✦ Fill empty Turkish names (auto-translate)${data.counts.missing ? ` · ${data.counts.missing}` : ""}`}
           </button>
         </div>
         {msg && <div style={{ ...body, fontSize: 12.5, fontWeight: 600, marginBottom: 10, color: msg.bad ? C.red : C.gauge }}>{msg.text}</div>}

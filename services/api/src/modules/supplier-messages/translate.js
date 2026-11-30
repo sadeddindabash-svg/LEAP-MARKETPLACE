@@ -23,64 +23,21 @@
  * note instead of silently showing nothing or something wrong.
  */
 
-const GOOGLE_TRANSLATE_URL = 'https://translation.googleapis.com/language/translate/v2';
+// patch-deepl: DeepL (DEEPL_API_KEY) or Google (GOOGLE_TRANSLATE_API_KEY), see shared/machineTranslate.js. Never throws: a translation that
+// fails shows the original with "(auto-translation unavailable — showing original)", exactly as before.
+const machine = require('../shared/machineTranslate');
 
 function isConfigured() {
-  return Boolean(process.env.GOOGLE_TRANSLATE_API_KEY);
+  return machine.isConfigured();
 }
 
-/**
- * Translates `text` from `from` to `to` ('zh' or 'en'). Returns
- * { translatedText, status: 'success' } on a real successful call, or
- * { translatedText: null, status: 'unavailable' } if no API key is
- * configured or the real API call fails for any reason — NEVER a
- * fabricated or guessed translation.
- */
 async function translateText(text, from, to) {
-  if (!isConfigured()) {
-    return { translatedText: null, status: 'unavailable' };
-  }
+  if (!isConfigured()) return { translatedText: null, status: 'unavailable' };
   try {
-    const url = new URL(GOOGLE_TRANSLATE_URL);
-    url.searchParams.set('key', process.env.GOOGLE_TRANSLATE_API_KEY);
-
-    // REAL BUG FOUND AND FIXED HERE, same real bug class already found
-    // and fixed for the SMTP email transport elsewhere this session:
-    // Node's native fetch has no default timeout at all -- a slow or
-    // unreachable translation API could hang this call indefinitely.
-    // This is awaited BEFORE a real message is even stored (see
-    // sendMessage in routes.js), so a hang here would hang the entire
-    // real send-message request the same way a hanging email send used
-    // to hang other endpoints. Dormant in any environment with no real
-    // GOOGLE_TRANSLATE_API_KEY configured (the isConfigured() check
-    // above returns early before ever reaching this fetch at all), but
-    // a real, latent risk the moment one ever is.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    let response;
-    try {
-      response = await fetch(url.toString(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: text, source: from, target: to, format: 'text' }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-    const data = await response.json();
-
-    if (data.error) {
-      // Real Google error response (e.g. bad key, quota exceeded) —
-      // honest failure, not a crash, not a guess.
-      return { translatedText: null, status: 'unavailable' };
-    }
-    const translated = data.data?.translations?.[0]?.translatedText;
-    if (!translated) {
-      return { translatedText: null, status: 'unavailable' };
-    }
-    return { translatedText: translated, status: 'success' };
+    const [translated] = await machine.translateMany([text], from, to);
+    return translated ? { translatedText: translated, status: 'success' } : { translatedText: null, status: 'unavailable' };
   } catch (err) {
+    console.error('[supplier messages] translation failed (non-fatal):', err.message);
     return { translatedText: null, status: 'unavailable' };
   }
 }
