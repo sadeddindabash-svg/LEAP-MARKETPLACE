@@ -70,9 +70,9 @@ describe('Supplier portal auth gate', () => {
     globalThis.fetch = mockFetchRouter();
     render(<LeapSupplierPortalApp />);
 
-    await waitFor(() => screen.getByText('供应商门户登录')); // default zh
-    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
-    await waitFor(() => expect(screen.getByText('Supplier portal login')).toBeInTheDocument());
+    await waitFor(() => screen.getByText('欢迎回来')); // default zh
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));      // patch-login-redesign: the language picker shows full names
+    await waitFor(() => expect(screen.getByText('Welcome back')).toBeInTheDocument());
   });
 
   it('logs out correctly: clears token and returns to login page', async () => {

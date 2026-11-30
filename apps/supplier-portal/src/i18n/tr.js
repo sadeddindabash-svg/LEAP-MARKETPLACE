@@ -914,4 +914,9 @@ export default {
   "Notify me when you open": "Açıldığında bana haber verin",
   "Thank you! We will email you when sign-ups open for your country.": "Teşekkürler! Ülkeniz için kayıtlar açıldığında size e-posta göndereceğiz.",
   "Sign-ups from this country are open: please create your account.": "Bu ülkeden kayıtlar açık: lütfen hesabınızı oluşturun.",
+  // patch-login-redesign
+  "Welcome back": "Tekrar hoş geldiniz",
+  "Sign in to your Leap supplier account": "Leap tedarikçi hesabınıza giriş yapın",
+  "New supplier?": "Yeni tedarikçi misiniz?",
+  "Create an account": "Hesap oluşturun",
 };

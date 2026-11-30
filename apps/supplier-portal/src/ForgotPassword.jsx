@@ -3,6 +3,7 @@ import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
+import { AuthPage, AUTH } from "./components/AuthShell";      // patch-login-redesign
 // patch-supplier-forgot-password: "Forgot password?" on the sign-in page. The supplier enters its email; a reset link is emailed (Chinese and
 // English, 60 minutes, once). The answer is the same whether or not the email has an account. A new email at most once a minute.
 const COPY = withLangs({
@@ -19,18 +20,16 @@ const COPY = withLangs({
     notGot: "Nothing arrived? You can send it again.", resend: "Send again", wait: (s) => `Send again (${s} s)`, invalid: "Please enter a valid email address.", failed: "It could not be sent. Please try again later.",
   },
 });
-const S = {
-  page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", padding: 16 },
-  card: { width: 380, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 28, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },
-  title: { fontSize: 22, fontWeight: 800, color: "#0B3146", marginBottom: 4 },
-  hint: { fontSize: 12.5, color: "#6B7280", lineHeight: 1.5, marginBottom: 14 },
-  label: { fontSize: 12, fontWeight: 700, color: "#6B7280", display: "block", margin: "10px 0 5px" },
-  input: { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #E4E6EA", fontSize: 13, fontFamily: "inherit" },
-  btn: (off) => ({ width: "100%", marginTop: 16, padding: "11px 16px", borderRadius: 8, border: "none", background: off ? "#E4E6EA" : "#F9B317", color: off ? "#6B7280" : "#0B3146", fontWeight: 800, fontSize: 14, cursor: off ? "default" : "pointer", fontFamily: "inherit" }),
-  link: { background: "none", border: "none", color: "#0B3146", fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", padding: 0, fontFamily: "inherit" },
-  error: { background: "#FBE7E5", color: "#C0362C", fontSize: 12.5, padding: "8px 10px", borderRadius: 8, marginTop: 12 },
-  ok: { background: "#E3F4EA", color: "#1E7A4F", fontSize: 12.5, padding: "10px 12px", borderRadius: 8, lineHeight: 1.5 },
-  lang: { float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" },
+const S = {      // patch-login-redesign: the same look as the sign-in page
+  card: AUTH.card,
+  title: { ...AUTH.title, marginBottom: 6 },
+  hint: { ...AUTH.hint, fontSize: 13, marginBottom: 14 },
+  label: { ...AUTH.label, margin: "10px 0 6px" },
+  input: AUTH.input,
+  btn: (off) => AUTH.btn(off),
+  link: AUTH.link,
+  error: AUTH.error,
+  ok: { ...AUTH.ok, marginTop: 0 },
 };
 
 export default function ForgotPassword({ startEmail = "", onBack }) {
@@ -64,9 +63,8 @@ export default function ForgotPassword({ startEmail = "", onBack }) {
   };
 
   return (
-    <div style={{ ...S.page, ...font }}>
+    <AuthPage style={font}>
       <form onSubmit={send} style={S.card} data-testid="supplier-forgot-password">
-        <button type="button" onClick={toggle} style={S.lang}>{nextLangLabel(lang)}</button>
         <div style={S.title}>{sent ? c.sentTitle : c.title}</div>
         {!sent && (
           <>
@@ -87,6 +85,6 @@ export default function ForgotPassword({ startEmail = "", onBack }) {
         )}
         <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onBack(email.trim())} style={S.link}>{c.back}</button></div>
       </form>
-    </div>
+    </AuthPage>
   );
 }

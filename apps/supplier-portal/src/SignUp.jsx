@@ -4,7 +4,7 @@ import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
 
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
-import LangChips from "./components/LangChips";      // patch-lang-currency-fixes
+import { AuthPage, AUTH } from "./components/AuthShell";      // patch-login-redesign
 // patch-supplier-signup: a new supplier makes its own account (Chinese / English), confirms its email with a 6-digit code, then is
 // signed in (the portal then asks for two-step sign-in, as for everyone). Its products stay hidden until Leap approves the company.
 const COPY = withLangs({
@@ -73,17 +73,16 @@ function countryOptions(lang) {
     .sort((a, b) => a.key.localeCompare(b.key, lang === "zh" ? "zh-Hans-u-co-pinyin" : localeOf(lang)));
   return { common, rest };
 }
-const S = {
-  page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", padding: 16 },
-  card: { width: 420, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 28, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },
-  title: { fontSize: 22, fontWeight: 800, color: "#0B3146", marginBottom: 4 },
-  hint: { fontSize: 12.5, color: "#6B7280", lineHeight: 1.5, marginBottom: 14 },
-  label: { fontSize: 12, fontWeight: 700, color: "#6B7280", display: "block", margin: "10px 0 5px" },
-  input: { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #E4E6EA", fontSize: 13, fontFamily: "inherit", background: "#fff" },
-  btn: (busy) => ({ width: "100%", marginTop: 16, padding: "11px 16px", borderRadius: 8, border: "none", background: busy ? "#D1D5DB" : "#F9B317", color: "#0B3146", fontWeight: 800, fontSize: 14, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }),
-  link: { background: "none", border: "none", color: "#0B3146", fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", padding: 0, fontFamily: "inherit" },
-  error: { background: "#FBE7E5", color: "#C0362C", fontSize: 12.5, padding: "8px 10px", borderRadius: 8, marginTop: 12 },
-  ok: { background: "#E3F4EA", color: "#1E7A4F", fontSize: 12.5, padding: "8px 10px", borderRadius: 8, marginTop: 12 },
+const S = {      // patch-login-redesign: the same look as the sign-in page
+  card: AUTH.card,
+  title: { ...AUTH.title, marginBottom: 4 },
+  hint: { ...AUTH.hint, fontSize: 13, marginBottom: 14 },
+  label: { ...AUTH.label, margin: "12px 0 6px" },
+  input: AUTH.input,
+  btn: (busy) => AUTH.btn(busy),
+  link: AUTH.link,
+  error: AUTH.error,
+  ok: AUTH.ok,
 };
 
 async function post(path, body) {
@@ -161,15 +160,11 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
     try { await post("/resend", { email: form.email }); setNote(c.resent); setWaitUntil(Date.now() + 60000); } catch (err) { setError(err.message); }
   };
 
-  const langButton = (
-    <LangChips style={{ float: "inline-end" }} />
-  );
 
   if (step === "code") {
     return (
-      <div style={{ ...S.page, ...font }}>
+      <AuthPage style={font}>
         <form onSubmit={confirm} style={S.card} data-testid="supplier-signup-code">
-          {langButton}
           <div style={S.title}>{c.codeTitle}</div>
           <div style={S.hint}>{c.codeText(form.email, minutes)}</div>
           <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" aria-label={c.codeTitle}
@@ -182,14 +177,13 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
             <button type="button" onClick={() => (startWithCode ? onBack(form.email) : setStep("form"))} style={S.link}>{c.wrongEmail}</button>
           </div>
         </form>
-      </div>
+      </AuthPage>
     );
   }
 
   return (
-    <div style={{ ...S.page, ...font }}>
+    <AuthPage style={font}>
       <form onSubmit={countryPaused ? joinWaitlist : create} style={S.card} data-testid="supplier-signup">
-        {langButton}
         <div style={S.title}>{c.title}</div>
         <div style={S.hint}>{c.intro}</div>
         <label style={S.label} htmlFor="su-company">{c.company}</label>
@@ -237,6 +231,6 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
         <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onBack(null)} style={S.link}>{c.back}</button></div>
         </>}
       </form>
-    </div>
+    </AuthPage>
   );
 }

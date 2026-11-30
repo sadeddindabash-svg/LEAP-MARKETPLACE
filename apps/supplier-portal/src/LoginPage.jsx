@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
-import { Lock } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
-import LangChips from "./components/LangChips";      // patch-lang-currency-fixes
+import { AuthPage, AuthHeader, AUTH } from "./components/AuthShell";      // patch-login-redesign
 import SignUp from "./SignUp";      // patch-supplier-signup
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
@@ -30,6 +30,7 @@ const LOGIN_COPY = withLangs({
     wrongRole: "该账户没有供应商门户访问权限。",
     newSupplier: "还没有账户？注册成为供应商", confirmed: "邮箱已验证，请登录。",
     forgot: "忘记密码？",
+    portal: "供应商门户", welcome: "欢迎回来", welcomeSub: "登录您的 Leap 供应商账户", newQ: "还没有账户？", newLink: "注册成为供应商",
   },
   en: {
     subtitle: "Supplier portal login",
@@ -39,6 +40,7 @@ const LOGIN_COPY = withLangs({
     wrongRole: "This account doesn't have supplier portal access.",
     newSupplier: "New supplier? Create an account", confirmed: "Email confirmed. Please sign in.",
     forgot: "Forgot password?",
+    portal: "Supplier portal", welcome: "Welcome back", welcomeSub: "Sign in to your Leap supplier account", newQ: "New supplier?", newLink: "Create an account",
   },
 });
 
@@ -98,74 +100,44 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
     );
   }
 
+  // patch-login-redesign: the language picker in the page's top corner; the card holds the logo, "Welcome back" and the form
+  const field = { position: "relative" };
+  const icon = { position: "absolute", top: 15, insetInlineStart: 14, color: "#8A93A0", pointerEvents: "none" };
+  const withIcon = { ...AUTH.input, paddingInlineStart: 40 };
   return (
-    <div style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)" }}>
-      <form onSubmit={handleSubmit} style={{ width: 380, background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: 32, boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
-        {/* the logo, drawn like an engraving when the page opens (public/brand/leap-logo-animated.svg); the still logo if that file is missing */}
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-          <img src="/brand/leap-logo-animated.svg" alt="Leap Auto Parts" width={104} height={104} style={{ display: "block" }}
-            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/brand/leap-logo.png"; }} />
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ ...disp, fontFamily: "'Manrope', 'Noto Sans SC', sans-serif", fontSize: 24, fontWeight: 800, color: C.ink }}>Leap Auto Parts</div>
-            <span style={{ fontSize: 10, color: C.muted, border: `1px solid ${C.line}`, borderRadius: 4, padding: "2px 6px" }}>
-              {tx(lang, "供应商", "Supplier")}
-            </span>
-          </div>
-          <LangChips />
-        </div>
-        <div style={{ fontSize: 13, color: C.muted, marginBottom: 24 }}>{c.subtitle}</div>
+    <AuthPage style={font}>
+      <form onSubmit={handleSubmit} style={AUTH.card} data-testid="supplier-login">
+        <AuthHeader eyebrow={c.portal} title={c.welcome} subtitle={c.welcomeSub} />
 
-        <label htmlFor="supplier-email" style={{ fontSize: 12, fontWeight: 700, color: C.muted, display: "block", marginBottom: 6 }}>{c.email}</label>
-        <input
-          id="supplier-email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.line}`, marginBottom: 16, fontSize: 13, fontFamily: "inherit" }}
-        />
-
-        <label htmlFor="supplier-password" style={{ fontSize: 12, fontWeight: 700, color: C.muted, display: "block", marginBottom: 6 }}>{c.password}</label>
-        <input
-          id="supplier-password"
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.line}`, marginBottom: 8, fontSize: 13, fontFamily: "inherit" }}
-        />
-        {/* patch-supplier-forgot-password */}
-        <div style={{ textAlign: "end", marginBottom: 8 }}>
-          <button type="button" data-testid="open-forgot-password" onClick={() => { setError(null); setForgot(true); }} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0B3146", fontWeight: 700, fontSize: 12, textDecoration: "underline", fontFamily: "inherit" }}>{c.forgot}</button>
+        <label htmlFor="supplier-email" style={{ ...AUTH.label, marginTop: 0 }}>{c.email}</label>
+        <div style={field}>
+          <Mail size={16} style={icon} />
+          <input id="supplier-email" type="email" required autoComplete="email" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} style={withIcon} />
         </div>
 
-        {error && (
-          <div style={{ background: C.redBg, color: C.red, fontSize: 12, padding: "8px 10px", borderRadius: 8, marginBottom: 12 }}>
-            {error}
-          </div>
-        )}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, margin: "16px 0 6px" }}>
+          <label htmlFor="supplier-password" style={{ ...AUTH.label, margin: 0 }}>{c.password}</label>
+          {/* patch-supplier-forgot-password */}
+          <button type="button" data-testid="open-forgot-password" onClick={() => { setError(null); setForgot(true); }} style={{ ...AUTH.link, fontSize: 12.5 }}>{c.forgot}</button>
+        </div>
+        <div style={field}>
+          <Lock size={16} style={icon} />
+          <input id="supplier-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} style={withIcon} />
+        </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          style={{
-            width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-            marginTop: 8, padding: "11px 16px", borderRadius: 8, border: "none",
-            background: isSubmitting ? "#D1D5DB" : C.signal, color: "#0B3146", fontWeight: 800, fontSize: 14, cursor: isSubmitting ? "default" : "pointer", boxShadow: isSubmitting ? "none" : "0 1px 0 rgba(255,255,255,0.45) inset, 0 2px 4px rgba(227,159,12,0.35), 0 6px 14px rgba(227,159,12,0.25)",
-            fontFamily: "inherit",
-          }}
-        >
-          <Lock size={14} /> {isSubmitting ? c.loggingIn : c.login}
+        {error && <div style={AUTH.error} role="alert">{error}</div>}
+
+        <button type="submit" disabled={isSubmitting} style={{ ...AUTH.btn(isSubmitting), marginTop: 22 }}>
+          {isSubmitting ? c.loggingIn : c.login}
         </button>
 
-        {note && !error && <div style={{ background: "#E3F4EA", color: "#1E7A4F", fontSize: 12, padding: "8px 10px", borderRadius: 8, marginTop: 12 }}>{note}</div>}
-        <div style={{ marginTop: 16, textAlign: "center" }}>
-          <button type="button" data-testid="open-signup" onClick={() => { setError(null); setSignUp({ codeFor: null }); }} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0B3146", fontWeight: 700, fontSize: 13, textDecoration: "underline", fontFamily: "inherit" }}>{c.newSupplier}</button>
+        {note && !error && <div style={AUTH.ok}>{note}</div>}
+        <div style={{ marginTop: 18, textAlign: "center", fontSize: 13.5 }}>
+          <span style={AUTH.muted}>{c.newQ}</span>{" "}
+          <button type="button" data-testid="open-signup" onClick={() => { setError(null); setSignUp({ codeFor: null }); }} style={{ ...AUTH.link, fontSize: 13.5 }}>{c.newLink}</button>
         </div>
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 12, textAlign: "center" }}>{c.restricted}</div>
+        <div style={{ fontSize: 11.5, color: "#6B7280", marginTop: 14, textAlign: "center" }}>{c.restricted}</div>
       </form>
-    </div>
+    </AuthPage>
   );
 }

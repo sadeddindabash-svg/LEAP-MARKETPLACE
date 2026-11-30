@@ -917,4 +917,9 @@ export default {
   "Notify me when you open": "أبلغني عند الافتتاح",
   "Thank you! We will email you when sign-ups open for your country.": "شكرًا! سنراسلك عندما يُفتح التسجيل لبلدك.",
   "Sign-ups from this country are open: please create your account.": "التسجيل مفتوح لهذا البلد: يرجى إنشاء حسابك.",
+  // patch-login-redesign
+  "Welcome back": "مرحبًا بعودتك",
+  "Sign in to your Leap supplier account": "سجّل الدخول إلى حسابك كمورد في Leap",
+  "New supplier?": "مورد جديد؟",
+  "Create an account": "أنشئ حسابًا",
 };
