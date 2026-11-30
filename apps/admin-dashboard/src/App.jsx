@@ -2092,7 +2092,7 @@ const ENGLISH_SOURCE_NOTE = {
   admin: { text: "Corrected by an admin", color: "gauge" },
 };
 
-function OrderAddressCard({ order, onSessionExpired }) {
+function OrderAddressCard({ order, onSessionExpired, navy = false }) {
   const [english, setEnglish] = useState(order.addressEnglish);
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -2126,6 +2126,44 @@ function OrderAddressCard({ order, onSessionExpired }) {
   const note = english ? ENGLISH_SOURCE_NOTE[english.source] : null;
   const label = { ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", color: C.muted, marginBottom: 4 };
 
+  const dialog = (
+    <EditDialog
+      isOpen={editing}
+      title="English delivery address"
+      fields={fields}
+      onSave={handleSave}
+      onCancel={() => setEditing(false)}
+      errorMessage={saveError}
+      isSaving={isSaving}
+    />
+  );
+  // patch-order-detail-invoice: inside the order's navy panel, the same address in white on navy
+  if (navy) {
+    const gl = { ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal };
+    return (
+      <div data-testid="order-address" style={{ ...body, fontSize: 12.5, lineHeight: 1.5, color: "#fff" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={gl}>Ship to</span>
+          {english && <button type="button" onClick={() => { setSaveError(null); setEditing(true); }} style={{ ...body, padding: 0, border: "none", background: "transparent", color: C.signal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Edit English</button>}
+        </div>
+        {!original && <div style={{ color: C.onNavyMuted, marginTop: 3 }}>No delivery address yet: the buyer has not added one.</div>}
+        {original && (
+          <div style={{ marginTop: 3 }}>
+            {lines(original).map((l, i) => <div key={i} dir="auto" style={{ fontWeight: i === 0 ? 700 : 400 }}>{l}</div>)}
+            {(original.phone || original.postalCode) && <div style={{ color: C.onNavyMuted }}>{original.phone}{original.postalCode ? ` · ${original.postalCode}` : ""}</div>}
+            {english && (
+              <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                <div style={{ ...gl, color: C.onNavyMuted, fontSize: 10 }}>English (what the hub sees)</div>
+                {lines(english).map((l, i) => <div key={i} style={{ fontWeight: i === 0 ? 700 : 400 }}>{l}</div>)}
+                {note && <div style={{ marginTop: 4, fontSize: 11.5, fontWeight: 700, color: note.color === "gauge" ? "#6FD39A" : C.signal }}>{note.text}</div>}
+              </div>
+            )}
+          </div>
+        )}
+        {dialog}
+      </div>
+    );
+  }
   return (
     <Card
       title="Delivery address"
@@ -2279,138 +2317,86 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
   const problem = liveParts.some((so) => effectiveHubStatus(so.hubShipment) === "flagged");
   const EVENT_LABEL = { ...Object.fromEntries(Object.entries(HUB_STATUS_META).map(([k, v]) => [k, v.label])), awaiting_receipt: "Supplier sent it to the hub" };
   const lbl = { ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted };
-  const glassBtn = { ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 40, padding: "0 16px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" };
 
+  // patch-order-detail-invoice (view B): the order reads like an invoice on the left (each supplier a numbered section);
+  // money, the journey, buyer, address and every action sit in one navy panel on the right.
+  const placedText = new Date(order.placedAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const supplierCount = new Set(parts.map((so) => so.supplierId)).size;
+  const goldLbl = { ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal };
+  const panelBtn = { ...body, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 40, padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer" };
+  const canCancel = parts.some((so) => so.cancellable);
   return (
     <div>
-      <div data-leap-header="" style={{ position: "relative", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 55%, ${C.navySoft} 130%)`, padding: "24px 32px 26px" }}>
-        <span aria-hidden="true" style={{ position: "absolute", inset: "0 0 55% 0", background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0))", pointerEvents: "none" }} />
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <button onClick={onBack} aria-label="Back" title="Back" style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={18} color="#fff" /></button>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal }}>Order</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-              <span style={{ ...mono, fontSize: 26, fontWeight: 700, letterSpacing: "-0.01em", color: "#fff" }}>{order.id}</span>
-              <Badge label={meta.label} color={meta.color} bg={meta.bg} />
-              {order.isReplacement && <Badge label={`Replacement for ${order.replacementOf}`} color={C.torque} bg={C.torqueBg} />}
+      <div data-testid="order-detail" style={{ padding: "16px 20px 24px", display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 14, alignItems: "start" }}>
+        {/* the invoice */}
+        <div style={{ background: C.card, borderRadius: 14, boxShadow: SHADOW.card, border: `1px solid ${C.line}`, overflow: "hidden", minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", borderBottom: `1px solid ${C.line}` }}>
+            <button onClick={onBack} aria-label="Back" title="Back" style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${C.line}`, background: C.surfaceHigh, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={18} color={C.navy} /></button>
+            <div style={{ minWidth: 0 }}>
+              <div style={lbl}>Order</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 2 }}>
+                <span style={{ ...mono, fontSize: 24, fontWeight: 700, letterSpacing: "-0.01em", color: C.navy }}>{order.id}</span>
+                <Badge label={meta.label} color={meta.color} bg={meta.bg} />
+                {order.isReplacement && <Badge label={`Replacement for ${order.replacementOf}`} color={C.torque} bg={C.torqueBg} />}
+              </div>
+              <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 3 }}>Placed {placedText} · {itemCount} {itemCount === 1 ? "item" : "items"} from {supplierCount} {supplierCount === 1 ? "supplier" : "suppliers"}</div>
             </div>
-            <div style={{ ...body, fontSize: 13, color: C.onNavyMuted, marginTop: 4 }}>Placed {new Date(order.placedAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
           </div>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" onClick={handleMessageBuyer} disabled={isMessagingBuyer} style={{ ...glassBtn, opacity: isMessagingBuyer ? 0.6 : 1 }}><MessageSquare size={15} />{isMessagingBuyer ? "Opening…" : "Message buyer"}</button>
-            <button type="button" onClick={handleMessageSupplier} style={{ ...glassBtn, border: "none", background: C.signal, color: C.onSignal, fontWeight: 800, boxShadow: SHADOW.goldRaised }}><Store size={15} />Message supplier(s)</button>
-          </div>
-        </div>
 
-        {/* the journey of the whole order: as far as its slowest part has got */}
-        <div style={{ position: "relative", marginTop: 22, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: "16px 18px" }}>
-          {orderStage === -1 ? (
-            <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: "#fff" }}>This order was cancelled.</div>
-          ) : (
-            <div style={{ display: "grid", gridTemplateColumns: `repeat(${STAGES.length}, minmax(0, 1fr))`, gap: 0 }}>
-              {STAGES.map((name, i) => {
-                const done = i <= orderStage;               // reached
-                const now = i === orderStage + 1;           // what it is waiting for next
-                return (
-                  <div key={name} style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8 }}>
-                    {i > 0 && <span aria-hidden="true" style={{ position: "absolute", top: 13, right: "50%", width: "100%", height: 3, borderRadius: 3, background: i <= orderStage ? C.gauge : "rgba(255,255,255,0.16)" }} />}
-                    <span style={{ position: "relative", width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 12, fontWeight: 800,
-                      background: done ? C.gauge : now ? (problem ? C.red : C.signal) : "rgba(255,255,255,0.10)", color: done ? "#fff" : now ? (problem ? "#fff" : C.onSignal) : C.onNavyMuted,
-                      border: done || now ? "none" : "1px solid rgba(255,255,255,0.22)", boxShadow: now && !problem ? SHADOW.goldRaised : "none" }}>{done ? <Check size={14} /> : i + 1}</span>
-                    <span style={{ ...body, fontSize: 12, fontWeight: now ? 800 : 600, color: done || now ? "#fff" : C.onNavyMuted, lineHeight: 1.3 }}>{name}{now && problem ? " · a hub flagged a problem" : ""}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div style={{ padding: "24px 28px 40px", display: "flex", flexDirection: "column", gap: 20 }}>
-        {/* four facts at a glance */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
-          {[
-            ["Order total", money(order.total)],
-            ["Parts", `${itemCount} ${itemCount === 1 ? "item" : "items"} · ${parts.length} ${parts.length === 1 ? "supplier" : "suppliers"}`],
-            ["Buyer", order.isGuestOrder ? "Guest checkout" : "Registered account"],
-            ["Ship to", order.address ? [order.address.city, order.address.country].filter(Boolean).join(", ") || "—" : "No address yet"],
-          ].map(([k, v]) => (
-            <div key={k} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: SHADOW.card, padding: "14px 18px" }}>
-              <div style={lbl}>{k}</div>
-              <div style={{ ...(k === "Order total" ? mono : body), fontSize: k === "Order total" ? 20 : 15, fontWeight: 700, color: C.ink, marginTop: 6 }}>{v}</div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(300px, 1fr)", gap: 20, alignItems: "start" }}>
-          {/* one card per supplier's part */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>Supplier sub-orders</span>
-              <span style={{ ...mono, fontSize: 12, fontWeight: 700, color: C.muted }}>{parts.length}</span>
-            </div>
-            {parts.map((so, i) => {
-              const hm = getHubStatusMeta(effectiveHubStatus(so.hubShipment));
-              const events = so.hubShipment?.events || [];
-              return (
-                <div key={i} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: SHADOW.card, overflow: "hidden" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "14px 18px", borderBottom: `1px solid ${C.line}`, background: "linear-gradient(180deg, #FFFFFF, #FBFCFD)" }}>
-                    <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: C.navy, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Store size={16} color={C.signal} /></span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{so.supplierName || so.supplierId}</div>
-                      <div style={{ ...body, fontSize: 12, color: C.muted }}>Part {i + 1} of {parts.length}{so.status === "cancelled" ? ` · cancelled${so.cancelledBy ? ` by ${{ buyer: "the buyer", admin: "Leap", supplier: "the supplier (refused)", no_answer: "the rules (no answer)" }[so.cancelledBy] || so.cancelledBy}` : ""}${so.cancelledAt ? ` on ${new Date(so.cancelledAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}` : ""}</div>
-                      {so.status === "cancelled" && (so.cancelReason || so.refundAmount != null) && (
-                        <div style={{ ...body, fontSize: 12, color: C.ink, marginTop: 4 }}>
-                          {so.cancelReason && <span>{so.cancelReason}</span>}
-                          {so.refundAmount != null && <span style={{ color: so.refundStatus === "failed" ? C.redInk : so.refundedAt ? C.gaugeInk : C.amberInk, fontWeight: 700 }}>{so.cancelReason ? " · " : ""}Refund ${Number(so.refundAmount).toFixed(2)}: {so.refundedAt ? "sent" : so.refundStatus === "failed" ? "failed (see Orders › Cancelled)" : "waiting"}</span>}
-                        </div>
-                      )}
-                    </div>
-                    <span style={{ marginLeft: "auto" }}>{so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for you to assign" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}</span>
-                  </div>
-
-                  {(so.trackingNumber || so.hubTrackingNumber) && (
-                    <div style={{ display: "flex", gap: 18, flexWrap: "wrap", padding: "12px 18px", borderBottom: `1px solid ${C.line}`, background: C.surfaceHigh }}>
-                      {so.trackingNumber && <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>Supplier → hub</span><PlateChip small>{so.trackingNumber}</PlateChip></span>}
-                      {so.hubTrackingNumber && <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>Hub → buyer</span><PlateChip small>{so.hubTrackingNumber}</PlateChip></span>}
+          {parts.map((so, i) => {
+            const hm = getHubStatusMeta(effectiveHubStatus(so.hubShipment));
+            const events = so.hubShipment?.events || [];
+            return (
+              <div key={i} data-testid={`order-part-${i + 1}`} style={{ padding: "14px 20px", borderBottom: `1px solid ${C.line}`, opacity: so.status === "cancelled" ? 0.78 : 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 8, background: C.navy, color: C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
+                  <span style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{so.supplierName || so.supplierId}</span>
+                  {so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for you to assign" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}
+                  <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    {so.trackingNumber && <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ ...body, fontSize: 11, fontWeight: 700, color: C.muted }}>Supplier → hub</span><PlateChip small>{so.trackingNumber}</PlateChip></span>}
+                    {so.hubTrackingNumber && <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ ...body, fontSize: 11, fontWeight: 700, color: C.muted }}>Hub → buyer</span><PlateChip small>{so.hubTrackingNumber}</PlateChip></span>}
+                  </span>
+                </div>
+                <div style={{ paddingLeft: 40 }}>
+                  {so.status === "cancelled" && (
+                    <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 4 }}>
+                      Cancelled{so.cancelledBy ? ` by ${{ buyer: "the buyer", admin: "Leap", supplier: "the supplier (refused)", no_answer: "the rules (no answer)" }[so.cancelledBy] || so.cancelledBy}` : ""}{so.cancelledAt ? ` on ${new Date(so.cancelledAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
+                      {so.cancelReason && <span style={{ color: C.ink }}> · {so.cancelReason}</span>}
+                      {so.refundAmount != null && <span style={{ color: so.refundStatus === "failed" ? C.redInk : so.refundedAt ? C.gaugeInk : C.amberInk, fontWeight: 700 }}> · Refund ${Number(so.refundAmount).toFixed(2)}: {so.refundedAt ? "sent" : so.refundStatus === "failed" ? "failed (see Orders › Cancelled)" : "waiting"}</span>}
                     </div>
                   )}
-
-                  {so.answerWaiting && <div style={{ padding: "12px 18px 0" }}><AdminAnswerBig subOrder={so} /></div>}
-
-                  <div style={{ padding: "6px 18px" }}>
+                  {so.answerWaiting && <div style={{ paddingTop: 10 }}><AdminAnswerBig subOrder={so} /></div>}
+                  <div>
                     {(so.items || []).map((item, j) => (
-                      <div key={j} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 0", borderBottom: j < so.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
+                      <div key={j} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: j < so.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
                         {item.imageUrl
-                          ? <img src={/^(https?:|data:|blob:)/.test(item.imageUrl) ? item.imageUrl : `${API_BASE_URL}${item.imageUrl.startsWith("/") ? "" : "/"}${item.imageUrl}`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} style={{ width: 52, height: 52, borderRadius: 10, objectFit: "cover", border: `1px solid ${C.line}`, flexShrink: 0, background: C.surfaceHigh }} />
-                          : <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 10, border: `1px solid ${C.line}`, background: C.surfaceHigh, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Package size={18} color={C.muted} /></span>}
+                          ? <img src={/^(https?:|data:|blob:)/.test(item.imageUrl) ? item.imageUrl : `${API_BASE_URL}${item.imageUrl.startsWith("/") ? "" : "/"}${item.imageUrl}`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} style={{ width: 46, height: 46, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}`, flexShrink: 0, background: C.surfaceHigh }} />
+                          : <span aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 9, border: `1px solid ${C.line}`, background: C.surfaceHigh, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Package size={18} color={C.muted} /></span>}
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: C.ink }}>{item.name} × {item.quantity}</div>
-                          <div style={{ ...mono, fontSize: 12, color: C.muted, marginTop: 2 }}>{usd(item.unitPrice)} each</div>
+                          <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: C.ink }}>{item.name} <span style={{ color: C.muted }}>× {item.quantity}</span></div>
+                          <div style={{ ...mono, fontSize: 11.5, color: C.muted, marginTop: 2 }}>{usd(item.unitPrice)} each</div>
                         </div>
                         <div style={{ ...mono, fontSize: 14, fontWeight: 700, color: C.ink }}>{usd(Number(item.unitPrice) * Number(item.quantity))}</div>
                       </div>
                     ))}
                   </div>
-
-                  <div style={{ padding: "0 18px 14px" }}>
+                  <div>
                     {so.directShip ? <DirectPartPanel subOrder={so} onChanged={load} onSessionExpired={onSessionExpired} /> : <HubAssignmentPanel key={so.hubId || "unassigned"} subOrder={so} onAssigned={load} onSessionExpired={onSessionExpired} />}
                   </div>
-
                   {events.length > 0 && (
-                    <details style={{ borderTop: `1px solid ${C.line}` }}>
-                      <summary style={{ ...body, cursor: "pointer", padding: "12px 18px", fontSize: 13, fontWeight: 700, color: C.ink, listStyle: "revert" }}>What the hub did ({events.length})</summary>
-                      <ol style={{ listStyle: "none", margin: 0, padding: "4px 18px 16px" }}>
-                        {events.map((ev, k) => (
-                          <li key={k} style={{ position: "relative", display: "flex", gap: 12, padding: "8px 0" }}>
-                            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", marginTop: 4, flexShrink: 0, background: k === events.length - 1 ? C.signal : C.navySoft, boxShadow: k === events.length - 1 ? "0 0 0 3px #FDF3D8" : "none" }} />
+                    <details open={events.length <= 4} style={{ marginTop: 10, background: C.surfaceHigh, borderRadius: 10, border: `1px solid ${C.line}` }}>
+                      <summary style={{ ...lbl, cursor: "pointer", padding: "9px 12px", listStyle: "revert" }}>What the hub did ({events.length})</summary>
+                      <ol style={{ listStyle: "none", margin: 0, padding: "0 12px 10px" }}>
+                        {[...events].reverse().map((ev, k) => (
+                          <li key={k} style={{ display: "flex", gap: 10, padding: "5px 0" }}>
+                            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", marginTop: 4, flexShrink: 0, background: k === 0 ? C.signal : C.navySoft }} />
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ ...body, fontSize: 13, fontWeight: 700, color: C.ink }}>{EVENT_LABEL[ev.step] || ev.step}</div>
-                              <div style={{ ...body, fontSize: 12, color: C.muted }}>
+                              <div style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.ink }}>{EVENT_LABEL[ev.step] || ev.step}</div>
+                              <div style={{ ...body, fontSize: 11.5, color: C.muted }}>
                                 {new Date(ev.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                                 {ev.performedBy ? ` · ${ev.performedBy}` : ""}{ev.photos?.length ? ` · ${ev.photos.length} photo${ev.photos.length === 1 ? "" : "s"}` : ""}
                               </div>
-                              {ev.notes && <div style={{ ...body, fontSize: 12.5, color: C.ink, marginTop: 4, background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 10px" }}>{ev.notes}</div>}
+                              {ev.notes && <div style={{ ...body, fontSize: 12, color: C.ink, marginTop: 4, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 9px" }}>{ev.notes}</div>}
                             </div>
                           </li>
                         ))}
@@ -2418,48 +2404,70 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                     </details>
                   )}
                 </div>
+              </div>
+            );
+          })}
+
+          <div style={{ padding: "12px 20px", display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: 26, flexWrap: "wrap", ...body, fontSize: 13, color: C.muted }}>
+            <span>Items <b style={{ ...mono, color: C.ink }}>{usd(itemsTotal)}</b></span>
+            {order.shippingFee > 0 && <span>Shipping <b style={{ ...mono, color: C.ink }}>{usd(order.shippingFee)}</b></span>}
+            {order.discountAmount > 0 && <span>Discount{order.promoCode ? ` (${order.promoCode})` : ""} <b style={{ ...mono, color: C.gaugeInk }}>−{usd(order.discountAmount)}</b></span>}
+            <span>Paid <b style={{ ...mono, color: C.navy, fontSize: 17 }}>{money(order.total)}</b></span>
+          </div>
+        </div>
+
+        {/* the navy panel */}
+        <aside data-testid="order-panel" style={{ borderRadius: 14, overflow: "hidden", color: "#fff", background: `linear-gradient(160deg, ${C.navyDeep} 0%, ${C.navy} 55%, ${C.navySoft} 140%)`, boxShadow: "0 10px 26px rgba(7,32,47,0.28)", padding: 16, display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+          <div>
+            <div style={goldLbl}>Paid</div>
+            <div style={{ ...mono, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", marginTop: 2 }}>{money(order.total)}</div>
+            <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 2 }}>
+              Items {usd(itemsTotal)}{order.shippingFee > 0 ? ` · shipping ${usd(order.shippingFee)}` : ""}{order.discountAmount > 0 ? ` · ${order.promoCode || "discount"} −${usd(order.discountAmount)}` : ""}
+            </div>
+          </div>
+
+          <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 12 }}>
+            <div style={{ ...goldLbl, marginBottom: 6 }}>Journey</div>
+            {orderStage === -1 ? (
+              <div style={{ ...body, fontSize: 13, fontWeight: 700 }}>This order was cancelled.</div>
+            ) : STAGES.map((name, i) => {
+              const done = i <= orderStage;
+              const now = i === orderStage + 1;
+              return (
+                <div key={name} style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0" }}>
+                  <span style={{ width: 22, height: 22, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, ...mono, fontSize: 11, fontWeight: 800,
+                    background: done ? C.gauge : now ? (problem ? C.red : C.signal) : "transparent", color: done ? "#fff" : now ? (problem ? "#fff" : C.onSignal) : C.onNavyMuted,
+                    border: done || now ? "none" : "1px solid rgba(255,255,255,0.25)", boxShadow: now && !problem ? "0 0 0 4px rgba(249,179,23,0.22)" : "none" }}>{done ? <Check size={12} /> : i + 1}</span>
+                  <span style={{ ...body, fontSize: 12.5, fontWeight: done || now ? 700 : 500, color: now ? (problem ? "#FF8A7A" : C.signal) : done ? "#fff" : C.onNavyMuted }}>{name}{now && problem ? " · a hub flagged a problem" : ""}</span>
+                </div>
               );
             })}
           </div>
 
-          {/* the side: money, buyer, address, actions */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-            <Card title="Payment">
-              <div style={{ padding: "14px 20px 18px", display: "flex", flexDirection: "column", gap: 10, ...body, fontSize: 13.5 }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: C.muted }}>Items</span><span style={mono}>{usd(itemsTotal)}</span></div>
-                {order.shippingFee > 0 && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: C.muted }}>Shipping</span><span style={mono}>{usd(order.shippingFee)}</span></div>}
-                {order.discountAmount > 0 && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: C.muted }}>Discount{order.promoCode ? ` (${order.promoCode})` : ""}</span><span style={{ ...mono, color: C.gaugeInk }}>−{usd(order.discountAmount)}</span></div>}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", borderTop: `1px solid ${C.line}`, paddingTop: 10, marginTop: 2 }}><b>Paid</b><span style={{ ...mono, fontSize: 18, fontWeight: 700 }}>{money(order.total)}</span></div>
-              </div>
-            </Card>
-            <Card title="Buyer">
-              <div style={{ padding: "14px 20px 18px", display: "flex", gap: 12, alignItems: "center" }}>
-                <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: "50%", background: C.navy, color: C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{String(buyerLabel).charAt(0).toUpperCase()}</span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ ...body, fontWeight: 700, fontSize: 13.5, overflowWrap: "anywhere" }}>{buyerLabel}</div>
-                  <div style={{ ...body, fontSize: 12, color: C.muted }}>{order.isGuestOrder ? "Guest checkout" : "Registered account"}</div>
-                </div>
-              </div>
-            </Card>
-            <OrderAddressCard order={order} onSessionExpired={onSessionExpired} />
-            <Card title="Cancel">
-              <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                {cancelDone && <div role="status" style={{ ...body, fontSize: 12.5, fontWeight: 600, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 10, padding: "8px 12px" }}>{cancelDone}</div>}
-                {parts.some((so) => so.cancellable) ? (
-                  <>
-                    <div style={{ ...body, fontSize: 12.5, color: C.muted, lineHeight: 1.5 }}>Cancel the whole order or some of its parts. The buyer is refunded as set in Orders › Rules (step 5), and the buyer and the supplier are told.</div>
-                    <button type="button" onClick={() => { setCancelPick(new Set(parts.filter((so) => so.cancellable).map((so) => so.subOrderId))); setCancelReason("buyer_request"); setCancelNote(""); setCancelError(null); setCancelOpen(true); }}
-                      style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.red}`, background: C.redBg, color: C.redInk, fontSize: 13, fontWeight: 800, cursor: "pointer" }}>
-                      <X size={15} />Cancel order…
-                    </button>
-                  </>
-                ) : (
-                  <div style={{ ...body, fontSize: 12.5, color: C.muted, lineHeight: 1.5 }}>{order.status === "cancelled" ? "This order is cancelled." : "Nothing here can be cancelled any more: every part is on its way to the buyer, delivered, cancelled, or handled as a fault."}</div>
-                )}
-              </div>
-            </Card>
+          <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div>
+              <div style={goldLbl}>Buyer</div>
+              <div style={{ ...body, fontSize: 13, fontWeight: 700, marginTop: 3, overflowWrap: "anywhere" }}>{buyerLabel}</div>
+              <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>{order.isGuestOrder ? "Guest checkout" : "Registered account"}</div>
+            </div>
+            <OrderAddressCard order={order} onSessionExpired={onSessionExpired} navy />
           </div>
-        </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {cancelDone && <div role="status" style={{ ...body, fontSize: 12.5, fontWeight: 600, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 10, padding: "8px 12px" }}>{cancelDone}</div>}
+            <button type="button" onClick={handleMessageSupplier} style={{ ...panelBtn, border: "none", background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised }}><Store size={15} />Message supplier{supplierCount > 1 ? "s" : ""}</button>
+            <button type="button" onClick={handleMessageBuyer} disabled={isMessagingBuyer} style={{ ...panelBtn, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", opacity: isMessagingBuyer ? 0.6 : 1 }}><MessageSquare size={15} />{isMessagingBuyer ? "Opening…" : "Message buyer"}</button>
+            {canCancel ? (
+              <button type="button" title="Cancel the whole order or some of its parts. The buyer is refunded as set in Orders › Rules (step 5), and the buyer and the supplier are told."
+                onClick={() => { setCancelPick(new Set(parts.filter((so) => so.cancellable).map((so) => so.subOrderId))); setCancelReason("buyer_request"); setCancelNote(""); setCancelError(null); setCancelOpen(true); }}
+                style={{ ...panelBtn, border: "1px solid rgba(255,138,122,0.55)", background: "transparent", color: "#FF8A7A" }}>
+                <X size={15} />Cancel order…
+              </button>
+            ) : (
+              <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted, lineHeight: 1.5, textAlign: "center" }}>{order.status === "cancelled" ? "This order is cancelled." : "Nothing can be cancelled any more: every part is on its way, delivered, cancelled, or handled as a fault."}</div>
+            )}
+          </div>
+        </aside>
       </div>
       {cancelOpen && (() => {
         const REASONS = [["buyer_request", "The buyer asked to cancel"], ["out_of_stock", "The part is out of stock"], ["price_error", "The price was wrong"], ["cannot_deliver", "We cannot deliver to this address"], ["duplicate", "Duplicate order"], ["suspicious", "Suspicious order (not shown to the buyer)"], ["other", "Other (write why)"]];
