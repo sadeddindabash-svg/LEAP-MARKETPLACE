@@ -36,6 +36,7 @@ import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
+import DeliveryProofPanel from "./DeliveryProofPanel";      // patch-order-hub-passport
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
 import { BuyerWithFlag, SupplierFlags, OrderPlaces, CountryFlag } from "./Flag";      // patch-order-flags, patch-supplier-flags
 import { SupplierCard, SupplierSortControls, SupplierActionDialog, SupplierDetailActions, sortSuppliers, countryKey, SUPPLIER_GRID_CSS } from "./SupplierAdmin";      // patch-supplier-freeze
@@ -1746,7 +1747,6 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
   const [selectedHubId, setSelectedHubId] = useState("");
   const [isAssigning, setIsAssigning] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [showEvidence, setShowEvidence] = useState(false);
 
   useEffect(() => {
     if (!subOrder.hubId) {
@@ -1769,70 +1769,122 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
     }
   };
 
+  // patch-order-hub-passport (view B): the whole hub area is one navy box. Left: the route / what the hub did, newest first;
+  // right: what to do now (choose the route) or the proof of delivery.
+  const box = { marginTop: 10, borderRadius: 14, padding: 14, color: "#fff", position: "relative", overflow: "hidden", background: `linear-gradient(150deg, ${C.navyDeep} 0%, ${C.navy} 55%, ${C.navySoft} 140%)`, boxShadow: "0 8px 22px rgba(7,32,47,0.22)",
+    display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14 };
+  const gold = { ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal };
+  const rowLine = "1px solid rgba(255,255,255,0.08)";
+  const todo = (title, sub) => (
+    <div key={title} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: rowLine }}>
+      <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", marginTop: 4, flexShrink: 0, border: "1.5px solid rgba(255,255,255,0.35)" }} />
+      <div style={{ minWidth: 0 }}>
+        <div style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.onNavyMuted }}>{title}</div>
+        {sub && <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted, opacity: 0.8 }}>{sub}</div>}
+      </div>
+    </div>
+  );
+
   if (!subOrder.hubId) {
+    const choice = (id, icon, title, sub) => {
+      const on = selectedHubId === id;
+      return (
+        <label key={id} style={{ ...body, display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 9, cursor: "pointer", fontSize: 12.5,
+          background: on ? "#fff" : "rgba(255,255,255,0.08)", color: on ? C.ink : "#fff", boxShadow: on ? `0 0 0 2px ${C.signal}` : "none" }}>
+          <input type="radio" name={`route-${subOrder.subOrderId}`} checked={on} onChange={() => setSelectedHubId(id)} style={{ margin: 0 }} />
+          <span aria-hidden="true">{icon}</span><b style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</b>
+          {sub && <span style={{ marginLeft: "auto", fontSize: 11, color: on ? C.muted : C.onNavyMuted, whiteSpace: "nowrap" }}>{sub}</span>}
+        </label>
+      );
+    };
     return (
-      <div style={{ margin: "8px 0 0 25px", padding: 10, background: C.amberBg, borderRadius: 8 }}>
-        <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.amber, marginBottom: 8 }}>
-          {subOrder.awaitingHub ? "NO ROUTE YET — the supplier has not got this order. Choose an inspection hub, or Direct to buyer (the supplier sends 6 photos for your check, then ships to the buyer). It is sent to them, and their answer time starts, when you click Assign" : "NO INSPECTION HUB ASSIGNED — required before the supplier can ship"}
+      <div data-testid="hub-passport" style={box}>
+        <div style={{ minWidth: 0 }}>
+          <div style={gold}>Route</div>
+          <div style={{ ...body, fontSize: 14, fontWeight: 800 }}>{subOrder.awaitingHub ? "Not chosen yet" : "No inspection hub yet"}</div>
+          <div style={{ marginTop: 8 }}>
+            {todo("Supplier sends it", subOrder.awaitingHub ? "starts when you choose the route" : "needs a hub first")}
+            {todo("Hub receives and checks it", "photos and notes appear here")}
+            {todo("Packed and shipped to the buyer")}
+            {todo("Delivered", "proof of delivery appears here")}
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <select value={selectedHubId} onChange={(e) => setSelectedHubId(e.target.value)} style={{ ...body, flex: 1, border: `1px solid ${C.line}`, borderRadius: 7, padding: "7px 9px", fontSize: 12.5 }}>
-            <option value="">{subOrder.awaitingHub ? "Select a hub or Direct to buyer…" : "Select a hub…"}</option>
-            {hubs.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.region})</option>)}
-            {subOrder.awaitingHub && <option value="__direct__">Direct to buyer (photo check)</option>}
-          </select>
-          <button
-            disabled={isAssigning || !selectedHubId}
-            onClick={handleAssign}
-            style={{ ...body, padding: "7px 14px", borderRadius: 7, border: "none", background: isAssigning || !selectedHubId ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isAssigning || !selectedHubId ? "default" : "pointer" }}
-          >Assign</button>
+        <div style={{ minWidth: 0, borderRadius: 12, padding: 12, background: "rgba(249,179,23,0.10)", border: "1px solid rgba(249,179,23,0.45)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+            <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: "50%", background: C.signal, color: C.onSignal, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900, flexShrink: 0 }}>!</span>
+            <div><div style={gold}>Action needed</div><div style={{ ...body, fontSize: 13, fontWeight: 800 }}>{subOrder.awaitingHub ? "Choose the route for this part" : "Choose the inspection hub"}</div></div>
+          </div>
+          <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted, lineHeight: 1.45, marginTop: 8 }}>
+            {subOrder.awaitingHub
+              ? "The supplier has not got this order yet. It is sent to them, and their answer time starts, when you assign. Direct to buyer: the supplier sends 6 photos for your check, then ships to the buyer."
+              : "Needed before the supplier can ship this part."}
+          </div>
+          <div role="radiogroup" aria-label="Route" style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 10 }}>
+            {hubs.map((h) => choice(h.id, "🏭", h.name, h.region))}
+            {subOrder.awaitingHub && choice("__direct__", "🚚", "Direct to buyer", "photo check first")}
+            {hubs.length === 0 && !errorMessage && <div style={{ ...body, fontSize: 12, color: C.onNavyMuted }}>Loading the hubs…</div>}
+          </div>
+          <button type="button" disabled={isAssigning || !selectedHubId} onClick={handleAssign}
+            style={{ ...body, width: "100%", height: 40, marginTop: 10, borderRadius: 10, border: "none", fontSize: 13, fontWeight: 800, cursor: isAssigning || !selectedHubId ? "default" : "pointer",
+              background: isAssigning || !selectedHubId ? "rgba(255,255,255,0.18)" : C.signal, color: isAssigning || !selectedHubId ? C.onNavyMuted : C.onSignal, boxShadow: isAssigning || !selectedHubId ? "none" : SHADOW.goldRaised }}>
+            {isAssigning ? "Assigning…" : subOrder.awaitingHub ? "Assign and send to the supplier" : "Assign hub"}
+          </button>
+          {errorMessage && <div role="alert" style={{ ...body, fontSize: 11.5, color: "#FF8A7A", marginTop: 6 }}>{errorMessage}</div>}
         </div>
-        {errorMessage && <div style={{ ...body, fontSize: 11.5, color: C.red, marginTop: 6 }}>{errorMessage}</div>}
       </div>
     );
   }
 
   const shipment = subOrder.hubShipment;
+  const events = shipment && Array.isArray(shipment.events) ? [...shipment.events].reverse() : [];
+  const st = shipment ? (shipment.status === "flagged" && shipment.resolvedAt ? "closed" : shipment.status) : null;
+  const sm = st ? (HUB_STATUS_META[st] || { label: st.replace(/_/g, " "), color: C.muted, bg: "#EEEFF1" }) : null;
+  const STEP = { ...Object.fromEntries(Object.entries(HUB_STATUS_META).map(([k, v]) => [k, v.label])), awaiting_receipt: "Supplier sent it to the hub" };
+  const NEXT = { awaiting_receipt: ["Hub receives and checks it", "Packed and shipped to the buyer", "Delivered"], received: ["Checked and packed", "Shipped to the buyer", "Delivered"], opened: ["Checked and packed", "Shipped to the buyer", "Delivered"],
+    inspected: ["Packed", "Shipped to the buyer", "Delivered"], packed: ["Shipped to the buyer", "Delivered"], shipped_to_buyer: ["Delivered"] };
+  const hm = (t) => new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <div style={{ margin: "8px 0 0 25px", padding: 10, background: C.canvas, borderRadius: 8 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted }}>HUB:</span>
-        <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.ink }}>{subOrder.hubName}</span>
-        {shipment && <Badge label={shipment.status.replace(/_/g, " ")} color={shipment.status === "flagged" ? C.red : shipment.status === "shipped_to_buyer" ? C.gauge : C.torque} bg={shipment.status === "flagged" ? C.redBg : shipment.status === "shipped_to_buyer" ? C.gaugeBg : C.torqueBg} />}
-        {shipment && shipment.events.length > 0 && (
-          <button onClick={() => setShowEvidence((v) => !v)} style={{ marginLeft: "auto", ...body, fontSize: 11.5, fontWeight: 700, color: C.torque, background: "none", border: "none", cursor: "pointer" }}>
-            {showEvidence ? "Hide evidence" : `View evidence (${shipment.events.length})`}
-          </button>
-        )}
-      </div>
-      {/* PROOF OF DELIVERY from the partner driver (migrations 096 + 120) and every "couldn't deliver": see DeliveryProofCard.jsx. */}
-      {shipment && <DeliveryProofCard proof={shipment.deliveryProof} attempts={shipment.deliveryAttempts} apiBase={API_BASE_URL} />}
-      {!shipment && (
-        <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Awaiting the supplier to ship this leg — no evidence yet.</div>
-      )}
-      {showEvidence && shipment && (
-        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          {shipment.events.map((e) => (
-            <div key={e.id} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", ...body, fontSize: 11.5, fontWeight: 700, color: C.ink, marginBottom: 4 }}>
-                <span>{e.step.replace(/_/g, " ")}</span>
-                <span style={{ color: C.muted, fontWeight: 400 }}>{new Date(e.createdAt).toLocaleString()}</span>
-              </div>
-              {e.notes && <div style={{ ...body, fontSize: 12, color: C.ink, marginBottom: 6 }}>{e.notes}</div>}
-              {e.trackingNumber && <div style={{ ...body, fontSize: 11.5, color: C.muted, marginBottom: 6 }}>Tracking: {e.trackingNumber}</div>}
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {e.photos.map((url, i) => (
-                  <EnlargeablePhoto key={i} src={`${API_BASE_URL}${url}`} style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.line}` }} />
-                ))}
-              </div>
-              <div style={{ ...body, fontSize: 10.5, color: C.muted, marginTop: 6 }}>by {e.performedBy}</div>
-            </div>
-          ))}
+    <div data-testid="hub-passport" style={box}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={gold}>Inspection hub</div>
+            <div style={{ ...body, fontSize: 14, fontWeight: 800, overflowWrap: "anywhere" }}>{subOrder.hubName}</div>
+          </div>
+          {sm && <span style={{ marginLeft: "auto" }}><Badge label={sm.label} color={sm.color} bg={sm.bg} /></span>}
         </div>
-      )}
+        <ol style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
+          {!shipment && todo("Waiting for the supplier to ship it", "no steps yet")}
+          {events.map((e, k) => (
+            <li key={e.id || k} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: rowLine }}>
+              <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", marginTop: 4, flexShrink: 0, background: k === 0 ? (e.step === "flagged" ? C.red : C.signal) : "#5FA0C8", boxShadow: k === 0 ? "0 0 0 3px rgba(249,179,23,0.22)" : "none" }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+                  <b style={{ ...body, fontSize: 12.5, color: e.step === "flagged" ? "#FF8A7A" : "#fff" }}>{STEP[e.step] || e.step.replace(/_/g, " ")}</b>
+                  <span style={{ ...mono, fontSize: 11, color: C.onNavyMuted, marginLeft: "auto", whiteSpace: "nowrap" }}>{hm(e.createdAt)}</span>
+                </div>
+                <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>
+                  {[e.performedBy, e.trackingNumber ? `tracking ${e.trackingNumber}` : null, e.photos?.length ? `${e.photos.length} photo${e.photos.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")}
+                </div>
+                {e.notes && <div style={{ ...body, fontSize: 12, color: "#fff", marginTop: 4, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: "5px 9px" }}>{e.notes}</div>}
+                {e.photos?.length > 0 && (
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 }}>
+                    {e.photos.map((url, i) => (
+                      <EnlargeablePhoto key={i} src={`${API_BASE_URL}${url}`} style={{ width: 38, height: 38, objectFit: "cover", borderRadius: 7, border: "1px solid rgba(255,255,255,0.18)" }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+          {shipment && (NEXT[st] || []).map((t) => todo(t, null))}
+        </ol>
+      </div>
+      <DeliveryProofPanel proof={shipment?.deliveryProof} attempts={shipment?.deliveryAttempts} apiBase={API_BASE_URL} delivered={st === "delivered"} />
     </div>
   );
 }
+
 
 // Real supplier detail view (new) -- closes a real gap: there was no
 // way to view a single specific supplier's real profile + real
@@ -2388,7 +2440,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                   <div>
                     {so.directShip ? <DirectPartPanel subOrder={so} onChanged={load} onSessionExpired={onSessionExpired} /> : <HubAssignmentPanel key={so.hubId || "unassigned"} subOrder={so} onAssigned={load} onSessionExpired={onSessionExpired} />}
                   </div>
-                  {events.length > 0 && (
+                  {so.directShip && events.length > 0 && (      // a hub's steps show in its navy box (patch-order-hub-passport)
                     <details open={events.length <= 4} style={{ marginTop: 10, background: C.surfaceHigh, borderRadius: 10, border: `1px solid ${C.line}` }}>
                       <summary style={{ ...lbl, cursor: "pointer", padding: "9px 12px", listStyle: "revert" }}>What the hub did ({events.length})</summary>
                       <ol style={{ listStyle: "none", margin: 0, padding: "0 12px 10px" }}>
