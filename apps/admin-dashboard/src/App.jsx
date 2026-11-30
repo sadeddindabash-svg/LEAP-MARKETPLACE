@@ -7893,17 +7893,40 @@ function PaymentProvidersPage({ onSessionExpired }) {
   return <div><TopBar title="Payment Providers" subtitle="Connect each payment method to its real gateway. Credentials are encrypted and never shown in full once saved." /><PaymentProvidersBody onSessionExpired={onSessionExpired} /></div>;
 }
 
+// patch-payment-providers-navy: the Payment Providers page redesigned. The list: a navy summary whose three numbers are also the filters
+// (Ready / Needs attention / Not set up) with a search; one card per provider with a navy head (initial, name, status), the fields it needs
+// with a tick when saved, and the payment methods that charge through it (from Payment Methods). "Needs attention": keys that cannot be opened,
+// keys only partly filled, or a switched-on payment method that uses a provider not set up. The provider page: the form on the left (each
+// field says if it is saved), on the right who uses it, when it was saved, how the keys are kept, and Clear.
+function providerState(p, methods) {
+  const fields = p.fields || [];
+  const filled = fields.filter((f) => f.value).length;
+  const usedBy = methods.filter((m) => m.providerId === p.providerId);
+  const usedActive = usedBy.filter((m) => m.isActive);
+  if (p.unreadable) return { key: "attention", tone: "red", label: "Saved keys can't be opened", note: "They were locked with another encryption key: enter them again.", filled: 0, usedBy, usedActive };
+  if (p.isConfigured) return { key: "ready", tone: "green", label: "Ready", note: null, filled, usedBy, usedActive };
+  if (filled > 0) return { key: "attention", tone: "amber", label: `${fields.length - filled} of ${fields.length} fields missing`, note: "Fill the missing fields so it can charge.", filled, usedBy, usedActive };
+  if (usedActive.length) return { key: "attention", tone: "red", label: "Used but not set up", note: `${usedActive.map((m) => m.nameEn).join(", ")} ${usedActive.length === 1 ? "is" : "are"} switched on but cannot charge.`, filled, usedBy, usedActive };
+  return { key: "none", tone: "grey", label: "Not set up", note: null, filled, usedBy, usedActive };
+}
+const PP_TONE = { green: ["#6FD39A", "rgba(111,211,154,0.16)", C.gaugeInk, C.gaugeBg], amber: [C.signal, "rgba(249,179,23,0.16)", C.amberInk, C.amberBg], red: ["#FF8A7A", "rgba(255,138,122,0.16)", C.redInk, C.redBg], grey: ["#C9D6E0", "rgba(255,255,255,0.1)", C.muted, "#EEEFF1"] };
+
 function PaymentProvidersBody({ onSessionExpired }) {
   const [providers, setProviders] = useState([]);
+  const [methods, setMethods] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [openProvider, setOpenProvider] = useState(null); // the full provider object currently being edited
   const [formValues, setFormValues] = useState({});
   const [isSaving, setIsSaving] = useState(false);
   const [pendingClear, setPendingClear] = useState(null); // {providerId, label}
+  const [show, setShow] = useState("all");
+  const [query, setQuery] = useState("");
+  const [shown, setShownSecret] = useState({});
 
   const load = () => {
-    setLoadState("loading");
+    setLoadState("loading"); setErrorMessage(null);
+    fetchPaymentMethods(getStoredToken()).then((m) => setMethods(Array.isArray(m) ? m : [])).catch(() => {});      // only for "Used by": the page works without it
     fetchPaymentProviders(getStoredToken())
       .then((data) => { setProviders(data); setLoadState("ready"); })
       .catch((e) => {
@@ -7916,12 +7939,8 @@ function PaymentProvidersBody({ onSessionExpired }) {
   const handleOpenProvider = (provider) => {
     setOpenProvider(provider);
     setErrorMessage(null);
-    // Real, deliberate -- non-secret fields pre-fill with their real
-    // current value (safe to show in full); secret fields start
-    // empty, with the real masked value shown only as a placeholder
-    // hint -- matches the real backend's own "empty submission means
-    // keep the existing real value" design exactly, so an admin who
-    // isn't changing a secret never has to re-type it.
+    setShownSecret({});
+    // non-secret fields pre-fill with their current value; secret fields start empty (empty = keep the saved one)
     const initial = {};
     for (const f of provider.fields) initial[f.key] = f.secret ? "" : f.value;
     setFormValues(initial);
@@ -7954,53 +7973,112 @@ function PaymentProvidersBody({ onSessionExpired }) {
     }
   };
 
+  const NAVY = `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`;
+  const BAND = `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`;
+  const cap = { ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal };
+  const when = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null);
+  const pill = (st, onNavy) => {
+    const [fgN, bgN, fg, bg] = PP_TONE[st.tone];
+    return <span style={{ ...body, fontSize: 11.5, fontWeight: 800, whiteSpace: "nowrap", padding: "3px 10px", borderRadius: 999, color: onNavy ? fgN : fg, background: onNavy ? bgN : bg }}>{st.tone === "green" ? "● " : st.tone === "grey" ? "○ " : "! "}{st.label}</span>;
+  };
+  const methodChip = (m) => <span key={m.id} title={m.isActive ? "Switched on" : "Switched off"} style={{ ...body, fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 999, border: `1px solid ${m.isActive ? C.navy : C.line}`, background: m.isActive ? "#E6EEF5" : "#fff", color: m.isActive ? C.navy : C.muted, textDecoration: m.isActive ? "none" : "line-through" }}>{m.nameEn}</span>;
+
   if (loadState === "loading") return <div style={{ ...body, fontSize: 12.5, color: C.muted, textAlign: "center", padding: 32 }}>Loading…</div>;
+  if (loadState === "error") {
+    return (
+      <div style={{ padding: 24 }}>
+        <div role="alert" style={{ ...body, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", background: C.redBg, border: "1px solid #EBC2BD", borderRadius: 14, padding: "14px 16px", boxShadow: `inset 4px 0 0 ${C.red}` }}>
+          <AlertTriangle size={18} color={C.red} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: C.redInk }}>The providers could not be loaded</div>
+            <div style={{ fontSize: 12.5, color: C.redInk, marginTop: 2 }}>{errorMessage}</div>
+          </div>
+          <button type="button" onClick={load} style={{ ...body, height: 36, padding: "0 16px", borderRadius: 9, border: "none", background: C.navy, color: "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Try again</button>
+        </div>
+      </div>
+    );
+  }
 
   if (openProvider) {
-    // patch-financial-redesign: a navy band for the provider, the fields in a card (secret ones with a lock and "currently set"), Save / Clear
+    const st = providerState(openProvider, methods);
+    const changed = openProvider.fields.some((f) => (f.secret ? (formValues[f.key] || "") !== "" : (formValues[f.key] ?? "") !== (f.value || "")));
+    const hasSaved = openProvider.isConfigured || openProvider.unreadable || st.filled > 0;
     return (
       <div>
         <div data-leap-header="" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "18px 24px", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 55%, ${C.navySoft} 130%)` }}>
           <button onClick={() => setOpenProvider(null)} aria-label="Back to Payment Providers" title="Back to Payment Providers" style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={18} color="#fff" /></button>
           <span style={{ width: 48, height: 48, borderRadius: 12, background: C.signal, color: C.onSignal, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 18, fontWeight: 800 }}>{String(openProvider.label || "?").charAt(0).toUpperCase()}</span>
           <div style={{ minWidth: 0 }}>
-            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal }}>Payment providers</div>
+            <div style={cap}>Payment provider</div>
             <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: "#fff" }}>{openProvider.label}</div>
           </div>
-          <span style={{ ...body, marginLeft: "auto", fontSize: 12, fontWeight: 800, color: openProvider.isConfigured ? C.gaugeInk : C.muted, background: openProvider.isConfigured ? C.gaugeBg : "#EEEFF1", borderRadius: 999, padding: "5px 12px" }}>{openProvider.isConfigured ? "● Already configured" : "○ Not yet configured"}</span>
+          <span style={{ marginLeft: "auto" }}>{pill(st, true)}</span>
         </div>
-        <div style={{ padding: 24, maxWidth: 760 }}>
-          <div style={{ ...body, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.muted, marginBottom: 14 }}><Key size={14} color={C.navy} /> Credentials are encrypted before storage and never shown in full once saved.</div>
-          {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{errorMessage}</div>}
-          {openProvider.unreadable && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>The keys saved for {openProvider.label} were locked with another encryption key, so they cannot be opened (they do not work now either). Type every field again and save, or clear them.</div>}      {/* patch-payment-providers-unreadable */}
-          <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
-            <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
-              {openProvider.fields.map((f) => (
-                <label key={f.key} style={{ display: "block" }}>
-                  <span style={{ ...body, display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 800, color: C.ink, marginBottom: 5 }}>
-                    {f.secret && <Key size={12} color={C.amber} />}{f.label}
-                    {f.secret && f.value && <span style={{ ...mono, fontSize: 10.5, fontWeight: 700, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "1px 8px" }}>set: {f.value}</span>}
-                  </span>
-                  <input
-                    type={f.secret ? "password" : "text"}
-                    value={formValues[f.key] ?? ""}
-                    onChange={(e) => setFormValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                    placeholder={f.secret && f.value ? `Currently set (${f.value}) — leave blank to keep it` : ""}
-                    style={{ ...body, ...(f.secret ? mono : {}), width: "100%", boxSizing: "border-box", height: 40, border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "0 12px", fontSize: 13 }}
-                  />
-                </label>
-              ))}
-            </div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "12px 18px", background: C.surfaceHigh, borderTop: `1px solid ${C.line}` }}>
-              {openProvider.isConfigured && (
-                <button onClick={() => setPendingClear({ providerId: openProvider.providerId, label: openProvider.label })} style={{ ...body, height: 40, padding: "0 16px", borderRadius: 10, border: `1px solid ${C.red}`, background: "#fff", color: C.red, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                  Clear credentials
+        <div style={{ padding: 24, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 18, alignItems: "start", maxWidth: 1180 }}>
+          <div style={{ minWidth: 0 }}>
+            {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{errorMessage}</div>}
+            {st.note && <div role="alert" style={{ ...body, fontSize: 12.5, color: st.tone === "amber" ? C.amberInk : C.redInk, background: st.tone === "amber" ? C.amberBg : C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12, boxShadow: `inset 4px 0 0 ${st.tone === "amber" ? C.signal : C.red}` }}>{openProvider.unreadable ? `The keys saved for ${openProvider.label} were locked with another encryption key, so they cannot be opened (they do not work now either). Type every field again and save, or clear them.` : st.note}</div>}
+            <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", overflow: "hidden" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 18px", background: BAND }}>
+                <span style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />
+                <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: "#fff" }}>Keys</span>
+                <span style={{ ...body, marginLeft: "auto", fontSize: 11.5, color: C.onNavyMuted }}>{st.filled} of {openProvider.fields.length} saved</span>
+              </div>
+              <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+                {openProvider.fields.map((f, i) => {
+                  const saved = Boolean(f.value);
+                  const visible = shown[f.key];
+                  return (
+                    <label key={f.key} style={{ display: "block" }}>
+                      <span style={{ ...body, display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 800, color: C.ink, marginBottom: 5 }}>
+                        <span style={{ ...mono, width: 20, height: 20, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 900, background: saved ? C.navy : C.surfaceHigh, color: saved ? C.signal : C.muted, border: saved ? "none" : `1px solid ${C.line}` }}>{saved ? "✓" : i + 1}</span>
+                        <span style={{ minWidth: 0 }}>{f.label}</span>
+                        {f.secret && <span style={{ ...body, display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10.5, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 999, padding: "1px 7px" }}><Key size={10} /> secret</span>}
+                        {f.secret && saved && <span style={{ ...mono, marginLeft: "auto", fontSize: 10.5, fontWeight: 700, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "1px 8px", whiteSpace: "nowrap" }}>saved: {f.value}</span>}
+                      </span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <input
+                          type={f.secret && !visible ? "password" : "text"}
+                          value={formValues[f.key] ?? ""}
+                          onChange={(e) => setFormValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                          placeholder={f.secret && saved ? "Leave empty to keep the saved one" : ""}
+                          autoComplete="off"
+                          style={{ ...body, ...(f.secret ? mono : {}), flex: 1, minWidth: 0, boxSizing: "border-box", height: 40, border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "0 12px", fontSize: 13, boxShadow: `inset 3px 0 0 ${saved ? C.navy : C.line}` }}
+                        />
+                        {f.secret && <button type="button" onClick={(e) => { e.preventDefault(); setShownSecret((x) => ({ ...x, [f.key]: !x[f.key] })); }} aria-label={visible ? `Hide ${f.label}` : `Show ${f.label}`} style={{ ...body, height: 40, padding: "0 12px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", color: C.navy, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{visible ? "Hide" : "Show"}</button>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "12px 18px", background: C.surfaceHigh, borderTop: `1px solid ${C.line}` }}>
+                <span style={{ ...body, fontSize: 12, color: C.muted }}>{changed ? "Not saved yet" : "Nothing changed"}</span>
+                <button disabled={isSaving || !changed} onClick={handleSave} style={{ ...body, marginLeft: "auto", height: 40, padding: "0 26px", borderRadius: 10, border: "none", background: isSaving || !changed ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: isSaving || !changed ? "default" : "pointer" }}>
+                  {isSaving ? "Saving…" : "Save keys"}
                 </button>
-              )}
-              <button disabled={isSaving} onClick={handleSave} style={{ ...body, marginLeft: "auto", height: 40, padding: "0 26px", borderRadius: 10, border: `1px solid ${isSaving ? "#D1D5DB" : C.signalDark}`, background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: isSaving ? "default" : "pointer" }}>
-                {isSaving ? "Saving…" : "Save"}
-              </button>
+              </div>
             </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ background: NAVY, borderRadius: 14, padding: 16, color: "#fff", boxShadow: "0 8px 24px rgba(7,32,47,0.22)" }}>
+              <div style={cap}>Payment methods using it</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {st.usedBy.length ? st.usedBy.map((m) => <span key={m.id} style={{ ...body, fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: m.isActive ? "rgba(255,255,255,0.12)" : "transparent", border: "1px solid rgba(255,255,255,0.2)", color: m.isActive ? "#fff" : C.onNavyMuted, textDecoration: m.isActive ? "none" : "line-through" }}>{m.nameEn}</span>)
+                  : <span style={{ ...body, fontSize: 12.5, color: C.onNavyMuted }}>None yet: choose this provider on a method in Payment Methods.</span>}
+              </div>
+              <div style={{ height: 1, background: "rgba(255,255,255,0.12)", margin: "14px 0" }} />
+              <div style={cap}>Last saved</div>
+              <div style={{ ...body, fontSize: 13, fontWeight: 700, marginTop: 4 }}>{when(openProvider.updatedAt) || "Never"}</div>
+            </div>
+            <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
+              <div style={{ ...body, display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 800, color: C.ink }}><Key size={14} color={C.navy} /> How the keys are kept</div>
+              <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>Locked (encrypted) before they are stored, and never shown in full again: a secret shows only its last 4 characters. Leave a secret empty to keep the saved one.</div>
+            </div>
+            {hasSaved && (
+              <button onClick={() => setPendingClear({ providerId: openProvider.providerId, label: openProvider.label })} style={{ ...body, height: 40, borderRadius: 10, border: `1px solid ${C.red}`, background: "#fff", color: C.red, fontSize: 13, fontWeight: 800, cursor: "pointer" }}>
+                Clear the saved keys
+              </button>
+            )}
           </div>
         </div>
         <ConfirmDialog
@@ -8014,37 +8092,80 @@ function PaymentProvidersBody({ onSessionExpired }) {
     );
   }
 
-  // patch-financial-redesign: how many are set up, then one card per provider
-  const configured = providers.filter((p) => p.isConfigured).length;
+  const rows = providers.map((p) => ({ p, st: providerState(p, methods) }));
+  const count = (k) => rows.filter((r) => k === "all" || r.st.key === k).length;
+  const q = query.trim().toLowerCase();
+  const list = rows.filter((r) => (show === "all" || r.st.key === show) && (!q || r.p.label.toLowerCase().includes(q) || r.st.usedBy.some((m) => String(m.nameEn).toLowerCase().includes(q))))
+    .sort((a, b) => ({ attention: 0, ready: 1, none: 2 }[a.st.key] - { attention: 0, ready: 1, none: 2 }[b.st.key]));
+  const tiles = [["ready", "Ready", "can charge now", "#6FD39A"], ["attention", "Needs attention", "fix before they can charge", "#FF8A7A"], ["none", "Not set up", "no keys saved", "#fff"]];
   return (
-    <div style={{ padding: 24 }}>
-      {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 14 }}>{errorMessage}</div>}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap", padding: "12px 16px", borderRadius: 12, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>      {/* patch-financial-navy */}
-        <div>
-          <div style={{ ...disp, fontSize: 17, fontWeight: 800, color: "#fff" }}>{configured} of {providers.length} providers set up</div>
-          <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 2 }}>Each payment method charges through one of these. Open one to enter or change its keys.</div>
-        </div>
-        <div style={{ marginLeft: "auto", width: 220, height: 8, borderRadius: 4, background: "rgba(255,255,255,0.14)", overflow: "hidden" }}><div style={{ height: "100%", width: `${providers.length ? (configured / providers.length) * 100 : 0}%`, background: C.signal }} /></div>
+    <div style={{ padding: "16px 20px 24px" }}>
+      <div data-testid="providers-kpis" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+        {tiles.map(([id, label, note, color]) => (
+          <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(show === id ? "all" : id)}
+            style={{ ...body, textAlign: "left", cursor: "pointer", border: "none", borderRadius: 12, padding: "10px 14px", color: "#fff", background: NAVY, boxShadow: show === id ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+            <div style={cap}>{label}</div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
+              <span style={{ ...mono, fontSize: 22, fontWeight: 700, color: count(id) && id !== "none" ? color : "#fff" }}>{count(id)}</span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted }}>{note}</span>
+            </div>
+          </button>
+        ))}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
-        {providers.map((p) => (
-          <div key={p.providerId} data-testid="provider-card" onClick={() => handleOpenProvider(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") handleOpenProvider(p); }}
-            style={{ background: p.isConfigured ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", border: `1px solid ${p.isConfigured ? C.navyDeep : C.line}`, borderRadius: 14, boxShadow: p.isConfigured ? "0 6px 16px rgba(7,32,47,0.18)" : "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px" }}>
-              <span style={{ width: 44, height: 44, borderRadius: 12, background: p.isConfigured ? "#fff" : C.surfaceHigh, color: p.isConfigured ? C.navy : C.muted, border: p.isConfigured ? "none" : `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 17, fontWeight: 800, flexShrink: 0 }}>{String(p.label || "?").charAt(0).toUpperCase()}</span>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: p.isConfigured ? "#fff" : C.ink }}>{p.label}</div>
-                <div style={{ ...body, fontSize: 11.5, color: p.isConfigured ? C.onNavyMuted : C.muted }}>{(p.fields || []).length} {(p.fields || []).length === 1 ? "field" : "fields"} · {(p.fields || []).filter((f) => f.secret).length} secret</div>
+      <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 12, background: BAND, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div role="group" aria-label="Which providers" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {[["all", "All"], ["attention", "Needs attention"], ["ready", "Ready"], ["none", "Not set up"]].map(([id, label]) => {
+            const active = show === id; const red = id === "attention" && count("attention") > 0 && !active;
+            return (
+              <button key={id} type="button" aria-pressed={active} onClick={() => setShow(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap", background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{count(id)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Search a provider or method…" aria-label="Search providers"
+          style={{ ...body, marginLeft: "auto", height: 32, width: 240, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, outline: "none" }} />
+      </div>
+      <div style={{ ...body, fontSize: 12, color: C.muted, margin: "10px 2px 0" }}>Each payment method charges through one of these providers. Open one to enter or change its keys.</div>
+      {list.length === 0 && <div style={{ ...body, marginTop: 14, padding: 28, textAlign: "center", fontSize: 13, color: C.muted, background: "#fff", border: `1px dashed ${C.lineStrong}`, borderRadius: 14 }}>No provider in this list.</div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14, marginTop: 14 }}>
+        {list.map(({ p, st }) => {
+          const edge = st.tone === "red" ? C.red : st.tone === "amber" ? C.signal : st.tone === "green" ? "#1E9D6B" : C.line;
+          return (
+            <div key={p.providerId} data-testid="provider-card" onClick={() => handleOpenProvider(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") handleOpenProvider(p); }}
+              style={{ background: "#fff", border: `1px solid ${st.key === "attention" ? edge : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05), 0 6px 16px rgba(11,49,70,0.06)", cursor: "pointer", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", background: BAND, boxShadow: `inset 0 -3px 0 ${edge}` }}>
+                <span style={{ width: 40, height: 40, borderRadius: 11, background: st.key === "ready" ? C.signal : "rgba(255,255,255,0.1)", color: st.key === "ready" ? C.onSignal : "#fff", border: st.key === "ready" ? "none" : "1px solid rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontSize: 16, fontWeight: 800, flexShrink: 0 }}>{String(p.label || "?").charAt(0).toUpperCase()}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ ...body, fontSize: 14, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.label}</div>
+                  <div style={{ marginTop: 3 }}>{pill(st, true)}</div>
+                </div>
+              </div>
+              <div style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {(p.fields || []).map((f) => (
+                    <div key={f.key} style={{ ...body, display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: f.value ? C.ink : C.muted }}>
+                      <span style={{ width: 16, height: 16, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9.5, fontWeight: 900, background: f.value ? C.navy : "transparent", color: C.signal, border: f.value ? "none" : `1px solid ${C.lineStrong}` }}>{f.value ? "✓" : ""}</span>
+                      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{f.label.split(":")[0].split(" (")[0]}</span>
+                      {f.secret && <Key size={11} color={C.amber} />}
+                    </div>
+                  ))}
+                </div>
+                {st.note && st.tone !== "grey" && <div style={{ ...body, fontSize: 11.5, fontWeight: 600, color: st.tone === "amber" ? C.amberInk : C.redInk, background: st.tone === "amber" ? C.amberBg : C.redBg, borderRadius: 8, padding: "6px 9px" }}>{st.note}</div>}
+                <div>
+                  <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted, marginBottom: 5 }}>Used by</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>{st.usedBy.length ? st.usedBy.map(methodChip) : <span style={{ ...body, fontSize: 12, color: C.muted }}>No payment method yet</span>}</div>
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 14px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
+                <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{p.updatedAt ? `Saved ${when(p.updatedAt)}` : "Never saved"}</span>
+                <span style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 800, color: C.navy }}>{st.key === "ready" ? "Edit keys" : st.key === "attention" ? "Fix it" : "Set up"} <ChevronRight size={14} color={C.navy} /></span>
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: p.isConfigured ? "1px solid rgba(255,255,255,0.1)" : `1px solid ${C.line}`, background: p.isConfigured ? "rgba(0,0,0,0.14)" : C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-              <span style={{ ...body, fontSize: 11.5, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: p.unreadable ? C.redBg : p.isConfigured ? C.gaugeBg : "#EEEFF1", color: p.unreadable ? C.redInk : p.isConfigured ? C.gaugeInk : C.muted }}>
-                {p.unreadable ? "Saved keys can't be opened: enter them again" : p.isConfigured ? "Configured" : "Not configured"}
-              </span>
-              <span style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 800, color: p.isConfigured ? C.signal : C.torque }}>{p.isConfigured ? "Edit keys" : "Set up"} <ChevronRight size={14} color={p.isConfigured ? C.signal : C.torque} /></span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
