@@ -43,7 +43,11 @@ function pick(entry, l) {
   if (Array.isArray(own)) return own.map((x, i) => ov(l, entry.en[i]) ?? x);
   return Object.fromEntries(Object.keys(own).map((k) => [k, ov(l, entry.en[k]) ?? own[k]]));
 }
-const firstLang = (lang) => (SUPPLIER_LANGS.includes(lang) ? lang : 'en');
+// patch-supplier-languages: a language switched off in the admin is written in English (the supplier's choice is kept for later)
+function langOn(lang) {
+  try { return require('../supplierTexts/store').isLangEnabled(lang); } catch { return true; }
+}
+const firstLang = (lang) => (SUPPLIER_LANGS.includes(lang) && langOn(lang) ? lang : 'en');
 const fill = (tpl, v) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (v[k] === undefined || v[k] === null ? '' : String(v[k])));
 
 const LABEL = {
@@ -53,6 +57,7 @@ const LABEL = {
 
 // One email from per-language parts: build(lang) -> { heading, bodyHtml, text, ctaUrl?, ctaLabel? }
 function compose(lang, build, subjectOf) {
+  lang = firstLang(lang);
   const langs = lang === 'en' || !SUPPLIER_LANGS.includes(lang) ? ['en'] : [lang, 'en'];
   const parts = langs.map((l) => ({ l, ...build(l) }));
   const divider = `<tr><td style="padding: 8px 32px;"><div style="border-top: 1px solid #E4E6EA;"></div></td></tr>`;

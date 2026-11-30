@@ -11621,6 +11621,81 @@ function SupplierTextsSection({ onSessionExpired }) {
   );
 }
 
+// patch-supplier-languages: Settings > Supplier portal > Languages. Which languages suppliers can choose (English always on). A language switched
+// off disappears from the pickers; its suppliers see English and get English emails; their choice is kept for when it is switched on again.
+function SupplierLanguagesSection({ onSessionExpired }) {
+  const [data, setData] = useState(null);
+  const [on, setOn] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setMsg({ bad: true, text: e.message }); };
+  const load = () => adminApi("GET", "/supplier-texts/admin/languages").then((d) => { setData(d); setOn(new Set(d.languages.filter((l) => l.enabled).map((l) => l.code))); }).catch(fail);
+  useEffect(() => { load(); }, []);
+  if (!data || !on) return <Card title="Supplier portal languages"><div style={{ ...body, padding: 18, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div></Card>;
+  const changed = data.languages.filter((l) => l.enabled !== on.has(l.code));
+  const save = async () => {
+    const off = changed.filter((l) => !on.has(l.code)); const onNow = changed.filter((l) => on.has(l.code));
+    const lines = [onNow.length ? `Switch on: ${onNow.map((l) => l.name).join(", ")}` : "", off.length ? `Switch off: ${off.map((l) => `${l.name}${l.suppliers ? ` (${l.suppliers} supplier${l.suppliers === 1 ? "" : "s"} will see English)` : ""}`).join(", ")}` : ""].filter(Boolean);
+    if (!window.confirm(`${lines.join("\n")}\n\nSave?`)) return;
+    setSaving(true); setMsg(null);
+    try { await adminApi("PUT", "/supplier-texts/admin/languages", { languages: [...on] }); setMsg({ text: "Saved. Suppliers see the change the next time a page opens." }); await load(); }
+    catch (e) { fail(e); } finally { setSaving(false); }
+  };
+  const sw = (l) => {
+    const active = on.has(l.code);
+    return (
+      <button type="button" role="switch" aria-checked={active} aria-label={`${l.name} on or off`} disabled={l.locked}
+        onClick={() => setOn((s) => { const n = new Set(s); if (n.has(l.code)) n.delete(l.code); else n.add(l.code); return n; })}
+        style={{ width: 46, height: 26, borderRadius: 999, border: "none", padding: 0, position: "relative", flexShrink: 0, cursor: l.locked ? "default" : "pointer", background: l.locked ? "#9FB4C3" : active ? "#1E7A43" : "#C3CAD3" }}>
+        <span style={{ position: "absolute", top: 3, left: active ? 23 : 3, width: 20, height: 20, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)", transition: "left 120ms" }} />
+      </button>
+    );
+  };
+  const pill = (text, bg, color) => <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: bg, color, whiteSpace: "nowrap" }}>{text}</span>;
+  const small = { ...body, fontSize: 11.5, color: C.muted };
+  return (
+    <div data-testid="supplier-languages" style={{ width: "100%" }}>
+      <Card title="Supplier portal languages">
+        <div style={{ ...body, padding: "12px 18px 4px", fontSize: 12.5, color: C.muted }}>The languages suppliers can choose on the sign-in page and in the portal. A hidden language is not deleted: its texts and your corrections stay, ready for later.</div>
+        {data.languages.map((l) => {
+          const active = on.has(l.code);
+          const pct = l.checked == null ? null : Math.round((l.checked / Math.max(1, data.total)) * 100);
+          const warn = !active && l.countries.length ? `${l.name} is off, but ${l.countries.join(", ")} ${l.countries.length === 1 ? "is" : "are"} open: ${l.suppliers ? `${l.suppliers} supplier${l.suppliers === 1 ? "" : "s"} will see English` : "new suppliers from there will see English"}.`
+            : active && !l.locked && l.code !== "zh" && !l.countries.length ? `${l.name} is on, but no country that speaks it is open for sign-up yet.` : null;
+          return (
+            <div key={l.code} style={{ borderTop: `1px solid ${C.line}` }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(190px, 1.3fr) 90px minmax(200px, 2fr) minmax(150px, 1.3fr) 110px", gap: 14, alignItems: "center", padding: "14px 18px" }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>{sw(l)}<div><div lang={l.code} style={{ ...body, fontWeight: 900, fontSize: 15, color: C.navy || C.ink }}>{l.native}</div><div style={small}>{l.name}{l.locked ? " · always on" : ""}</div></div></div>
+                <div>{active ? pill("● Shown", C.gaugeBg, C.gauge) : pill("○ Hidden", "#EEF1F4", C.muted)}</div>
+                <div style={{ ...body, fontSize: 12.5 }}>
+                  {pct == null ? <span style={small}>{l.code === "en" ? "The original texts (the fallback for anything not translated)" : "Written with the portal (Chinese and English are the originals)"}</span> : (<>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span style={{ width: 130, height: 7, borderRadius: 999, background: "#EEF1F4", overflow: "hidden", display: "inline-block" }}><span style={{ display: "block", height: "100%", width: `${pct}%`, background: "#1E7A43" }} /></span>
+                      <b>{l.checked} of {data.total}</b> <span style={small}>checked by a person</span>
+                    </div>
+                    <div style={{ ...small, marginTop: 3 }}>Check them in Settings → Supplier portal texts</div>
+                  </>)}
+                </div>
+                <div style={{ ...body, fontSize: 12.5 }}><div style={small}>Open countries using it</div><b>{l.countries.length ? l.countries.join(", ") : "—"}</b></div>
+                <div style={{ ...body, fontSize: 12.5 }}><div style={small}>Suppliers using it</div><b>{l.suppliers}</b></div>
+              </div>
+              {warn && <div style={{ ...body, margin: "0 18px 12px", background: C.amberBg || "#FDF3DC", borderLeft: `4px solid ${C.signal}`, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.amberInk || C.amber }}>{warn}</div>}
+            </div>
+          );
+        })}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", borderTop: `1px solid ${C.line}` }}>
+          {changed.length > 0 && <span style={{ ...body, fontSize: 12.5, color: C.muted }}><b style={{ color: C.ink }}>{changed.length} {changed.length === 1 ? "change" : "changes"}</b> not saved</span>}
+          {msg && <span style={{ ...body, fontSize: 12.5, fontWeight: 600, color: msg.bad ? C.red : C.gauge }}>{msg.text}</span>}
+          <button type="button" disabled={!changed.length || saving} onClick={save} style={{ ...body, marginLeft: "auto", height: 38, padding: "0 18px", borderRadius: 10, border: "none", background: changed.length ? C.signal : C.line, color: C.onSignal || C.ink, fontWeight: 800, fontSize: 13, cursor: changed.length && !saving ? "pointer" : "default" }}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+      </Card>
+      <div style={{ ...body, fontSize: 12.5, color: C.muted, lineHeight: 1.7, marginTop: 12 }}>
+        <b style={{ color: C.ink }}>Switching a language off:</b> it disappears from the language picker; suppliers using it see English, and their emails are in English. Their choice is remembered: switch it on again and they are back in their language.
+      </div>
+    </div>
+  );
+}
+
 const SETTINGS_TABS = [
   { id: "team", label: "Team", render: (p) => <TeamPermissionsSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
   { id: "audit", label: "Audit log", render: (p) => <AuditLogSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
@@ -11636,6 +11711,7 @@ const SETTINGS_TABS = [
   { id: "footerText", label: "Footer text", render: (p) => <FooterTextSection onSessionExpired={p.onSessionExpired} /> },
   { id: "socialLinks", label: "Social links", render: (p) => <SocialLinksSection onSessionExpired={p.onSessionExpired} /> },
   { id: "legalPages", label: "Legal pages", render: (p) => <LegalPagesSection onSessionExpired={p.onSessionExpired} /> },
+  { id: "supplierLanguages", label: "Languages", render: (p) => <SupplierLanguagesSection onSessionExpired={p.onSessionExpired} /> },      // patch-supplier-languages
   { id: "supplierTexts", label: "Supplier portal texts", render: (p) => <SupplierTextsSection onSessionExpired={p.onSessionExpired} /> },      // patch-supplier-texts
   { id: "emailTest", label: "Email test", render: () => <EmailTestSection /> },
 ];
@@ -11646,7 +11722,7 @@ const SETTINGS_GROUPS = [
   ["People & safety", ["team", "audit"]],
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
   ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
-  ["Supplier portal", ["supplierTexts"]],
+  ["Supplier portal", ["supplierLanguages", "supplierTexts"]],
   ["Documents & checks", ["receiptFooter", "emailTest"]],
 ];
 const SETTINGS_META = {
@@ -11664,6 +11740,7 @@ const SETTINGS_META = {
   footerText: [Layers, "The text at the bottom of the website"],
   socialLinks: [Globe, "Leap's social media links"],
   legalPages: [CheckCircle2, "Terms, privacy and the other legal pages"],
+  supplierLanguages: [Globe, "The languages suppliers can choose in the supplier portal: switch each on or off"],
   supplierTexts: [Globe, "The supplier portal and supplier emails in Turkish and Arabic: correct a word or tick it as checked"],
   emailTest: [Send, "Send a test email to check that sending works"],
 };

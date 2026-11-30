@@ -50,7 +50,7 @@ import { partShippingOf, partShippingPartial, findPartByName } from "./partShipp
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
-import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides } from "./i18n";
+import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides, setEnabledLangs, chosenLang } from "./i18n";
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
@@ -4515,6 +4515,18 @@ export default function LeapSupplierPortalApp() {
   // patch-supplier-currency: the supplier's currency (CNY, SAR or TRY): every amount and price label follows it
   const moneyCode = (authState.profile && authState.profile.currencyCode) || "CNY";
   setMoneyCurrency(moneyCode);
+  // patch-supplier-languages: the languages Leap has switched on; a supplier whose language is off sees English (their choice is kept)
+  const [, setLangsVersion] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetch(`${API_BASE_URL}/supplier-texts/languages`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!live || !d || !Array.isArray(d.languages)) return;
+      setEnabledLangs(d.languages);
+      setLangsVersion((v) => v + 1);
+      setLangState((cur) => (ENABLED_LANGS.includes(cur) ? cur : "en"));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   // patch-supplier-texts: Leap's corrections to the Turkish / Arabic texts (admin > Settings > Supplier portal texts), checked again every 5 minutes
   const [textsVersion, setTextsVersion] = useState(0);
   useEffect(() => {
@@ -4552,7 +4564,8 @@ export default function LeapSupplierPortalApp() {
   const loadProfile = (token, user) => {
     fetchMySupplierProfile(token)
       .then((profile) => {
-        if (!savedLang()) { const l = (profile && ENABLED_LANGS.includes(profile.portalLanguage) && profile.portalLanguage) || langForCountry(profile && profile.country); if (l) setLangState(l); }
+        if (!savedLang() && chosenLang()) setLangState("en");      // patch-supplier-languages: the language they chose is switched off: English
+        else if (!savedLang()) { const l0 = (profile && ENABLED_LANGS.includes(profile.portalLanguage) && profile.portalLanguage) || langForCountry(profile && profile.country); const l = l0 && ENABLED_LANGS.includes(l0) ? l0 : (l0 ? "en" : null); if (l) setLangState(l); }      // patch-supplier-languages: a language switched off -> English
         else if (profile && profile.portalLanguage !== savedLang()) saveMyLanguage(token, savedLang()).catch(() => {});      // the server learns the language chosen here
         setAuthState({ status: "loggedIn", user, profile });
       })

@@ -14,6 +14,45 @@ const store = require('./store');
 const router = express.Router();
 class TextError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
+// patch-supplier-languages: which languages suppliers can choose. GET /languages (public, the portal's language pickers);
+// admin: GET /admin/languages (with suppliers, checked texts and open countries per language), PUT /admin/languages { languages: [...] }
+router.get('/languages', async (req, res, next) => {
+  try { res.set('Cache-Control', 'public, max-age=60'); res.json({ languages: await store.enabledLanguages() }); } catch (err) { next(err); }
+});
+const LANG_NAMES = { zh: ['中文', 'Chinese'], en: ['English', 'English'], tr: ['Türkçe', 'Turkish'], ar: ['العربية', 'Arabic'] };
+router.get('/admin/languages', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const enabled = await store.enabledLanguages();
+    const map = await store.overrides();
+    const total = store.defaults().list.length;
+    const { rows: users } = await db.query('SELECT portal_language, country, COUNT(*)::int AS n FROM suppliers GROUP BY portal_language, country');
+    const { langForCountry } = require('../email/supplierEmails');
+    const usersOf = {};
+    for (const r of users) { const l = store.ALL_LANGS.includes(r.portal_language) ? r.portal_language : langForCountry(r.country); usersOf[l] = (usersOf[l] || 0) + r.n; }
+    let open = [];
+    try { open = (await db.query('SELECT country FROM supplier_signup_countries ORDER BY country')).rows.map((r) => r.country); } catch { open = []; }
+    res.json({
+      total,
+      languages: store.ALL_LANGS.map((code) => ({
+        code, native: LANG_NAMES[code][0], name: LANG_NAMES[code][1], enabled: enabled.includes(code), locked: code === 'en',
+        suppliers: usersOf[code] || 0,
+        checked: store.LANGS.includes(code) ? [...map[code].values()].filter((r) => r.checked).length : null,
+        countries: open.filter((c) => langForCountry(c) === code),
+      })),
+    });
+  } catch (err) { next(err); }
+});
+router.put('/admin/languages', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const list = (req.body || {}).languages;
+    if (!Array.isArray(list) || list.some((l) => !store.ALL_LANGS.includes(l))) return res.status(400).json({ error: `languages must be a list of: ${store.ALL_LANGS.join(', ')}` });
+    const before = await store.enabledLanguages();
+    const languages = await store.setEnabledLanguages(list);
+    await logAdminAction(req, 'supplier_portal_languages', 'platform_setting', 'supplier_portal_languages', { before, after: languages });
+    res.json({ languages });
+  } catch (err) { next(err); }
+});
+
 router.get('/admin/all', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const map = await store.overrides();

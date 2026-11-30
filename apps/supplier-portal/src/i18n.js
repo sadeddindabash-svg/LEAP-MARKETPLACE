@@ -13,6 +13,22 @@ export const LANGS = ["zh", "en", "tr", "ar"];
 export const ENABLED_LANGS = ["zh", "en", "tr", "ar"];      // the languages a supplier can choose
 export const LANG_SHORT = { zh: "中文", en: "EN", tr: "TR", ar: "ع" };
 const LANG_KEY = "leap_supplier_lang";
+// patch-supplier-languages: Leap switches languages on and off in the admin (Settings > Supplier portal > Languages). English is always on.
+// The list is kept on this computer so the page starts with it; the portal asks the server again when it opens.
+const LANGS_KEY = "leap_supplier_langs";
+function applyEnabled(list) {
+  const next = LANGS.filter((l) => l === "en" || (Array.isArray(list) && list.includes(l)));
+  ENABLED_LANGS.splice(0, ENABLED_LANGS.length, ...next);      // the same array everywhere (pickers, menus)
+  return next;
+}
+try { const kept = JSON.parse(localStorage.getItem(LANGS_KEY) || "null"); if (Array.isArray(kept)) applyEnabled(kept); } catch { /* storage blocked */ }
+/** The language this computer chose, even if it is switched off now (null: never chosen). */
+export function chosenLang() { try { const l = localStorage.getItem(LANG_KEY); return LANGS.includes(l) ? l : null; } catch { return null; } }
+export function setEnabledLangs(list) {
+  const next = applyEnabled(list);
+  try { localStorage.setItem(LANGS_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
+  return next;
+}
 // The language to start in: the one the supplier chose before on this computer, else the browser's, else Chinese.
 export function savedLang() {
   try { const l = localStorage.getItem(LANG_KEY); if (ENABLED_LANGS.includes(l)) return l; } catch { /* storage blocked */ }
@@ -22,8 +38,9 @@ export function startLang() {
   try { const q = new URLSearchParams(window.location.search).get("lang"); if (ENABLED_LANGS.includes(q)) return q; } catch { /* no address */ }      // patch-supplier-emails: ?lang= from an email link
   const saved = savedLang();
   if (saved) return saved;
+  try { const raw = localStorage.getItem(LANG_KEY); if (LANGS.includes(raw)) return "en"; } catch { /* storage blocked */ }      // their language is switched off: English (their choice is kept)
   try { const b = String(navigator.language || "").slice(0, 2).toLowerCase(); if (ENABLED_LANGS.includes(b) && b !== "en") return b; } catch { /* no browser info */ }
-  return "zh";
+  return ENABLED_LANGS.includes("zh") ? "zh" : "en";
 }
 // The label of the language-switch button on the sign-in pages: the language it switches to.
 export function nextLangLabel(lang) { const n = ENABLED_LANGS[(ENABLED_LANGS.indexOf(lang) + 1) % ENABLED_LANGS.length]; return LANG_NAMES[n]; }
