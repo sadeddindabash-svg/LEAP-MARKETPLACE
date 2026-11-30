@@ -1501,6 +1501,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
     if (f === "all") return true;
     if (f === "ended") return Boolean(o.progress && o.progress.ended);      // finished through a hub-found fault (patch-orders-fault-done)
     if (f === "assign") return needsAssign(o);
+    if (f === "waiting") return Number(o.answerWaiting || 0) > 0;      // patch-orders-navy: the "Waiting for supplier" card
     if (o.hubStatus == null) return false;
     if (f === "to_ship") return TO_SHIP_HUB_STATUSES.includes(o.hubStatus);
     if (f === "shipped") return o.hubStatus === "shipped_to_buyer";
@@ -1519,9 +1520,49 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
   return (
     <div>
       <TopBar title="Orders" subtitle={loadState === "ready" ? `${orders.length} orders across all suppliers` : "Loading…"} />
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <FilterButtons label="Filter orders" activeId={filter} onSelect={setFilter}
-          items={filters.map(([id, label]) => ({ id, label, count: countOf(id), alert: redCount(id), tone: id === "dispute" ? "amber" : id === "delivered" ? "green" : id === "shipped" ? "blue" : "ink", countTestId: `orders-count-${id}` }))} />
+      {/* patch-orders-navy (mockup A): navy number cards (each opens its list), then the filters on a navy bar with Export */}
+      {(() => {
+        const soon = Date.now() + 3600 * 1000;
+        const dueSoon = orders.filter((x) => Number(x.answerWaiting || 0) > 0 && x.answerDueAt && new Date(x.answerDueAt).getTime() < soon).length;
+        const kpis = [
+          { id: "assign", label: "Need assign", value: countOf("assign"), note: countOf("assign") ? "choose a hub now" : "nothing to assign", hot: countOf("assign") > 0 },
+          { id: "waiting", label: "Waiting for supplier", value: countOf("waiting"), note: dueSoon ? `${dueSoon} answer${dueSoon === 1 ? "" : "s"} due < 1 h` : "to accept or refuse", hot: dueSoon > 0 },
+          { id: "to_ship", label: "At hubs", value: countOf("to_ship"), note: "in inspection or packed" },
+          { id: "shipped", label: "On the way", value: countOf("shipped"), note: "shipped to buyers" },
+          { id: "dispute", label: "Disputes", value: countOf("dispute"), note: "problem found at hub", hot: countOf("dispute") > 0 },
+          { id: "cancelled", label: "Refunds to mark", value: refundWaiting, note: "cancelled, not refunded", hot: refundWaiting > 0 },
+        ];
+        return loadState === "ready" && (
+          <div data-testid="orders-kpis" style={{ padding: "12px 20px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+            {kpis.map((k) => (
+              <button key={k.id} type="button" aria-pressed={filter === k.id} onClick={() => setFilter(k.id)} data-testid={`orders-kpi-${k.id}`}
+                style={{ ...body, textAlign: "left", minWidth: 0, cursor: "pointer", border: "none", borderRadius: 12, padding: "9px 12px", color: "#fff",
+                  background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, boxShadow: filter === k.id ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : "0 6px 16px rgba(7,32,47,.18)" }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.label}</div>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2, minWidth: 0 }}>
+                  <span style={{ ...mono, fontSize: 20, fontWeight: 700, color: k.hot ? "#FF8A7A" : "#fff" }}>{Number(k.value || 0).toLocaleString()}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.note}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+      <div style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div role="group" aria-label="Filter orders" style={{ display: "flex", flexWrap: "wrap", gap: 4, minWidth: 0 }}>
+          {filters.map(([id, label]) => {
+            const active = filter === id; const n = countOf(id); const red = redCount(id);
+            return (
+              <button key={id} type="button" aria-pressed={active} title={n != null ? `${label}: ${n}` : undefined} onClick={() => setFilter(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                {n != null && <span aria-hidden="true" data-testid={`orders-count-${id}`} style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px",
+                  background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
         <button
           data-testid="orders-export"
           disabled={filtered.length === 0 || Boolean(exporting)}
@@ -1536,12 +1577,12 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               setExporting(null);
             }
           }}
-          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), ...(filter === "rules" || filter === "cancelled" || filter === "photos" ? { display: "none" } : {}) }}
+          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), height: 32, flexShrink: 0, background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", ...(filter === "rules" || filter === "cancelled" || filter === "photos" ? { display: "none" } : {}) }}
         >
           <Download size={13} /> {exporting ? `Exporting… ${exporting.done}/${exporting.total}` : "Export"}
         </button>
       </div>
-      <div style={{ padding: 24 }}>
+      <div style={{ padding: "12px 20px 20px" }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading orders…</div></Card>}
         {filter === "rules" && <NoAnswerRulesCard onSessionExpired={onSessionExpired} />}
         {filter === "photos" && <PhotoCheckSection onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} onChanged={reloadPhotoCount} />}
@@ -1579,15 +1620,16 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               </span>
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: preview ? "minmax(0, 1fr) 340px" : "minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
-          <Card style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <div style={{ display: "grid", gridTemplateColumns: preview ? "minmax(0, 1fr) 300px" : "minmax(0, 1fr)", gap: 12, alignItems: "start" }}>
+          <Card style={{ minWidth: 0 }}>
+            <table data-testid="orders-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+              <colgroup><col style={{ width: 40 }} /><col style={{ width: 104 }} /><col /><col style={{ width: 100 }} /><col style={{ width: "21%" }} /><col style={{ width: 134 }} /><col style={{ width: 110 }} /><col style={{ width: 32 }} /></colgroup>
               <thead>
-                <tr><Th><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></Th><Th>Order</Th><Th>Supplier</Th><Th>Buyer · delivers to</Th><Th align="right">Total</Th><Th>Placed</Th><Th>Delivery status</Th><Th>Assign status</Th><Th>Hub status</Th><Th>Supplier answer</Th><Th></Th></tr>
+                <tr><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Order</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier → buyer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "right", padding: "8px 10px", whiteSpace: "nowrap" }}>Total</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Progress</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Hub</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier answer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}></th></tr>
               </thead>
               <tbody>
                 {filtered.length === 0 && (
-                  <tr><td colSpan={11} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>No orders match this filter.</td></tr>
+                  <tr><td colSpan={8} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>No orders match this filter.</td></tr>
                 )}
                 {filtered.map(o => {
                   const hubMeta = getHubStatusMeta(o.hubStatus);
@@ -1599,31 +1641,34 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                   return (
                     <tr key={o.id} onClick={() => setPreviewId((cur) => (cur === o.id ? null : o.id))} onDoubleClick={() => onOpenOrder(o.id)} aria-selected={previewId === o.id || picked.has(o.id)}
                       style={{ cursor: "pointer", background: previewId === o.id ? C.goldTint : picked.has(o.id) ? "#FEF8E7" : undefined }}>
-                      <Td style={{ width: 36 }}><input type="checkbox" aria-label={`Select ${o.id}`} checked={picked.has(o.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(o.id)} /></Td>
-                      <Td><button type="button" title="Open the order" onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}><PlateChip small>{o.id}</PlateChip></button></Td>
-                      <Td><SupplierFlags list={o.supplierFlags} /></Td>      {/* patch-orders-supplier-first */}
-                      <Td><BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : (o.userId || "—"))}</BuyerWithFlag></Td>
-                      <Td align="right" style={{ fontWeight: 700 }}>${Number(o.total).toFixed(2)} {o.currencyCode}</Td>
-                      <Td style={{ color: C.muted }}>{ddmmyy}</Td>
+                      <Td style={{ padding: "8px 4px 8px 12px", textOverflow: "clip" }}><input type="checkbox" aria-label={`Select ${o.id}`} checked={picked.has(o.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(o.id)} /></Td>
+                      <Td><button type="button" title="Open the order" onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}><PlateChip small>{o.id}</PlateChip></button>
+                        <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3 }}>{ddmmyy}</div></Td>
+                      <Td style={{ minWidth: 0 }}>
+                        <div style={{ ...body, fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><SupplierFlags list={o.supplierFlags} /></div>
+                        <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>→ <BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : (o.userId || "—"))}{o.delivery?.city ? ` · ${o.delivery.city}` : ""}</BuyerWithFlag></div>
+                      </Td>
+                      <Td align="right" style={{ ...mono, fontWeight: 700, whiteSpace: "nowrap" }}>{Number(o.total).toFixed(2)}<div style={{ ...body, fontSize: 10.5, color: C.muted, fontWeight: 600 }}>{o.currencyCode}</div></Td>
                       <Td>
                         {pr.cancelled ? <Badge label="Cancelled" color={C.muted} bg="#EEEFF1" /> : (
-                          <div data-testid={`delivery-bar-${o.id}`} title={pr.label} style={{ minWidth: 150 }}>
-                            <div style={{ ...body, display: "flex", justifyContent: "space-between", fontSize: 11, color: C.muted, marginBottom: 3 }}><span>{pr.label}</span><b style={{ color: barColor }}>{pr.percent}%</b></div>
+                          <div data-testid={`delivery-bar-${o.id}`} title={pr.label} style={{ minWidth: 0 }}>
+                            <div style={{ ...body, display: "flex", justifyContent: "space-between", gap: 6, fontSize: 11, color: C.muted, marginBottom: 3 }}><span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{pr.label}</span><b style={{ color: barColor }}>{pr.percent}%</b></div>
                             <div style={{ height: 7, borderRadius: 4, background: "#EEF0F3", overflow: "hidden" }}><div style={{ height: "100%", width: `${pr.percent}%`, background: barColor, borderRadius: 4 }} /></div>
                           </div>
                         )}
                       </Td>
                       <Td>
-                        {asg.of === 0 ? <span style={{ color: C.muted }}>—</span> : (
-                          <span style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: asg.done >= asg.of ? C.gauge : C.red, whiteSpace: "nowrap" }}>
-                            <span style={{ width: 9, height: 9, borderRadius: "50%", background: asg.done >= asg.of ? C.gauge : C.red }} />
-                            {asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done} of ${asg.of})` : "Not assigned"}
-                          </span>
+                        {o.hubStatus ? <Badge label={hubMeta.label} color={hubMeta.color} bg={hubMeta.bg} /> : null}
+                        {asg.of > 0 && (
+                          <div style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: asg.done >= asg.of ? C.gauge : C.red, whiteSpace: "nowrap", marginTop: o.hubStatus ? 3 : 0 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: "50%", background: asg.done >= asg.of ? C.gauge : C.red, flexShrink: 0 }} />
+                            {asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done}/${asg.of})` : "Not assigned"}
+                          </div>
                         )}
+                        {!o.hubStatus && asg.of === 0 && <span style={{ color: C.muted }}>—</span>}
                       </Td>
-                      <Td><Badge label={hubMeta.label} color={hubMeta.color} bg={hubMeta.bg} /></Td>
                       <Td><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`admin-answer-chip-${o.id}`} /></Td>
-                      <Td align="right"><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
+                      <Td align="right" style={{ padding: "8px 8px 8px 0", textOverflow: "clip" }}><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
                     </tr>
                   );
                 })}
@@ -1649,9 +1694,10 @@ function OrderPreviewPanel({ order: o, onOpen, onClose }) {
   const lbl = { ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted };
   const fact = (label, value) => <div><div style={lbl}>{label}</div><div style={{ ...body, fontSize: 13, color: C.ink, marginTop: 4 }}>{value}</div></div>;
   return (
-    <aside aria-label={`Order ${o.id}`} data-testid="order-preview" style={{ position: "sticky", top: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: SHADOW.card, padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
+    <aside aria-label={`Order ${o.id}`} data-testid="order-preview" style={{ position: "sticky", top: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: SHADOW.card, padding: 16, display: "flex", flexDirection: "column", gap: 12, overflow: "hidden", minWidth: 0 }}>
+      <div style={{ margin: "-16px -16px 0", padding: 16, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#fff", display: "flex", flexDirection: "column", gap: 10 }}>      {/* patch-orders-navy: the panel's top is navy */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-        <div><div style={lbl}>Order</div><div style={{ ...mono, fontSize: 20, fontWeight: 700, color: C.ink, marginTop: 4 }}>{o.id}</div></div>
+        <div><div style={{ ...lbl, color: C.signal }}>Order</div><div style={{ ...mono, fontSize: 19, fontWeight: 700, color: "#fff", marginTop: 2 }}>{o.id}</div></div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {pr.cancelled ? <Badge label="Cancelled" color={C.muted} bg="#EEEFF1" /> : o.hubStatus ? <Badge label={hubMeta.label} color={hubMeta.color} bg={hubMeta.bg} /> : null}
           <button type="button" aria-label="Close the preview" onClick={onClose} style={{ width: 30, height: 30, borderRadius: 8, border: `1px solid ${C.line}`, background: C.card, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><X size={14} /></button>
@@ -1659,10 +1705,11 @@ function OrderPreviewPanel({ order: o, onOpen, onClose }) {
       </div>
       {!pr.cancelled && (
         <div>
-          <div style={{ ...body, display: "flex", justifyContent: "space-between", fontSize: 12.5, color: C.ink, marginBottom: 6 }}><b>{pr.label}</b><span style={{ ...mono, fontWeight: 700, color: barColor }}>{pr.percent}%</span></div>
-          <div style={{ height: 8, borderRadius: 999, background: C.surfaceHigh, border: `1px solid ${C.line}`, overflow: "hidden" }}><div style={{ height: "100%", width: `${pr.percent}%`, background: barColor, borderRadius: 999 }} /></div>
+          <div style={{ ...body, display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#fff", marginBottom: 6 }}><b>{pr.label}</b><span style={{ ...mono, fontWeight: 700, color: pr.flagged ? "#FF8A7A" : C.signal }}>{pr.percent}%</span></div>
+          <div style={{ height: 6, borderRadius: 999, background: "rgba(255,255,255,0.15)", overflow: "hidden" }}><div style={{ height: "100%", width: `${pr.percent}%`, background: pr.flagged ? C.red : C.signal, borderRadius: 999 }} /></div>
         </div>
       )}
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
         {fact("Buyer", <BuyerWithFlag delivery={o.delivery}>{o.buyerName || (o.guestEmail ? `Guest · ${o.guestEmail}` : "—")}</BuyerWithFlag>)}
         {fact("Total", <span style={{ ...mono, fontWeight: 700 }}>{Number(o.total).toFixed(2)} {o.currencyCode}</span>)}
