@@ -7972,6 +7972,7 @@ function PaymentProvidersBody({ onSessionExpired }) {
         <div style={{ padding: 24, maxWidth: 760 }}>
           <div style={{ ...body, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.muted, marginBottom: 14 }}><Key size={14} color={C.navy} /> Credentials are encrypted before storage and never shown in full once saved.</div>
           {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>{errorMessage}</div>}
+          {openProvider.unreadable && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 12 }}>The keys saved for {openProvider.label} were locked with another encryption key, so they cannot be opened (they do not work now either). Type every field again and save, or clear them.</div>}      {/* patch-payment-providers-unreadable */}
           <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
             <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
               {openProvider.fields.map((f) => (
@@ -8037,8 +8038,8 @@ function PaymentProvidersBody({ onSessionExpired }) {
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: p.isConfigured ? "1px solid rgba(255,255,255,0.1)" : `1px solid ${C.line}`, background: p.isConfigured ? "rgba(0,0,0,0.14)" : C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-              <span style={{ ...body, fontSize: 11.5, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: p.isConfigured ? C.gaugeBg : "#EEEFF1", color: p.isConfigured ? C.gaugeInk : C.muted }}>
-                {p.isConfigured ? "Configured" : "Not configured"}
+              <span style={{ ...body, fontSize: 11.5, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: p.unreadable ? C.redBg : p.isConfigured ? C.gaugeBg : "#EEEFF1", color: p.unreadable ? C.redInk : p.isConfigured ? C.gaugeInk : C.muted }}>
+                {p.unreadable ? "Saved keys can't be opened: enter them again" : p.isConfigured ? "Configured" : "Not configured"}
               </span>
               <span style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 800, color: p.isConfigured ? C.signal : C.torque }}>{p.isConfigured ? "Edit keys" : "Set up"} <ChevronRight size={14} color={p.isConfigured ? C.signal : C.torque} /></span>
             </div>

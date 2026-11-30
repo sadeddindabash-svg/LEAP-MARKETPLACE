@@ -42,10 +42,17 @@ function maskCredentials(providerId, credentials) {
  * provider's real, decrypted credentials. Returns null if nothing has
  * been saved for this provider yet.
  */
+// patch-payment-providers-unreadable: settings that do not open with the current key (saved with another key) are treated as "not saved"
+// instead of failing: before, ONE such row made the whole Payment Providers list answer "Internal server error".
+function tryDecrypt(stored) {
+  try { return decryptCredentials(stored); } catch (err) { return null; }
+}
 async function getProviderCredentials(providerId) {
   const { rows } = await db.query('SELECT encrypted_credentials FROM payment_provider_credentials WHERE provider_id = $1', [providerId]);
   if (rows.length === 0) return null;
-  return decryptCredentials(rows[0].encrypted_credentials);
+  const opened = tryDecrypt(rows[0].encrypted_credentials);
+  if (!opened) console.warn(`[payment-providers] the saved settings of "${providerId}" do not open with the current CREDENTIALS_ENCRYPTION_KEY: treated as not set up`);
+  return opened;
 }
 
 const router = express.Router();
@@ -64,7 +71,10 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('paymentMet
       if (!saved) {
         return { providerId, label: schema.label, isConfigured: false, fields: schema.fields.map((f) => ({ key: f.key, label: f.label, secret: f.secret, value: '' })), updatedAt: null };
       }
-      const decrypted = decryptCredentials(saved.encrypted_credentials);
+      const decrypted = tryDecrypt(saved.encrypted_credentials);
+      if (!decrypted) {      // patch-payment-providers-unreadable: shown as "enter them again", never a crash of the whole list
+        return { providerId, label: schema.label, isConfigured: false, unreadable: true, fields: schema.fields.map((f) => ({ key: f.key, label: f.label, secret: f.secret, value: '' })), updatedAt: saved.updated_at };
+      }
       const masked = maskCredentials(providerId, decrypted);
       return {
         providerId,
