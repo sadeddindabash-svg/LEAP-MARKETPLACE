@@ -1,8 +1,9 @@
 // Messages from the server (and the portal's own request errors) in the supplier's language. The server answers in English; when the
 // portal is in Chinese, a known message is shown in Chinese (its numbers and names kept), and any other message is shown as
 // "服务器提示：<the server's words>" so nothing is hidden. The language is set by the app (setApiLanguage) whenever the supplier switches it.
+import { trText, localeOf } from "./i18n";
 let apiLanguage = "zh";
-export function setApiLanguage(lang) { apiLanguage = lang === "en" ? "en" : "zh"; }
+export function setApiLanguage(lang) { apiLanguage = ["zh", "en", "tr", "ar"].includes(lang) ? lang : "zh"; }      // patch-i18n-2: any portal language
 
 const FIELD = {
   nameZh: "商品名称", itemName: "商品名称", category: "分类", part: "部件类型", oemNumber: "OEM 编号", price: "价格", currencyCode: "币种",
@@ -99,7 +100,9 @@ const RULES = [
 
 /** A message in the current language: the Chinese one when the portal is in Chinese, the server's words otherwise. */
 export function apiMessage(message) {
-  if (apiLanguage !== "zh" || !message) return message;
+  if (!message) return message;
+  if (apiLanguage === "tr" || apiLanguage === "ar") return trText(apiLanguage, String(message));      // a known message translated, others in English
+  if (apiLanguage !== "zh") return message;
   const text = String(message);
   if (/[㐀-鿿]/.test(text)) return text;               // already Chinese
   for (const [pattern, toZh] of RULES) { const m = pattern.exec(text); if (m) return toZh(m); }
@@ -108,4 +111,4 @@ export function apiMessage(message) {
 /** An Error whose message is in the current language (auth.js throws these). */
 export function apiError(message) { return new Error(apiMessage(message)); }
 /** The locale for dates and numbers on screen: Chinese dates in Chinese ("10月30日 周五"), whatever the computer's own language is. */
-export const uiLocale = () => (apiLanguage === "zh" ? "zh-CN" : "en-US");
+export const uiLocale = () => (apiLanguage === "en" ? "en-US" : localeOf(apiLanguage));

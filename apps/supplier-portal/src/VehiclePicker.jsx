@@ -22,7 +22,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
   const photoSize = compact ? 130 : 320;
   const photo = pickerPhoto({ brand: cascade.selectedBrand, generation: cascade.selectedGeneration });
   // Brand and model in the supplier's language (the admin's Chinese names when there are some).
-  const localName = (o) => (lang === "zh" && o?.nameZh ? o.nameZh : o?.name);
+  const localName = (o) => (lang === "zh" && o?.nameZh ? o.nameZh : lang === "ar" && o?.nameAr ? o.nameAr : o?.name);      // patch-i18n-3: Arabic names where Leap has them
   const local = (o) => (o ? { ...o, name: localName(o) } : o);
   const caption = cascade.selectedBrand ? vehicleCaption({ brand: local(cascade.selectedBrand), model: local(cascade.selectedModel), generation: cascade.selectedGeneration, year: cascade.selectedYear }) : "";
   const src = photo.url ? (photo.url.startsWith("http") ? photo.url : `${API_BASE_URL}${photo.url}`) : null;
@@ -75,7 +75,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
             </div>
           )}
         </div>
-        <div data-testid="picker-versions" style={{ minWidth: 0, borderLeft: `1px dashed ${C.lineStrong || C.line}`, borderRight: `1px dashed ${C.lineStrong || C.line}`, padding: "0 22px" }}>
+        <div data-testid="picker-versions" style={{ minWidth: 0, borderInlineStart: `1px dashed ${C.lineStrong || C.line}`, borderInlineEnd: `1px dashed ${C.lineStrong || C.line}`, padding: "0 22px" }}>
           {children || null}
           {!cascade.selectedYear && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "选择品牌、车型和年份后，可在此选择车型版本。", "Choose the brand, model and year first; the versions show here.")}</div>}
         </div>
@@ -84,7 +84,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
           <div style={{ position: "relative", width: photoBox, height: 200, maxWidth: "100%", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
             {src ? <img src={src} alt={caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={36} color={C.muted} aria-hidden="true" />}
             {photo.kind && (
-              <span style={{ ...font, position: "absolute", left: 8, top: 8, fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", background: photo.kind === "year" ? C.torqueBg : "#EEF0F3", color: photo.kind === "year" ? "#1E3F9A" : "#374151" }}>
+              <span style={{ ...font, position: "absolute", insetInlineStart: 8, top: 8, fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", background: photo.kind === "year" ? C.torqueBg : "#EEF0F3", color: photo.kind === "year" ? "#1E3F9A" : "#374151" }}>
                 {photo.kind === "year" ? t.yearPhoto : t.brandPhoto}
               </span>
             )}
@@ -141,7 +141,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
         <div style={{ position: "relative", width: photoSize, height: photoSize, maxWidth: "100%", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           {src ? <img src={src} alt={caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={compact ? 28 : 36} color={C.muted} aria-hidden="true" />}
           {photo.kind && (
-            <span style={{ ...font, position: "absolute", left: 8, top: 8, fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", background: photo.kind === "year" ? C.torqueBg : "#EEF0F3", color: photo.kind === "year" ? "#1E3F9A" : "#374151" }}>
+            <span style={{ ...font, position: "absolute", insetInlineStart: 8, top: 8, fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", background: photo.kind === "year" ? C.torqueBg : "#EEF0F3", color: photo.kind === "year" ? "#1E3F9A" : "#374151" }}>
               {photo.kind === "year" ? t.yearPhoto : t.brandPhoto}
             </span>
           )}

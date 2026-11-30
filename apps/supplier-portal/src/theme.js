@@ -31,6 +31,7 @@ export function useBodyFont() {
   const { lang } = useLang();
   // patch-same-shape-zh: the same font in both languages, so boxes, numbers and buttons keep the English shape; Chinese characters
   // (which Manrope does not have) are drawn by Noto Sans SC inside the same text.
-  void lang;
+  // patch-i18n-3: Arabic letters are drawn by Noto Sans Arabic (loaded when Arabic is chosen)
+  if (lang === "ar") return { fontFamily: "'Manrope', 'Noto Sans Arabic', 'Noto Sans SC', 'Segoe UI', Tahoma, sans-serif" };
   return { fontFamily: "'Manrope', 'Noto Sans SC', sans-serif" };
 }

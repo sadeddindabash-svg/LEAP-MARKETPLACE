@@ -1,6 +1,8 @@
 import { C, disp, mono, useBodyFont, SHADOW } from "../theme";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { CountUpText } from "./CountUp";      // the big numbers count up from 0
+// patch-i18n-3: "left"/"right" become "start"/"end", so a table reads right to left in Arabic (and exactly as before otherwise)
+const LOGICAL_ALIGN = { left: "start", right: "end" };
 
 // Real, second step toward splitting App.jsx (see theme.js's own
 // comment for the first step, and the identical extraction already
@@ -70,10 +72,10 @@ export function Card({ title, action, children, style }) {
 
 export function Th({ children, align }) {
   const font = useBodyFont();
-  return <th style={{ ...font, textAlign: align || "left", fontSize: 11.5, fontWeight: 700, color: C.muted, padding: "10px 16px", borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" }}>{children}</th>;
+  return <th style={{ ...font, textAlign: LOGICAL_ALIGN[align] || align || "start", fontSize: 11.5, fontWeight: 700, color: C.muted, padding: "10px 16px", borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" }}>{children}</th>;
 }
 
 export function Td({ children, align, style }) {
   const font = useBodyFont();
-  return <td style={{ ...font, fontSize: 13, color: C.ink, padding: "13px 16px", borderBottom: `1px solid ${C.line}`, textAlign: align || "left", ...style }}>{children}</td>;
+  return <td style={{ ...font, fontSize: 13, color: C.ink, padding: "13px 16px", borderBottom: `1px solid ${C.line}`, textAlign: LOGICAL_ALIGN[align] || align || "start", ...style }}>{children}</td>;
 }

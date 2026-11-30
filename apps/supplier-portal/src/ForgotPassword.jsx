@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 // patch-supplier-forgot-password: "Forgot password?" on the sign-in page. The supplier enters its email; a reset link is emailed (Chinese and
 // English, 60 minutes, once). The answer is the same whether or not the email has an account. A new email at most once a minute.
 const COPY = withLangs({
@@ -66,7 +66,7 @@ export default function ForgotPassword({ startEmail = "", onBack }) {
   return (
     <div style={{ ...S.page, ...font }}>
       <form onSubmit={send} style={S.card} data-testid="supplier-forgot-password">
-        <button type="button" onClick={toggle} style={S.lang}>{tx(lang, "EN", "中文")}</button>
+        <button type="button" onClick={toggle} style={S.lang}>{nextLangLabel(lang)}</button>
         <div style={S.title}>{sent ? c.sentTitle : c.title}</div>
         {!sent && (
           <>

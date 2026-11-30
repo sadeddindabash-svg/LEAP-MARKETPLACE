@@ -214,10 +214,10 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
             More ({rest.length}) <ChevronDown size={14} />
           </button>
           {menuOpen && (
-            <div role="menu" aria-label={`More ${label}`} style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, minWidth: 200, background: C.card, border: `1px solid ${C.line}`, borderRadius: 10, boxShadow: "0 8px 24px rgba(20,23,28,0.12)", padding: 6, zIndex: 30 }}>
+            <div role="menu" aria-label={`More ${label}`} style={{ position: "absolute", top: "calc(100% + 4px)", insetInlineStart: 0, minWidth: 200, background: C.card, border: `1px solid ${C.line}`, borderRadius: 10, boxShadow: "0 8px 24px rgba(20,23,28,0.12)", padding: 6, zIndex: 30 }}>
               {rest.map((tab) => (
                 <button key={tab.id} type="button" role="menuitem" onClick={() => pick(tab.id)}
-                  style={{ ...body, display: "block", width: "100%", textAlign: "left", height: CONTROL_HEIGHT, padding: "0 12px", border: "none", borderRadius: 8, background: "transparent", color: C.ink, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                  style={{ ...body, display: "block", width: "100%", textAlign: "start", height: CONTROL_HEIGHT, padding: "0 12px", border: "none", borderRadius: 8, background: "transparent", color: C.ink, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
                   {tab.label}
                 </button>
               ))}

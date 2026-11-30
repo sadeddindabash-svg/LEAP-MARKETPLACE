@@ -4,7 +4,7 @@ import { Lock } from "lucide-react";
 import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 import SignUp from "./SignUp";      // patch-supplier-signup
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
@@ -113,7 +113,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
             </span>
           </div>
           <button type="button" onClick={toggle} style={{ border: `1px solid ${C.line}`, borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: C.muted }}>
-            {tx(lang, "EN", "中文")}
+            {nextLangLabel(lang)}
           </button>
         </div>
         <div style={{ fontSize: 13, color: C.muted, marginBottom: 24 }}>{c.subtitle}</div>
@@ -138,7 +138,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
           style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.line}`, marginBottom: 8, fontSize: 13, fontFamily: "inherit" }}
         />
         {/* patch-supplier-forgot-password */}
-        <div style={{ textAlign: "right", marginBottom: 8 }}>
+        <div style={{ textAlign: "end", marginBottom: 8 }}>
           <button type="button" data-testid="open-forgot-password" onClick={() => { setError(null); setForgot(true); }} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0B3146", fontWeight: 700, fontSize: 12, textDecoration: "underline", fontFamily: "inherit" }}>{c.forgot}</button>
         </div>
 

@@ -15,11 +15,11 @@ export default function PartShippingBlock({ part, shipping, square = false, fill
   const font = useBodyFont();
   const { lang } = useLang();
   const t = T[lang];
-  const name = lang === "zh" ? (part.nameZh || part.nameEn) : part.nameEn;
+  const name = lang === "zh" ? (part.nameZh || part.nameEn) : (lang === "ar" && part.nameAr) || part.nameEn;
   const val = (v, unit) => (v === null || v === undefined ? "—" : `${v} ${unit}`);
   const cell = (label, value) => (
-    <div style={fill ? { background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: 8 } : undefined}>
-      <div style={{ ...font, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
+    <div style={fill ? { background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: "8px 6px", minWidth: 0 } : undefined}>
+      <div style={{ ...font, fontSize: fill ? 11 : 12, fontWeight: 700, color: C.muted, ...(fill ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } : {}) }} title={label}>{label}</div>
       <div style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginTop: 3 }}>{value}</div>
     </div>
   );
@@ -29,7 +29,7 @@ export default function PartShippingBlock({ part, shipping, square = false, fill
         <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{t.title}</div>
         <span data-testid="part-from" style={{ ...font, fontSize: 11.5, fontWeight: 700, color: "#1E3F9A", background: C.torqueBg, borderRadius: 999, padding: "3px 10px" }}>{t.from(name)}</span>
       </div>
-      <div style={fill ? { flex: 1, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, alignContent: "center" } : square ? { flex: 1, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gridTemplateRows: "repeat(2, minmax(0, 1fr))", gap: 10 } : { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12 }}>
+      <div style={fill ? { flex: 1, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, alignContent: "center" } : square ? { flex: 1, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gridTemplateRows: "repeat(2, minmax(0, 1fr))", gap: 10 } : { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12 }}>
         {cell(t.weight, val(shipping.weightKg, "kg"))}
         {cell(t.length, val(shipping.lengthCm, "cm"))}
         {cell(t.width, val(shipping.widthCm, "cm"))}

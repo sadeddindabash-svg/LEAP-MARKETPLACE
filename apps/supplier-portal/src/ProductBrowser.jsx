@@ -62,7 +62,7 @@ function Seg({ label, value, options, onChange, font }) {
         {options.map(([id, text, count]) => (
           <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
             style={{ ...font, border: "none", cursor: "pointer", padding: "5px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", background: value === id ? C.navy : "transparent", color: value === id ? "#fff" : C.muted }}>
-            {text}{count != null && <b style={{ fontWeight: 800, opacity: 0.7, marginLeft: 4 }}>{count}</b>}
+            {text}{count != null && <b style={{ fontWeight: 800, opacity: 0.7, marginInlineStart: 4 }}>{count}</b>}
           </button>
         ))}
       </span>
@@ -100,7 +100,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
   const [priceMin, setPriceMin] = useState("");
   const [priceMax, setPriceMax] = useState("");
 
-  const catName = (id) => { const c = categoryById[id]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : c.nameEn) : id || "—"; };
+  const catName = (id) => { const c = categoryById[id]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn) : id || "—"; };
   const partName = (p) => (lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "";
   const nameOf = (p) => (lang === "zh" ? p.nameZh || p.name : p.name || p.nameZh) || "—";
 
@@ -155,7 +155,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
             <Search size={14} color={C.muted} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: C.ink }} />
           </span>
-          <span style={{ marginLeft: "auto", display: "none" }}>
+          <span style={{ marginInlineStart: "auto", display: "none" }}>
             <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest}
               options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
           </span>
@@ -165,7 +165,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           <Seg label={L.status} value={status} onChange={setStatus} font={font}
             options={[["all", L.statuses.all, base.length], ...["active", "translating", "rejected", "inactive"].map((s) => [s, L.statuses[s], count(s)])]} />
           <Seg label={L.stock} value={stock} onChange={setStock} font={font} options={["all", "in", "low", "out"].map((s) => [s, L.stocks[s]])} />
-          {bulkAction && <span style={{ marginLeft: "auto" }}>{bulkAction}</span>}
+          {bulkAction && <span style={{ marginInlineStart: "auto" }}>{bulkAction}</span>}
         </div>
         <div style={sep}>
           <Pick label={L.category} value={category} onChange={(v) => { setCategory(v); setPart(""); }} options={categories} font={font} allText={L.all} />
@@ -175,7 +175,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
             {L.price} {priceInput(priceMin, setPriceMin, L.min)} – {priceInput(priceMax, setPriceMax, L.max)}
           </span>
           {filtered && <button type="button" onClick={clear} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", color: C.torque, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}><X size={13} /> {L.clear}</button>}
-          <span style={{ marginLeft: "auto" }}>      {/* patch-products-layout: Sort beside the filters */}
+          <span style={{ marginInlineStart: "auto" }}>      {/* patch-products-layout: Sort beside the filters */}
             <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest}
               options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
           </span>
@@ -185,7 +185,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
       <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: C.muted }}>
         <span data-testid="products-showing">{L.showing(shown.length, products.length)}</span>
         {shown.length > 0 && (
-          <label style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: C.ink, cursor: "pointer" }}>
+          <label style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: C.ink, cursor: "pointer" }}>
             <input type="checkbox" checked={allShownPicked}
               onChange={(e) => setSelectedIds((prev) => { const next = new Set(prev); shown.forEach((p) => (e.target.checked ? next.add(p.id) : next.delete(p.id))); return next; })} />
             {L.selectShown}
@@ -208,10 +208,10 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
             <div key={p.id} data-testid="supplier-product-card" style={{ position: "relative", display: "flex", flexDirection: "column", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#C9D6E0", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.navyDeep}`, boxShadow: picked ? `0 0 0 2px ${C.signal}, 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)` : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" }}>      {/* patch-product-cards-navy: the Overview boxes' navy */}
               <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas, borderRadius: 10, margin: "10px 10px 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {img ? <img src={img.startsWith("http") ? img : `${apiBase}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={28} color={C.muted} />}
-                <span style={{ position: "absolute", left: 10, bottom: 8 }}>{pill(L.statuses[st] || st, look[0], look[1])}</span>
-                {p.oemNumber && <span style={{ ...mono, position: "absolute", right: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
+                <span style={{ position: "absolute", insetInlineStart: 10, bottom: 8 }}>{pill(L.statuses[st] || st, look[0], look[1])}</span>
+                {p.oemNumber && <span style={{ ...mono, position: "absolute", insetInlineEnd: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
               </div>
-              <label title={nameOf(p)} style={{ position: "absolute", left: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
+              <label title={nameOf(p)} style={{ position: "absolute", insetInlineStart: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
                 <input type="checkbox" aria-label={nameOf(p)} checked={picked} onChange={() => toggle(p.id)} style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", margin: 0, cursor: "pointer" }} />
                 {picked && <Check size={14} color={C.onSignal} strokeWidth={3} />}
               </label>
@@ -226,7 +226,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
               <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>
                 <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{p.currencyCode === "CNY" ? "¥" : "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
                 <span>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
-                <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginLeft: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
+                <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
               </div>
             </div>
           );

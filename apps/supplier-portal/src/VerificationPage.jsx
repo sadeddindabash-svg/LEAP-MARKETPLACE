@@ -141,7 +141,7 @@ export default function VerificationPage() {
   const photoTile = (url, onRemove, big = false) => (
     <div key={url} style={{ position: "relative", width: big ? 200 : 110, height: big ? 140 : 110, borderRadius: 12, overflow: "hidden", border: `1px solid ${C.line}`, background: C.canvas, flexShrink: 0 }}>
       <img src={src(url)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-      {onRemove && <button type="button" onClick={onRemove} aria-label="Remove" style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: "50%", border: "none", background: "rgba(7,32,47,0.75)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={13} /></button>}
+      {onRemove && <button type="button" onClick={onRemove} aria-label="Remove" style={{ position: "absolute", top: 6, insetInlineEnd: 6, width: 24, height: 24, borderRadius: "50%", border: "none", background: "rgba(7,32,47,0.75)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><X size={13} /></button>}
     </div>
   );
   const addTile = (where, text, big = false) => (

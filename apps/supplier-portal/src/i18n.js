@@ -9,6 +9,33 @@ import TR from "./i18n/tr.js";
 import AR from "./i18n/ar.js";
 
 export const LANGS = ["zh", "en", "tr", "ar"];
+export const ENABLED_LANGS = ["zh", "en", "tr", "ar"];      // the languages a supplier can choose
+export const LANG_SHORT = { zh: "中文", en: "EN", tr: "TR", ar: "ع" };
+const LANG_KEY = "leap_supplier_lang";
+// The language to start in: the one the supplier chose before on this computer, else the browser's, else Chinese.
+export function savedLang() {
+  try { const l = localStorage.getItem(LANG_KEY); if (ENABLED_LANGS.includes(l)) return l; } catch { /* storage blocked */ }
+  return null;
+}
+export function startLang() {
+  const saved = savedLang();
+  if (saved) return saved;
+  try { const b = String(navigator.language || "").slice(0, 2).toLowerCase(); if (ENABLED_LANGS.includes(b) && b !== "en") return b; } catch { /* no browser info */ }
+  return "zh";
+}
+// The label of the language-switch button on the sign-in pages: the language it switches to.
+export function nextLangLabel(lang) { const n = ENABLED_LANGS[(ENABLED_LANGS.indexOf(lang) + 1) % ENABLED_LANGS.length]; return LANG_NAMES[n]; }
+export function saveLang(l) { try { localStorage.setItem(LANG_KEY, l); } catch { /* storage blocked */ } }
+// The language a supplier from this country most likely reads (used once, when they have not chosen one yet).
+export function langForCountry(country) {
+  const c = String(country || "").trim().toLowerCase();
+  if (!c) return null;
+  if (c === "china" || c === "hong kong" || c === "taiwan" || c === "macau" || c === "macao") return "zh";
+  if (c === "turkey" || c === "türkiye" || c === "turkiye") return "tr";
+  const arab = ["saudi arabia", "united arab emirates", "jordan", "kuwait", "qatar", "bahrain", "oman", "egypt", "iraq", "lebanon", "syria", "yemen", "morocco", "algeria", "tunisia", "libya", "sudan", "palestine"];
+  if (arab.includes(c)) return ENABLED_LANGS.includes("ar") ? "ar" : "en";
+  return "en";
+}
 export const LANG_NAMES = { zh: "中文", en: "English", tr: "Türkçe", ar: "العربية" };
 const DICTS = { tr: TR, ar: AR };
 const LOCALES = { zh: "zh-CN", en: "en-GB", tr: "tr-TR", ar: "ar-SA-u-nu-latn" };
@@ -57,9 +84,13 @@ function translateDeep(v, d, seen) {
   if (typeof v === "string") return Object.prototype.hasOwnProperty.call(d, v) ? d[v] : v;
   if (typeof v === "function") {
     return (...args) => {
+      const out = v(...args);
+      if (typeof out !== "string") return out;
+      if (Object.prototype.hasOwnProperty.call(d, out)) return d[out];      // a fixed text (e.g. "No payouts yet")
       const tpl = templateOf(v, args.length);
-      if (tpl !== null && Object.prototype.hasOwnProperty.call(d, tpl)) return fill(d[tpl], args);
-      return v(...args);
+      // the template is used only when it really gives this English text with these values (a function may pick another text by its values)
+      if (tpl !== null && fill(tpl, args) === out && Object.prototype.hasOwnProperty.call(d, tpl)) return fill(d[tpl], args);
+      return out;
     };
   }
   if (Array.isArray(v)) return v.map((x) => translateDeep(x, d, seen));

@@ -3,7 +3,7 @@ import { API_BASE_URL, login } from "./auth";
 import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
 
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 // patch-supplier-signup: a new supplier makes its own account (Chinese / English), confirms its email with a 6-digit code, then is
 // signed in (the portal then asks for two-step sign-in, as for everyone). Its products stay hidden until Leap approves the company.
 const COPY = withLangs({
@@ -59,11 +59,13 @@ function countryOptions(lang) {
   let zhName = null;
   const ZH = { HK: "中国香港", MO: "中国澳门", TW: "中国台湾" };
   try { const dn = new Intl.DisplayNames(["zh-Hans"], { type: "region" }); zhName = (code) => ZH[code] || dn.of(code); } catch { /* an old browser: English only */ }
-  const label = ([code, en]) => (lang === "zh" && zhName ? `${zhName(code)} ${en}` : en);
+  // patch-i18n-2: Turkish (and later Arabic) names from the browser, the English one beside them
+  if (lang !== "zh" && lang !== "en") { try { const dl = new Intl.DisplayNames([localeOf(lang)], { type: "region" }); zhName = (code) => dl.of(code); } catch { zhName = null; } }
+  const label = ([code, en]) => (lang !== "en" && zhName ? `${zhName(code)} · ${en}` : en);
   const byCode = new Map(COUNTRY_LIST.map((c) => [c[0], c]));
   const common = COMMON_COUNTRIES.map((code) => byCode.get(code)).map((c) => ({ en: c[1], label: label(c) }));
-  const rest = COUNTRY_LIST.filter((c) => !COMMON_COUNTRIES.includes(c[0])).map((c) => ({ en: c[1], label: label(c), key: lang === "zh" && zhName ? zhName(c[0]) : c[1] }))
-    .sort((a, b) => a.key.localeCompare(b.key, tx(lang, "zh-Hans-u-co-pinyin", "en")));
+  const rest = COUNTRY_LIST.filter((c) => !COMMON_COUNTRIES.includes(c[0])).map((c) => ({ en: c[1], label: label(c), key: lang !== "en" && zhName ? zhName(c[0]) : c[1] }))
+    .sort((a, b) => a.key.localeCompare(b.key, lang === "zh" ? "zh-Hans-u-co-pinyin" : localeOf(lang)));
   return { common, rest };
 }
 const S = {
@@ -141,7 +143,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   };
 
   const langButton = (
-    <button type="button" onClick={toggle} style={{ float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" }}>{tx(lang, "EN", "中文")}</button>
+    <button type="button" onClick={toggle} style={{ float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" }}>{nextLangLabel(lang)}</button>
   );
 
   if (step === "code") {

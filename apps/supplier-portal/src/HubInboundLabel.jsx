@@ -87,7 +87,7 @@ export default function HubInboundLabel({ order }) {
       <div style={{ fontSize: 12, color: "#6B7280", marginBottom: 12, lineHeight: 1.5 }}>{x.hint}</div>
       <div style={{ display: "flex", justifyContent: "center" }}><Label order={order} supplierName={supplierName} px={300} /></div>
       {/* the print copy: the real size, 4 in */}
-      <div ref={printRef} style={{ position: "absolute", left: -10000, top: 0 }} aria-hidden="true"><Label order={order} supplierName={supplierName} px={384} /></div>
+      <div ref={printRef} style={{ position: "absolute", insetInlineStart: -10000, top: 0 }} aria-hidden="true"><Label order={order} supplierName={supplierName} px={384} /></div>
       <button type="button" onClick={print}
         style={{ width: "100%", marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "1px solid #E4E6EA", background: "#fff", color: "#14171C", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
         🖨 {x.print}

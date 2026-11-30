@@ -49,7 +49,7 @@ import { partShippingOf, partShippingPartial, findPartByName } from "./partShipp
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry } from "./i18n";
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
@@ -354,22 +354,23 @@ const PRODUCTS = [
 /* ---------------- Shared UI bits ---------------- */
 
 function LangToggle({ compact = false }) {
-  const { lang, toggle } = useLang();
-  // compact (the menu collapsed): one button that switches to the other language
+  const { lang, toggle, setLang } = useLang();
+  const next = ENABLED_LANGS[(ENABLED_LANGS.indexOf(lang) + 1) % ENABLED_LANGS.length];
+  // compact (the menu collapsed): one button that goes to the next language
   if (compact) return (
-    <button type="button" onClick={toggle} aria-label={tx(lang, "English", "中文")} title={tx(lang, "English", "中文")} style={{
+    <button type="button" onClick={toggle} aria-label={LANG_NAMES[next]} title={LANG_NAMES[next]} style={{
       width: 36, height: 30, borderRadius: 8, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, cursor: "pointer", fontSize: 11, fontWeight: 800,
-      fontFamily: tx(lang, "'Inter', sans-serif", "'Noto Sans SC', sans-serif"),
-    }}>{tx(lang, "EN", "中")}</button>
+      fontFamily: next === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif",
+    }}>{next === "zh" ? "中" : LANG_SHORT[next]}</button>
   );
   return (
     <div style={{ display: "flex", border: `1px solid ${MENU.line}`, borderRadius: 8, overflow: "hidden" }}>
-      {["zh", "en"].map(l => (
-        <button key={l} onClick={() => lang !== l && toggle()} style={{
+      {ENABLED_LANGS.map(l => (
+        <button key={l} onClick={() => lang !== l && setLang(l)} title={LANG_NAMES[l]} style={{
           border: "none", cursor: "pointer", padding: "5px 10px", fontSize: 11, fontWeight: 700,
           fontFamily: l === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif",
           background: lang === l ? "#fff" : "transparent", color: lang === l ? C.ink : MENU.text,
-        }}>{l === "zh" ? "中文" : "EN"}</button>
+        }}>{LANG_SHORT[l]}</button>
       ))}
     </div>
   );
@@ -404,7 +405,7 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
           <Bell size={17} color="#fff" />
           {unreadNotificationCount > 0 && (
             <div style={{
-              position: "absolute", top: -6, right: -6, minWidth: 18, height: 18, borderRadius: 999,
+              position: "absolute", top: -6, insetInlineEnd: -6, minWidth: 18, height: 18, borderRadius: 999,
               background: C.red, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", boxSizing: "border-box",
             }}>
               <span style={{ ...font, fontSize: 10, fontWeight: 700, color: "#fff" }}>{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</span>
@@ -480,7 +481,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", fontSize: 12.5, color: C.muted }}>{l.noRevenue}</div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueTrend} margin={{ left: 0, right: 10, top: 6, bottom: 0 }}>
+              <BarChart data={revenueTrend} margin={{ insetInlineStart: 0, insetInlineEnd: 10, top: 6, bottom: 0 }}>
                 <CartesianGrid stroke={C.line} vertical={false} />
                 <XAxis dataKey="d" tick={{ fontSize: 11, fill: C.muted }} axisLine={{ stroke: C.line }} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: C.muted }} axisLine={false} tickLine={false} width={40} />
@@ -639,7 +640,7 @@ function OrderOutcomesCard({ outcomes, lang, style }) {
               <div key={s.key} data-testid={`outcome-${s.key}`} style={{ display: "grid", gridTemplateColumns: "11px minmax(0, 1fr) auto", columnGap: 8, alignItems: "center", padding: "4px 0", borderBottom: `1px solid ${C.line}` }}>      {/* patch-orders-box-fit: smaller, so the Orders box fits its 230 px without a scroll bar */}
                 <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: s.color }} />
                 <span style={{ fontSize: 12, lineHeight: 1.25, wordBreak: "keep-all", overflowWrap: "break-word" }}>{x[s.key]} <span style={{ color: C.muted, fontSize: 10.5, whiteSpace: "nowrap" }}>· {total > 0 ? `${Math.round((n / total) * 100)}%` : "0%"}</span></span>
-                <b style={{ fontSize: 13, textAlign: "right", whiteSpace: "nowrap" }}>{n}</b>
+                <b style={{ fontSize: 13, textAlign: "end", whiteSpace: "nowrap" }}>{n}</b>
               </div>
             );
           })}
@@ -707,7 +708,7 @@ function AnswerCountdownBig({ order }) {
     <span style={{ position: "relative", background: `linear-gradient(${c.t1} 50%, ${c.t2} 50%)`, color: "#fff", borderRadius: 8, minWidth: 58, padding: "8px 4px 5px", textAlign: "center", boxShadow: "0 3px 6px rgba(0,0,0,.2)" }}>
       <b style={{ display: "block", fontSize: 28, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{two(n)}</b>
       <small style={{ fontSize: 9.5, opacity: 0.8 }}>{label}</small>
-      <span aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, top: "50%", height: 1, background: "rgba(0,0,0,.35)" }} />
+      <span aria-hidden="true" style={{ position: "absolute", insetInlineStart: 0, insetInlineEnd: 0, top: "50%", height: 1, background: "rgba(0,0,0,.35)" }} />
     </span>
   );
   const colon = <span style={{ fontWeight: 900, color: c.t2, fontSize: 22, alignSelf: "center" }}>:</span>;
@@ -906,7 +907,7 @@ function OverviewPage({ onSessionExpired }) {
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", ...font, fontSize: 12.5, color: C.muted }}>{l.noOrders}</div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={dayTrend} margin={{ left: 0, right: 10, top: 6, bottom: 0 }}>
+                    <AreaChart data={dayTrend} margin={{ insetInlineStart: 0, insetInlineEnd: 10, top: 6, bottom: 0 }}>
                       <defs>
                         <linearGradient id="ordersFillSupplier" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor={C.signal} stopOpacity={0.28} />
@@ -1011,6 +1012,8 @@ const POSITION_OPTIONS = [
 
 // The supplier's product name rule, the same as the server's: the language is found from the name (Chinese characters, else Arabic letters,
 // else English); each language has the admin's minimum (Settings: nameMinEn / nameMinZh / nameMinAr); every character counts; at most 100.
+// patch-i18n-2: in Turkish and Arabic the name's language is named by its letters (a Turkish name counts as "Latin letters", the English rule)
+const NAME_SCRIPT = { tr: { zh: "Çince", en: "Latin harfleri", ar: "Arapça" }, ar: { zh: "الصينية", en: "حروف لاتينية", ar: "العربية" } };
 function supplierNameRule(name, requirements) {
   const text = String(name || '').trim();
   const lang = /[㐀-鿿豈-﫿]/.test(text) ? 'zh' : /[؀-ۿݐ-ݿࢠ-ࣿ]/.test(text) ? 'ar' : 'en';
@@ -1025,7 +1028,7 @@ function NavyStep({ n, title, note }) {
     <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, margin: "-18px -18px 16px", padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
       <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: C.signal, color: C.onSignal, fontWeight: 900, fontSize: 13.5, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</span>
       <b style={{ fontSize: 15 }}>{title}</b>
-      {note && <span style={{ marginLeft: "auto", fontSize: 12, color: C.onNavyMuted, textAlign: "right" }}>{note}</span>}
+      {note && <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.onNavyMuted, textAlign: "end" }}>{note}</span>}
     </div>
   );
 }
@@ -1264,19 +1267,19 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 28, alignItems: "stretch" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignContent: "start", minWidth: 0 }}>
               <Field label={cascadeLabel("商品名称（中文）", "Product name (Chinese)")}>
-                <input style={inputStyle} placeholder="例如：前刹车盘 300mm" value={nameZh} onChange={(e) => setNameZh(e.target.value)} maxLength={100} />
-                {(() => { const rule = supplierNameRule(nameZh, requirements); return <div data-testid="name-counter" style={{ fontSize: 10.5, color: nameZh.length > 0 && !rule.ok ? C.red : C.muted, marginTop: 2 }}>{rule.length}/100 ({cascadeLabel(tt`至少 ${rule.min}`, tt`min ${rule.min}`)}, {cascadeLabel(withLangs({ zh: "中文", en: "英文", ar: "阿拉伯文" })[rule.lang], withLangs({ zh: "Chinese", en: "English", ar: "Arabic" })[rule.lang])})</div>; })()}
+                <input style={inputStyle} placeholder={lang === "zh" || lang === "en" ? "例如：前刹车盘 300mm" : trText(lang, "e.g. RIDEX Front Brake Disc, Vented 300mm")} value={nameZh} onChange={(e) => setNameZh(e.target.value)} maxLength={100} />
+                {(() => { const rule = supplierNameRule(nameZh, requirements); return <div data-testid="name-counter" style={{ fontSize: 10.5, color: nameZh.length > 0 && !rule.ok ? C.red : C.muted, marginTop: 2 }}>{rule.length}/100 ({cascadeLabel(tt`至少 ${rule.min}`, tt`min ${rule.min}`)}, {NAME_SCRIPT[lang]?.[rule.lang] || cascadeLabel(withLangs({ zh: "中文", en: "英文", ar: "阿拉伯文" })[rule.lang], withLangs({ zh: "Chinese", en: "English", ar: "Arabic" })[rule.lang])})</div>; })()}
               </Field>
               <Field label={cascadeLabel("类别", "Category")}>
                 <select style={selectStyle} value={category} onChange={(e) => setCategory(e.target.value)}>
-                  {categories.map(c => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : c.nameEn}</option>)}
+                  {categories.map(c => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn}</option>)}
                 </select>
               </Field>
               <Field label={cascadeLabel("部件类型", "Part Class.")}>
                 <select style={selectStyle} value={part} onChange={(e) => setPart(e.target.value)} disabled={isLoadingParts || parts.length === 0}>
                   {isLoadingParts && <option>{cascadeLabel("加载中…", "Loading…")}</option>}
                   {!isLoadingParts && parts.length === 0 && <option>{cascadeLabel("此类别暂无部件", "No parts yet for this category")}</option>}
-                  {!isLoadingParts && parts.map(p => <option key={p.id} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : p.nameEn}</option>)}
+                  {!isLoadingParts && parts.map(p => <option key={p.id} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
                 </select>
               </Field>
               <Field label={cascadeLabel("OEM 编号", "OEM Number")}>
@@ -1306,7 +1309,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(tt`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, tt`${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, min 800px`)} />
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(tt`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, tt`${requirements.minPhotos}${trText(lang, requirements.photosRequired ? ", required" : ", optional")}, min 800px`)} />
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {Array.from({ length: requirements.minPhotos }, (_, i) => i).map((i) => {
                 const p = photos[i];
@@ -1316,7 +1319,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                       <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
                       <button
                         onClick={() => removePhoto(p.url)}
-                        style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                        style={{ position: "absolute", top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
                       >
                         <X size={12} />
                       </button>
@@ -1339,13 +1342,13 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
           {/* ---- Product Video ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(tt`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, tt`${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s`)} />
+            <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(tt`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, tt`${trText(lang, requirements.videoRequired ? "required" : "optional")}, max ${requirements.maxVideoDurationSeconds}s`)} />
             {video ? (
               <div style={{ position: "relative", width: 128, height: 72 }}>
                 <video src={`${API_BASE_URL}${video.url}`} controls style={{ width: 128, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
                 <button
                   onClick={removeVideo}
-                  style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                  style={{ position: "absolute", top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
                   <X size={12} />
                 </button>
@@ -1610,7 +1613,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   useEffect(() => { fetchProductRequirements().then(setRequirements).catch(() => {}); }, []);
 
   const updateRow = (i, patch) => setRows((prev) => prev.map((r, k) => (k === i ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)));
-  const catName = (c) => (lang === 'zh' ? c.nameZh || c.nameEn : c.nameEn);
+  const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn);
   const partsOf = (categoryId) => (catalog.find((c) => c.id === categoryId) || { parts: [] }).parts;
   const partInfo = (r) => partsOf(r.category).find((p) => p.nameEn === r.part) || null;
   const photosOk = (r) => (requirements.photosRequired ? r.images.length === requirements.minPhotos : true);
@@ -1893,7 +1896,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         <Td style={{ minWidth: 160 }}>
                           <select aria-label={L(tt`第 ${i + 1} 行部件类型`, tt`Part class of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.part} onChange={(e) => updateRow(i, { part: e.target.value, match: 'chosen' })} disabled={!r.category}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
-                            {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === 'zh' ? p.nameZh || p.nameEn : p.nameEn}</option>)}
+                            {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
                           </select>
                         </Td>
                         <Td>
@@ -1901,7 +1904,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                             {Array.from({ length: requirements.minPhotos }, (_, k) => k).map((k) => (r.images[k] ? (
                               <div key={k} style={{ position: 'relative', width: 38, height: 38, flex: 'none' }}>
                                 <img src={`${API_BASE_URL}${r.images[k]}`} alt="" style={{ width: 38, height: 38, objectFit: 'cover', borderRadius: 6, border: `1px solid ${C.line}` }} />
-                                <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
+                                <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                               </div>
                             ) : (
                               <label key={k} style={slot} aria-label={L(tt`第 ${i + 1} 行添加照片`, tt`Add a photo to row ${i + 1}`)}>
@@ -1915,7 +1918,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                           {r.video ? (
                             <div style={{ position: 'relative', width: 52, height: 38 }}>
                               <div style={{ width: 52, height: 38, borderRadius: 6, background: '#C9D6E8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Video size={14} color={C.ink} /></div>
-                              <button aria-label={L('删除视频', 'Remove video')} onClick={() => updateRow(i, { video: null })} style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
+                              <button aria-label={L('删除视频', 'Remove video')} onClick={() => updateRow(i, { video: null })} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                             </div>
                           ) : (
                             <label style={{ ...slot, width: 52 }} aria-label={L(tt`第 ${i + 1} 行添加视频`, tt`Add a video to row ${i + 1}`)}>
@@ -2127,12 +2130,12 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Field label={cascadeLabel('分类', 'Category')}>
               <select style={selectStyle} value={category} onChange={(e) => setCategory(e.target.value)}>
-                {categories.map((c) => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : c.nameEn}</option>)}
+                {categories.map((c) => <option key={c.id} value={c.id}>{lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn}</option>)}
               </select>
             </Field>
             <Field label={cascadeLabel('部件', 'Part Class.')}>
               <select style={selectStyle} value={part} onChange={(e) => setPart(e.target.value)} disabled={parts.length === 0}>
-                {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : p.nameEn}</option>)}
+                {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
               </select>
             </Field>
           </div>
@@ -2153,7 +2156,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
                 return (
                   <div key={p.url} style={{ position: 'relative', width: 84, height: 84 }}>
                     <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 8, border: `1px solid ${C.line}` }} />
-                    <button onClick={() => removePhoto(p.url)} style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <button onClick={() => removePhoto(p.url)} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <X size={12} />
                     </button>
                   </div>
@@ -2180,7 +2183,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
           {video ? (
             <div style={{ position: 'relative', width: 160, height: 120 }}>
               <video src={`${API_BASE_URL}${video.url}`} controls style={{ width: 160, height: 120, objectFit: 'cover', borderRadius: 8, border: `1px solid ${C.line}` }} />
-              <button onClick={removeVideo} style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <button onClick={removeVideo} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <X size={12} />
               </button>
             </div>
@@ -2251,7 +2254,7 @@ function DraftsPanel({ onCancel }) {
                 <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} style={{ ...font, padding: '5px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap', background: filter === key ? C.navy : 'transparent', color: filter === key ? '#fff' : (key === 'rejected' && n > 0 ? C.red : C.muted) }}>{label} ({n})</button>
               ))}
             </span>
-            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
+            <span style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
               <Search size={14} color={C.muted} />
               <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', background: 'none', fontSize: 12.5, width: '100%', color: C.ink }} />
             </span>
@@ -2271,13 +2274,13 @@ function DraftsPanel({ onCancel }) {
               const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
               const img = d.images && d.images[0];
               const catRow = draftCats[d.category];
-              const cat = [d.category && (catRow ? (lang === 'zh' ? catRow.nameZh || catRow.nameEn : catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
+              const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
               return (
                 <div key={d.id} data-testid="draft-card" style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${d.rejected ? '#F3C9C5' : C.line}`, borderRadius: 14, boxShadow: '0 1px 2px rgba(11,49,70,0.05)' }}>
                   <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                       : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                    <span style={{ ...font, position: 'absolute', left: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: d.rejected ? C.redInk : C.amberInk, background: d.rejected ? C.redBg : C.amberBg }}>{d.rejected ? cascadeLabel('已拒绝', 'Rejected') : cascadeLabel('待完善', 'Needs completion')}</span>
+                    <span style={{ ...font, position: 'absolute', insetInlineStart: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: d.rejected ? C.redInk : C.amberInk, background: d.rejected ? C.redBg : C.amberBg }}>{d.rejected ? cascadeLabel('已拒绝', 'Rejected') : cascadeLabel('待完善', 'Needs completion')}</span>
                   </div>
                   <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
@@ -2296,7 +2299,7 @@ function DraftsPanel({ onCancel }) {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: '0 0 14px 14px' }}>
                     {Number(d.price) > 0 && <span style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, whiteSpace: 'nowrap' }}>{d.currencyCode === 'CNY' ? '¥' : '$'}{Number(d.price).toFixed(2)} <span style={{ fontSize: 10.5, color: C.muted }}>{d.currencyCode === 'CNY' ? 'RMB' : d.currencyCode}</span></span>}
-                    <button onClick={() => setEditingId(d.id)} style={{ ...font, marginLeft: 'auto', padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.signalDark}`, background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    <button onClick={() => setEditingId(d.id)} style={{ ...font, marginInlineStart: 'auto', padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.signalDark}`, background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                       {d.rejected ? cascadeLabel('修改并重新提交', 'Fix and resubmit') : cascadeLabel('完善', 'Complete')}
                     </button>
                   </div>
@@ -2365,7 +2368,7 @@ function PartRequestQueue({ onSelect, onSessionExpired }) {
                   <button
                     key={r.id}
                     onClick={() => onSelect(r.id)}
-                    style={{ display: "flex", alignItems: "center", gap: 12, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, background: "#fff", cursor: "pointer", textAlign: "left", width: "100%" }}
+                    style={{ display: "flex", alignItems: "center", gap: 12, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, background: "#fff", cursor: "pointer", textAlign: "start", width: "100%" }}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ ...disp, fontSize: 15, fontWeight: 700, margin: 0, color: C.ink }}>{r.buyerName}</p>
@@ -2573,7 +2576,7 @@ function ProductsPage({ openProductId = null } = {}) {
         products: list,
         fitment: fitment.filter((f) => ids.has(f.productId)),
         lang,
-        categoryText: (p) => { const c = categoryById[p.category]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : c.nameEn) : p.category || ""; },
+        categoryText: (p) => { const c = categoryById[p.category]; return c ? (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn) : p.category || ""; },
         partText: (p) => (lang === "zh" && partZhByKey[`${p.category}|${p.part}`]) || p.part || "",
         statusText: (p) => t.statusProduct[p.rejected ? "rejected" : p.status] || p.status,
       });
@@ -2722,7 +2725,7 @@ function EditProductModal({ product, onClose, onSaved }) {
 
   const label = { fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 };
   const input = { width: "100%", padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13, marginBottom: 12, boxSizing: "border-box", background: "#fff" };
-  const catLabel = (c) => (lang === "zh" ? c.nameZh || c.nameEn : c.nameEn);
+  const catLabel = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || c.nameEn);
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
       <div role="dialog" aria-label={L("编辑商品", "Edit product")} style={{ background: "#fff", borderRadius: 12, padding: 24, width: 440, maxWidth: "92vw" }}>
@@ -2745,7 +2748,7 @@ function EditProductModal({ product, onClose, onSaved }) {
             <select id="edit-part" value={part} onChange={(e) => setPart(e.target.value)} style={input} disabled={!category}>
               <option value="">{L("请选择…", "Choose…")}</option>
               {part && !parts.some((p) => p.nameEn === part) && <option value={part}>{part}</option>}
-              {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : p.nameEn}</option>)}
+              {parts.map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || p.nameEn}</option>)}
             </select>
           </div>
         </div>
@@ -2954,7 +2957,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
                   <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
                   {/* quantity, price each and the line total in a light gold box (design C) */}
-                  <div data-testid="item-amount" style={{ flexShrink: 0, marginLeft: 12, textAlign: "right", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
+                  <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, textAlign: "end", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
                     <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}`}</div>
                     <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
                   </div>
@@ -3016,7 +3019,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                       title={s === "shipped" && !trackingOk ? (tx(lang, "请先填写运单号", "Enter the tracking number first")) : undefined}
                       onClick={() => handleUpdate(s === "shipped" ? { status: s, trackingNumber: tracking } : { status: s })}
                       style={{
-                        ...font, padding: 10, borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: isAllowed && !isSaving ? "pointer" : "default", textAlign: "left",
+                        ...font, padding: 10, borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: isAllowed && !isSaving ? "pointer" : "default", textAlign: "start",
                         border: isCurrent ? `2px solid ${C.signal}` : `1px solid ${C.line}`,
                         background: isCurrent ? "#FDF1EB" : "#fff",
                         opacity: (isAllowed && !(s === "shipped" && !trackingOk)) || isCurrent ? 1 : 0.45,
@@ -3103,7 +3106,7 @@ function OrdersPage({ onOpen }) {
               status: t.statusOrder[o.status] || o.status,
             })),
           })}
-          style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
+          style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
         >
           <Download size={13} /> {t.orders.export}
         </button>
@@ -3118,7 +3121,7 @@ function OrdersPage({ onOpen }) {
                   const amount = o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0);
                   return (
                     <tr key={o.subOrderId} onClick={() => onOpen(o)} style={{ cursor: "pointer", background: o.status === "pending" ? "#FFFBF0" : undefined }}>
-                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>{COUNTDOWN_TEXT[lang].times(o.timesSent)}</span>}</Td>
+                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderInlineStart: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginInlineStart: 6 }}>{COUNTDOWN_TEXT[lang].times(o.timesSent)}</span>}</Td>
                       <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</Td>
                       <Td style={{ minWidth: 300 }}><OrderVehicleCell items={o.items} /></Td>
                       <Td align="right" style={{ fontWeight: 800, color: C.navy }}>{cny(amount)}</Td>
@@ -3169,7 +3172,7 @@ function EvidencePhoto({ url }) {
       {open && (
         <div role="dialog" aria-label={tx(lang, "照片", "Photo")} onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
           <img src={src} alt={tx(lang, "质检照片", "Evidence photo")} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 8, background: "#111" }} />
-          <button aria-label={t.replacement.photoClose} onClick={(e) => { e.stopPropagation(); setOpen(false); }} style={{ ...font, position: "absolute", top: 16, right: 16, width: 36, height: 36, borderRadius: 18, border: "none", background: "#fff", color: C.ink, fontSize: 20, lineHeight: "36px", cursor: "pointer" }}>×</button>
+          <button aria-label={t.replacement.photoClose} onClick={(e) => { e.stopPropagation(); setOpen(false); }} style={{ ...font, position: "absolute", top: 16, insetInlineEnd: 16, width: 36, height: 36, borderRadius: 18, border: "none", background: "#fff", color: C.ink, fontSize: 20, lineHeight: "36px", cursor: "pointer" }}>×</button>
           <a href={src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ ...font, position: "absolute", bottom: 16, left: "50%", transform: "translateX(-50%)", padding: "8px 16px", borderRadius: 8, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>{t.replacement.photoOriginal}</a>
         </div>
       )}
@@ -4029,7 +4032,7 @@ function FinancePage({ focusPayout = false } = {}) {
                       <tbody>
                         {finance.orders.map((o) => (
                           <tr key={o.subOrderId}>
-                            <Td><span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "3px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span></Td>
+                            <Td><span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "3px 8px", borderInlineStart: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span></Td>
                             <Td><span style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "3px 10px", whiteSpace: "nowrap", ...(o.state === "recover" ? { background: "#FBE7E5", color: "#B42318" } : o.state === "owed" ? { background: "#E6F4EA", color: "#1E7A34" } : o.state === "on_hold" ? { background: "#EEF0F3", color: "#4B5563" } : { background: "#FDF3DC", color: "#8A5A12" }) }}>{fi.states[o.state] || o.state}</span></Td>
                             <Td style={{ color: C.muted }}>{o.dueAt ? new Date(o.dueAt).toLocaleDateString(uiLocale()) : "—"}</Td>
                             <Td align="right" style={{ color: o.state === "recover" ? C.red : C.navy, fontWeight: 800 }}>{o.state === "recover" ? `− ${cny(o.amount)}` : cny(o.amount)}</Td>
@@ -4427,7 +4430,7 @@ function PortalShell() {
             return (
               <button key={id} onClick={() => { setPage(id); setOpenOrder(null); }} className="leap-menu-item" aria-current={active ? "page" : undefined} aria-label={menuCollapsed ? (badge ? `${t.nav[id]} · ${badge.tip}` : t.nav[id]) : undefined} style={{
                 position: "relative", width: "100%", display: "flex", alignItems: "center", justifyContent: menuCollapsed ? "center" : "flex-start", gap: 12, height: 40,
-                padding: menuCollapsed ? 0 : "0 10px", margin: "1px 0", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left",
+                padding: menuCollapsed ? 0 : "0 10px", margin: "1px 0", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "start",
                 background: active && !menuSlides ? MENU.activeBg : "transparent", boxShadow: active && !menuSlides ? `inset 4px 0 0 ${C.signal}` : "none", color: active ? MENU.activeText : MENU.text, transition: "color 200ms ease",
               }}>
                 {/* the curved corners above and below the chosen item: it flows into the page (drawn by the sliding shape once it is in place) */}
@@ -4436,7 +4439,7 @@ function PortalShell() {
                 <span style={{ display: "inline-flex", color: active ? MENU.activeIcon : "inherit" }}><Icon size={18} /></span>
                 {!menuCollapsed && <span style={{ ...font, fontSize: 13, fontWeight: active ? 700 : 500, whiteSpace: "nowrap" }}>{t.nav[id]}</span>}
                 {badge && <span data-testid={`menu-count-${id}`} title={badge.tip} aria-label={menuCollapsed ? undefined : badge.tip} style={{
-                  ...font, ...(menuCollapsed ? { position: "absolute", top: 3, left: "calc(50% + 3px)", minWidth: 16, height: 16, padding: "0 4px", fontSize: 10, boxShadow: `0 0 0 2px ${active ? MENU.activeBg : MENU.bg}` } : { marginLeft: "auto", minWidth: 20, height: 20, padding: "0 6px", fontSize: 11 }),
+                  ...font, ...(menuCollapsed ? { position: "absolute", top: 3, insetInlineStart: "calc(50% + 3px)", minWidth: 16, height: 16, padding: "0 4px", fontSize: 10, boxShadow: `0 0 0 2px ${active ? MENU.activeBg : MENU.bg}` } : { marginInlineStart: "auto", minWidth: 20, height: 20, padding: "0 6px", fontSize: 11 }),
                   boxSizing: "border-box", borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, lineHeight: 1,
                   background: badge.late ? "#C0362C" : C.signal, color: badge.late ? "#FFFFFF" : C.onSignal,      // gold, or red when an order is late
                 }}>{badge.text}</span>}
@@ -4502,16 +4505,36 @@ function PortalShell() {
  * SupplierContext), and shows LoginPage otherwise.
  */
 export default function LeapSupplierPortalApp() {
-  const [lang, setLang] = useState("zh");
+  // patch-i18n-2/3: Chinese, English, Turkish or Arabic (right to left); remembered on this computer. A supplier who never chose starts in their country's language.
+  const [lang, setLangState] = useState(startLang);
   const t = STRINGS[lang];
-  const toggle = () => setLang(l => (l === "zh" ? "en" : "zh"));
+  const setLang = (l) => { if (!ENABLED_LANGS.includes(l)) return; setLangState(l); saveLang(l); };
+  const toggle = () => setLang(ENABLED_LANGS[(ENABLED_LANGS.indexOf(lang) + 1) % ENABLED_LANGS.length]);
   setApiLanguage(lang);      // the server's messages, dates and numbers follow the chosen language
+  useEffect(() => {
+    try {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = isRtl(lang) ? "rtl" : "ltr";      // Arabic: the whole portal right to left
+      if (lang === "ar" && !document.getElementById("leap-arabic")) {
+        // the Arabic font, and no letter spacing on Arabic (it would break the joined letters)
+        const link = document.createElement("link"); link.id = "leap-arabic"; link.rel = "stylesheet";
+        link.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap";
+        document.head.appendChild(link);
+        const style = document.createElement("style"); style.id = "leap-arabic-css";
+        style.textContent = "html[dir=rtl] body, html[dir=rtl] body *{letter-spacing:0!important}html[dir=rtl] body{font-family:'Manrope','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}";
+        document.head.appendChild(style);
+      }
+    } catch { /* no document */ }
+  }, [lang]);
 
   const [authState, setAuthState] = useState({ status: "checking", user: null, profile: null });
 
   const loadProfile = (token, user) => {
     fetchMySupplierProfile(token)
-      .then((profile) => setAuthState({ status: "loggedIn", user, profile }))
+      .then((profile) => {
+        if (!savedLang()) { const l = langForCountry(profile && profile.country); if (l) setLangState(l); }
+        setAuthState({ status: "loggedIn", user, profile });
+      })
       .catch(() => {
         // Profile fetch failing after a valid login is a real error worth
         // surfacing rather than silently logging out — but we still show
@@ -4557,7 +4580,7 @@ export default function LeapSupplierPortalApp() {
 
   if (resetToken) {
     return (
-      <LangContext.Provider value={{ lang, t, toggle }}>
+      <LangContext.Provider value={{ lang, t, toggle, setLang }}>
         <ResetPassword token={resetToken} onDone={(askAgain) => {
           try { window.history.replaceState(null, "", window.location.pathname); } catch { /* an old browser: the address keeps the link */ }
           setResetToken(null); setOpenForgot(Boolean(askAgain)); handleLogout();
@@ -4567,7 +4590,7 @@ export default function LeapSupplierPortalApp() {
   }
 
   return (
-    <LangContext.Provider value={{ lang, t, toggle }}>
+    <LangContext.Provider value={{ lang, t, toggle, setLang }}>
       {authState.status === "checking" && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 700, fontFamily: "'Inter', sans-serif", color: "#6B7280", fontSize: 13 }}>
           {tx(lang, "正在检查登录状态…", "Checking session…")}

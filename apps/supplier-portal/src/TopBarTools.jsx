@@ -7,7 +7,7 @@ import { useLang } from "./langContext";
 import { useSupplier } from "./supplierContext";
 import { getStoredToken, SessionExpiredError, uploadProductImage, API_BASE_URL } from "./auth";
 
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, ENABLED_LANGS, LANG_NAMES } from "./i18n";
 async function call(method, path, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier${path}`, {
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` }, body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -101,7 +101,7 @@ export function SupplierSearch() {
         {open && q && <button type="button" aria-label={L("清除", "Clear")} onMouseDown={(e) => { e.preventDefault(); setQ(""); }} style={{ border: "none", background: "none", color: C.muted, cursor: "pointer", fontSize: 14 }}>×</button>}
       </div>
       {open && term.length >= 2 && (
-        <div role="listbox" data-testid="supplier-search-results" style={{ position: "absolute", right: 0, top: 46, zIndex: 50, width: 380, maxHeight: 460, overflowY: "auto", background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", paddingBottom: 6 }}>
+        <div role="listbox" data-testid="supplier-search-results" style={{ position: "absolute", insetInlineEnd: 0, top: 46, zIndex: 50, width: 380, maxHeight: 460, overflowY: "auto", background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", paddingBottom: 6 }}>
           {busy && !res && <div style={{ ...font, padding: 16, fontSize: 12.5, color: C.muted }}>{L("搜索中…", "Searching…")}</div>}
           {res && hits.length === 0 && <div style={{ ...font, padding: 16, fontSize: 12.5, color: C.muted }}>{res.error || L(tt`没有找到“${term}”`, tt`Nothing found for “${term}”`)}</div>}
           {res && res.products.length > 0 && group(L("商品", "Products"), res.products.length)}
@@ -182,7 +182,7 @@ function LogoDialog({ onClose }) {
 
 /** The photo and name in the top bar: a menu. */
 export function AccountMenu() {
-  const { t, lang, toggle } = useLang();
+  const { t, lang, toggle, setLang } = useLang();
   const { profile, currentUser, onLogout, onGoPage } = useSupplier();
   const font = useBodyFont();
   const L = (a, b) => tx(lang, a, b);
@@ -196,7 +196,7 @@ export function AccountMenu() {
     <span style={{ width: size, height: size, borderRadius: "50%", flexShrink: 0, background: logo ? `center / cover no-repeat url("${src(logo)}")` : C.signal, color: C.onSignal, boxShadow: "0 0 0 3px rgba(249,179,23,0.25)", display: "flex", alignItems: "center", justifyContent: "center", ...font, fontWeight: 800, fontSize: Math.round(size / 3) }}>{logo ? "" : (name.charAt(0) || "?")}</span>
   );
   const item = (label, onClick, color, testId) => (
-    <button type="button" data-testid={testId} onClick={() => { setOpen(false); onClick(); }} style={{ ...font, display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", padding: "9px 14px", fontSize: 13, color: color || C.ink, cursor: "pointer" }}>{label}</button>
+    <button type="button" data-testid={testId} onClick={() => { setOpen(false); onClick(); }} style={{ ...font, display: "block", width: "100%", textAlign: "start", border: "none", background: "transparent", padding: "9px 14px", fontSize: 13, color: color || C.ink, cursor: "pointer" }}>{label}</button>
   );
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -204,22 +204,22 @@ export function AccountMenu() {
         style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", padding: "3px 10px 3px 3px", borderRadius: 999, background: open ? "rgba(255,255,255,0.14)" : "transparent", border: "1px solid transparent" }}>
         <span style={{ position: "relative" }}>
           {avatar(38)}
-          <span aria-hidden="true" style={{ position: "absolute", right: -3, bottom: -3, width: 16, height: 16, borderRadius: "50%", background: "#fff", fontSize: 9, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 1px 3px rgba(0,0,0,0.3)" }}>📷</span>
+          <span aria-hidden="true" style={{ position: "absolute", insetInlineEnd: -3, bottom: -3, width: 16, height: 16, borderRadius: "50%", background: "#fff", fontSize: 9, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 1px 3px rgba(0,0,0,0.3)" }}>📷</span>
         </span>
-        <span style={{ textAlign: "left" }}>
+        <span style={{ textAlign: "start" }}>
           <span style={{ ...font, display: "block", fontSize: 12.5, fontWeight: 700, color: "#fff" }}>{name}</span>
           <span style={{ ...font, display: "block", fontSize: 10.5, color: C.onNavyMuted }}>{t.role} ▾</span>
         </span>
       </button>
       {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: 50, zIndex: 50, width: 250, background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", padding: "6px 0" }}>
+        <div role="menu" style={{ position: "absolute", insetInlineEnd: 0, top: 50, zIndex: 50, width: 250, background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", padding: "6px 0" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 14px 10px", borderBottom: "1px solid #EEF0F3" }}>
             {avatar(44)}
             <div style={{ minWidth: 0 }}><div style={{ ...font, fontWeight: 800, fontSize: 13.5, color: C.ink }}>{name}</div><div style={{ ...font, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis" }}>{(currentUser && currentUser.email) || (profile && profile.contactEmail) || ""}</div></div>
           </div>
           {item(`📷 ${L("更换标志 / 头像", "Change logo / photo")}`, () => setLogoOpen(true), null, "menu-logo")}
           {item(`⚙ ${L("公司设置", "Company settings")}`, () => onGoPage && onGoPage("settings"), null, "menu-settings")}
-          {item(`🌐 ${tx(lang, "English", "中文")}`, () => toggle && toggle(), null, "menu-lang")}
+          {ENABLED_LANGS.filter((l) => l !== lang).map((l) => <React.Fragment key={l}>{item(`🌐 ${LANG_NAMES[l]}`, () => (setLang ? setLang(l) : toggle && toggle()), null, `menu-lang-${l}`)}</React.Fragment>)}
           <div style={{ borderTop: "1px solid #EEF0F3", marginTop: 4 }} />
           {item(`↪ ${L("退出登录", "Sign out")}`, () => onLogout && onLogout(), C.red, "menu-logout")}
         </div>

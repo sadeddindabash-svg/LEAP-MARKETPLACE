@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 
-import { tx, tt, withLangs, localeOf } from "./i18n";
+import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 // patch-supplier-forgot-password: the page the emailed link opens (supplier.leapautoparts.com/?reset=...): the new password (12+ characters), then
 // back to sign in. Every other sign-in of the account ends; two-step sign-in stays on.
 const COPY = withLangs({
@@ -66,7 +66,7 @@ export default function ResetPassword({ token, onDone }) {
   return (
     <div style={{ ...S.page, ...font }}>
       <form onSubmit={save} style={S.card} data-testid="supplier-reset-password">
-        <button type="button" onClick={toggle} style={S.lang}>{tx(lang, "EN", "中文")}</button>
+        <button type="button" onClick={toggle} style={S.lang}>{nextLangLabel(lang)}</button>
         <div style={S.title}>{done ? c.doneTitle : c.title}</div>
         {done ? (
           <>
