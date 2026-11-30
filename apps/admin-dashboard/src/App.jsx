@@ -2696,13 +2696,13 @@ function SignupCountriesPanel({ onBack, onSessionExpired }) {
           const shown = all.filter(keep);
           if (!shown.length) return null;
           return (
-            <div key={region} style={{ background: "#fff", borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,.06), 0 4px 12px rgba(11,49,70,.06)", padding: "14px 16px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                <span style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{region}</span>
-                <span style={{ ...body, fontSize: 12, color: C.muted }}>{all.filter((c) => ticked.has(c.name)).length} of {all.length} open</span>
+            <div key={region} style={{ background: "#fff", borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,.06), 0 4px 12px rgba(11,49,70,.06)", padding: "14px 16px", overflow: "hidden" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "-14px -16px 10px", padding: "10px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>      {/* patch-suppliers-navy: each region opens with a navy band */}
+                <span style={{ ...body, fontWeight: 800, fontSize: 14, color: "#fff" }}>{region}</span>
+                <span style={{ ...body, fontSize: 12, color: C.onNavyMuted }}>{all.filter((c) => ticked.has(c.name)).length} of {all.length} open</span>
                 <span style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
-                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), true)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.muted, textDecoration: "underline", cursor: "pointer" }}>tick all</button>
-                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), false)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.muted, textDecoration: "underline", cursor: "pointer" }}>untick all</button>
+                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), true)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.signal, textDecoration: "underline", cursor: "pointer" }}>tick all</button>
+                  <button type="button" onClick={() => setMany(shown.map((c) => c.name), false)} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12, color: C.onNavyMuted, textDecoration: "underline", cursor: "pointer" }}>untick all</button>
                 </span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "4px 12px" }}>
@@ -2799,45 +2799,61 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const listedShown = listed.filter(matches);
   const pendingShown = pending.filter(matches);
   const totalListings = suppliers.reduce((n, s) => n + (Number(s.listingCount) || 0), 0);
-  const statTile = (value, label, tone) => {
-    const t = { navy: [C.navy, "#fff", C.onNavyMuted], green: ["#EEF8F3", C.gaugeInk, C.muted], gold: [C.goldTint, C.amberInk, C.muted], red: [C.redBg, C.redInk, C.muted], plain: ["#fff", C.ink, C.muted] }[tone];
+  // patch-suppliers-navy (mockup A): every number tile is navy (a red number when it needs you; the frozen tile is icy), and clicking one shows that list
+  const statTile = (value, label, tone, filterId) => {
+    const ice = tone === "ice";
     return (
-      <div key={label} style={{ background: t[0], border: `1px solid ${tone === "navy" ? C.navy : C.line}`, borderRadius: 14, padding: "12px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-        <div style={{ ...mono, fontSize: 24, fontWeight: 800, color: t[1] }}>{value.toLocaleString()}</div>
-        <div style={{ ...body, fontSize: 12, fontWeight: 700, color: t[2] }}>{label}</div>
-      </div>
+      <button key={label} type="button" onClick={filterId ? () => setSupplierFilter(filterId) : undefined} aria-pressed={filterId ? supplierFilter === filterId : undefined}
+        style={{ ...body, textAlign: "left", border: "none", cursor: filterId ? "pointer" : "default", borderRadius: 14, padding: "11px 14px", color: "#fff",
+          background: ice ? "linear-gradient(135deg, #0B3146 0%, #1F5574 58%, #3B7CA3 100%)" : `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`,
+          boxShadow: filterId && supplierFilter === filterId ? `0 0 0 2px ${C.signal}, 0 6px 16px rgba(7,32,47,.25)` : ice ? "0 0 0 1px #CFEAFB, 0 6px 16px rgba(59,124,163,.25)" : "0 6px 16px rgba(7,32,47,.18)" }}>
+        <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: tone === "red" && value > 0 ? "#FF8A7A" : "#fff" }}>{value.toLocaleString()}</div>
+        <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: ice ? "#D6EEFB" : C.signal }}>{label}</div>
+      </button>
     );
   };
+  const frozenCount = suppliers.filter((s) => s.frozenAt).length;
 
   if (showCountries) return <SignupCountriesPanel onBack={() => setShowCountries(false)} onSessionExpired={onSessionExpired} />;
   return (
     <div>
       <TopBar title="Suppliers" subtitle={loadState === "ready" ? `${verifiedCount} verified · ${pendingCount} pending review` : "Loading…"} />
       {loadState === "ready" && (
-        <div style={{ padding: "18px 24px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
-          {statTile(suppliers.length, "suppliers", "navy")}
-          {statTile(verifiedCount, "verified", "green")}
-          {statTile(pendingCount, "waiting for verification", pendingCount > 0 ? "gold" : "plain")}
-          {statTile(rejectedCount, "rejected", rejectedCount > 0 ? "red" : "plain")}
-          {statTile(totalListings, "products listed", "plain")}
+        <div style={{ padding: "14px 20px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+          {statTile(suppliers.length, "suppliers", "navy", "all")}
+          {statTile(verifiedCount, "verified", "navy", "verified")}
+          {statTile(pendingCount, "waiting for verification", "red", "pending")}
+          {statTile(rejectedCount, "rejected", "red", "rejected")}
+          {statTile(frozenCount, "❄ frozen", "ice", "frozen")}
+          {statTile(totalListings, "products listed", "navy")}
         </div>
       )}
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <FilterButtons label="Filter suppliers" activeId={supplierFilter} onSelect={setSupplierFilter}
-          items={[
-            { id: "all", label: "All", count: suppliers.length },
-            { id: "pending", label: "Pending review", count: pendingCount, alert: pendingCount > 0 },
-            { id: "more_info", label: "More info asked", count: moreInfoCount },
-            { id: "verified", label: "Verified", count: verifiedCount, tone: "green" },
-            { id: "rejected", label: "Rejected", count: rejectedCount },
-            { id: "frozen", label: "❄ Frozen", count: suppliers.filter((s) => s.frozenAt).length },      // patch-supplier-freeze
-          ]} />
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 38, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
-          <SupplierSortControls suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
-          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 250 }}>
-            <Search size={14} color={C.muted} />
-            <input value={supplierQuery} onChange={(e) => setSupplierQuery(e.target.value)} placeholder="Search name, country, email…" aria-label="Search suppliers" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
+      <div data-testid="suppliers-bar" style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, boxShadow: "0 6px 16px rgba(7,32,47,.18)", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div role="group" aria-label="Filter suppliers" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {[
+            ["all", "All", suppliers.length, false],
+            ["pending", "Pending review", pendingCount, pendingCount > 0],
+            ["more_info", "More info asked", moreInfoCount, false],
+            ["verified", "Verified", verifiedCount, false],
+            ["rejected", "Rejected", rejectedCount, false],
+            ["frozen", "❄ Frozen", frozenCount, false],      // patch-supplier-freeze
+          ].map(([id, label, n, red]) => {
+            const active = supplierFilter === id;
+            return (
+              <button key={id} type="button" aria-pressed={active} onClick={() => setSupplierFilter(id)}
+                style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap", background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
+                {label}
+                <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", fontSize: 12.5, fontWeight: 800, color: "#fff", cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
+          <SupplierSortControls dark suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 34, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 250 }}>
+            <Search size={14} color={C.onNavyMuted} />
+            <input value={supplierQuery} onChange={(e) => setSupplierQuery(e.target.value)} placeholder="Search name, country, email…" aria-label="Search suppliers" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: "#fff" }} />
           </div>
           {/* Real export (new) -- same reusable exportToExcel() util already
               used for Orders/Payouts/Audit Log, just never added here. */}
@@ -2858,13 +2874,13 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
                 verificationStatus: s.verificationStatus, createdAt: new Date(s.createdAt).toLocaleDateString(),
               })),
             })}
-            style={toolbarButtonStyle(suppliers.length === 0)}
+            style={{ ...toolbarButtonStyle(suppliers.length === 0), height: 34, marginLeft: "auto", background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)" }}
           >
             <Download size={13} /> Export
           </button>
         </div>
       </div>
-      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 24 }}>
+      <div style={{ padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading suppliers…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load suppliers: {errorMessage}</div></Card>}
 
@@ -5939,10 +5955,11 @@ function HubWorkloadSection({ onSessionExpired }) {
   const totalLoad = workload.reduce((n, h) => n + (Number(h.totalWorkload) || 0), 0);
   const totalCap = workload.reduce((n, h) => n + (Number(h.dailyCapacity) || 0), 0);
   const overall = totalCap ? Math.round((totalLoad / totalCap) * 100) : 0;
+  // patch-hubs-navy (mockup A): navy tiles and navy hub cards
   const tile = (value, label, color) => (
-    <div key={label} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.05)" }}>
-      <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: color || C.ink }}>{value}</div>
-      <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</div>
+    <div key={label} style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, padding: "11px 16px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+      <div style={{ ...mono, fontSize: 22, fontWeight: 800, color: color ? (color === C.red ? "#FF8A7A" : color === C.gauge ? "#6FD39A" : C.signal) : "#fff" }}>{value}</div>
+      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{label}</div>
     </div>
   );
   return (
@@ -5963,19 +5980,19 @@ function HubWorkloadSection({ onSessionExpired }) {
             {workload.map((h) => {
               const color = loadColor(h.utilizationPercent);
               return (
-                <div key={h.id} data-testid="hub-workload-card" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", overflow: "hidden" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
-                    <span style={{ width: 40, height: 40, borderRadius: 11, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Warehouse size={19} color={C.signal} /></span>
+                <div key={h.id} data-testid="hub-workload-card" style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#fff", borderRadius: 14, boxShadow: "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)", overflow: "hidden" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px 4px" }}>
+                    <span style={{ width: 40, height: 40, borderRadius: 11, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Warehouse size={19} color={C.navy} /></span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ ...disp, fontWeight: 800, fontSize: 15, color: "#fff" }}>{h.name}</div>
                       <div style={{ ...body, fontSize: 12, color: C.onNavyMuted }}>{h.region}</div>
                     </div>
-                    <span style={{ ...mono, fontSize: 22, fontWeight: 800, color: h.utilizationPercent >= 100 ? "#FFB4AC" : h.utilizationPercent >= 75 ? C.signal : "#8FE0BE" }}>{h.utilizationPercent}%</span>
+                    <span style={{ ...mono, fontSize: 24, fontWeight: 800, color: h.utilizationPercent >= 100 ? "#FF8A7A" : h.utilizationPercent >= 75 ? C.signal : "#6FD39A" }}>{h.utilizationPercent}%</span>
                   </div>
-                  <div style={{ padding: "14px 16px" }}>
+                  <div style={{ padding: "8px 16px 14px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                      <span style={{ ...body, fontSize: 12.5, color: C.muted }}>
-                        <b style={{ ...mono, fontSize: 14, color: color }}>{h.totalWorkload}</b> of <b style={{ ...mono, fontSize: 14, color: C.ink }}>{h.dailyCapacity}</b> a day
+                      <span style={{ ...body, fontSize: 12.5, color: C.onNavyMuted }}>
+                        <b style={{ ...mono, fontSize: 14, color: h.utilizationPercent >= 100 ? "#FF8A7A" : h.utilizationPercent >= 75 ? C.signal : "#6FD39A" }}>{h.totalWorkload}</b> of <b style={{ ...mono, fontSize: 14, color: "#fff" }}>{h.dailyCapacity}</b> a day
                       </span>
                       <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
                         {editingId === h.id ? (
@@ -5985,24 +6002,24 @@ function HubWorkloadSection({ onSessionExpired }) {
                               aria-label={`Daily capacity of ${h.name}`}
                               value={editValue}
                               onChange={(e) => setEditValue(e.target.value)}
-                              style={{ ...body, width: 80, border: `1px solid ${C.line}`, borderRadius: 8, padding: "4px 8px", fontSize: 12.5, minHeight: 0, height: 32 }}
+                              style={{ ...body, width: 80, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", borderRadius: 8, padding: "4px 8px", fontSize: 12.5, minHeight: 0, height: 32 }}
                             />
                             <button onClick={() => handleSaveCapacity(h.id)} style={{ ...body, fontSize: 12, fontWeight: 800, color: C.onSignal, background: C.signal, border: "none", borderRadius: 8, padding: "0 12px", height: 32, cursor: "pointer" }}>Save</button>
-                            <button onClick={() => setEditingId(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: "0 10px", height: 32, cursor: "pointer" }}>Cancel</button>
+                            <button onClick={() => setEditingId(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: "#fff", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 8, padding: "0 10px", height: 32, cursor: "pointer" }}>Cancel</button>
                           </>
                         ) : (
-                          <button onClick={() => { setEditingId(h.id); setEditValue(String(h.dailyCapacity)); }} style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: C.ink, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: "0 10px", height: 32, cursor: "pointer" }}><Pencil size={12} color={C.torque} /> Edit capacity</button>
+                          <button onClick={() => { setEditingId(h.id); setEditValue(String(h.dailyCapacity)); }} style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#fff", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 8, padding: "0 10px", height: 32, cursor: "pointer" }}><Pencil size={12} color={C.signal} /> Edit capacity</button>
                         )}
                       </span>
                     </div>
-                    <div style={{ height: 8, borderRadius: 4, background: "#E8EBEF", overflow: "hidden", marginTop: 10 }}>
-                      <div style={{ height: "100%", width: `${Math.min(h.utilizationPercent, 100)}%`, background: color, borderRadius: 4 }} />
+                    <div style={{ height: 8, borderRadius: 4, background: "rgba(255,255,255,0.12)", overflow: "hidden", marginTop: 10 }}>
+                      <div style={{ height: "100%", width: `${Math.min(h.utilizationPercent, 100)}%`, background: h.utilizationPercent >= 100 ? "#FF8A7A" : h.utilizationPercent >= 75 ? C.signal : "#6FD39A", borderRadius: 4 }} />
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))", gap: 8, marginTop: 14 }}>
                       {Object.entries(h.stageCounts).map(([stage, count]) => (
-                        <div key={stage} style={{ background: count > 0 ? C.surfaceHigh : "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "7px 9px" }}>
-                          <div style={{ ...mono, fontSize: 16, fontWeight: 800, color: count > 0 ? (stage === "flagged" ? C.red : C.ink) : C.muted }}>{count}</div>
-                          <div style={{ ...body, fontSize: 10.5, fontWeight: 700, color: C.muted }}>{stageName(stage)}</div>
+                        <div key={stage} style={{ background: stage === "flagged" && count > 0 ? "rgba(192,57,43,0.25)" : "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, padding: "7px 9px" }}>
+                          <div style={{ ...mono, fontSize: 16, fontWeight: 800, color: count > 0 ? (stage === "flagged" ? "#FF8A7A" : "#fff") : "#7F97A8" }}>{count}</div>
+                          <div style={{ ...body, fontSize: 10.5, fontWeight: 700, color: C.onNavyMuted }}>{stageName(stage)}</div>
                         </div>
                       ))}
                     </div>
@@ -6072,22 +6089,22 @@ function HubPerformanceSection({ onSessionExpired }) {
         const slowest = known.length > 1 ? Math.max(...known) : null;
         const total = known.length === stages.length ? known.reduce((a, b) => a + b, 0) : null;
         return (
-          <div key={h.id} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", padding: 16 }}>
+          <div key={h.id} style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#fff", borderRadius: 14, boxShadow: "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)", padding: 16 }}>      {/* patch-hubs-navy */}
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-              <Warehouse size={17} color={C.navy} />
-              <span style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink }}>{h.name}</span>
-              <span style={{ ...body, marginLeft: "auto", fontSize: 12.5, color: C.muted }}>Received → shipped: <b style={{ ...mono, color: C.ink, fontSize: 13.5 }}>{total === null ? "—" : formatDuration(total)}</b></span>
+              <span style={{ width: 34, height: 34, borderRadius: 10, background: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Warehouse size={17} color={C.navy} /></span>
+              <span style={{ ...disp, fontSize: 15, fontWeight: 800, color: "#fff" }}>{h.name}</span>
+              <span style={{ ...body, marginLeft: "auto", fontSize: 12.5, color: C.onNavyMuted }}>Received → shipped: <b style={{ ...mono, color: C.signal, fontSize: 15 }}>{total === null ? "—" : formatDuration(total)}</b></span>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))`, gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))`, gap: 14 }}>
               {stages.map((s, i) => {
                 const st = h.stageTimes[s.key];
                 const isSlow = st && slowest !== null && st.avgSeconds === slowest;
                 return (
-                  <div key={s.key} style={{ position: "relative", borderRadius: 12, padding: "10px 12px", background: isSlow ? C.amberBg : st ? C.surfaceHigh : "#fff", border: `1px solid ${isSlow ? "#F1D9A8" : C.line}` }}>
-                    <div style={{ ...body, fontSize: 11, fontWeight: 800, color: C.muted }}>{s.label}</div>
-                    <div style={{ ...mono, fontSize: 18, fontWeight: 800, color: st ? (isSlow ? C.amberInk : C.ink) : C.muted, marginTop: 3 }}>{st ? formatDuration(st.avgSeconds) : "—"}</div>
-                    <div style={{ ...body, fontSize: 10.5, color: C.muted }}>{st ? `n=${st.sampleCount}` : "no shipments yet"}{isSlow ? " · slowest" : ""}</div>
-                    {i < stages.length - 1 && <span aria-hidden="true" style={{ position: "absolute", right: -8, top: "50%", transform: "translateY(-50%)", zIndex: 1, width: 16, height: 16, borderRadius: "50%", background: "#fff", border: `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "center" }}><ChevronRight size={10} color={C.muted} /></span>}
+                  <div key={s.key} style={{ position: "relative", borderRadius: 12, padding: "10px 12px", background: isSlow ? "rgba(249,179,23,0.16)" : "rgba(255,255,255,0.07)", border: `1px solid ${isSlow ? "rgba(249,179,23,0.55)" : "rgba(255,255,255,0.1)"}` }}>
+                    <div style={{ ...body, fontSize: 11, fontWeight: 800, color: C.onNavyMuted }}>{s.label}</div>
+                    <div style={{ ...mono, fontSize: 19, fontWeight: 800, color: st ? (isSlow ? C.signal : "#fff") : "#7F97A8", marginTop: 3 }}>{st ? formatDuration(st.avgSeconds) : "—"}</div>
+                    <div style={{ ...body, fontSize: 10.5, color: C.onNavyMuted }}>{st ? `n=${st.sampleCount}` : "no shipments yet"}{isSlow ? " · slowest" : ""}</div>
+                    {i < stages.length - 1 && <span aria-hidden="true" style={{ position: "absolute", right: -8, top: "50%", transform: "translateY(-50%)", zIndex: 1, width: 18, height: 18, right: -11, borderRadius: "50%", background: C.signal, border: "none", display: "flex", alignItems: "center", justifyContent: "center" }}><ChevronRight size={11} color={C.navy} /></span>}
                   </div>
                 );
               })}
@@ -6207,6 +6224,13 @@ function HubStaffSection({ hubs, onSessionExpired }) {
   const confirmText = confirm ? CONFIRM_TEXT[confirm.action](confirm.member) : null;
 
   const smallBtn = { ...body, fontSize: 11.5, fontWeight: 600, padding: "5px 10px", borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, cursor: "pointer" };
+  // patch-hubs-navy: a hub filter and a search over the staff; the table's header in navy
+  const [staffHub, setStaffHub] = useState("");
+  const [staffQ, setStaffQ] = useState("");
+  const sq = staffQ.trim().toLowerCase();
+  const shownStaff = staff.filter((m) => (!staffHub || String(m.hubId) === staffHub) && (!sq || [m.name, m.email, m.hubName].some((v) => v && String(v).toLowerCase().includes(sq))));
+  const nth = (label, align = "left") => <th style={{ ...body, textAlign: align, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", padding: "9px 12px", whiteSpace: "nowrap" }}>{label}</th>;
+  const fld = { ...body, height: 34, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 9, padding: "0 10px", fontSize: 12.5, background: "#fff", color: C.ink };
 
   return (
     <Card
@@ -6240,12 +6264,24 @@ function HubStaffSection({ hubs, onSessionExpired }) {
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div>}
         {loadState === "ready" && staff.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>No hub staff yet. Use “Add staff” to create the first login.</div>}
         {loadState === "ready" && staff.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px" }}>
+            <select value={staffHub} onChange={(e) => setStaffHub(e.target.value)} aria-label="Hub" style={fld}>
+              <option value="">All hubs</option>
+              {hubs.map((h) => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+            </select>
+            <input value={staffQ} onChange={(e) => setStaffQ(e.target.value)} placeholder="🔎 Search name, email or hub…" aria-label="Search staff" style={{ ...fld, width: 240 }} />
+            {(staffHub || sq) && <span style={{ ...body, fontSize: 12, color: C.muted, alignSelf: "center" }}>{shownStaff.length} of {staff.length}</span>}
+          </div>
+        )}
+        {loadState === "ready" && staff.length > 0 && (
+          <div style={{ borderRadius: 10, overflow: "hidden", border: `1px solid ${C.line}` }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
-              <tr><Th>Name</Th><Th>Hub</Th><Th>Status</Th><Th>Last activity</Th><Th align="right">Actions</Th></tr>
+              <tr>{nth("Name")}{nth("Hub")}{nth("Status")}{nth("Last activity")}{nth("Actions", "right")}</tr>
             </thead>
             <tbody>
-              {staff.map((m) => (
+              {shownStaff.length === 0 && <tr><td colSpan={5} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 12.5, padding: 20 }}>Nobody matches.</td></tr>}
+              {shownStaff.map((m) => (
                 <tr key={m.id} style={{ opacity: m.isDisabled ? 0.6 : 1 }}>
                   <Td>
                     <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -6279,6 +6315,7 @@ function HubStaffSection({ hubs, onSessionExpired }) {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -6343,6 +6380,11 @@ function HubsPage({ onSessionExpired }) {
   const [newAddress, setNewAddress] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingHubDelete, setPendingHubDelete] = useState(null);      // patch-hubs-redesign: the hub whose Delete asks "Delete X?"
+  const [hubLoad, setHubLoad] = useState({});      // patch-hubs-navy: how many shipments each hub has now (from the workload numbers)
+  useEffect(() => {
+    if (tab !== "hubs") return;
+    fetchHubWorkload(getStoredToken()).then((w) => setHubLoad(Object.fromEntries((Array.isArray(w) ? w : []).map((h) => [h.id, h.totalWorkload])))).catch(() => {});
+  }, [tab, hubs.length]);
 
   const load = () => {
     setLoadState("loading");
@@ -6389,7 +6431,7 @@ function HubsPage({ onSessionExpired }) {
         {tab === "hubs" && <div data-testid="hubs-list">
           {/* patch-hubs-redesign: the add form in a gold card, the hubs as cards */}
           {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 14 }}>{errorMessage}</div>}
-          <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18 }}>
+          <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 14, boxShadow: `inset 4px 0 0 ${C.navy}` }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
               <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>Add a hub</span>
               <span style={{ ...body, fontSize: 11.5, color: C.muted }}>a name and a region; the address is optional</span>
@@ -6407,31 +6449,34 @@ function HubsPage({ onSessionExpired }) {
             </div>
           </div>
 
-          <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>All hubs</div>
-          <div style={{ ...body, fontSize: 12.5, color: C.muted, margin: "2px 0 14px" }}>{hubs.length} {hubs.length === 1 ? "hub" : "hubs"} · a hub that has staff or shipments can't be deleted</div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, marginBottom: 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+          <div style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff" }}>All hubs</div>
+          <div style={{ ...body, fontSize: 12, color: C.onNavyMuted }}>{hubs.length} {hubs.length === 1 ? "hub" : "hubs"} · a hub that has staff or shipments can't be deleted</div>
+          </div>
           {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
           {loadState === "ready" && hubs.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>No hubs yet.</div>}
           {loadState === "ready" && hubs.length > 0 && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
               {hubs.map((h) => (
-                <div key={h.id} data-testid="hub-card" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", display: "flex", flexDirection: "column" }}>
+                <div key={h.id} data-testid="hub-card" style={{ background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#fff", borderRadius: 14, boxShadow: "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)", display: "flex", flexDirection: "column" }}>
                   <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 14px 12px", flex: 1 }}>
-                    <span style={{ width: 42, height: 42, borderRadius: 12, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Warehouse size={19} color={C.signal} /></span>
+                    <span style={{ width: 44, height: 44, borderRadius: 12, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Warehouse size={20} color={C.navy} /></span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{h.name}</div>
-                      <div style={{ ...body, fontSize: 12, fontWeight: 700, color: C.torque, marginTop: 2 }}>{h.region}</div>
-                      <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 4, lineHeight: 1.45 }}>{h.address || "No address yet"}</div>
+                      <div style={{ ...body, fontSize: 15, fontWeight: 800, color: "#fff" }}>{h.name}</div>
+                      <div style={{ ...body, fontSize: 12, fontWeight: 800, color: C.signal, marginTop: 2 }}>{h.region}</div>
+                      <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 4, lineHeight: 1.45 }}>{h.address || "No address yet"}</div>
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.14)", borderRadius: "0 0 14px 14px" }}>
+                    {hubLoad[h.id] !== undefined && pendingHubDelete !== h.id && <span style={{ ...body, fontSize: 12, color: C.onNavyMuted }}>📦 <b style={{ ...mono, color: "#fff" }}>{hubLoad[h.id]}</b> in the hub now</span>}
                     {pendingHubDelete === h.id ? (
                       <>
-                        <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.redInk }}>Delete {h.name}?</span>
+                        <span style={{ ...body, fontSize: 12, fontWeight: 700, color: "#FF8A7A" }}>Delete {h.name}?</span>
                         <button onClick={() => { setPendingHubDelete(null); handleDelete(h.id); }} style={{ ...body, marginLeft: "auto", fontSize: 12, fontWeight: 800, color: "#fff", background: C.red, border: "none", borderRadius: 7, padding: "5px 10px", cursor: "pointer" }}>Delete</button>
-                        <button onClick={() => setPendingHubDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
+                        <button onClick={() => setPendingHubDelete(null)} style={{ ...body, fontSize: 12, fontWeight: 700, color: C.onNavyMuted, background: "none", border: "none", cursor: "pointer" }}>Keep</button>
                       </>
                     ) : (
-                      <button onClick={() => setPendingHubDelete(h.id)} aria-label={`Delete ${h.name}`} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: C.red, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 7, padding: "4px 10px", cursor: "pointer" }}><X size={13} color={C.red} /> Delete</button>
+                      <button onClick={() => setPendingHubDelete(h.id)} aria-label={`Delete ${h.name}`} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#FF8A7A", background: "transparent", border: "1px solid rgba(255,138,122,0.45)", borderRadius: 7, padding: "4px 10px", cursor: "pointer" }}><X size={13} color="#FF8A7A" /> Delete</button>
                     )}
                   </div>
                 </div>
@@ -8484,7 +8529,7 @@ function TurkishNamesPanel({ onBack, onSessionExpired }) {
   const needle = q.trim().toLowerCase();
   const keep = (r) => (filter === "all" || (filter === "missing" && !r.nameTr) || (filter === "check" && r.nameTr && r.trAuto))
     && (!needle || [r.nameEn, r.nameZh, r.nameAr, r.nameTr].some((x) => String(x || "").toLowerCase().includes(needle)));
-  const th = { ...body, textAlign: "left", fontSize: 11, color: C.muted, textTransform: "uppercase", padding: "8px 12px", borderBottom: `1px solid ${C.line}` };
+  const th = { ...body, textAlign: "left", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", color: "#C9D6E0", background: C.navy, textTransform: "uppercase", padding: "9px 12px", borderBottom: "none" };      // patch-categories-navy
   const td = { ...body, padding: "8px 12px", borderBottom: `1px solid ${C.line}`, fontSize: 13, verticalAlign: "middle" };
   const row = (kind, r, isCat) => {
     const key = `${kind}|${r.id}`; const value = draft[key] ?? r.nameTr ?? ""; const dirty = draft[key] !== undefined && draft[key] !== (r.nameTr ?? "");
@@ -8515,9 +8560,14 @@ function TurkishNamesPanel({ onBack, onSessionExpired }) {
   );
   return (
     <div style={{ padding: 24 }} data-testid="turkish-names">
-      <button type="button" onClick={onBack} style={{ ...body, background: "none", border: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: C.ink, cursor: "pointer", marginBottom: 10 }}>← All categories</button>
-      <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>Turkish names</div>
-      <div style={{ ...body, fontSize: 12.5, color: C.muted, margin: "2px 0 14px" }}>What Turkish suppliers see for each category and part (English while empty). Car brands and models are not here: they read the same in Turkish.</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, marginBottom: 14, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+        <button type="button" onClick={onBack} aria-label="All categories" title="All categories" style={{ ...body, width: 36, height: 36, flexShrink: 0, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer" }}>‹</button>
+        <div style={{ minWidth: 0 }}>
+      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: C.signal }}>Categories</div>
+      <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: "#fff" }}>🇹🇷 Turkish names</div>
+      <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 2 }}>What Turkish suppliers see for each category and part (English while empty). Car brands and models are not here: they read the same in Turkish.</div>
+        </div>
+      </div>
       {!data ? <div style={{ ...body, fontSize: 12.5, color: msg?.bad ? C.red : C.muted }}>{msg ? msg.text : "Loading…"}</div> : (<>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names…" aria-label="Search names" style={{ ...body, width: 240, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", fontSize: 12.5 }} />
@@ -8692,7 +8742,7 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
       <div style={{ padding: 24 }}>
         {errorMessage && !pendingEditCat && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 14 }}>{errorMessage}</div>}
 
-        <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18 }}>
+        <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 14, boxShadow: `inset 4px 0 0 ${C.navy}` }}>      {/* patch-categories-navy (view A) */}
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
             <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>Add a category</span>
             <span style={{ ...body, fontSize: 11.5, color: C.muted }}>an id (small letters, e.g. tires), the name in English and Arabic, and a photo</span>
@@ -8712,15 +8762,15 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14, padding: "10px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
           <div>
-            <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>All categories</div>
-            <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2 }}>{categories.length} {categories.length === 1 ? "category" : "categories"} · the order here is the order buyers see · open one for its parts</div>
+            <div style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff" }}>All categories</div>
+            <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 1 }}>{categories.length} {categories.length === 1 ? "category" : "categories"} · the order here is the order buyers see · open one for its parts</div>
           </div>
-          <button type="button" onClick={() => setShowTurkish(true)} data-testid="open-turkish-names" style={{ ...body, marginLeft: "auto", height: 38, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer" }}>TR Turkish names</button>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 240 }}>
+          <button type="button" onClick={() => setShowTurkish(true)} data-testid="open-turkish-names" style={{ ...body, marginLeft: "auto", height: 36, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", fontSize: 12.5, fontWeight: 800, color: "#fff", cursor: "pointer" }}>🇹🇷 Turkish names</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 240 }}>
             <Search size={14} color={C.muted} />
-            <input value={catQuery} onChange={(e) => setCatQuery(e.target.value)} placeholder="Search categories…" aria-label="Search categories" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
+            <input value={catQuery} onChange={(e) => setCatQuery(e.target.value)} placeholder="Search categories…" aria-label="Search categories" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: "#fff" }} />
           </div>
         </div>
 
@@ -8732,13 +8782,13 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
               return (
                 <div key={c.id} data-testid="category-card" style={cardStyle}>
                   <div onClick={() => setOpenCategory(c)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setOpenCategory(c); }} style={{ cursor: "pointer", flex: 1 }}>
-                    <div style={{ position: "relative", aspectRatio: "16 / 9", background: C.canvas, borderRadius: "14px 14px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <div style={{ position: "relative", aspectRatio: "16 / 9", background: c.photoUrl ? C.canvas : `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, borderRadius: "13px 13px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", borderBottom: `3px solid ${C.signal}` }}>
                       {c.photoUrl ? <img src={catSrc(c.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: replacingPhotoForCatId === c.id ? 0.4 : 1 }} /> : <ImagePlus size={22} color={C.muted} />}
                       <span style={{ ...mono, position: "absolute", left: 10, bottom: 8, fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{c.id}</span>
                     </div>
-                    <div style={{ padding: "11px 14px 10px" }}>
-                      <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink }}>{c.nameEn}</div>
-                      {c.nameAr && <div dir="rtl" style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2, textAlign: "left" }}>{c.nameAr}</div>}
+                    <div style={{ padding: "10px 14px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+                      <div style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: "#fff" }}>{c.nameEn}</div>
+                      {c.nameAr && <div dir="rtl" style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 2, textAlign: "left" }}>{c.nameAr}</div>}
                     </div>
                   </div>
                   <CardMenu label={`${c.nameEn} options`} items={[
@@ -8748,7 +8798,7 @@ function CategoriesPageMain({ onSessionExpired, withHeader = true }) {      // w
                   <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
                     {c.partCount === 0
                       ? <span style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>No parts yet</span>
-                      : <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{c.partCount === undefined ? "" : `${c.partCount} ${c.partCount === 1 ? "part" : "parts"}`}{c.productCount === undefined ? "" : ` · ${c.productCount} ${c.productCount === 1 ? "product" : "products"}`}</span>}
+                      : <span style={{ ...body, fontSize: 12, fontWeight: 800, color: C.navy }}>{c.partCount === undefined ? "" : `${c.partCount} ${c.partCount === 1 ? "part" : "parts"}`}{c.productCount === undefined ? "" : ` · ${c.productCount} ${c.productCount === 1 ? "product" : "products"}`}</span>}
                     <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4, alignItems: "center" }}>
                       <button type="button" onClick={(e) => { e.stopPropagation(); setPendingEditCat(c); }} title="Edit names" aria-label={`Edit ${c.nameEn}`} style={{ width: 26, height: 26, borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><Pencil size={13} color={C.torque} /></button>
                       {!catQ && <OrderArrows onMove={(dir) => handleMoveCategory(c.id, dir)} isFirst={i === 0} isLast={i === categories.length - 1} />}
@@ -8953,7 +9003,7 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
       <div style={{ padding: 24 }}>
         {errorMessage && !pendingEditPart && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 14 }}>{errorMessage}</div>}
 
-        <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18 }}>
+        <div style={{ border: `1px solid ${C.signal}`, background: C.goldTint, borderRadius: 14, padding: 14, marginBottom: 18, boxShadow: `inset 4px 0 0 ${C.navy}` }}>      {/* patch-categories-navy (view A) */}
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
             <span style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>Add a part to {category.nameEn}</span>
             <span style={{ ...body, fontSize: 11.5, color: C.muted }}>the name in English and Arabic, its weight and package size, and a photo if you have one</span>
@@ -8987,11 +9037,12 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
               const size = describeShipping(p);
               return (
                 <div key={p.id} data-testid="part-card" style={cardStyle}>
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 46px 12px 14px", flex: 1 }}>
-                    <div style={{ width: 54, height: 54, borderRadius: 12, flexShrink: 0, background: C.canvas, border: `1px solid ${C.line}`, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, padding: "0 14px 12px", flex: 1 }}>
+                    <div aria-hidden="true" style={{ alignSelf: "stretch", margin: "0 -14px -38px", height: 62, borderRadius: "13px 13px 0 0", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }} />
+                    <div style={{ width: 58, height: 58, borderRadius: 14, flexShrink: 0, position: "relative", background: "#fff", boxShadow: "0 4px 12px rgba(7,32,47,0.25)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                       {p.photoUrl ? <img src={partSrc(p.photoUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: replacingPhotoForPartId === p.id ? 0.4 : 1 }} /> : <ImagePlus size={18} color={C.muted} />}
                     </div>
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, maxWidth: "100%" }}>
                       <div style={{ ...disp, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{p.nameEn}</div>
                       {p.nameAr && <div dir="rtl" style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2, textAlign: "left" }}>{p.nameAr}</div>}
                       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 7 }}>

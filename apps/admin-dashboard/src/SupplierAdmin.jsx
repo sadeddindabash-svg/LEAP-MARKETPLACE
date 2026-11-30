@@ -1,4 +1,5 @@
 // patch-supplier-freeze: Admin > Suppliers — sort, country filter, the supplier card (orders, last order, ⋯ menu) and Freeze / Unfreeze / Delete.
+// patch-suppliers-navy (mockup A): navy supplier cards; a frozen supplier stays navy but iced over (frost, sparkles, a big faint ❄); the Country / Sort buttons on the navy bar.
 import React, { useState, useEffect, useRef } from "react";
 import { C, body, mono } from "./theme";
 import { Badge } from "./components/ui";
@@ -45,7 +46,7 @@ const ago = (t) => {
   return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : m < 60 * 24 * 60 ? `${Math.round(m / 1440)} d ago` : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" });
 };
 
-function Dropdown({ label, value, options, onChange, testId }) {
+function Dropdown({ label, value, options, onChange, testId, dark = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -58,8 +59,8 @@ function Dropdown({ label, value, options, onChange, testId }) {
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button type="button" data-testid={testId} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}
-        style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", fontSize: 12.5, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
-        <b style={{ color: C.muted, fontWeight: 700 }}>{label}</b>{current.icon}{current.label} <span aria-hidden="true" style={{ color: C.muted }}>▾</span>
+        style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: dark ? 34 : 38, boxSizing: "border-box", background: dark ? "rgba(255,255,255,0.08)" : "#fff", border: dark ? "1px solid rgba(255,255,255,0.22)" : `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", fontSize: 12.5, color: dark ? "#fff" : C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
+        <b style={{ color: dark ? C.onNavyMuted : C.muted, fontWeight: 700 }}>{label}</b>{current.icon}{current.label} <span aria-hidden="true" style={{ color: dark ? C.onNavyMuted : C.muted }}>▾</span>
       </button>
       {open && (
         <div role="listbox" style={{ position: "absolute", top: 42, left: 0, zIndex: 30, minWidth: 220, maxHeight: 360, overflowY: "auto", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 10px 30px rgba(11,49,70,0.15)", padding: 6 }}>
@@ -76,7 +77,7 @@ function Dropdown({ label, value, options, onChange, testId }) {
 }
 
 /** The Country and Sort buttons next to the search. */
-export function SupplierSortControls({ suppliers, country, onCountry, sort, onSort }) {
+export function SupplierSortControls({ suppliers, country, onCountry, sort, onSort, dark = false }) {
   const byCountry = new Map();
   for (const s of suppliers) {
     if (!s.country) continue;
@@ -87,9 +88,9 @@ export function SupplierSortControls({ suppliers, country, onCountry, sort, onSo
   const countries = [...byCountry.values()].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <>
-      <Dropdown label="Country" value={country} onChange={onCountry} testId="supplier-country-filter"
+      <Dropdown dark={dark} label="Country" value={country} onChange={onCountry} testId="supplier-country-filter"
         options={[{ value: "", label: "All countries" }, ...countries.map((c) => ({ value: c.value, label: `${c.name} (${c.count})`, icon: <CountryFlag country={c.name} /> }))]} />
-      <Dropdown label="Sort" value={sort} onChange={onSort} testId="supplier-sort" options={SUPPLIER_SORTS.map(([value, label]) => ({ value, label }))} />
+      <Dropdown dark={dark} label="Sort" value={sort} onChange={onSort} testId="supplier-sort" options={SUPPLIER_SORTS.map(([value, label]) => ({ value, label }))} />
     </>
   );
 }
@@ -110,7 +111,7 @@ function Menu({ s, onAction }) {
   return (
     <div ref={ref} style={{ position: "relative" }} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <button type="button" aria-label={`Actions for ${s.name}`} data-testid={`supplier-menu-${s.id}`} onClick={() => setOpen((v) => !v)}
-        style={{ width: 30, height: 30, borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", color: C.muted, fontWeight: 800, fontSize: 15, lineHeight: 1 }}>⋯</button>
+        style={{ width: 30, height: 30, borderRadius: 8, border: "none", background: "rgba(255,255,255,0.95)", boxShadow: "0 1px 3px rgba(0,0,0,0.15)", cursor: "pointer", color: C.navy, fontWeight: 900, fontSize: 15, lineHeight: 1 }}>⋯</button>
       {open && (
         <div style={{ position: "absolute", right: 0, top: 34, zIndex: 30, width: 190, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 10px 30px rgba(11,49,70,0.15)", padding: 6 }}>
           {item("Open supplier", "open")}
@@ -131,34 +132,42 @@ export const SUPPLIER_GRID_CSS = ".leap-sup-grid{display:grid;gap:16px;grid-temp
 export function SupplierCard({ s, onOpen, onAction }) {
   const verified = s.verificationStatus === "verified";
   const frozen = Boolean(s.frozenAt);
+  const soft = frozen ? "#D6EEFB" : C.onNavyMuted;
   const stat = (value, label, title) => (
     <div title={title} style={{ padding: "9px 12px", minWidth: 0 }}>
-      <b style={{ ...mono, display: "block", fontSize: 13.5, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</b>
-      <small style={{ ...body, fontSize: 10.5, fontWeight: 700, color: C.muted }}>{label}</small>
+      <b style={{ ...mono, display: "block", fontSize: 13.5, color: frozen ? "#fff" : C.signal, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</b>
+      <small style={{ ...body, fontSize: 10.5, fontWeight: 700, color: soft }}>{label}</small>
     </div>
   );
   return (
     <div data-testid={`supplier-row-${s.id}`} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
-      style={{ background: frozen ? "#F6F7F9" : "#fff", border: `1px solid ${frozen ? "#C9D6EA" : C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px", flex: 1 }}>
-        <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: frozen ? "#CBD5E1" : verified ? C.navy : C.surfaceHigh, color: frozen ? "#475569" : verified ? C.signal : C.muted, border: verified || frozen ? "none" : `1px solid ${C.line}`, display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{s.logoUrl ? <img src={/^https?:/.test(s.logoUrl) ? s.logoUrl : `${API_BASE_URL}${s.logoUrl}`} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }} /> : initialsOf(s.name)}</span>
+      style={{ position: "relative", color: "#fff", background: frozen ? "linear-gradient(135deg, #0B3146 0%, #1F5574 58%, #3B7CA3 100%)" : `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, border: `1px solid ${frozen ? "#9FD3F2" : C.navyDeep}`, borderRadius: 14,
+        boxShadow: frozen ? "0 0 0 1px #CFEAFB, 0 10px 24px rgba(59,124,163,0.25)" : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)", cursor: "pointer", display: "flex", flexDirection: "column" }}>
+      {frozen && (
+        <span aria-hidden="true" data-testid="supplier-ice" style={{ position: "absolute", inset: 0, borderRadius: 14, pointerEvents: "none", overflow: "hidden",
+          background: "radial-gradient(circle at 12% 18%, rgba(255,255,255,0.55) 0 2px, transparent 3px), radial-gradient(circle at 78% 30%, rgba(255,255,255,0.45) 0 1.5px, transparent 3px), radial-gradient(circle at 40% 72%, rgba(255,255,255,0.4) 0 1.5px, transparent 3px), radial-gradient(circle at 88% 84%, rgba(255,255,255,0.5) 0 2px, transparent 3px), linear-gradient(160deg, rgba(214,240,255,0.36), rgba(214,240,255,0.05) 45%, rgba(214,240,255,0.28))" }}>
+          <span style={{ position: "absolute", right: 8, bottom: 2, fontSize: 76, lineHeight: 1, color: "rgba(220,242,255,0.2)" }}>❄</span>
+        </span>
+      )}
+      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "14px 14px 12px", flex: 1 }}>
+        <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, overflow: "hidden", background: frozen ? "#E8F6FF" : "#fff", color: C.navy, border: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{s.logoUrl ? <img src={/^https?:/.test(s.logoUrl) ? s.logoUrl : `${API_BASE_URL}${s.logoUrl}`} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }} /> : initialsOf(s.name)}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
-          <div style={{ ...body, fontSize: 12, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
+          <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
+          <div style={{ ...body, fontSize: 12, color: soft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
           {s.verification && s.verification.trust && s.verification.trust.level !== "none" && <div style={{ marginTop: 5 }}><TrustBadge trust={s.verification.trust} small /></div>}
         </div>
-        {frozen ? <Badge label="❄ Frozen" color="#1D4E89" bg="#E8EEF7" /> : verified ? <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} /> : null}
+        {frozen ? <Badge label="❄ Frozen" color="#1F5574" bg="#DFF3FF" /> : verified ? <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} /> : null}
         {s.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
         <Menu s={s} onAction={(kind) => (kind === "open" ? onOpen() : onAction(kind))} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", borderTop: `1px solid ${C.line}`, background: frozen ? "#EEF1F5" : C.surfaceHigh, borderRadius: frozen ? 0 : "0 0 14px 14px" }}>
+      <div style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", borderTop: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.14)", borderRadius: frozen ? 0 : "0 0 14px 14px" }}>
         {stat((s.orderCount || 0).toLocaleString(), s.orderCount === 1 ? "order" : "orders")}
         {stat((s.listingCount || 0).toLocaleString(), s.listingCount === 1 ? "product" : "products")}
         {stat(ago(s.lastOrderAt), "last order")}
         {stat(new Date(s.createdAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" }), "joined", verified ? `Payment terms: ${s.paymentTermText || "—"}` : "Payment terms are set after verification")}
       </div>
       {frozen && (
-        <div style={{ ...body, fontSize: 12, color: "#1D4E89", background: "#E8EEF7", margin: "0 12px 12px", borderRadius: 8, padding: "7px 10px" }}>
+        <div style={{ ...body, position: "relative", fontSize: 12, fontWeight: 600, color: "#EAF7FF", background: "rgba(223,243,255,0.16)", border: "1px solid rgba(223,243,255,0.35)", margin: "10px 12px 12px", borderRadius: 8, padding: "7px 10px" }}>
           Frozen {new Date(s.frozenAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{s.frozenReason ? `: “${s.frozenReason}”` : ""}. Products hidden, no new orders.
         </div>
       )}

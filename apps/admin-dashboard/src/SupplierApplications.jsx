@@ -7,6 +7,7 @@ import { TrustBadge } from "./SupplierVerificationCard";
 // patch-supplier-applications: Admin > Suppliers > Applications. With many suppliers signing up, the waiting cards became a table:
 // Ready to review (every document sent) / Still filling in / Need more info / Rejected, the longest waiting first, 50 at a time; clicking a
 // row opens the side panel (what was sent, the contact, the decision with a message to the supplier, sent in Chinese and English).
+// patch-suppliers-navy: the list tabs on navy, the table header in navy, the side panel with a navy top.
 const DOCS = [["license", "Business licence photo"], ["creditCode", "Credit code"], ["outsidePhotos", "Outside photos"], ["insidePhotos", "Inside photos"], ["location", "Location"]];
 const PAGE = 50;
 const isComplete = (s) => Boolean(s.verification && s.verification.required && s.verification.sent >= s.verification.required);
@@ -44,7 +45,7 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
   useEffect(() => { setDecision(null); }, [open && open.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs = [["ready", "Ready to review"], ["filling", "Still filling in"], ["more_info", "Need more info"], ["rejected", "Rejected"]];
-  const pill = (active) => ({ ...body, height: 32, padding: "0 14px", borderRadius: 999, border: `1px solid ${active ? C.ink : C.lineStrong}`, background: active ? C.ink : "#fff", color: active ? "#fff" : C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" });
+  const pill = (active) => ({ ...body, height: 32, padding: "0 14px", borderRadius: 999, border: `1px solid ${active ? C.navy : C.lineStrong}`, background: active ? C.navy : "#fff", color: active ? C.signal : C.ink, fontSize: 12.5, fontWeight: 800, cursor: "pointer" });
   const state = (s) => {
     const g = applicationGroup(s);
     if (g === "ready") return <Badge label="Ready" color={C.amberInk} bg={C.amberBg} />;
@@ -52,7 +53,7 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
     if (g === "more_info") return <Badge label="More info asked" color={C.amberInk} bg={C.amberBg} />;
     return <Badge label="Rejected" color={C.redInk} bg={C.redBg} />;
   };
-  const th = { ...body, textAlign: "left", fontSize: 12, fontWeight: 700, color: C.muted, padding: "10px 12px", borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" };
+  const th = { ...body, textAlign: "left", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: "#C9D6E0", background: C.navy, padding: "10px 12px", borderBottom: "none", whiteSpace: "nowrap" };
   const td = { ...body, fontSize: 13, color: C.ink, padding: "10px 12px", borderBottom: `1px solid ${C.line}`, verticalAlign: "middle" };
 
   return (
@@ -75,7 +76,7 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
                   const v = s.verification; const pct = v && v.required ? Math.min(100, Math.round((v.sent / v.required) * 100)) : 0;
                   const active = open && open.id === s.id;
                   return (
-                    <tr key={s.id} data-testid={`application-row-${s.id}`} onClick={() => setOpenId(s.id)} style={{ cursor: "pointer", background: active ? C.goldTint : "transparent" }}>
+                    <tr key={s.id} data-testid={`application-row-${s.id}`} onClick={() => setOpenId(s.id)} style={{ cursor: "pointer", background: active ? C.goldTint : "transparent", boxShadow: active ? `inset 3px 0 0 ${C.signal}` : "none" }}>
                       <td style={td}><div style={{ fontWeight: 700, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>{s.contactEmail && <div style={{ fontSize: 11.5, color: C.muted }}>{s.contactEmail}</div>}</td>
                       <td style={td}>{s.country || "—"}</td>
                       <td style={td}>
@@ -101,14 +102,14 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
         </div>
 
         {open && (
-          <aside data-testid="application-panel" style={{ position: "sticky", top: 12, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 18, boxShadow: SHADOW.card, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div>
+          <aside data-testid="application-panel" style={{ position: "sticky", top: 12, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 18, boxShadow: SHADOW.card, display: "flex", flexDirection: "column", gap: 10, overflow: "hidden" }}>
+            <div style={{ margin: "-18px -18px 4px", padding: "14px 18px", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>{open.name}</span>
+                <span style={{ ...disp, fontSize: 18, fontWeight: 800, color: "#fff" }}>{open.name}</span>
                 {open.signupSource === "self" && <Badge label="Signed up" color={C.navy} bg="#EEF2F6" />}
               </div>
-              <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 2 }}>{[open.contactName, open.contactEmail, open.contactPhone, `signed up ${shortDate(open.createdAt)}`].filter(Boolean).join(" · ")}</div>
-              {open.country && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>{open.country}</div>}
+              <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 2 }}>{[open.contactName, open.contactEmail, open.contactPhone, `signed up ${shortDate(open.createdAt)}`].filter(Boolean).join(" · ")}</div>
+              {open.country && <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted }}>{open.country}</div>}
             </div>
             <div>
               {DOCS.map(([key, label]) => {
