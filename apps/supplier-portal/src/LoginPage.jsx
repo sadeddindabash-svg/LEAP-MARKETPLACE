@@ -4,6 +4,7 @@ import { Lock } from "lucide-react";
 import { login } from "./auth";
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
+import { tx, tt, withLangs, localeOf } from "./i18n";
 import SignUp from "./SignUp";      // patch-supplier-signup
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
@@ -19,7 +20,7 @@ const C = {
 };
 const disp = { fontFamily: "'Barlow Condensed', sans-serif" };
 
-const LOGIN_COPY = {
+const LOGIN_COPY = withLangs({
   zh: {
     subtitle: "供应商门户登录",
     email: "邮箱", password: "密码",
@@ -38,12 +39,12 @@ const LOGIN_COPY = {
     newSupplier: "New supplier? Create an account", confirmed: "Email confirmed. Please sign in.",
     forgot: "Forgot password?",
   },
-};
+});
 
 export default function LoginPage({ onLoginSuccess, startForgot = false }) {
   const { lang, toggle } = useLang();
   const c = LOGIN_COPY[lang];
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -108,11 +109,11 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <div style={{ ...disp, fontFamily: "'Manrope', 'Noto Sans SC', sans-serif", fontSize: 24, fontWeight: 800, color: C.ink }}>Leap Auto Parts</div>
             <span style={{ fontSize: 10, color: C.muted, border: `1px solid ${C.line}`, borderRadius: 4, padding: "2px 6px" }}>
-              {lang === "zh" ? "供应商" : "Supplier"}
+              {tx(lang, "供应商", "Supplier")}
             </span>
           </div>
           <button type="button" onClick={toggle} style={{ border: `1px solid ${C.line}`, borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: C.muted }}>
-            {lang === "zh" ? "EN" : "中文"}
+            {tx(lang, "EN", "中文")}
           </button>
         </div>
         <div style={{ fontSize: 13, color: C.muted, marginBottom: 24 }}>{c.subtitle}</div>

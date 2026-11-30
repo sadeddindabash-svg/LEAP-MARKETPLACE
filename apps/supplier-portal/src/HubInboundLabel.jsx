@@ -4,6 +4,7 @@ import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 import { useSupplier } from "./supplierContext";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // The supplier -> hub label (confirmed with the person via mockup): a 4×4 in (100×100 mm) SQUARE, smaller than the buyer's 4×6 in delivery
 // label so the hub's label covers it completely, with a striped border and "HUB USE ONLY · NOT A DELIVERY LABEL" in English, Chinese and
 // Arabic, so a delivery driver never takes it for the delivery label. No buyer details on it.
@@ -11,10 +12,10 @@ import { useSupplier } from "./supplierContext";
 // saying "this is not the delivery label" (services/api/src/modules/hubCode/page.js).
 export const hubCodeUrl = (hubShipmentId) => `${String(API_BASE_URL).replace(/\/$/, "")}/h/${hubShipmentId}`;
 
-const TEXT = {
+const TEXT = withLangs({
   zh: { hint: "打印此标签（10×10 厘米）并贴在包裹上。质检中心到货扫码；之后会用派送标签将其覆盖。", print: "打印标签" },
   en: { hint: "Print this label (10×10 cm) and stick it on the parcel. The hub scans it on arrival, then covers it with the delivery label.", print: "Print label" },
-};
+});
 
 // a striped (warning-tape) frame, drawn as SVG so it prints even when the browser does not print backgrounds
 function Stripes() {

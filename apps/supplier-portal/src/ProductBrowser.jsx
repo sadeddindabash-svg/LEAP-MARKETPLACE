@@ -2,11 +2,12 @@ import React, { useMemo, useState } from "react";
 import { Search, Check, X, AlertTriangle, Store } from "lucide-react";
 import { C, mono } from "./theme";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-product-cards: Products (All / Low stock) as cards (the same look as the admin's product cards), with filters:
 // search (name or OEM number), sort, status, stock, category, part, car brand and a price range. Every product of the supplier is
 // already loaded, so the filters work in the page and update at once. The price is the supplier's own price (RMB).
 
-const TEXT = {
+const TEXT = withLangs({
   en: {
     search: "Search by name or OEM number…", sort: "Sort", status: "Status", stock: "Stock", category: "Category", part: "Part", car: "Car brand", price: "Price ¥",
     min: "min", max: "max", all: "All", clear: "Clear filters",
@@ -25,7 +26,7 @@ const TEXT = {
     showing: (n, total) => `显示 ${total} 个中的 ${n} 个`, selectShown: "全选当前结果", edit: "编辑", fits: "适配", more: (n) => `+${n} 更多`,
     inStock: (n) => `${n} 件库存`, outOfStock: "缺货", rejected: "已拒绝", none: "暂无商品", noMatch: "没有符合筛选条件的商品",
   },
-};
+});
 
 const STATUS_LOOK = {
   active: [C.gaugeInk, C.gaugeBg], translating: [C.amberInk, C.amberBg], rejected: [C.redInk, C.redBg], inactive: [C.muted, "#EEF0F3"],
@@ -84,8 +85,8 @@ function Pick({ label, value, onChange, options, font, allText }) {
 }
 
 export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null }) {      // patch-bulk-edit-in-filters: bulkAction
-  const L = TEXT[lang === "zh" ? "zh" : "en"];
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Manrope', 'Noto Sans SC', sans-serif" };
+  const L = TEXT[lang];
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
   const [qOwn, setQOwn] = useState("");
   const q = query != null ? query : qOwn;

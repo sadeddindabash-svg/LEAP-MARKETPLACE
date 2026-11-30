@@ -3,9 +3,10 @@ import { API_BASE_URL, login } from "./auth";
 import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-signup: a new supplier makes its own account (Chinese / English), confirms its email with a 6-digit code, then is
 // signed in (the portal then asks for two-step sign-in, as for everyone). Its products stay hidden until Leap approves the company.
-const COPY = {
+const COPY = withLangs({
   zh: {
     title: "注册供应商账户", intro: "向 40 个国家的买家销售汽车配件。免费加入。",
     company: "公司名称", country: "国家/地区", choose: "请选择", contact: "联系人", email: "邮箱", phone: "手机 / 微信（选填）",
@@ -22,7 +23,7 @@ const COPY = {
     codeTitle: "Check your email", codeText: (e, m) => `We sent a 6-digit code to ${e}. It is valid for ${m} minutes. Look in the inbox and in spam.`,
     confirm: "Confirm", confirming: "Confirming…", resend: "Send a new code", resent: "A new code is on its way.", wait: (s) => `New code possible in ${s} s`, wrongEmail: "Wrong email? Go back",
   },
-};
+});
 // patch-supplier-countries: every country and territory (ISO 3166). The English name is what is saved; the Chinese name comes from the
 // browser (Intl.DisplayNames). The usual supplier countries are listed first.
 const COUNTRY_LIST = [
@@ -62,7 +63,7 @@ function countryOptions(lang) {
   const byCode = new Map(COUNTRY_LIST.map((c) => [c[0], c]));
   const common = COMMON_COUNTRIES.map((code) => byCode.get(code)).map((c) => ({ en: c[1], label: label(c) }));
   const rest = COUNTRY_LIST.filter((c) => !COMMON_COUNTRIES.includes(c[0])).map((c) => ({ en: c[1], label: label(c), key: lang === "zh" && zhName ? zhName(c[0]) : c[1] }))
-    .sort((a, b) => a.key.localeCompare(b.key, lang === "zh" ? "zh-Hans-u-co-pinyin" : "en"));
+    .sort((a, b) => a.key.localeCompare(b.key, tx(lang, "zh-Hans-u-co-pinyin", "en")));
   return { common, rest };
 }
 const S = {
@@ -90,7 +91,7 @@ async function post(path, body) {
 export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   const { lang, toggle } = useLang();
   const c = COPY[lang] || COPY.en;
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
   const [form, setForm] = useState({ companyName: "", country: "", contactName: "", email: startWithCode?.email || "", phone: "", password: startWithCode?.password || "", password2: "", agree: false });
   const [step, setStep] = useState(startWithCode ? "code" : "form");
   const countries = useMemo(() => countryOptions(lang), [lang]);      // patch-supplier-countries
@@ -140,7 +141,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   };
 
   const langButton = (
-    <button type="button" onClick={toggle} style={{ float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" }}>{lang === "zh" ? "EN" : "中文"}</button>
+    <button type="button" onClick={toggle} style={{ float: "right", border: "1px solid #E4E6EA", borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: "#6B7280" }}>{tx(lang, "EN", "中文")}</button>
   );
 
   if (step === "code") {
@@ -175,10 +176,10 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
         <label style={S.label} htmlFor="su-country">{c.country}</label>
         <select id="su-country" required value={form.country} onChange={set("country")} style={S.input}>
           <option value="">{c.choose}</option>
-          <optgroup label={lang === "zh" ? "常用" : "Common"}>
+          <optgroup label={tx(lang, "常用", "Common")}>
             {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
           </optgroup>
-          <optgroup label={lang === "zh" ? "全部国家和地区" : "All countries and regions"}>
+          <optgroup label={tx(lang, "全部国家和地区", "All countries and regions")}>
             {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
           </optgroup>
         </select>

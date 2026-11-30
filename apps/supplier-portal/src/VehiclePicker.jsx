@@ -5,10 +5,11 @@ import { useLang } from "./langContext";
 import { API_BASE_URL } from "./auth";
 import { generationOptionLabel, pickerPhoto, vehicleCaption } from "./vehicleLabels";
 
-const T = {
+import { tx, tt, withLangs, localeOf } from "./i18n";
+const T = withLangs({
   zh: { carDetails: "车辆信息", brand: "品牌", model: "车型", year: "年份", whichYear: "具体年份", select: "请选择", carPhoto: "车辆照片", yearPhoto: "年份照片", brandPhoto: "品牌照片", byAdmin: "照片由管理员添加", present: "至今" },
   en: { carDetails: "Car details", brand: "Brand", model: "Model", year: "Year", whichYear: "Which year?", select: "Select…", carPhoto: "Car photo", yearPhoto: "Year photo", brandPhoto: "Brand photo", byAdmin: "Photo added by the admin", present: "present" },
-};
+});
 
 /**
  * Choose the vehicle in three steps: Brand, then Model, then Year. Next to the steps, the photo the admin added: the YEAR's once a year is chosen, the
@@ -17,7 +18,7 @@ const T = {
 export default function VehiclePicker({ cascade, compact = false, idPrefix = "vehicle", children = null, threeCols = false }) {
   const font = useBodyFont();
   const { lang } = useLang();
-  const t = T[lang === "zh" ? "zh" : "en"];
+  const t = T[lang];
   const photoSize = compact ? 130 : 320;
   const photo = pickerPhoto({ brand: cascade.selectedBrand, generation: cascade.selectedGeneration });
   // Brand and model in the supplier's language (the admin's Chinese names when there are some).
@@ -76,7 +77,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
         </div>
         <div data-testid="picker-versions" style={{ minWidth: 0, borderLeft: `1px dashed ${C.lineStrong || C.line}`, borderRight: `1px dashed ${C.lineStrong || C.line}`, padding: "0 22px" }}>
           {children || null}
-          {!cascade.selectedYear && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "选择品牌、车型和年份后，可在此选择车型版本。" : "Choose the brand, model and year first; the versions show here."}</div>}
+          {!cascade.selectedYear && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "选择品牌、车型和年份后，可在此选择车型版本。", "Choose the brand, model and year first; the versions show here.")}</div>}
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 10 }}>{t.carPhoto}</div>

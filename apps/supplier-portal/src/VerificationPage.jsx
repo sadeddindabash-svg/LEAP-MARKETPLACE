@@ -4,10 +4,11 @@ import { C, disp, mono, SHADOW, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken, uploadProductImage, fetchMyVerification, saveMyVerification } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-verification: Settings > Verification documents. What the supplier sends so Leap can trust it is a real shop or warehouse:
 // the business license (photo, credit code, legal representative), photos of the premises (outside with the sign, inside with the stock),
 // the location (address + map position), a contact person, and business details. Saved together with one button. Nothing here is shown to buyers.
-const T = {
+const T = withLangs({
   zh: {
     intro: "请提交以下资料，以便 Leap 确认您是真实的店铺或仓库。资料仅供 Leap 审核，不会展示给买家。",
     progress: (n, m) => `已提交必填项 ${n} / ${m}`, complete: "必填资料已齐全，Leap 正在审核。", missingHead: "尚缺：",
@@ -36,7 +37,7 @@ const T = {
     businessTitle: "Business details", yearFounded: "Year founded", staffCount: "Number of staff", size: "Size of the premises (m²)", brands: "Main brands", categories: "Main categories", brandsPh: "e.g. Toyota, Nissan, Hyundai", catsPh: "e.g. Brakes, Filters",
     save: "Save", saving: "Saving…", saved: "Saved", optional: "optional", required: "required",
   },
-};
+});
 const MAX_PHOTOS = 6;
 const EMPTY = { premisesType: "", licensePhotoUrl: null, creditCode: "", legalRepName: "", addressText: "", latitude: "", longitude: "", contactName: "", contactRole: "", contactPhone: "",
   yearFounded: "", staffCount: "", warehouseSizeM2: "", mainBrands: "", mainCategories: "", photos: { outside: [], inside: [] } };
@@ -62,7 +63,7 @@ export function positionFromLink(link) {
 
 export default function VerificationPage() {
   const { lang } = useLang();
-  const t = T[lang === "zh" ? "zh" : "en"];
+  const t = T[lang];
   const font = useBodyFont();
   const [form, setForm] = useState(EMPTY);
   const [server, setServer] = useState(null);

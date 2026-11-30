@@ -7,6 +7,7 @@ import { useLang } from "./langContext";
 import { useSupplier } from "./supplierContext";
 import { getStoredToken, SessionExpiredError, uploadProductImage, API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 async function call(method, path, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier${path}`, {
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` }, body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -30,12 +31,12 @@ function Highlight({ text, q }) {
   if (i < 0) return s;
   return <>{s.slice(0, i)}<mark style={{ background: "#FDE7A6", borderRadius: 3, padding: "0 1px", color: "inherit" }}>{s.slice(i, i + q.length)}</mark>{s.slice(i + q.length)}</>;
 }
-const ago = (t, zh) => {
+const ago = (t, lang) => {
   if (!t) return "";
   const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
-  if (m < 60) return zh ? `${m} 分钟前` : `${m} min ago`;
-  if (m < 48 * 60) return zh ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 60)} h ago`;
-  return zh ? `${Math.round(m / 1440)} 天前` : `${Math.round(m / 1440)} d ago`;
+  if (m < 60) return tx(lang, tt`${m} 分钟前`, tt`${m} min ago`);
+  if (m < 48 * 60) return tx(lang, tt`${Math.round(m / 60)} 小时前`, tt`${Math.round(m / 60)} h ago`);
+  return tx(lang, tt`${Math.round(m / 1440)} 天前`, tt`${Math.round(m / 1440)} d ago`);
 };
 
 /** The search box in the top bar. */
@@ -44,7 +45,7 @@ export function SupplierSearch() {
   const { onSearchGo, onSessionExpired } = useSupplier();
   const font = useBodyFont();
   const zh = lang === "zh";
-  const L = (a, b) => (zh ? a : b);
+  const L = (a, b) => tx(lang, a, b);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [res, setRes] = useState(null);
@@ -102,7 +103,7 @@ export function SupplierSearch() {
       {open && term.length >= 2 && (
         <div role="listbox" data-testid="supplier-search-results" style={{ position: "absolute", right: 0, top: 46, zIndex: 50, width: 380, maxHeight: 460, overflowY: "auto", background: "#fff", borderRadius: 14, boxShadow: "0 14px 40px rgba(11,49,70,0.25)", paddingBottom: 6 }}>
           {busy && !res && <div style={{ ...font, padding: 16, fontSize: 12.5, color: C.muted }}>{L("搜索中…", "Searching…")}</div>}
-          {res && hits.length === 0 && <div style={{ ...font, padding: 16, fontSize: 12.5, color: C.muted }}>{res.error || L(`没有找到“${term}”`, `Nothing found for “${term}”`)}</div>}
+          {res && hits.length === 0 && <div style={{ ...font, padding: 16, fontSize: 12.5, color: C.muted }}>{res.error || L(tt`没有找到“${term}”`, tt`Nothing found for “${term}”`)}</div>}
           {res && res.products.length > 0 && group(L("商品", "Products"), res.products.length)}
           {res && res.products.map((p) => row({ kind: "product", id: p.id }, <>
             {p.photo ? <img src={src(p.photo)} alt="" style={{ width: 34, height: 34, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} /> : <span style={{ width: 34, height: 34, borderRadius: 8, background: "#EEF0F3", flexShrink: 0 }} />}
@@ -115,7 +116,7 @@ export function SupplierSearch() {
           {res && res.orders.length > 0 && group(L("订单", "Orders"), res.orders.length)}
           {res && res.orders.map((o) => row({ kind: "order", subOrderId: o.subOrderId }, <>
             <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: 12.5 }}><Highlight text={o.orderId} q={term} /></span>
-            <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={zh ? o.itemsZh : o.items} q={term} /> · {ago(o.placedAt, zh)}</div>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={zh ? o.itemsZh : o.items} q={term} /> · {ago(o.placedAt, lang)}</div>
             {pill(statusName(o.status), o.status === "pending" ? "#8A5A00" : o.status === "cancelled" ? C.muted : "#1E7A4F", o.status === "pending" ? "#FFF1D6" : o.status === "cancelled" ? "#EEF0F3" : "#E3F4EA")}
           </>))}
           {res && res.returns.length > 0 && group(L("退货/售后", "Returns"), res.returns.length)}
@@ -134,7 +135,7 @@ function LogoDialog({ onClose }) {
   const { lang } = useLang();
   const { profile, onProfileChanged, onSessionExpired } = useSupplier();
   const font = useBodyFont();
-  const L = (a, b) => (lang === "zh" ? a : b);
+  const L = (a, b) => tx(lang, a, b);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const fileRef = useRef(null);
@@ -184,7 +185,7 @@ export function AccountMenu() {
   const { t, lang, toggle } = useLang();
   const { profile, currentUser, onLogout, onGoPage } = useSupplier();
   const font = useBodyFont();
-  const L = (a, b) => (lang === "zh" ? a : b);
+  const L = (a, b) => tx(lang, a, b);
   const [open, setOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
   const ref = useRef(null);
@@ -218,7 +219,7 @@ export function AccountMenu() {
           </div>
           {item(`📷 ${L("更换标志 / 头像", "Change logo / photo")}`, () => setLogoOpen(true), null, "menu-logo")}
           {item(`⚙ ${L("公司设置", "Company settings")}`, () => onGoPage && onGoPage("settings"), null, "menu-settings")}
-          {item(`🌐 ${lang === "zh" ? "English" : "中文"}`, () => toggle && toggle(), null, "menu-lang")}
+          {item(`🌐 ${tx(lang, "English", "中文")}`, () => toggle && toggle(), null, "menu-lang")}
           <div style={{ borderTop: "1px solid #EEF0F3", marginTop: 4 }} />
           {item(`↪ ${L("退出登录", "Sign out")}`, () => onLogout && onLogout(), C.red, "menu-logout")}
         </div>

@@ -49,6 +49,7 @@ import { partShippingOf, partShippingPartial, findPartByName } from "./partShipp
 import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
+import { tx, tt, withLangs, localeOf } from "./i18n";
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
@@ -67,7 +68,7 @@ import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";
 
 /* ---------------- Bilingual copy dictionary ---------------- */
 
-const STRINGS = {
+const STRINGS = withLangs({
   zh: {
     badge: "供应商", portalName: "供应商门户", role: "店铺运营", searchPlaceholder: "搜索商品、订单编号…",
     nav: { overview: "概览", products: "商品管理", partRequests: "求购请求", orders: "订单管理", returns: "退货/售后", messages: "消息中心", finance: "财务结算", settings: "店铺设置" },
@@ -322,7 +323,7 @@ const STRINGS = {
     statusReturn: { awaiting: "Awaiting your reply", inProgress: "In progress", approved: "Approved", rejected: "Rejected", completed: "Completed" },
     statusPayout: { paid: "Paid", pending: "Pending", calculating: "Calculating" },
   },
-};
+});
 
 
 /* ---------------- Mock data (language-neutral keys, bilingual text) ---------------- */
@@ -331,12 +332,12 @@ const STRINGS = {
 // SupplierContext (see supplierContext.js) rather than a hardcoded mock.
 
 const PRODUCTS = [
-  { id: "sku1", name: { zh: "RIDEX 前刹车盘（通风型 300mm）", en: "RIDEX Front Brake Disc, Vented 300mm" }, cat: { zh: "刹车系统", en: "Brake System" }, price: 254, stock: 320, fit: { zh: "宝马 1系 (F20)", en: "BMW 1 Series (F20)" }, status: "active", icon: Disc },
-  { id: "sku2", name: { zh: "RIDEX 后刹车盘（实心型 290mm）", en: "RIDEX Rear Brake Disc, Solid 290mm" }, cat: { zh: "刹车系统", en: "Brake System" }, price: 168, stock: 12, fit: { zh: "宝马 1系 (F20)", en: "BMW 1 Series (F20)" }, status: "active", icon: Disc },
-  { id: "sku3", name: { zh: "博世 陶瓷刹车片套装（前）", en: "Bosch Ceramic Brake Pad Set (Front)" }, cat: { zh: "刹车系统", en: "Brake System" }, price: 298, stock: 210, fit: { zh: "宝马 1系 / 丰田 凯美瑞", en: "BMW 1 Series / Toyota Camry" }, status: "active", icon: Disc },
-  { id: "sku4", name: { zh: "点火线圈总成", en: "Ignition Coil Pack" }, cat: { zh: "发动机", en: "Engine" }, price: 218, stock: 96, fit: { zh: "宝马 1系 / 本田 思域", en: "BMW 1 Series / Honda Civic" }, status: "translating", icon: Cog },
-  { id: "sku5", name: { zh: "散热风扇总成 12V", en: "Radiator Cooling Fan Assembly, 12V" }, cat: { zh: "冷却系统", en: "Cooling" }, price: 465, stock: 0, fit: { zh: "丰田 凯美瑞", en: "Toyota Camry" }, status: "inactive", icon: Fan },
-  { id: "sku6", name: { zh: "LED 大灯灯泡套装", en: "LED Headlight Bulb Set" }, cat: { zh: "照明系统", en: "Lighting" }, price: 199, stock: 540, fit: { zh: "通用车型", en: "Universal fit" }, status: "active", icon: Lightbulb },
+  { id: "sku1", name: withLangs({ zh: "RIDEX 前刹车盘（通风型 300mm）", en: "RIDEX Front Brake Disc, Vented 300mm" }), cat: withLangs({ zh: "刹车系统", en: "Brake System" }), price: 254, stock: 320, fit: withLangs({ zh: "宝马 1系 (F20)", en: "BMW 1 Series (F20)" }), status: "active", icon: Disc },
+  { id: "sku2", name: withLangs({ zh: "RIDEX 后刹车盘（实心型 290mm）", en: "RIDEX Rear Brake Disc, Solid 290mm" }), cat: withLangs({ zh: "刹车系统", en: "Brake System" }), price: 168, stock: 12, fit: withLangs({ zh: "宝马 1系 (F20)", en: "BMW 1 Series (F20)" }), status: "active", icon: Disc },
+  { id: "sku3", name: withLangs({ zh: "博世 陶瓷刹车片套装（前）", en: "Bosch Ceramic Brake Pad Set (Front)" }), cat: withLangs({ zh: "刹车系统", en: "Brake System" }), price: 298, stock: 210, fit: withLangs({ zh: "宝马 1系 / 丰田 凯美瑞", en: "BMW 1 Series / Toyota Camry" }), status: "active", icon: Disc },
+  { id: "sku4", name: withLangs({ zh: "点火线圈总成", en: "Ignition Coil Pack" }), cat: withLangs({ zh: "发动机", en: "Engine" }), price: 218, stock: 96, fit: withLangs({ zh: "宝马 1系 / 本田 思域", en: "BMW 1 Series / Honda Civic" }), status: "translating", icon: Cog },
+  { id: "sku5", name: withLangs({ zh: "散热风扇总成 12V", en: "Radiator Cooling Fan Assembly, 12V" }), cat: withLangs({ zh: "冷却系统", en: "Cooling" }), price: 465, stock: 0, fit: withLangs({ zh: "丰田 凯美瑞", en: "Toyota Camry" }), status: "inactive", icon: Fan },
+  { id: "sku6", name: withLangs({ zh: "LED 大灯灯泡套装", en: "LED Headlight Bulb Set" }), cat: withLangs({ zh: "照明系统", en: "Lighting" }), price: 199, stock: 540, fit: withLangs({ zh: "通用车型", en: "Universal fit" }), status: "active", icon: Lightbulb },
 ];
 // NOTE: PRODUCTS above is still used by OverviewPage's "top products"
 // widget only — ProductsPage itself now fetches real data (see below).
@@ -356,10 +357,10 @@ function LangToggle({ compact = false }) {
   const { lang, toggle } = useLang();
   // compact (the menu collapsed): one button that switches to the other language
   if (compact) return (
-    <button type="button" onClick={toggle} aria-label={lang === "zh" ? "English" : "中文"} title={lang === "zh" ? "English" : "中文"} style={{
+    <button type="button" onClick={toggle} aria-label={tx(lang, "English", "中文")} title={tx(lang, "English", "中文")} style={{
       width: 36, height: 30, borderRadius: 8, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, cursor: "pointer", fontSize: 11, fontWeight: 800,
-      fontFamily: lang === "zh" ? "'Inter', sans-serif" : "'Noto Sans SC', sans-serif",
-    }}>{lang === "zh" ? "EN" : "中"}</button>
+      fontFamily: tx(lang, "'Inter', sans-serif", "'Noto Sans SC', sans-serif"),
+    }}>{tx(lang, "EN", "中")}</button>
   );
   return (
     <div style={{ display: "flex", border: `1px solid ${MENU.line}`, borderRadius: 8, overflow: "hidden" }}>
@@ -388,7 +389,7 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
     <span aria-hidden="true" style={{ position: "absolute", inset: "0 0 55% 0", background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0))", pointerEvents: "none" }} />
     <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-        <div style={{ ...font, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal, marginBottom: 6 }}>{lang === "zh" ? "LEAP 供应商" : "LEAP supplier"}</div>
+        <div style={{ ...font, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal, marginBottom: 6 }}>{tx(lang, "LEAP 供应商", "LEAP supplier")}</div>
         <div style={{ ...font, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: "#fff" }}>{title}</div>
         {subtitle && <div style={{ ...font, fontSize: 13, lineHeight: "19px", color: C.onNavyMuted, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
       </div>
@@ -439,17 +440,17 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
     orders: d.orderCount,
   }));
   const l = {
-    revenueTitle: lang === "zh" ? "收入趋势（近 30 天）" : "Revenue trend (last 30 days)",
-    topProductsTitle: lang === "zh" ? "畅销商品" : "Top-selling products",      // patch-overview-zh-same: not the same title as "Top products (by units sold)"
-    statusTitle: lang === "zh" ? "订单状态分布" : "Order status breakdown",
-    lowStockTitle: lang === "zh" ? "库存预警" : "Low-stock products",
-    payoutTitle: lang === "zh" ? "结算汇总" : "Payout summary",
-    totalPaid: lang === "zh" ? "历史已付款总额" : "Total paid out",
-    amountOwed: lang === "zh" ? "当前应付金额" : "Current amount owed",
-    noRevenue: lang === "zh" ? "近 30 天暂无收入数据" : "No revenue in the last 30 days.",
-    noProducts: lang === "zh" ? "暂无销售数据" : "No sales data yet.",
-    noLowStock: lang === "zh" ? "暂无库存预警商品" : "Nothing low on stock right now.",
-    units: lang === "zh" ? "件" : "units",
+    revenueTitle: tx(lang, "收入趋势（近 30 天）", "Revenue trend (last 30 days)"),
+    topProductsTitle: tx(lang, "畅销商品", "Top-selling products"),      // patch-overview-zh-same: not the same title as "Top products (by units sold)"
+    statusTitle: tx(lang, "订单状态分布", "Order status breakdown"),
+    lowStockTitle: tx(lang, "库存预警", "Low-stock products"),
+    payoutTitle: tx(lang, "结算汇总", "Payout summary"),
+    totalPaid: tx(lang, "历史已付款总额", "Total paid out"),
+    amountOwed: tx(lang, "当前应付金额", "Current amount owed"),
+    noRevenue: tx(lang, "近 30 天暂无收入数据", "No revenue in the last 30 days."),
+    noProducts: tx(lang, "暂无销售数据", "No sales data yet."),
+    noLowStock: tx(lang, "暂无库存预警商品", "Nothing low on stock right now."),
+    units: tx(lang, "件", "units"),
   };
 
   return (
@@ -483,7 +484,7 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
                 <CartesianGrid stroke={C.line} vertical={false} />
                 <XAxis dataKey="d" tick={{ fontSize: 11, fill: C.muted }} axisLine={{ stroke: C.line }} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: C.muted }} axisLine={false} tickLine={false} width={40} />
-                <Tooltip formatter={(v, name) => [name === "revenue" ? `¥${Number(v).toFixed(2)}` : v, name === "revenue" ? (lang === "zh" ? "收入" : "Revenue") : (lang === "zh" ? "订单" : "Orders")]} contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
+                <Tooltip formatter={(v, name) => [name === "revenue" ? `¥${Number(v).toFixed(2)}` : v, name === "revenue" ? (tx(lang, "收入", "Revenue")) : (tx(lang, "订单", "Orders"))]} contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
                 <Bar dataKey="revenue" fill={C.signal} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -601,12 +602,12 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
 const cny = (n) => `¥${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ---------------------------------------------------------------- Overview: how the orders ended up (one pie chart)
-const OUTCOME_TEXT = {
+const OUTCOME_TEXT = withLangs({
   en: { title: "Orders", total: "Total orders", succeeded: "Succeeded (delivered)", inProgress: "In progress", cancelled: "Refused / cancelled", returned: "Returns", empty: "No orders yet." },
   zh: { title: "订单", total: "订单总数", succeeded: "成功（已送达）", inProgress: "进行中", cancelled: "已拒绝 / 已取消", returned: "退货", empty: "暂无订单。" },
-};
+});
 function OrderOutcomesCard({ outcomes, lang, style }) {
-  const x = OUTCOME_TEXT[lang === "zh" ? "zh" : "en"];
+  const x = OUTCOME_TEXT[lang];
   const slices = [
     { key: "succeeded", color: C.gauge }, { key: "inProgress", color: C.signal }, { key: "cancelled", color: C.red }, { key: "returned", color: C.muted },
   ];
@@ -658,10 +659,10 @@ const COUNTDOWN_COLORS = {
   hot: { fg: "#ffffff", bg: "#7a0f0f", t1: "#9b1c1c", t2: "#7a0f0f" },
   over: { fg: "#ffffff", bg: "#3d0707", t1: "#3d0707", t2: "#2a0505" },
 };
-const COUNTDOWN_TEXT = {
+const COUNTDOWN_TEXT = withLangs({
   en: { hours: "hours", min: "min", sec: "sec", overdue: "Overdue", times: (n) => `${n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`} time`, by: "Answer by", after: "After that the order is given to another supplier.", hot: "Less than 10% of the time left: please answer now.", head: "Answer within" },
   zh: { hours: "小时", min: "分", sec: "秒", overdue: "已超时", times: (n) => `第${n}次`, by: "请在此时间前答复", after: "超时后，订单将转给其他供应商。", hot: "剩余时间不足 10%：请立即答复。", head: "答复剩余" },
-};
+});
 function useNowTick(enabled) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (!enabled) return undefined; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [enabled]);
@@ -680,7 +681,7 @@ const two = (n) => String(n).padStart(2, "0");
 // in the orders list
 function AnswerCountdownChip({ order }) {
   const { lang } = useLang();
-  const T = COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"];
+  const T = COUNTDOWN_TEXT[lang];
   const now = useNowTick(Boolean(order && order.respondBy && order.status === "pending"));
   const left = answerLeft(order, now);
   if (!left) return <span style={{ color: "#9aa5b1" }}>—</span>;
@@ -697,7 +698,7 @@ function AnswerCountdownChip({ order }) {
 // large, in the order's answer box
 function AnswerCountdownBig({ order }) {
   const { lang } = useLang();
-  const T = COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"];
+  const T = COUNTDOWN_TEXT[lang];
   const now = useNowTick(true);
   const left = answerLeft(order, now);
   if (!left) return null;
@@ -710,7 +711,7 @@ function AnswerCountdownBig({ order }) {
     </span>
   );
   const colon = <span style={{ fontWeight: 900, color: c.t2, fontSize: 22, alignSelf: "center" }}>:</span>;
-  const deadline = new Date(order.respondBy).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const deadline = new Date(order.respondBy).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <div data-testid="answer-countdown" role="timer" aria-live="off" style={{ marginTop: 10 }}>
       {left.level === "over" ? (
@@ -729,7 +730,7 @@ function AnswerCountdownBig({ order }) {
 }
 
 // ---------------------------------------------------------------- Orders: a NEW order is accepted or refused (24 hours to answer)
-const ANSWER_TEXT = {
+const ANSWER_TEXT = withLangs({
   en: {
     title: "Waiting for your answer", accept: "✓ Accept order", refuse: "✕ Refuse order", back: "Back", confirm: "Refuse order",
     acceptHint: "Accept = the same steps as before: preparing, then ship to the hub. After you accept, the order can no longer be refused here.",
@@ -746,9 +747,9 @@ const ANSWER_TEXT = {
     reasons: { out_of_stock: ["缺货", "库存将设为 0"], price_changed: ["价格变动：无法按此价格销售", "之后请更新价格"], discontinued: ["零件已停产", "将停止销售"], cannot_ship_in_time: ["无法按时发货", ""], other: ["其他", ""] },
     refused: (reason) => `您已拒绝此订单${reason ? `：${reason}` : ""}。`,
   },
-};
+});
 function refusedText(lang, order) {
-  const a = ANSWER_TEXT[lang === "zh" ? "zh" : "en"];
+  const a = ANSWER_TEXT[lang];
   const label = order.refusalReason && a.reasons[order.refusalReason] ? a.reasons[order.refusalReason][0] : "";
   return a.refused(label);
 }
@@ -757,7 +758,7 @@ function AnswerBlock({ order, onUpdated }) {
   const { onSessionExpired } = useSupplier();
   const font = useBodyFont();
   const inputStyle = useInputStyle();
-  const a = ANSWER_TEXT[lang === "zh" ? "zh" : "en"];
+  const a = ANSWER_TEXT[lang];
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState("");
@@ -827,8 +828,8 @@ function OverviewPage({ onSessionExpired }) {
   if (loadState === "loading") {
     return (
       <div>
-        <TopBar title={t.overview.title} subtitle={lang === "zh" ? "加载中…" : "Loading…"} />
-        <div style={{ padding: 24 }}><Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card></div>
+        <TopBar title={t.overview.title} subtitle={tx(lang, "加载中…", "Loading…")} />
+        <div style={{ padding: 24 }}><Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div></Card></div>
       </div>
     );
   }
@@ -843,22 +844,22 @@ function OverviewPage({ onSessionExpired }) {
 
   const dayTrend = data.ordersByDay.map(d => ({ d: new Date(d.day).toLocaleDateString(uiLocale(), { weekday: "short" }), v: d.count }));
   const l = {
-    totalOrders: lang === "zh" ? "总订单数" : "Total orders",
-    pendingOrders: lang === "zh" ? "待处理订单" : "Pending orders",
-    totalListings: lang === "zh" ? "在架商品" : "Total listings",
-    pendingReturns: lang === "zh" ? "待处理售后" : "Pending returns",
-    trendTitle: lang === "zh" ? "近 7 日订单趋势" : "Orders per day (last 7 days)",
-    topProductsTitle: lang === "zh" ? "热销商品（按销量）" : "Top products (by units sold)",
-    recentOrdersTitle: lang === "zh" ? "最近订单" : "Recent orders",
-    unitsSold: lang === "zh" ? "件" : "units",
-    noOrders: lang === "zh" ? "近 7 日暂无订单" : "No orders in the last 7 days.",
-    noProducts: lang === "zh" ? "暂无销售数据" : "No sales data yet.",
-    noRecent: lang === "zh" ? "暂无订单" : "No orders yet.",
+    totalOrders: tx(lang, "总订单数", "Total orders"),
+    pendingOrders: tx(lang, "待处理订单", "Pending orders"),
+    totalListings: tx(lang, "在架商品", "Total listings"),
+    pendingReturns: tx(lang, "待处理售后", "Pending returns"),
+    trendTitle: tx(lang, "近 7 日订单趋势", "Orders per day (last 7 days)"),
+    topProductsTitle: tx(lang, "热销商品（按销量）", "Top products (by units sold)"),
+    recentOrdersTitle: tx(lang, "最近订单", "Recent orders"),
+    unitsSold: tx(lang, "件", "units"),
+    noOrders: tx(lang, "近 7 日暂无订单", "No orders in the last 7 days."),
+    noProducts: tx(lang, "暂无销售数据", "No sales data yet."),
+    noRecent: tx(lang, "暂无订单", "No orders yet."),
   };
 
   return (
     <div>
-      <TopBar title={t.overview.title} subtitle={lang === "zh" ? "真实数据 — 不含虚构的销售额或评分" : "Real data — no fabricated sales totals or ratings"} />
+      <TopBar title={t.overview.title} subtitle={tx(lang, "真实数据 — 不含虚构的销售额或评分", "Real data — no fabricated sales totals or ratings")} />
       <div data-ov-navy="" style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
         {/* patch-overview-navy: every box in the admin "Total sales" look: navy gradient, soft shine, raised shadow, small gold title, white numbers,
             light text, graphs on navy (English and Chinese) */}
@@ -913,9 +914,9 @@ function OverviewPage({ onSessionExpired }) {
                         </linearGradient>
                       </defs>
                       <CartesianGrid stroke={C.line} vertical={false} />
-                      <XAxis dataKey="d" tick={{ fontSize: 11, fill: C.muted, fontFamily: lang === "zh" ? "Noto Sans SC" : "Inter" }} axisLine={{ stroke: C.line }} tickLine={false} />
+                      <XAxis dataKey="d" tick={{ fontSize: 11, fill: C.muted, fontFamily: tx(lang, "Noto Sans SC", "Inter") }} axisLine={{ stroke: C.line }} tickLine={false} />
                       <YAxis tick={{ fontSize: 11, fill: C.muted, fontFamily: "Inter" }} axisLine={false} tickLine={false} width={30} allowDecimals={false} />
-                      <Tooltip formatter={(v) => [v, lang === "zh" ? "订单" : "Orders"]} contentStyle={{ fontFamily: lang === "zh" ? "Noto Sans SC" : "Inter", fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
+                      <Tooltip formatter={(v) => [v, tx(lang, "订单", "Orders")]} contentStyle={{ fontFamily: tx(lang, "Noto Sans SC", "Inter"), fontSize: 12, borderRadius: 8, border: `1px solid ${C.line}` }} />
                       <Area type="monotone" dataKey="v" stroke={C.signal} strokeWidth={2.5} fill="url(#ordersFillSupplier)" />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -997,15 +998,15 @@ function getVideoDurationClientSide(file) {
 // not free text, since "Position" means where on the vehicle the part
 // sits.
 const POSITION_OPTIONS = [
-  { id: "Front", zh: "前部", en: "Front" },
-  { id: "Rear", zh: "后部", en: "Rear" },
-  { id: "Left", zh: "左侧", en: "Left" },
-  { id: "Right", zh: "右侧", en: "Right" },
-  { id: "Front-Left", zh: "前左", en: "Front-Left" },
-  { id: "Front-Right", zh: "前右", en: "Front-Right" },
-  { id: "Rear-Left", zh: "后左", en: "Rear-Left" },
-  { id: "Rear-Right", zh: "后右", en: "Rear-Right" },
-  { id: "Universal", zh: "通用", en: "Universal" },
+  withLangs({ id: "Front", zh: "前部", en: "Front" }),
+  withLangs({ id: "Rear", zh: "后部", en: "Rear" }),
+  withLangs({ id: "Left", zh: "左侧", en: "Left" }),
+  withLangs({ id: "Right", zh: "右侧", en: "Right" }),
+  withLangs({ id: "Front-Left", zh: "前左", en: "Front-Left" }),
+  withLangs({ id: "Front-Right", zh: "前右", en: "Front-Right" }),
+  withLangs({ id: "Rear-Left", zh: "后左", en: "Rear-Left" }),
+  withLangs({ id: "Rear-Right", zh: "后右", en: "Rear-Right" }),
+  withLangs({ id: "Universal", zh: "通用", en: "Universal" }),
 ];
 
 // The supplier's product name rule, the same as the server's: the language is found from the name (Chinese characters, else Arabic letters,
@@ -1013,7 +1014,7 @@ const POSITION_OPTIONS = [
 function supplierNameRule(name, requirements) {
   const text = String(name || '').trim();
   const lang = /[㐀-鿿豈-﫿]/.test(text) ? 'zh' : /[؀-ۿݐ-ݿࢠ-ࣿ]/.test(text) ? 'ar' : 'en';
-  const min = { zh: requirements?.nameMinZh ?? 5, ar: requirements?.nameMinAr ?? 15, en: requirements?.nameMinEn ?? 15 }[lang];
+  const min = withLangs({ zh: requirements?.nameMinZh ?? 5, ar: requirements?.nameMinAr ?? 15, en: requirements?.nameMinEn ?? 15 })[lang];
   return { lang, min, max: 100, length: text.length, ok: text.length >= min && text.length <= 100 };
 }
 
@@ -1143,8 +1144,8 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
       const durationSeconds = await getVideoDurationClientSide(file);
       if (durationSeconds > requirements.maxVideoDurationSeconds) {
         setError(cascadeLabel(
-          `视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
-          `Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
+          tt`视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
+          tt`Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
         ));
         return;
       }
@@ -1166,20 +1167,20 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
   const handleSubmit = async () => {
     const missing = [];
-    if (!nameZh.trim()) missing.push(lang === "zh" ? "商品名称" : "product name");
-    if (!part.trim()) missing.push(lang === "zh" ? "部件类型" : "part");
-    if (!oemNumber.trim()) missing.push(lang === "zh" ? "OEM 编号" : "OEM number");
-    if (!price) missing.push(lang === "zh" ? "价格" : "price");
-    if (!selectedGenerationId) missing.push(lang === "zh" ? "品牌、车型和年份" : "brand, model and year");
-    else if (!selectedYear) missing.push(lang === "zh" ? "年份" : "year");
-    if (versionChoice.mode === "some" && versionChoice.ids.length === 0) missing.push(lang === "zh" ? "至少一个车型版本（或选择全部版本）" : "at least one version (or choose All versions)");
-    if (requirements.photosRequired && photos.length !== requirements.minPhotos) missing.push(lang === "zh" ? `${requirements.minPhotos} 张照片` : `exactly ${requirements.minPhotos} photos`);
-    if (requirements.videoRequired && !video) missing.push(lang === "zh" ? "商品视频" : "product video");
+    if (!nameZh.trim()) missing.push(tx(lang, "商品名称", "product name"));
+    if (!part.trim()) missing.push(tx(lang, "部件类型", "part"));
+    if (!oemNumber.trim()) missing.push(tx(lang, "OEM 编号", "OEM number"));
+    if (!price) missing.push(tx(lang, "价格", "price"));
+    if (!selectedGenerationId) missing.push(tx(lang, "品牌、车型和年份", "brand, model and year"));
+    else if (!selectedYear) missing.push(tx(lang, "年份", "year"));
+    if (versionChoice.mode === "some" && versionChoice.ids.length === 0) missing.push(tx(lang, "至少一个车型版本（或选择全部版本）", "at least one version (or choose All versions)"));
+    if (requirements.photosRequired && photos.length !== requirements.minPhotos) missing.push(tx(lang, tt`${requirements.minPhotos} 张照片`, tt`exactly ${requirements.minPhotos} photos`));
+    if (requirements.videoRequired && !video) missing.push(tx(lang, "商品视频", "product video"));
     // Weight and size: set by Leap (the admin), never asked of the supplier.
 
     if (missing.length > 0) {
       setSaveSuccess(false);
-      setError((lang === "zh" ? "请填写：" : "Please fill in: ") + missing.join(lang === "zh" ? "、" : ", "));
+      setError((tx(lang, "请填写：", "Please fill in: ")) + missing.join(tx(lang, "、", ", ")));
       return;
     }
 
@@ -1232,7 +1233,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   };
 
   const selectStyle = { ...inputStyle };
-  const cascadeLabel = (zh, en) => (lang === "zh" ? zh : en);
+  const cascadeLabel = (zh, en) => tx(lang, zh, en);
 
   return (
     <Card title={f.title} action={<button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={17} color={C.muted} /></button>}>
@@ -1264,7 +1265,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignContent: "start", minWidth: 0 }}>
               <Field label={cascadeLabel("商品名称（中文）", "Product name (Chinese)")}>
                 <input style={inputStyle} placeholder="例如：前刹车盘 300mm" value={nameZh} onChange={(e) => setNameZh(e.target.value)} maxLength={100} />
-                {(() => { const rule = supplierNameRule(nameZh, requirements); return <div data-testid="name-counter" style={{ fontSize: 10.5, color: nameZh.length > 0 && !rule.ok ? C.red : C.muted, marginTop: 2 }}>{rule.length}/100 ({cascadeLabel(`至少 ${rule.min}`, `min ${rule.min}`)}, {cascadeLabel({ zh: "中文", en: "英文", ar: "阿拉伯文" }[rule.lang], { zh: "Chinese", en: "English", ar: "Arabic" }[rule.lang])})</div>; })()}
+                {(() => { const rule = supplierNameRule(nameZh, requirements); return <div data-testid="name-counter" style={{ fontSize: 10.5, color: nameZh.length > 0 && !rule.ok ? C.red : C.muted, marginTop: 2 }}>{rule.length}/100 ({cascadeLabel(tt`至少 ${rule.min}`, tt`min ${rule.min}`)}, {cascadeLabel(withLangs({ zh: "中文", en: "英文", ar: "阿拉伯文" })[rule.lang], withLangs({ zh: "Chinese", en: "English", ar: "Arabic" })[rule.lang])})</div>; })()}
               </Field>
               <Field label={cascadeLabel("类别", "Category")}>
                 <select style={selectStyle} value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -1305,7 +1306,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, `${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, min 800px`)} />
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(tt`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, tt`${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"}, min 800px`)} />
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {Array.from({ length: requirements.minPhotos }, (_, i) => i).map((i) => {
                 const p = photos[i];
@@ -1338,7 +1339,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
           {/* ---- Product Video ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, `${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s`)} />
+            <NavyStep n={4} title={cascadeLabel("商品视频", "Product video")} note={cascadeLabel(tt`${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒`, tt`${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s`)} />
             {video ? (
               <div style={{ position: "relative", width: 128, height: 72 }}>
                 <video src={`${API_BASE_URL}${video.url}`} controls style={{ width: 128, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
@@ -1386,7 +1387,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{cascadeLabel("提交后由 Leap 审核，通过后上架。", "Checked by Leap before it goes on sale.")}</span>
         <button onClick={onCancel} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{f.cancel}</button>
         <button onClick={handleSubmit} disabled={isSubmitting} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting ? "default" : "pointer" }}>
-          {isSubmitting ? (lang === "zh" ? "提交中…" : "Submitting…") : f.submit}
+          {isSubmitting ? (tx(lang, "提交中…", "Submitting…")) : f.submit}
         </button>
       </div>
       </div>
@@ -1420,7 +1421,7 @@ async function photoThumbnail(url) {      // a small JPEG of the photo (Excel ca
   }
 }
 async function exportProductsWorkbook({ products, fitment, lang, categoryText, partText, statusText }) {
-  const L = (zh, en) => (lang === "zh" ? zh : en);
+  const L = (zh, en) => tx(lang, zh, en);
   const workbook = new ExcelJS.Workbook();
   const head = (sheet) => {
     const row = sheet.getRow(1);
@@ -1463,7 +1464,7 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
       statusText(p), p.rejected ? rejectionReasonsText(p.rejectionReasons, lang) : "", p.rejected ? p.rejectionNote || "" : "",
       fits.map((f) => `${f.brand} ${f.model} ${f.generation} ${years(f)}${L("（", " (")}${versions(f)}${L("）", ")")}`).join(L("；", "; ")),
       p.weightKg ?? "", size,
-      ...Array.from({ length: maxPhotos }, (_, k) => link(L(`照片${k + 1}`, `Photo ${k + 1}`), (p.images || [])[k])),
+      ...Array.from({ length: maxPhotos }, (_, k) => link(L(tt`照片${k + 1}`, tt`Photo ${k + 1}`), (p.images || [])[k])),
       link(L("视频", "Video"), p.videoUrl), p.createdAt ? String(p.createdAt).slice(0, 10) : "",
     ]);
     row.height = 48;
@@ -1589,7 +1590,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const { t, lang } = useLang();
   const b = t.products.bulk;
   const font = useBodyFont();
-  const L = (zh, en) => (lang === 'zh' ? zh : en);
+  const L = (zh, en) => tx(lang, zh, en);
 
   const [step, setStep] = useState('setup'); // 'setup' | 'preview' | 'results'
   const [nameLanguage, setNameLanguage] = useState('zh');
@@ -1666,7 +1667,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
     try {
       if (kind === 'video') {
         const seconds = await getVideoDurationClientSide(file);
-        if (seconds > requirements.maxVideoDurationSeconds) throw new Error(L(`视频过长（${seconds.toFixed(1)} 秒），最长 ${requirements.maxVideoDurationSeconds} 秒`, `Video too long (${seconds.toFixed(1)}s), max ${requirements.maxVideoDurationSeconds}s`));
+        if (seconds > requirements.maxVideoDurationSeconds) throw new Error(L(tt`视频过长（${seconds.toFixed(1)} 秒），最长 ${requirements.maxVideoDurationSeconds} 秒`, tt`Video too long (${seconds.toFixed(1)}s), max ${requirements.maxVideoDurationSeconds}s`));
         const result = await uploadProductVideo(getStoredToken(), file);
         updateRow(i, { video: result });
       } else {
@@ -1731,8 +1732,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const AMBER = ['#8A5A12', '#FDF3E1'];
   const nameRuleText = (r) => {
     const rule = supplierNameRule(r.itemName, requirements);
-    return rule.length > rule.max ? L(`名称过长：最多 ${rule.max} 个字符（现有 ${rule.length}），仍会导入`, `Name too long: at most ${rule.max} characters (has ${rule.length}), still imported`)
-      : L(`名称过短：至少 ${rule.min} 个字符（现有 ${rule.length}），仍会导入`, `Name too short: at least ${rule.min} characters (has ${rule.length}), still imported`);
+    return rule.length > rule.max ? L(tt`名称过长：最多 ${rule.max} 个字符（现有 ${rule.length}），仍会导入`, tt`Name too long: at most ${rule.max} characters (has ${rule.length}), still imported`)
+      : L(tt`名称过短：至少 ${rule.min} 个字符（现有 ${rule.length}），仍会导入`, tt`Name too short: at least ${rule.min} characters (has ${rule.length}), still imported`);
   };
   const missingText = (m) => ({ category: L('分类', 'category'), part: L('部件', 'part'), dimensions: L('重量和尺寸', 'weight and size'), photos: L('照片', 'photos'), video: L('视频', 'video'), position: L('位置', 'position') }[m] || m);
 
@@ -1747,7 +1748,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       <Card title={b.title} action={closeButton}>
         <div style={{ padding: 20 }}>
           <div data-testid="bulk-results-summary" style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 6 }}>
-            {L(`导入完成：${review} 件已提交审核，${drafts} 件为草稿`, `Import complete: ${review} sent for review, ${drafts} saved as drafts`)}{updated > 0 && L(`，${updated} 件已更新价格`, `, ${updated} prices updated`)}{skipped > 0 && L(`，${skipped} 件重复已跳过`, `, ${skipped} repeated rows skipped`)}{failed > 0 && L(`，${failed} 件失败`, `, ${failed} failed`)}
+            {L(tt`导入完成：${review} 件已提交审核，${drafts} 件为草稿`, tt`Import complete: ${review} sent for review, ${drafts} saved as drafts`)}{updated > 0 && L(tt`，${updated} 件已更新价格`, tt`, ${updated} prices updated`)}{skipped > 0 && L(tt`，${skipped} 件重复已跳过`, tt`, ${skipped} repeated rows skipped`)}{failed > 0 && L(tt`，${failed} 件失败`, tt`, ${failed} failed`)}
           </div>
           {drafts > 0 && <div style={{ ...font, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>{L('草稿请前往"我的草稿（未发布）"补全缺少的内容。', 'Finish the drafts in My Drafts (Not published): each one says what it still needs.')}</div>}
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1762,7 +1763,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                   <Td>{!r.success ? (r.repeated ? chip(L('文件中重复：已跳过', 'Repeated in this file: skipped'), C.muted, '#EEF0F3') : <span style={{ ...font, color: C.red, fontSize: 12 }}>{apiMessage(r.error)}</span>)
                     : r.status === 'updated' ? chip(L('已更新价格', 'Price updated'), '#1D4E89', '#E5EEF9')
                     : r.status === 'translating' ? chip(L('已提交审核', 'Sent for review'), ...GREEN)
-                    : chip(L(`草稿：缺少 ${(r.missing || []).map(missingText).join('、')}`, `Draft: needs ${(r.missing || []).map(missingText).join(', ')}`), ...AMBER)}
+                    : chip(L(tt`草稿：缺少 ${(r.missing || []).map(missingText).join('、')}`, tt`Draft: needs ${(r.missing || []).map(missingText).join(', ')}`), ...AMBER)}
                     {r.success && r.nameWarning && <div style={{ ...font, fontSize: 11, color: '#8A5A12', marginTop: 4 }}>{L('名称不符合字数要求', 'Name outside the length rule')}</div>}</Td>
                 </tr>
               ))}
@@ -1837,14 +1838,14 @@ function BulkUploadPanel({ onCancel, onImported }) {
           <div style={box}>
             <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
             <div data-testid="bulk-counts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              {chip(L(`${rows.length} 行`, `${rows.length} rows`), C.ink, '#EEF0F3')}
-              {chip(L(`${counts.found || 0} 行已根据名称识别`, `${counts.found || 0} found from the name`), ...GREEN)}
-              {(counts.choose || 0) > 0 && chip(L(`${counts.choose} 行需要选择`, `${counts.choose} need a choice`), ...AMBER)}
-              {rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length > 0 && chip(L(`${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} 行名称不符合字数要求（仍会导入）`, `${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} names outside the length rule (still imported)`), ...AMBER)}
-              {chip(L(`${counts.ready || 0} 行可提交审核`, `${counts.ready || 0} ready for review`), ...GREEN)}
-              {(counts.update || 0) > 0 && chip(L(`${counts.update} 行此车型已有此 OE 编号（更新价格）`, `${counts.update} already yours for this car (price updated)`), '#1D4E89', '#E5EEF9')}
-              {(counts.repeated || 0) > 0 && chip(L(`${counts.repeated} 行在文件中重复（跳过）`, `${counts.repeated} repeated in this file (skipped)`), C.muted, '#EEF0F3')}
-              {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行将成为草稿`, `${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} will be drafts`), ...AMBER)}
+              {chip(L(tt`${rows.length} 行`, tt`${rows.length} rows`), C.ink, '#EEF0F3')}
+              {chip(L(tt`${counts.found || 0} 行已根据名称识别`, tt`${counts.found || 0} found from the name`), ...GREEN)}
+              {(counts.choose || 0) > 0 && chip(L(tt`${counts.choose} 行需要选择`, tt`${counts.choose} need a choice`), ...AMBER)}
+              {rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length > 0 && chip(L(tt`${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} 行名称不符合字数要求（仍会导入）`, tt`${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} names outside the length rule (still imported)`), ...AMBER)}
+              {chip(L(tt`${counts.ready || 0} 行可提交审核`, tt`${counts.ready || 0} ready for review`), ...GREEN)}
+              {(counts.update || 0) > 0 && chip(L(tt`${counts.update} 行此车型已有此 OE 编号（更新价格）`, tt`${counts.update} already yours for this car (price updated)`), '#1D4E89', '#E5EEF9')}
+              {(counts.repeated || 0) > 0 && chip(L(tt`${counts.repeated} 行在文件中重复（跳过）`, tt`${counts.repeated} repeated in this file (skipped)`), C.muted, '#EEF0F3')}
+              {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行将成为草稿`, tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} will be drafts`), ...AMBER)}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1.5px dashed #9DB4D6', background: '#F4F8FD', borderRadius: 10, padding: '12px 14px', marginBottom: 12, flexWrap: 'wrap' }}>
@@ -1869,8 +1870,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 <thead><tr>
                   <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th>
                   <Th>{L('分类', 'Category')}</Th><Th>{L('部件类型', 'Part class')}</Th>
-                  <Th>{L(`照片（${requirements.minPhotos}${requirements.photosRequired ? '，必填' : '，选填'}）`, `Photos (${requirements.minPhotos}, ${requirements.photosRequired ? 'required' : 'optional'})`)}</Th>
-                  <Th>{L(`视频（${requirements.videoRequired ? '必填' : '选填'}）`, `Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
+                  <Th>{L(tt`照片（${requirements.minPhotos}${requirements.photosRequired ? '，必填' : '，选填'}）`, tt`Photos (${requirements.minPhotos}, ${requirements.photosRequired ? 'required' : 'optional'})`)}</Th>
+                  <Th>{L(tt`视频（${requirements.videoRequired ? '必填' : '选填'}）`, tt`Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
                   <Th></Th>
                 </tr></thead>
                 <tbody>
@@ -1884,13 +1885,13 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         <Td>{r.itemName || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
                         <Td align="right">{r.price ?? <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
                         <Td style={{ minWidth: 130 }}>
-                          <select aria-label={L(`第 ${i + 1} 行分类`, `Category of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value, part: '', match: 'chosen' })}>
+                          <select aria-label={L(tt`第 ${i + 1} 行分类`, tt`Category of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value, part: '', match: 'chosen' })}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
                             {catalog.map((c) => <option key={c.id} value={c.id}>{catName(c)}</option>)}
                           </select>
                         </Td>
                         <Td style={{ minWidth: 160 }}>
-                          <select aria-label={L(`第 ${i + 1} 行部件类型`, `Part class of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.part} onChange={(e) => updateRow(i, { part: e.target.value, match: 'chosen' })} disabled={!r.category}>
+                          <select aria-label={L(tt`第 ${i + 1} 行部件类型`, tt`Part class of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.part} onChange={(e) => updateRow(i, { part: e.target.value, match: 'chosen' })} disabled={!r.category}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
                             {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === 'zh' ? p.nameZh || p.nameEn : p.nameEn}</option>)}
                           </select>
@@ -1903,7 +1904,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                                 <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                               </div>
                             ) : (
-                              <label key={k} style={slot} aria-label={L(`第 ${i + 1} 行添加照片`, `Add a photo to row ${i + 1}`)}>
+                              <label key={k} style={slot} aria-label={L(tt`第 ${i + 1} 行添加照片`, tt`Add a photo to row ${i + 1}`)}>
                                 {r.busy > 0 && k === r.images.length ? <span style={{ fontSize: 10 }}>…</span> : <Plus size={14} />}
                                 <input type="file" multiple accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => handleRowFiles(i, e, 'image')} />
                               </label>
@@ -1917,18 +1918,18 @@ function BulkUploadPanel({ onCancel, onImported }) {
                               <button aria-label={L('删除视频', 'Remove video')} onClick={() => updateRow(i, { video: null })} style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                             </div>
                           ) : (
-                            <label style={{ ...slot, width: 52 }} aria-label={L(`第 ${i + 1} 行添加视频`, `Add a video to row ${i + 1}`)}>
+                            <label style={{ ...slot, width: 52 }} aria-label={L(tt`第 ${i + 1} 行添加视频`, tt`Add a video to row ${i + 1}`)}>
                               <Video size={14} />
                               <input type="file" accept="video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={(e) => handleRowFiles(i, e, 'video')} />
                             </label>
                           )}
                         </Td>
                         <Td>
-                          {state === 'repeated' ? chip(L(`与第 ${r.repeatOf + 1} 行 OE 编号重复：跳过`, `Repeated in this file (row ${r.repeatOf + 1}): skipped`), C.muted, '#EEF0F3')
+                          {state === 'repeated' ? chip(L(tt`与第 ${r.repeatOf + 1} 行 OE 编号重复：跳过`, tt`Repeated in this file (row ${r.repeatOf + 1}): skipped`), C.muted, '#EEF0F3')
                             : state === 'update' ? chip(L('此车型已有此 OE 编号：将更新价格', 'Already yours for this car: price will be updated'), '#1D4E89', '#E5EEF9')
                             : state === 'ready' ? chip(L('可提交审核', 'Ready: goes to review'), ...GREEN)
-                            : state === 'choose' ? chip(r.match === 'many' ? L(`${r.candidates.length} 个可能：请选择`, `${r.candidates.length} possible: choose`) : L('未识别：请选择', 'Not found: choose'), ...AMBER)
-                            : chip(L(`草稿：缺少${missingText(state)}`, `Draft: ${missingText(state)} missing`), ...AMBER)}
+                            : state === 'choose' ? chip(r.match === 'many' ? L(tt`${r.candidates.length} 个可能：请选择`, tt`${r.candidates.length} possible: choose`) : L('未识别：请选择', 'Not found: choose'), ...AMBER)
+                            : chip(L(tt`草稿：缺少${missingText(state)}`, tt`Draft: ${missingText(state)} missing`), ...AMBER)}
                           {!supplierNameRule(r.itemName, requirements).ok && <div data-testid={`bulk-name-warning-${i}`} style={{ ...font, fontSize: 11, color: '#8A5A12', marginTop: 4, maxWidth: 240 }}>{nameRuleText(r)}</div>}
                           {r.rowError && <div style={{ ...font, fontSize: 11, color: C.red, marginTop: 4, maxWidth: 220 }}>{r.rowError}</div>}
                         </Td>
@@ -1953,7 +1954,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
             <>
               <button onClick={() => setStep('setup')} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{L('返回', 'Back')}</button>
               <button disabled={isSubmitting || busyAny} onClick={handleSubmitImport} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting || busyAny ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting || busyAny ? "not-allowed" : "pointer" }}>
-                {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(`导入 ${rows.length} 项`, `Import ${rows.length} items`)}
+                {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(tt`导入 ${rows.length} 项`, tt`Import ${rows.length} items`)}
               </button>
             </>
           ) : (
@@ -1971,19 +1972,19 @@ function BulkUploadPanel({ onCancel, onImported }) {
 // (always needed, since photos are never in the bulk-import sheet).
 // Why Leap rejected a product (Catalog moderation, migration 118): the keys the admin ticks, in the portal's language.
 const REJECTION_REASON_TEXT = {
-  wrong_category: { zh: "分类错误", en: "Wrong category" }, wrong_photos: { zh: "照片不符", en: "Wrong photos" },
-  wrong_part: { zh: "部件类型错误", en: "Wrong part classification" }, wrong_fitment: { zh: "适配车型错误", en: "Wrong vehicle (fitment)" },
-  wrong_oe: { zh: "OE 编号错误", en: "Wrong OE number" }, wrong_price: { zh: "价格异常", en: "Price looks wrong" },
-  unclear_text: { zh: "名称或描述不清楚", en: "Name or description not clear" }, duplicate: { zh: "重复商品", en: "Duplicate product" },
-  other: { zh: "其他", en: "Other" },
+  wrong_category: withLangs({ zh: "分类错误", en: "Wrong category" }), wrong_photos: withLangs({ zh: "照片不符", en: "Wrong photos" }),
+  wrong_part: withLangs({ zh: "部件类型错误", en: "Wrong part classification" }), wrong_fitment: withLangs({ zh: "适配车型错误", en: "Wrong vehicle (fitment)" }),
+  wrong_oe: withLangs({ zh: "OE 编号错误", en: "Wrong OE number" }), wrong_price: withLangs({ zh: "价格异常", en: "Price looks wrong" }),
+  unclear_text: withLangs({ zh: "名称或描述不清楚", en: "Name or description not clear" }), duplicate: withLangs({ zh: "重复商品", en: "Duplicate product" }),
+  other: withLangs({ zh: "其他", en: "Other" }),
 };
-const rejectionReasonsText = (keys, lang) => (keys || []).map((k) => REJECTION_REASON_TEXT[k]?.[lang] || k).join(lang === "zh" ? "、" : ", ");
+const rejectionReasonsText = (keys, lang) => (keys || []).map((k) => REJECTION_REASON_TEXT[k]?.[lang] || k).join(tx(lang, "、", ", "));
 
 function CompleteDraftForm({ draft, onCancel, onCompleted }) {
   const { t, lang } = useLang();
   const font = useBodyFont();
   const selectStyle = useInputStyle();
-  const cascadeLabel = (zh, en) => (lang === 'zh' ? zh : en);
+  const cascadeLabel = (zh, en) => tx(lang, zh, en);
 
   // a product Leap rejected can change its category and part too (and its name, OE number and price, below)
   const needsCategory = Boolean(draft.rejected) || draft.missing.includes('category') || draft.missing.includes('part');
@@ -2046,8 +2047,8 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
       const durationSeconds = await getVideoDurationClientSide(file);
       if (durationSeconds > requirements.maxVideoDurationSeconds) {
         setError(cascadeLabel(
-          `视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
-          `Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
+          tt`视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
+          tt`Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
         ));
         return;
       }
@@ -2141,8 +2142,8 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
         <div>
           <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink, marginBottom: 8 }}>
             {cascadeLabel(
-              `商品照片（${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}）`,
-              `Product photos (${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"})`
+              tt`商品照片（${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}）`,
+              tt`Product photos (${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"})`
             )}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -2172,8 +2173,8 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
         <div>
           <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink, marginBottom: 8 }}>
             {cascadeLabel(
-              `商品视频（${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒）`,
-              `Product video (${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s)`
+              tt`商品视频（${requirements.videoRequired ? "必填" : "选填"}，最长 ${requirements.maxVideoDurationSeconds} 秒）`,
+              tt`Product video (${requirements.videoRequired ? "required" : "optional"}, max ${requirements.maxVideoDurationSeconds}s)`
             )}
           </div>
           {video ? (
@@ -2210,7 +2211,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
 function DraftsPanel({ onCancel }) {
   const { lang } = useLang();
   const font = useBodyFont();
-  const cascadeLabel = (zh, en) => (lang === 'zh' ? zh : en);
+  const cascadeLabel = (zh, en) => tx(lang, zh, en);
   const [drafts, setDrafts] = useState([]);
   const [loadState, setLoadState] = useState('loading');
   const [editingId, setEditingId] = useState(null);
@@ -2352,10 +2353,10 @@ function PartRequestQueue({ onSelect, onSessionExpired }) {
   return (
     <div style={{ padding: 24 }}>
       {errorMessage && <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 16 }}>{errorMessage}</div>}
-      <Card title={lang === "zh" ? "求购请求" : "Part Requests"}>
+      <Card title={tx(lang, "求购请求", "Part Requests")}>
         <div style={{ padding: 16 }}>
-          {loadState === "loading" && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
-          {loadState === "ready" && queue.length === 0 && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "暂无待处理请求。" : "No open requests right now."}</div>}
+          {loadState === "loading" && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div>}
+          {loadState === "ready" && queue.length === 0 && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "暂无待处理请求。", "No open requests right now.")}</div>}
           {loadState === "ready" && queue.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {queue.map((r) => {
@@ -2368,9 +2369,9 @@ function PartRequestQueue({ onSelect, onSessionExpired }) {
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ ...disp, fontSize: 15, fontWeight: 700, margin: 0, color: C.ink }}>{r.buyerName}</p>
-                      <p style={{ ...font, fontSize: 12, color: C.muted, margin: 0 }}>{r.itemCount} {lang === "zh" ? "件商品" : `item${r.itemCount === 1 ? "" : "s"}`}</p>
+                      <p style={{ ...font, fontSize: 12, color: C.muted, margin: 0 }}>{r.itemCount} {tx(lang, "件商品", tt`item${r.itemCount === 1 ? "" : "s"}`)}</p>
                     </div>
-                    <span style={{ ...font, fontSize: 11, fontWeight: 700, color: style.text, background: style.bg, borderRadius: 20, padding: "3px 10px", textTransform: "capitalize" }}>{(lang === "zh" ? { submitted: "待报价", quoted: "已报价", ordered: "已下单" } : { submitted: "Submitted", quoted: "Quoted", ordered: "Ordered" })[r.status] || r.status}</span>
+                    <span style={{ ...font, fontSize: 11, fontWeight: 700, color: style.text, background: style.bg, borderRadius: 20, padding: "3px 10px", textTransform: "capitalize" }}>{(withLangs({ zh: { submitted: "待报价", quoted: "已报价", ordered: "已下单" }, en: { submitted: "Submitted", quoted: "Quoted", ordered: "Ordered" } })[lang])[r.status] || r.status}</span>
                   </button>
                 );
               })}
@@ -2437,15 +2438,15 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
     );
   }
 
-  if (loadState === "loading") return <div style={{ padding: 24 }}><div style={{ ...font, fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></div>;
-  if (loadState === "error" || !request) return <div style={{ padding: 24 }}><div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage || (lang === "zh" ? "加载失败。" : "Couldn't load this request.")}</div></div>;
+  if (loadState === "loading") return <div style={{ padding: 24 }}><div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div></div>;
+  if (loadState === "error" || !request) return <div style={{ padding: 24 }}><div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage || (tx(lang, "加载失败。", "Couldn't load this request."))}</div></div>;
 
   const readyCount = request.items.filter((i) => i.status !== "pending").length;
 
   return (
     <div style={{ padding: 24 }}>
       <button onClick={onBack} style={{ ...font, fontSize: 12.5, fontWeight: 600, color: C.muted, background: "none", border: "none", cursor: "pointer", padding: 0, marginBottom: 16, display: "flex", alignItems: "center", gap: 4 }}>
-        <ChevronLeft size={14} /> {lang === "zh" ? "返回列表" : "Back to queue"}
+        <ChevronLeft size={14} /> {tx(lang, "返回列表", "Back to queue")}
       </button>
       {errorMessage && <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 16 }}>{errorMessage}</div>}
 
@@ -2456,15 +2457,15 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ ...disp, fontSize: 15, fontWeight: 700, margin: 0, color: C.ink }}>{item.name}</p>
                 {item.description && <p style={{ ...font, fontSize: 12, color: C.muted, margin: "2px 0 0" }}>{item.description}</p>}
-                <p style={{ ...font, fontSize: 11.5, color: C.muted, margin: "2px 0 0" }}>{lang === "zh" ? "数量" : "Qty"}: {item.quantity}</p>
+                <p style={{ ...font, fontSize: 11.5, color: C.muted, margin: "2px 0 0" }}>{tx(lang, "数量", "Qty")}: {item.quantity}</p>
               </div>
               {item.status === "pending" && request.status === "submitted" && (
                 <button onClick={() => setFulfillingItem(item)} style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.onSignal, background: C.signal, border: "none", borderRadius: 8, padding: "8px 14px", cursor: "pointer", whiteSpace: "nowrap" }}>
-                  {lang === "zh" ? "创建商品" : "Create listing"}
+                  {tx(lang, "创建商品", "Create listing")}
                 </button>
               )}
-              {item.status === "priced" && <span style={{ ...font, fontSize: 11, fontWeight: 700, color: C.gauge, background: C.gaugeBg, borderRadius: 20, padding: "3px 10px" }}>{lang === "zh" ? "已就绪" : "Ready"}</span>}
-              {item.status === "unavailable" && <span style={{ ...font, fontSize: 11, fontWeight: 700, color: C.red, background: C.redBg, borderRadius: 20, padding: "3px 10px" }}>{lang === "zh" ? "无法提供" : "Unavailable"}</span>}
+              {item.status === "priced" && <span style={{ ...font, fontSize: 11, fontWeight: 700, color: C.gauge, background: C.gaugeBg, borderRadius: 20, padding: "3px 10px" }}>{tx(lang, "已就绪", "Ready")}</span>}
+              {item.status === "unavailable" && <span style={{ ...font, fontSize: 11, fontWeight: 700, color: C.red, background: C.redBg, borderRadius: 20, padding: "3px 10px" }}>{tx(lang, "无法提供", "Unavailable")}</span>}
             </div>
           ))}
         </div>
@@ -2473,15 +2474,15 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
       {request.status === "submitted" && (
         <div style={{ marginTop: 16 }}>
           <p style={{ ...font, fontSize: 12.5, fontWeight: 600, color: readyCount > 0 ? C.gauge : C.amber, marginBottom: 10 }}>
-            {readyCount} {lang === "zh" ? "/" : "of"} {request.items.length} {lang === "zh" ? "件已处理" : `item${request.items.length === 1 ? "" : "s"} addressed`}
-            {readyCount < request.items.length ? (lang === "zh" ? "，其余将标记为无法提供" : " -- the rest will be marked unavailable") : ""}
+            {readyCount} {tx(lang, "/", "of")} {request.items.length} {tx(lang, "件已处理", tt`item${request.items.length === 1 ? "" : "s"} addressed`)}
+            {readyCount < request.items.length ? (tx(lang, "，其余将标记为无法提供", " -- the rest will be marked unavailable")) : ""}
           </p>
           <button
             disabled={isSending}
             onClick={handleSendQuote}
             style={{ ...font, padding: "10px 20px", borderRadius: 8, border: "none", background: isSending ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSending ? "default" : "pointer" }}
           >
-            {isSending ? (lang === "zh" ? "发送中…" : "Sending…") : (lang === "zh" ? "发送报价给买家" : "Send quote to buyer")}
+            {isSending ? (tx(lang, "发送中…", "Sending…")) : (tx(lang, "发送报价给买家", "Send quote to buyer"))}
           </button>
         </div>
       )}
@@ -2549,7 +2550,7 @@ function ProductsPage({ openProductId = null } = {}) {
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },
     { id: "add", label: t.products.addProduct },
     { id: "bulk", label: t.products.bulkUpload },
-    { id: "drafts", label: lang === "zh" ? "我的草稿（未发布）" : "My Drafts (Not published)" },
+    { id: "drafts", label: tx(lang, "我的草稿（未发布）", "My Drafts (Not published)") },
     { id: "export", label: t.products.export },
     { id: "bulkEdit", label: selectedIds.size > 0 ? `${t.products.bulkPriceUpdate} (${selectedIds.size})` : t.products.bulkPriceUpdate },
   ];
@@ -2557,9 +2558,9 @@ function ProductsPage({ openProductId = null } = {}) {
     tabsAside={(tab === "all" || tab === "lowStock") ? (
       <span style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", width: 280, maxWidth: "40vw", flexShrink: 0, marginBottom: 6, borderRadius: 10, padding: "0 12px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)" }}>
         <Search size={14} color={C.onNavyMuted} />
-        <input data-testid="products-search" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} placeholder={lang === "zh" ? "按名称或 OEM 编号搜索…" : "Search by name or OEM number…"} aria-label={lang === "zh" ? "按名称或 OEM 编号搜索" : "Search by name or OEM number"}
+        <input data-testid="products-search" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} placeholder={tx(lang, "按名称或 OEM 编号搜索…", "Search by name or OEM number…")} aria-label={tx(lang, "按名称或 OEM 编号搜索", "Search by name or OEM number")}
           style={{ border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: "#fff", fontFamily: "inherit" }} />
-        {productQuery && <button type="button" aria-label={lang === "zh" ? "清除" : "Clear"} onClick={() => setProductQuery("")} style={{ border: "none", background: "none", color: C.onNavyMuted, cursor: "pointer", fontSize: 15, padding: 0 }}>×</button>}
+        {productQuery && <button type="button" aria-label={tx(lang, "清除", "Clear")} onClick={() => setProductQuery("")} style={{ border: "none", background: "none", color: C.onNavyMuted, cursor: "pointer", fontSize: 15, padding: 0 }}>×</button>}
       </span>
     ) : null} />;
   // Export: every field of the products chosen (all, or the low-stock ones): sheet 1 the products with their first photo, sheet 2 the cars they fit.
@@ -2588,10 +2589,10 @@ function ProductsPage({ openProductId = null } = {}) {
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
-    const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+    const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
     const exportButton = (list, label, testId) => (
       <button data-testid={testId} disabled={!ready || list.length === 0 || isExporting} onClick={() => runExport(list)} style={toolbarButtonStyle(!ready || list.length === 0 || isExporting, font)}>
-        <Download size={13} /> {isExporting ? (lang === "zh" ? "导出中…" : "Exporting…") : label}
+        <Download size={13} /> {isExporting ? (tx(lang, "导出中…", "Exporting…")) : label}
       </button>
     );
     return (
@@ -2600,11 +2601,11 @@ function ProductsPage({ openProductId = null } = {}) {
         <div style={{ padding: 24 }}>
           <Card>
             <div style={{ padding: 20 }}>
-              <div style={{ ...font, fontSize: 15, fontWeight: 700, color: C.ink }}>{lang === "zh" ? "导出商品（Excel）" : "Export products (Excel)"}</div>
-              <div style={{ ...font, fontSize: 12.5, color: C.muted, margin: "4px 0 16px" }}>{lang === "zh" ? "包含每个字段：第 1 张表是商品及其首张照片，第 2 张表是适配车型。" : "Every field: sheet 1 the products with their first photo, sheet 2 the cars they fit."}</div>
+              <div style={{ ...font, fontSize: 15, fontWeight: 700, color: C.ink }}>{tx(lang, "导出商品（Excel）", "Export products (Excel)")}</div>
+              <div style={{ ...font, fontSize: 12.5, color: C.muted, margin: "4px 0 16px" }}>{tx(lang, "包含每个字段：第 1 张表是商品及其首张照片，第 2 张表是适配车型。", "Every field: sheet 1 the products with their first photo, sheet 2 the cars they fit.")}</div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                {exportButton(products, lang === "zh" ? `导出全部商品 (${products.length})` : `Export all products (${products.length})`, "products-export")}
-                {exportButton(lowStockProducts, lang === "zh" ? `导出库存预警商品 (${lowStockProducts.length})` : `Export low-stock products (${lowStockProducts.length})`, "products-export-low")}
+                {exportButton(products, tx(lang, tt`导出全部商品 (${products.length})`, tt`Export all products (${products.length})`), "products-export")}
+                {exportButton(lowStockProducts, tx(lang, tt`导出库存预警商品 (${lowStockProducts.length})`, tt`Export low-stock products (${lowStockProducts.length})`), "products-export-low")}
               </div>
               {errorMessage && <div role="alert" style={{ ...font, fontSize: 12, color: C.red, marginTop: 12 }}>{errorMessage}</div>}
             </div>
@@ -2624,7 +2625,7 @@ function ProductsPage({ openProductId = null } = {}) {
         </div>
       )}
       <div style={{ padding: 24 }}>
-        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card>}
+        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
         {loadState === "ready" && (
           /* patch-supplier-product-cards: the products as cards, with filters (the list was a table) */
@@ -2632,11 +2633,11 @@ function ProductsPage({ openProductId = null } = {}) {
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
             reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)}
             bulkAction={tab === "bulkEdit" ? (
-              <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" }}>
-                <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (lang === "zh" ? "请先勾选要调整价格的商品" : "Tick the products whose prices you want to change") : t.products.bulkPriceSelected(selectedIds.size)}</span>
+              <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") }}>
+                <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>
                 <button type="button" disabled={selectedIds.size === 0} onClick={() => setShowBulkPriceModal(true)}
                   style={{ fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: selectedIds.size === 0 ? "default" : "pointer", background: selectedIds.size === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: selectedIds.size === 0 ? C.onNavyMuted : C.onSignal }}>
-                  <Settings size={13} /> {lang === "zh" ? "调整价格" : "Change prices"}
+                  <Settings size={13} /> {tx(lang, "调整价格", "Change prices")}
                 </button>
               </span>
             ) : null} />
@@ -2677,7 +2678,7 @@ function ProductsPage({ openProductId = null } = {}) {
 function EditProductModal({ product, onClose, onSaved }) {
   const { lang } = useLang();
   const { onSessionExpired } = useSupplier();
-  const L = (zh, en) => (lang === "zh" ? zh : en);
+  const L = (zh, en) => tx(lang, zh, en);
   const [price, setPrice] = useState(String(product.price));
   const [stockQuantity, setStockQuantity] = useState(String(product.stockQuantity));
   const [lowStockThreshold, setLowStockThreshold] = useState(String(product.lowStockThreshold ?? 5));
@@ -2773,7 +2774,7 @@ function EditProductModal({ product, onClose, onSaved }) {
 }
 function BulkPriceModal({ selectedCount, productIds, onClose, onApplied, onSessionExpired }) {
   const { t, lang } = useLang();
-  const L = (zh, en) => (lang === "zh" ? zh : en);
+  const L = (zh, en) => tx(lang, zh, en);
   // Bulk edit: tick what to change. Price by a percentage or a flat RMB amount; stock and threshold are set to the number given.
   const [changePrice, setChangePrice] = useState(true);
   const [adjustmentType, setAdjustmentType] = useState("percent");
@@ -2954,7 +2955,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                   <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
                   {/* quantity, price each and the line total in a light gold box (design C) */}
                   <div data-testid="item-amount" style={{ flexShrink: 0, marginLeft: 12, textAlign: "right", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
-                    <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${lang === "zh" ? `每件 ${cny(it.unitPriceCny)}` : `${cny(it.unitPriceCny)} each`}`}</div>
+                    <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}`}</div>
                     <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
                   </div>
                 </div>
@@ -2968,7 +2969,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 <input style={inputStyle} value={tracking} onChange={e => setTracking(e.target.value)} placeholder={o.trackingPlaceholder} disabled={!canEditTracking || Boolean(order.canAccept)} />
               </Field>
               {!order.canAccept && allowedStatuses.includes("shipped") && !trackingOk && (
-                <div data-testid="tracking-needed" style={{ ...font, fontSize: 12, fontWeight: 600, color: C.red }}>{lang === "zh" ? "请先填写快递运单号，才能标记已发货。" : "Enter the courier's tracking number first, then mark it shipped."}</div>
+                <div data-testid="tracking-needed" style={{ ...font, fontSize: 12, fontWeight: 600, color: C.red }}>{tx(lang, "请先填写快递运单号，才能标记已发货。", "Enter the courier's tracking number first, then mark it shipped.")}</div>
               )}
               {error && <div style={{ ...font, fontSize: 12, color: C.red }}>{error}</div>}
               {order.canAccept ? null : allowedStatuses.includes("shipped") ? (
@@ -3002,7 +3003,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 {order.canAccept && <AnswerBlock order={order} onUpdated={onUpdated} />}
                 {locked && (
                   <div role="status" style={{ ...font, fontSize: 12.5, color: C.ink, background: "#FFF7E6", border: "1px solid #F5D9A8", borderRadius: 8, padding: 10, lineHeight: 1.5 }}>
-                    {order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : order.lockReason === "sent_to_buyer" ? (lang === "zh" ? "此订单已直接发给买家，无法再在这里修改。如有问题请联系平台。" : "This order has been shipped to the buyer, so it can't be changed here any more. Contact the platform if something is wrong.") : o.lockedAtHub}
+                    {order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : order.lockReason === "sent_to_buyer" ? (tx(lang, "此订单已直接发给买家，无法再在这里修改。如有问题请联系平台。", "This order has been shipped to the buyer, so it can't be changed here any more. Contact the platform if something is wrong.")) : o.lockedAtHub}
                   </div>
                 )}
                 {!order.canAccept && ORDER_STAGES.map(s => {
@@ -3012,7 +3013,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                     <button
                       key={s}
                       disabled={isSaving || !isAllowed || (s === "shipped" && !trackingOk)}
-                      title={s === "shipped" && !trackingOk ? (lang === "zh" ? "请先填写运单号" : "Enter the tracking number first") : undefined}
+                      title={s === "shipped" && !trackingOk ? (tx(lang, "请先填写运单号", "Enter the tracking number first")) : undefined}
                       onClick={() => handleUpdate(s === "shipped" ? { status: s, trackingNumber: tracking } : { status: s })}
                       style={{
                         ...font, padding: 10, borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: isAllowed && !isSaving ? "pointer" : "default", textAlign: "left",
@@ -3074,7 +3075,7 @@ function OrdersPage({ onOpen }) {
           tabs: t.orders.filters.map((f, i) => ({ id: i, label: f, count: loadState === "ready" ? (i === 0 ? orders.length : orders.filter((o) => o.status === keys[i]).length) : undefined, tone: ORDER_FILTER_TONES[keys[i]] || "ink", countTestId: `orders-tab-count-${keys[i]}` })) }} />
       {/* patch-orders-zh-navy: Export is in the navy bar of the list below */}
       <div style={{ padding: 24 }}>
-        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div></Card>}
+        {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
         {loadState === "ready" && (
           <div data-orders-navy="" style={{ background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.08)" }}>
@@ -3082,13 +3083,13 @@ function OrdersPage({ onOpen }) {
             {/* patch-orders-zh-navy: the navy bar: which tab, how many, Export (every tab: All, Pending, Preparing, Shipped, Dispute) */}
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", flexWrap: "wrap" }}>
               <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />
-              <b style={{ fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif", fontSize: 15 }}>{lang === "zh" ? `${t.orders.filters[filterIdx]}订单` : filterIdx === 0 ? "All orders" : `${t.orders.filters[filterIdx]} orders`}</b>
+              <b style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), fontSize: 15 }}>{filterIdx === 0 ? tx(lang, tt`${t.orders.filters[filterIdx]}订单`, "All orders") : tx(lang, tt`${t.orders.filters[filterIdx]}订单`, tt`${t.orders.filters[filterIdx]} orders`)}</b>
               <span data-testid="orders-bar-count" style={{ fontSize: 12, fontWeight: 800, background: C.signal, color: C.onSignal, borderRadius: 999, padding: "2px 9px" }}>{filtered.length}</span>
         <button
           disabled={filtered.length === 0}
           onClick={() => exportToExcel({
             filename: `orders-${new Date().toISOString().slice(0, 10)}`,
-            sheetName: lang === "zh" ? "订单" : "Orders",
+            sheetName: tx(lang, "订单", "Orders"),
             columns: [
               { header: t.orders.thId, key: "orderId", width: 16 },
               { header: t.orders.thItems, key: "items", width: 40 },
@@ -3097,28 +3098,28 @@ function OrdersPage({ onOpen }) {
             ],
             rows: filtered.map((o) => ({
               orderId: o.orderId,
-              items: o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(lang === "zh" ? "，" : ", "),      // patch-orders-zh-navy
+              items: o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", ")),      // patch-orders-zh-navy
               amount: o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0).toFixed(2),
               status: t.statusOrder[o.status] || o.status,
             })),
           })}
-          style={{ fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif", marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
+          style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
         >
           <Download size={13} /> {t.orders.export}
         </button>
             </div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><Th>{t.orders.thId}</Th><Th>{t.orders.thItems}</Th><Th>{carHeader(lang)}</Th><Th align="right">{t.orders.thAmount}</Th><Th>{t.orders.thStatus}</Th><Th>{COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"].head}</Th><Th></Th></tr></thead>
+              <thead><tr><Th>{t.orders.thId}</Th><Th>{t.orders.thItems}</Th><Th>{carHeader(lang)}</Th><Th align="right">{t.orders.thAmount}</Th><Th>{t.orders.thStatus}</Th><Th>{COUNTDOWN_TEXT[lang].head}</Th><Th></Th></tr></thead>
               <tbody>
                 {filtered.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{lang === "zh" ? "暂无订单" : "No orders yet."}</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>{tx(lang, "暂无订单", "No orders yet.")}</td></tr>
                 )}
                 {filtered.map(o => {
                   const amount = o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0);
                   return (
                     <tr key={o.subOrderId} onClick={() => onOpen(o)} style={{ cursor: "pointer", background: o.status === "pending" ? "#FFFBF0" : undefined }}>
-                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>{COUNTDOWN_TEXT[lang === "zh" ? "zh" : "en"].times(o.timesSent)}</span>}</Td>
-                      <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(lang === "zh" ? "，" : ", ")}</Td>
+                      <Td style={o.status === "pending" ? { boxShadow: `inset 4px 0 0 ${C.signal}` } : undefined}><span data-testid="order-id-chip" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "4px 8px", borderLeft: `3px solid ${C.signal}`, whiteSpace: "nowrap" }}>{o.orderId}</span>{o.status === "pending" && o.timesSent > 1 && <span style={{ fontSize: 10.5, fontWeight: 800, background: C.ink, color: "#f9b317", borderRadius: 5, padding: "1px 6px", marginLeft: 6 }}>{COUNTDOWN_TEXT[lang].times(o.timesSent)}</span>}</Td>
+                      <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</Td>
                       <Td style={{ minWidth: 300 }}><OrderVehicleCell items={o.items} /></Td>
                       <Td align="right" style={{ fontWeight: 800, color: C.navy }}>{cny(amount)}</Td>
                       <Td><Badge label={t.statusOrder[o.status] || o.status} statusKey={o.status} /></Td>
@@ -3166,8 +3167,8 @@ function EvidencePhoto({ url }) {
         style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}`, cursor: "zoom-in" }}
       />
       {open && (
-        <div role="dialog" aria-label={lang === "zh" ? "照片" : "Photo"} onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <img src={src} alt={lang === "zh" ? "质检照片" : "Evidence photo"} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 8, background: "#111" }} />
+        <div role="dialog" aria-label={tx(lang, "照片", "Photo")} onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <img src={src} alt={tx(lang, "质检照片", "Evidence photo")} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 8, background: "#111" }} />
           <button aria-label={t.replacement.photoClose} onClick={(e) => { e.stopPropagation(); setOpen(false); }} style={{ ...font, position: "absolute", top: 16, right: 16, width: 36, height: 36, borderRadius: 18, border: "none", background: "#fff", color: C.ink, fontSize: 20, lineHeight: "36px", cursor: "pointer" }}>×</button>
           <a href={src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ ...font, position: "absolute", bottom: 16, left: "50%", transform: "translateX(-50%)", padding: "8px 16px", borderRadius: 8, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>{t.replacement.photoOriginal}</a>
         </div>
@@ -3230,8 +3231,8 @@ function ReplacementCard({ faultCase, onAnswered }) {
         {/* patch-fault-overrule-reason: Leap confirmed the fault although the supplier did not accept the return -- say so, with the reason */}
         {faultCase.overruleReason && (
           <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: "#F9B317", color: "#0B3146" }}>
-            <div style={{ ...font, fontSize: 12.5, fontWeight: 800 }}>{lang === "zh" ? "平台在您不同意退货后确认了质量问题" : "Leap confirmed the fault after you did not accept the return"}</div>
-            <div style={{ ...font, fontSize: 12.5, marginTop: 4, whiteSpace: "pre-line" }}>{lang === "zh" ? "理由：" : "Reason: "}{faultCase.overruleReason}</div>
+            <div style={{ ...font, fontSize: 12.5, fontWeight: 800 }}>{tx(lang, "平台在您不同意退货后确认了质量问题", "Leap confirmed the fault after you did not accept the return")}</div>
+            <div style={{ ...font, fontSize: 12.5, marginTop: 4, whiteSpace: "pre-line" }}>{tx(lang, "理由：", "Reason: ")}{faultCase.overruleReason}</div>
           </div>
         )}
 
@@ -3340,7 +3341,7 @@ function ReplacementRequests() {
 // Returns (patch-returns-supplier-answer, migration 147): each return shows the part, the reason and the buyer's photos, so the supplier can check
 // before answering "I accept the return" or "I don't accept" (with why). Leap still decides; the answer is shown to Leap beside the case.
 // The buyer's name and messages are never shown here: the supplier and the buyer only talk through Leap.
-const SUPPLIER_RETURN_TEXT = {
+const SUPPLIER_RETURN_TEXT = withLangs({
   zh: {
     reasons: { wrong_part: "发错商品", damaged: "商品损坏", doesnt_fit: "不适配车辆", not_as_described: "与描述不符", other: "其他" },
     filed: (d) => `申请于 ${d}`, part: "退货商品", reason: "买家原因", photos: "买家上传的照片", noPhotos: "买家没有上传照片。", photoHint: "点击照片可放大查看",
@@ -3367,7 +3368,7 @@ const SUPPLIER_RETURN_TEXT = {
     hubTitle: "What the hub found", hubReason: "Quality issue found at hub inspection", hubNote: "Inspector's note", hubNoPhotos: "The hub did not attach photos.",
     damage: { physical_damage: "Physical damage", water_damage: "Water damage", missing_parts: "Missing parts", wrong_item: "Wrong item", other: "Other problem" },
   },
-};
+});
 
 // Who wrote a message, by colour, everywhere (patch-message-colors): Leap golden yellow, supplier navy blue, hub red, buyer green.
 const MSG_COLORS = {
@@ -3379,12 +3380,12 @@ const MSG_COLORS = {
 };
 const msgColor = (role) => MSG_COLORS[role] || MSG_COLORS.other;
 // Who wrote a message in the supplier's conversation (patch-returns-conversations): the hub's report and the buyer's first request open it.
-const SUPPLIER_THREAD_WHO = {
+const SUPPLIER_THREAD_WHO = withLangs({
   zh: { hub: "质检中心", buyer: "买家（退货申请）", supplier: "您", admin: "平台", sentToHub: "已通知质检中心把商品寄回您的退货地址。", buyerSays: "买家说明",
     askedAgain: (n) => `平台第 ${n} 次请您答复：请查看对话中平台的说明后重新选择。`, leapPays: "此次退货的费用由 Leap 承担：此商品的货款照常结算。" },
   en: { hub: "Hub", buyer: "Buyer (return request)", supplier: "You", admin: "Leap", sentToHub: "The hub has been told to send the part back to your return address.", buyerSays: "The buyer says",
     askedAgain: (n) => `Leap asks you again (request ${n}): read Leap's note in the conversation, then answer again.`, leapPays: "Leap bears the cost of this return: you are paid for this part as usual." },
-};
+});
 
 function ReturnsPage({ startCaseId = null } = {}) {
   const [cases, setCases] = useState([]);
@@ -3463,7 +3464,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
   };
 
   const statusKeyMap = { awaiting: "awaiting", in_progress: "inProgress", approved: "approved", rejected: "rejected", completed: "completed" };
-  const day = (d) => new Date(d).toLocaleDateString(lang === "zh" ? "zh-CN" : "en-GB");
+  const day = (d) => new Date(d).toLocaleDateString(localeOf(lang));
   const photoSrc = (url) => (/^(https?:|data:|blob:)/.test(url) ? url : `${API_BASE_URL}${url}`);
   const waiting = cases.filter((c) => c.canAnswer && !c.supplierAnswer).length;
   const btn = (tone, disabled) => ({
@@ -3511,7 +3512,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                   <div>
                     <div style={label}>{x.part}</div>
                     <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.45 }}>{(c.items || []).map((i) => `${i.name} × ${i.quantity}`).join("，") || "—"}</div>
-                    <div style={{ ...label, marginTop: 14 }}>{c.hubEvidence && !c.reasonCode ? (lang === "zh" ? "原因" : "Reason") : x.reason}</div>
+                    <div style={{ ...label, marginTop: 14 }}>{c.hubEvidence && !c.reasonCode ? (tx(lang, "原因", "Reason")) : x.reason}</div>
                     <div style={{ ...font, fontSize: 13.5, color: C.ink }}>{c.reasonCode ? x.reasons[c.reasonCode] : c.hubEvidence ? x.hubReason : c.reason}</div>
                     {c.buyerRequest && <><div style={{ ...label, marginTop: 14 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).buyerSays}</div><div dir="auto" style={{ ...font, fontSize: 13, color: C.ink, whiteSpace: "pre-line", background: C.amberBg, borderRadius: 10, padding: "8px 10px" }}>{c.buyerRequest}</div></>}
                   </div>
@@ -3528,7 +3529,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                             ))}
                           </div>
                         )}
-                        {c.hubEvidence.notes && <div style={{ ...font, fontSize: 12.5, color: C.ink, marginTop: 10, whiteSpace: "pre-line" }}><b>{x.hubNote}{lang === "zh" ? "：" : ": "}</b>{c.hubEvidence.notes}</div>}
+                        {c.hubEvidence.notes && <div style={{ ...font, fontSize: 12.5, color: C.ink, marginTop: 10, whiteSpace: "pre-line" }}><b>{x.hubNote}{tx(lang, "：", ": ")}</b>{c.hubEvidence.notes}</div>}
                         {c.hubEvidence.photos.length > 0 && <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{x.photoHint}</div>}
                       </div>
                     )}
@@ -3584,7 +3585,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                 {/* what Leap decided */}
                 {(c.status === "approved" || c.status === "completed") && c.sendBack !== null && (
                   <div style={{ ...font, fontSize: 12.5, color: C.ink, background: C.canvas, borderRadius: 10, padding: "10px 12px", lineHeight: 1.5 }}>
-                    {c.costBearer === "leap" ? <>{c.sendBack ? x.outcomeBack.split(/。|\. /)[0] : x.outcomeKeep.split(/。|\. /)[0]}{lang === "zh" ? "。" : ". "}{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).leapPays}</> : (c.sendBack ? x.outcomeBack : x.outcomeKeep)}
+                    {c.costBearer === "leap" ? <>{c.sendBack ? x.outcomeBack.split(/。|\. /)[0] : x.outcomeKeep.split(/。|\. /)[0]}{tx(lang, "。", ". ")}{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).leapPays}</> : (c.sendBack ? x.outcomeBack : x.outcomeKeep)}
                     {c.receivedAt && <div style={{ marginTop: 4, fontWeight: 700 }}>{c.receivedCondition === "good" ? x.receivedGood : x.receivedDamaged}</div>}
                   </div>
                 )}
@@ -3601,7 +3602,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                         {detail && detail.messages.length === 0 && <div style={{ ...font, fontSize: 12, color: C.muted }}>{x.noMessages}</div>}
                         {detail && detail.messages.map((m, i) => (
                           <div key={i} style={{ ...font, fontSize: 12.5, color: C.ink, whiteSpace: "pre-line", background: msgColor(m.senderRole).bg, color: msgColor(m.senderRole).fg, border: "none", borderRadius: 8, padding: "8px 10px" }}>
-                            <div style={{ fontSize: 10.5, fontWeight: 800, color: msgColor(m.senderRole).sub, marginBottom: 2 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en)[m.senderRole] || x.leap} · {new Date(m.createdAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB")}</div>
+                            <div style={{ fontSize: 10.5, fontWeight: 800, color: msgColor(m.senderRole).sub, marginBottom: 2 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en)[m.senderRole] || x.leap} · {new Date(m.createdAt).toLocaleString(localeOf(lang))}</div>
                             {m.message}
                           </div>
                         ))}
@@ -3901,7 +3902,7 @@ function FinancePage({ focusPayout = false } = {}) {
 
   const handleSave = async () => {
     if (!bankName.trim() || !accountNumber.trim() || !accountHolderName.trim()) {
-      setErrorMessage(lang === "zh" ? "请填写所有字段" : "Please fill in every field.");
+      setErrorMessage(tx(lang, "请填写所有字段", "Please fill in every field."));
       return;
     }
     setIsSaving(true);
@@ -3923,7 +3924,7 @@ function FinancePage({ focusPayout = false } = {}) {
   // Amounts are RMB (¥): the supplier's own price x quantity (Leap's fees are inside the buyer's price, so nothing is taken from it).
   const cny = (n) => `¥${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const font = useBodyFont();
-  const legacyText = lang === "zh" ? `此前以美元 (USD) 记录的结算（不计入上方合计）：$${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}` : `Earlier payouts recorded in US dollars (not included in the total above): $${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`;
+  const legacyText = tx(lang, tt`此前以美元 (USD) 记录的结算（不计入上方合计）：$${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`, tt`Earlier payouts recorded in US dollars (not included in the total above): $${Number(finance && finance.legacyUsdPaid || 0).toFixed(2)}`);
 
   // patch-finance-rows: the payout account as the 4th box of the first row (Edit in its corner; the form opens inside the box)
   const accountBox = (
@@ -3931,27 +3932,27 @@ function FinancePage({ focusPayout = false } = {}) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <span style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.muted }}>{fi.bankTitle}</span>
         {payoutMethod && !isEditing && (
-          <button onClick={() => setIsEditing(true)} style={{ ...font, padding: "4px 10px", borderRadius: 8, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{lang === "zh" ? "编辑" : "Edit"}</button>
+          <button onClick={() => setIsEditing(true)} style={{ ...font, padding: "4px 10px", borderRadius: 8, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{tx(lang, "编辑", "Edit")}</button>
         )}
       </div>
     <div>
-      {payoutMethod === undefined && <div style={{ fontSize: 12.5, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
+      {payoutMethod === undefined && <div style={{ fontSize: 12.5, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div>}
       {payoutMethod !== undefined && !isEditing && payoutMethod && (
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.navy }}><CreditCard size={17} color={C.navySoft} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
-          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{lang === "zh" ? "户名：" : "Account holder: "}{payoutMethod.accountHolderName}</div>
+          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{tx(lang, "户名：", "Account holder: ")}{payoutMethod.accountHolderName}</div>
         </div>
       )}
       {payoutMethod !== undefined && isEditing && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: "100%" }}>
           <div style={{ fontSize: 11.5, color: C.muted }}>
-            {lang === "zh" ? "请输入用于接收付款的银行账户信息。" : "Enter the bank account details payouts should be sent to."}
+            {tx(lang, "请输入用于接收付款的银行账户信息。", "Enter the bank account details payouts should be sent to.")}
           </div>
-          <input placeholder={lang === "zh" ? "银行名称" : "Bank name"} value={bankName} onChange={(e) => setBankName(e.target.value)}
+          <input placeholder={tx(lang, "银行名称", "Bank name")} value={bankName} onChange={(e) => setBankName(e.target.value)}
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-          <input placeholder={lang === "zh" ? "账号" : "Account number"} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)}
+          <input placeholder={tx(lang, "账号", "Account number")} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)}
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-          <input placeholder={lang === "zh" ? "账户持有人姓名" : "Account holder name"} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
+          <input placeholder={tx(lang, "账户持有人姓名", "Account holder name")} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
           {errorMessage && <div style={{ fontSize: 12, color: C.red }}>{errorMessage}</div>}
           <div style={{ display: "flex", gap: 8 }}>
@@ -3959,12 +3960,12 @@ function FinancePage({ focusPayout = false } = {}) {
               disabled={isSaving}
               onClick={handleSave}
               style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
-            >{isSaving ? "…" : (lang === "zh" ? "保存" : "Save")}</button>
+            >{isSaving ? "…" : (tx(lang, "保存", "Save"))}</button>
             {payoutMethod && (
               <button
                 onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setErrorMessage(null); }}
                 style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "none", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
-              >{lang === "zh" ? "取消" : "Cancel"}</button>
+              >{tx(lang, "取消", "Cancel")}</button>
             )}
           </div>
         </div>
@@ -3981,7 +3982,7 @@ function FinancePage({ focusPayout = false } = {}) {
         {financeError && (
           <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 12 }}>{fi.loadError}{financeError}</div>
         )}
-        {finance === undefined && !financeError && <div style={{ ...font, fontSize: 13, color: C.muted }}>{lang === "zh" ? "加载中…" : "Loading…"}</div>}
+        {finance === undefined && !financeError && <div style={{ ...font, fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div>}
         {finance && (
           <>
             {/* migration 122: the supplier's own payment terms decide when an order is paid */}
@@ -4185,7 +4186,7 @@ function SettingsPage({ startTab = null } = {}) {
   const [toggles, setToggles] = useState([true, true, true, false]);
   const [tab, setTab] = useState(startTab && startTab !== "returnAddress" ? startTab : "company");      // patch-settings-layout: the return address is now on Company information      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
-  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: lang === "zh" ? "认证资料" : "Verification documents" }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
+  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
   return (
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
@@ -4386,7 +4387,7 @@ function PortalShell() {
       <style>{MENU_CSS}</style>
       <style>{PAGE_CSS}</style>
       {/* the menu stays in view while a long page scrolls, so the name and Log out at its bottom are always there */}
-      <nav aria-label={lang === "zh" ? "主菜单" : "Main menu"} style={{ width: menuCollapsed ? MENU.collapsed : MENU.expanded, transition: "width 160ms ease", background: MENU.bg, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 0, height: "100vh", minHeight: 600, alignSelf: "flex-start", zIndex: 5 }}>
+      <nav aria-label={tx(lang, "主菜单", "Main menu")} style={{ width: menuCollapsed ? MENU.collapsed : MENU.expanded, transition: "width 160ms ease", background: MENU.bg, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 0, height: "100vh", minHeight: 600, alignSelf: "flex-start", zIndex: 5 }}>
         <div style={menuCollapsed ? { display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "16px 0 10px" } : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "16px 12px 10px 18px" }}>
           {/* the company: logo, name, and which portal this is (follows the language switch) */}
           {menuCollapsed
@@ -4399,8 +4400,8 @@ function PortalShell() {
                 </div>
               </div>}
           <button type="button" onClick={toggleMenu} aria-expanded={!menuCollapsed}
-            aria-label={menuCollapsed ? (lang === "zh" ? "展开菜单" : "Expand the menu") : (lang === "zh" ? "收起菜单" : "Collapse the menu")}
-            title={menuCollapsed ? (lang === "zh" ? "展开菜单" : "Expand the menu") : (lang === "zh" ? "收起菜单" : "Collapse the menu")}
+            aria-label={menuCollapsed ? (tx(lang, "展开菜单", "Expand the menu")) : (tx(lang, "收起菜单", "Collapse the menu"))}
+            title={menuCollapsed ? (tx(lang, "展开菜单", "Expand the menu")) : (tx(lang, "收起菜单", "Collapse the menu"))}
             style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>
             {menuCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
@@ -4447,7 +4448,7 @@ function PortalShell() {
         {menuCollapsed ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "14px 0", borderTop: `1px solid ${MENU.line}` }}>
             <span title={profile ? profile.name : ""} style={{ width: 36, height: 36, borderRadius: "50%", background: MENU.activeBg, color: C.signal, display: "flex", alignItems: "center", justifyContent: "center", ...font, fontSize: 12, fontWeight: 800 }}>{profile && profile.name ? profile.name.slice(0, 1).toUpperCase() : "S"}</span>
-            <button type="button" onClick={onLogout} aria-label={lang === "zh" ? "退出登录" : "Log out"} title={lang === "zh" ? "退出登录" : "Log out"} style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+            <button type="button" onClick={onLogout} aria-label={tx(lang, "退出登录", "Log out")} title={tx(lang, "退出登录", "Log out")} style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
               <LogOut size={16} />
             </button>
           </div>
@@ -4464,7 +4465,7 @@ function PortalShell() {
               ...font, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, height: 36,
               borderRadius: 10, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, fontSize: 12, fontWeight: 700, cursor: "pointer",
             }}>
-              <LogOut size={13} /> {lang === "zh" ? "退出登录" : "Log out"}
+              <LogOut size={13} /> {tx(lang, "退出登录", "Log out")}
             </button>
           </div>
         )}
@@ -4569,7 +4570,7 @@ export default function LeapSupplierPortalApp() {
     <LangContext.Provider value={{ lang, t, toggle }}>
       {authState.status === "checking" && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 700, fontFamily: "'Inter', sans-serif", color: "#6B7280", fontSize: 13 }}>
-          {lang === "zh" ? "正在检查登录状态…" : "Checking session…"}
+          {tx(lang, "正在检查登录状态…", "Checking session…")}
         </div>
       )}
       {authState.status === "loggedOut" && <LoginPage onLoginSuccess={handleLoginSuccess} startForgot={openForgot} />}

@@ -10,7 +10,7 @@ describe("Rejected products in My Drafts", () => {
   });
   it("a rejected product shows its reasons and note, in Chinese or English", () => {
     expect(app).toContain("rejectionReasonsText(d.rejectionReasons, lang)");
-    expect(app).toContain('wrong_category: { zh: "分类错误", en: "Wrong category" }');
+    expect(app).toContain('wrong_category: withLangs({ zh: "分类错误", en: "Wrong category" })');
   });
   it("it is fixed and sent back for review", () => {
     expect(app).toContain("resubmitRejectedProduct(getStoredToken(), draft.id");

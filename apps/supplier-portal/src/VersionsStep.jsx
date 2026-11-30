@@ -3,7 +3,8 @@ import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { fetchVersionsForGeneration } from "./auth";
 
-const T = {
+import { tx, tt, withLangs, localeOf } from "./i18n";
+const T = withLangs({
   en: {
     title: "Versions (optional)", all: "All versions of this car (default)", some: "Only some versions", seats: "seats",
     hint: "Choose versions only when the part is NOT right for all of them (for example brake discs that differ by trim). Most parts fit every version.",
@@ -14,7 +15,7 @@ const T = {
     hint: "仅当该零件并不适用于所有版本时才选择（例如不同配置的刹车盘不同）。大多数零件适用于所有版本。",
     none: "此车型暂无版本信息：零件适用于全年款。",
   },
-};
+});
 
 /**
  * The OPTIONAL step after the year: a part can be narrowed to some VERSIONS of the car (for example the AWD versions only). The default is "All versions": a simple part needs no extra click.
@@ -24,7 +25,7 @@ const T = {
 export default function VersionsStep({ generationId, year, value, onChange }) {
   const font = useBodyFont();
   const { lang } = useLang();
-  const t = T[lang === "zh" ? "zh" : "en"];
+  const t = T[lang];
   const [versions, setVersions] = useState(null);       // null: not asked yet, or loading
 
   useEffect(() => {

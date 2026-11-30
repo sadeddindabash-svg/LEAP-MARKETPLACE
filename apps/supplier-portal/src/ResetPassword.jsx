@@ -2,9 +2,10 @@ import React, { useState } from "react";
 import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-forgot-password: the page the emailed link opens (supplier.leapautoparts.com/?reset=...): the new password (12+ characters), then
 // back to sign in. Every other sign-in of the account ends; two-step sign-in stays on.
-const COPY = {
+const COPY = withLangs({
   zh: {
     title: "设置新密码", pw: "新密码（至少 12 个字符）", pw2: "再次输入新密码", save: "保存新密码", saving: "正在保存…",
     mismatch: "两次输入的密码不一致。", short: "密码至少需要 12 个字符。", doneTitle: "密码已更改",
@@ -19,7 +20,7 @@ const COPY = {
     errors: { reset_link_invalid: "This link is not valid. Please ask for a new reset link.", reset_link_used: "This link was already used. Please ask for a new reset link.", reset_link_expired: "This link has expired (60 minutes). Please ask for a new reset link.", password_too_short: "The password needs at least 12 characters." },
     failed: "It could not be saved. Please try again later.", again: "Ask for a new reset link",
   },
-};
+});
 const S = {
   page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", padding: 16 },
   card: { width: 380, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 28, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },
@@ -37,7 +38,7 @@ const S = {
 export default function ResetPassword({ token, onDone }) {
   const { lang, toggle } = useLang();
   const c = COPY[lang] || COPY.en;
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,7 +66,7 @@ export default function ResetPassword({ token, onDone }) {
   return (
     <div style={{ ...S.page, ...font }}>
       <form onSubmit={save} style={S.card} data-testid="supplier-reset-password">
-        <button type="button" onClick={toggle} style={S.lang}>{lang === "zh" ? "EN" : "中文"}</button>
+        <button type="button" onClick={toggle} style={S.lang}>{tx(lang, "EN", "中文")}</button>
         <div style={S.title}>{done ? c.doneTitle : c.title}</div>
         {done ? (
           <>
@@ -82,7 +83,7 @@ export default function ResetPassword({ token, onDone }) {
             {error && error.linkProblem
               ? <button type="button" onClick={() => onDone(true)} style={S.btn(false)}>{c.again}</button>
               : <button type="submit" disabled={busy} style={S.btn(busy)}>{busy ? c.saving : c.save}</button>}
-            <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onDone(false)} style={S.link}>{lang === "zh" ? "返回登录" : "Back to sign in"}</button></div>
+            <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onDone(false)} style={S.link}>{tx(lang, "返回登录", "Back to sign in")}</button></div>
           </>
         )}
       </form>

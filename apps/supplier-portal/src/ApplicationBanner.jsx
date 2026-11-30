@@ -2,9 +2,10 @@ import React, { useEffect, useState } from "react";
 import { API_BASE_URL, getStoredToken } from "./auth";
 import { useLang } from "./langContext";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-signup: until Leap approves the company, every page starts with where the application stands and what is left to do.
 // Leap's message (more information needed / why not approved) is shown here too. It disappears once the supplier is approved.
-const COPY = {
+const COPY = withLangs({
   zh: {
     pending: ["账户待审核", "您现在就可以完善资料、准备商品。Leap 审核通过您的公司后，商品才会向买家展示（提交资料后通常 1–3 个工作日）。"],
     more_info: ["Leap 需要更多资料", "请按以下说明补充资料，补充后 Leap 会重新审核："],
@@ -31,7 +32,7 @@ const COPY = {
     ],
     fill: "Fill in", add: "Add", done: "Done", sent: (a, b) => `${a} of ${b} sent`, products: (n) => `${n} products so far`, contact: "Write to Leap",
   },
-};
+});
 const TONE = {
   pending: { bg: "#FFF6DB", line: "#F2D27A", ink: "#7A5A00", icon: "⏳" },
   more_info: { bg: "#FFF1E0", line: "#F0B46A", ink: "#8A4B00", icon: "✉" },
@@ -53,7 +54,7 @@ export default function ApplicationBanner({ status, onGo }) {
   const state = (app && app.status) || status;
   if (!TONE[state]) return null;
   const tone = TONE[state];
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
   const docs = app && app.documents;
   const steps = [
     { done: true, note: app ? app.email : null },

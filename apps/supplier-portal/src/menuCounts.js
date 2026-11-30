@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 /**
  * The numbers beside Orders, Returns and Messages in the side menu (GET /supplier-counts/me). Quiet: a failed load keeps what is shown.
  * Opening Messages marks Leap's messages as read (POST /supplier-counts/me/messages-read), so its number goes away.
@@ -20,14 +21,14 @@ export function menuBadge(counts, id, lang) {
   if (id === "orders") {
     n = counts.orders ? counts.orders.waiting : 0;
     late = counts.orders ? counts.orders.late : 0;
-    tip = zh ? `${n} 个订单待接单或发货` : `${n} to accept or ship`;
-    if (late > 0) tip += zh ? ` · ${late} 个已超时` : ` · ${late} late`;
+    tip = tx(lang, tt`${n} 个订单待接单或发货`, tt`${n} to accept or ship`);
+    if (late > 0) tip += tx(lang, tt` · ${late} 个已超时`, tt` · ${late} late`);
   } else if (id === "returns") {
     n = counts.returns || 0;
-    tip = zh ? `${n} 个退货待处理` : `${n} ${n === 1 ? "return" : "returns"} to answer`;
+    tip = tx(lang, tt`${n} 个退货待处理`, tt`${n} ${n === 1 ? "return" : "returns"} to answer`);
   } else if (id === "messages") {
     n = counts.messages || 0;
-    tip = zh ? `${n} 条来自 Leap 的新消息` : `${n} new ${n === 1 ? "message" : "messages"} from Leap`;
+    tip = tx(lang, tt`${n} 条来自 Leap 的新消息`, tt`${n} new ${n === 1 ? "message" : "messages"} from Leap`);
   } else return null;
   if (!n) return null;
   return { text: n > 99 ? "99+" : String(n), late: late > 0, tip };

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-portals-mfa: two-step sign-in for the business portals (admin, supplier, hub). The same file in each portal.
 //  - TwoStepCode: after the right password, the 6-digit code from the authenticator app (with the 5-minute ticket the server gave).
 //  - TwoStepSetup: an account that must use two-step sign-in and has not turned it on yet: scan the QR code (or type the key), enter a code.
 // English and Chinese (lang "en" | "zh"); the admin portal uses English.
-const COPY = {
+const COPY = withLangs({
   en: {
     codeTitle: "Two-step sign-in", codeHint: "Open your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) and enter the 6-digit code for Leap.",
     code: "6-digit code", verify: "Verify", verifying: "Checking…", back: "Use another account",
@@ -26,7 +27,7 @@ const COPY = {
     loading: "正在生成二维码…", tryAgain: "重试", sixDigits: "请输入应用中的 6 位数字。",
     done: "两步验证已开启。今后登录时，输入密码后还需输入应用中的验证码。",
   },
-};
+});
 const S = {
   page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", fontFamily: "'Manrope', 'Inter', 'Noto Sans SC', sans-serif", padding: 16 },
   card: { width: 400, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 30, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },

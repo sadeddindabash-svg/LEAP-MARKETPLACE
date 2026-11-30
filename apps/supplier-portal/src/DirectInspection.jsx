@@ -7,6 +7,7 @@ import { useLang } from "./langContext";
 import { useSupplier } from "./supplierContext";
 import { getStoredToken, SessionExpiredError, uploadProductImage, API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 const SLOTS = [
   ["front", "零件正面", "The part, front"],
   ["back", "零件背面", "The part, back"],
@@ -35,7 +36,7 @@ export function DirectInspectionCard({ order, onUpdated }) {
   const { lang } = useLang();
   const { onSessionExpired } = useSupplier();
   const font = useBodyFont();
-  const L = (zh, en) => (lang === "zh" ? zh : en);
+  const L = (zh, en) => tx(lang, zh, en);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [note, setNote] = useState("");
@@ -94,7 +95,7 @@ export function DirectInspectionCard({ order, onUpdated }) {
               const again = (ins.redoSlots || []).includes(key) && !url;
               return (
                 <div key={key} style={{ border: `1.5px ${url ? "solid" : "dashed"} ${again ? C.amber : url ? C.line : C.lineStrong || C.line}`, borderRadius: 10, padding: 8, textAlign: "center", background: again ? C.amberBg : "#fff" }}>
-                  <button type="button" disabled={!editable || busy !== null} onClick={() => inputs.current[key] && inputs.current[key].click()} aria-label={L(`上传：${zh}`, `Add photo: ${en}`)}
+                  <button type="button" disabled={!editable || busy !== null} onClick={() => inputs.current[key] && inputs.current[key].click()} aria-label={L(tt`上传：${zh}`, tt`Add photo: ${en}`)}
                     style={{ width: "100%", height: 92, borderRadius: 8, border: "none", padding: 0, overflow: "hidden", background: "#F5F6F8", cursor: editable ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, color: C.muted }}>
                     {busy === key ? <span style={{ ...font, fontSize: 12 }}>{L("上传中…", "Uploading…")}</span> : url ? <img src={src(url)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : "+"}
                   </button>

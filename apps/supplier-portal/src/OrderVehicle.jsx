@@ -4,12 +4,13 @@ import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // The PART and the CAR IT BELONGS TO, on the supplier's Orders page, so the supplier is sure which part to send to the hub: the part's main photo, an arrow, and the car (photo and details) the product is
 // listed for, IN FULL: brand, model, generation, year, engine, transmission and the VERSIONS the part is for ("All versions" when it is not narrowed). It never shows the buyer's car. `vehicle` is what
 // GET /supplier/me/orders gives each item:
 //   { partPhotoUrl, fitsAnyCar, carCount, cars: [{ year, brand, model, engine, transmission, photoUrl, generation: { name, yearStart, yearEnd, versionCount }, versions: null | [{ id, name, engine, seats }] }] }
 //   (names are { en, ar, zh }; at most 4 cars are sent, carCount is the real total; versions null = every version; versionCount = how many versions the generation has)
-const TEXT = {
+const TEXT = withLangs({
   en: {
     header: "Part \u2192 Car", part: "The part", fitsThis: "Fits this car", fitsAny: "Fits any car: no car to match", fitsAnyShort: "Fits any car", fitsAnyItem: "fits any car", also: "Also listed for:", more: (n) => `+${n} more`,
     brand: "Brand", model: "Model", generation: "Generation", year: "Year", engine: "Engine", transmission: "Transmission", version: "Version", seats: "seats", present: "present",
@@ -22,7 +23,7 @@ const TEXT = {
     allVersions: "\u6240\u6709\u7248\u672c", someVersions: (n, total) => (total > n ? `${total}\u4e2a\u7248\u672c\u4e2d\u7684${n}\u4e2a` : "\u4ec5\u90e8\u5206\u7248\u672c"),
     onlyThese: "\u6b64\u96f6\u4ef6\u4ec5\u9002\u7528\u4e8e\u8fd9\u4e9b\u7248\u672c\uff1a\u53d1\u5f80\u96c6\u8fd0\u4ed3\u524d\u8bf7\u6838\u5bf9\u7248\u672c\u3002", moreItems: (n) => `\u53e6\u6709${n}\u4ef6\u5546\u54c1`, moreCars: (n) => `\uff08\u53e6\u6709${n}\u6b3e\uff09`,
   },
-};
+});
 const pick = (names, lang) => (names ? (lang === "zh" ? names.zh || names.en : names.en) : "");
 const src = (url) => (url ? (url.startsWith("http") ? url : `${API_BASE_URL}${url}`) : null);
 /** "BAIC BJ60 · 2022" */
@@ -51,7 +52,7 @@ export function generationYears(car, lang) {
 /** "2 motors · 5 seats" (Chinese: "5座", no space) */
 export function versionFacts(v, lang) {
   const t = TEXT[lang] || TEXT.en;
-  return [v.engine, v.seats ? `${v.seats}${lang === "zh" ? "" : " "}${t.seats}` : null].filter(Boolean).join(" \u00b7 ");
+  return [v.engine, v.seats ? `${v.seats}${tx(lang, "", " ")}${t.seats}` : null].filter(Boolean).join(" \u00b7 ");
 }
 
 // Mouse over a photo (the part or the car) and it shows large beside it, the whole photo with its name: 360 x 360 in the order
@@ -163,7 +164,7 @@ function CellRow({ item }) {
     return (
       <div data-testid="ordercell-item" style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Photo url={vehicle.partPhotoUrl} width={32} height={32} label={t.part} Icon={Package} />
-        {muted(item.name ? `${item.name}${lang === "zh" ? "\uff1a" : ": "}${t.fitsAnyItem}` : t.fitsAnyShort)}
+        {muted(item.name ? `${item.name}${tx(lang, "\uff1a", ": ")}${t.fitsAnyItem}` : t.fitsAnyShort)}
       </div>
     );
   }

@@ -2,10 +2,11 @@ import React from "react";
 import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 
-const T = {
+import { tx, tt, withLangs, localeOf } from "./i18n";
+const T = withLangs({
   zh: { title: "重量和尺寸", from: (name) => `来自零件「${name}」`, weight: "重量", length: "长度", width: "宽度", height: "高度", hint: "无需填写。", rest: "其余由 Leap 补充。" },
   en: { title: "Weight and size", from: (name) => `From the part ${name}`, weight: "Weight", length: "Length", width: "Width", height: "Height", hint: "You do not need to enter them.", rest: "Leap will add the rest." },
-};
+});
 
 /** Shown instead of the four weight and size inputs when the product's PART (the sub-category) has them (set by the admin). Read-only. */
 /** square: the 320 x 320 box beside the product details (Add product), the four values in 2 x 2. */
@@ -13,7 +14,7 @@ const T = {
 export default function PartShippingBlock({ part, shipping, square = false, fill = false }) {
   const font = useBodyFont();
   const { lang } = useLang();
-  const t = T[lang === "zh" ? "zh" : "en"];
+  const t = T[lang];
   const name = lang === "zh" ? (part.nameZh || part.nameEn) : part.nameEn;
   const val = (v, unit) => (v === null || v === undefined ? "—" : `${v} ${unit}`);
   const cell = (label, value) => (

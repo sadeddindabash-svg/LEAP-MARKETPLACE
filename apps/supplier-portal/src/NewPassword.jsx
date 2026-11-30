@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { API_BASE_URL } from "./auth";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-portal-password: someone who signed in with a TEMPORARY password (a new owner from deploy/first-run.js, an account an admin reset)
 // chooses their own before anything else. The same file in the admin and supplier portals; English and Chinese (lang "en" | "zh").
 // The server ends every other sign-in of the account and returns a fresh token for this device: onDone(token).
-const COPY = {
+const COPY = withLangs({
   en: {
     title: "Choose your password", why: "You signed in with a temporary password. Choose your own to continue: at least 12 characters, one only you know.",
     current: "Temporary password", next: "New password", confirm: "New password again", save: "Save password", saving: "Saving…", logout: "Log out",
@@ -15,7 +16,7 @@ const COPY = {
     current: "临时密码", next: "新密码", confirm: "再次输入新密码", save: "保存密码", saving: "正在保存…", logout: "退出登录",
     tooShort: "密码至少需要 12 个字符。", mismatch: "两次输入的新密码不一致。", same: "新密码不能与临时密码相同。",
   },
-};
+});
 const S = {
   page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", fontFamily: "'Manrope', 'Inter', 'Noto Sans SC', sans-serif", padding: 16 },
   card: { width: 400, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 30, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },

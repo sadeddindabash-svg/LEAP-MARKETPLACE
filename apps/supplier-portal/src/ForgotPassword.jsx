@@ -2,9 +2,10 @@ import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "./auth";
 import { useLang } from "./langContext";
 
+import { tx, tt, withLangs, localeOf } from "./i18n";
 // patch-supplier-forgot-password: "Forgot password?" on the sign-in page. The supplier enters its email; a reset link is emailed (Chinese and
 // English, 60 minutes, once). The answer is the same whether or not the email has an account. A new email at most once a minute.
-const COPY = {
+const COPY = withLangs({
   zh: {
     title: "重置密码", intro: "输入您的账户邮箱，我们会发送一个重置链接（60 分钟内有效）。", email: "邮箱",
     send: "发送重置链接", sending: "正在发送…", back: "返回登录",
@@ -17,7 +18,7 @@ const COPY = {
     sentTitle: "Check your email", sent: (e) => `If this email is registered, we sent a reset link to ${e}. Look in the inbox and in spam.`,
     notGot: "Nothing arrived? You can send it again.", resend: "Send again", wait: (s) => `Send again (${s} s)`, invalid: "Please enter a valid email address.", failed: "It could not be sent. Please try again later.",
   },
-};
+});
 const S = {
   page: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)", padding: 16 },
   card: { width: 380, maxWidth: "100%", background: "#FFFFFF", border: "1px solid #07202F", borderRadius: 16, padding: 28, boxShadow: "0 16px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" },
@@ -35,7 +36,7 @@ const S = {
 export default function ForgotPassword({ startEmail = "", onBack }) {
   const { lang, toggle } = useLang();
   const c = COPY[lang] || COPY.en;
-  const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', sans-serif" : "'Inter', sans-serif" };
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
   const [email, setEmail] = useState(startEmail);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,7 +66,7 @@ export default function ForgotPassword({ startEmail = "", onBack }) {
   return (
     <div style={{ ...S.page, ...font }}>
       <form onSubmit={send} style={S.card} data-testid="supplier-forgot-password">
-        <button type="button" onClick={toggle} style={S.lang}>{lang === "zh" ? "EN" : "中文"}</button>
+        <button type="button" onClick={toggle} style={S.lang}>{tx(lang, "EN", "中文")}</button>
         <div style={S.title}>{sent ? c.sentTitle : c.title}</div>
         {!sent && (
           <>
