@@ -45,16 +45,41 @@ async function moneyAndProducts(req) {
     if (await hasPageAccess(req.user.sub, 'payouts')) {
       const totals = Object.values(await require('../payouts/terms').supplierTotals(db));
       const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-      out.owedToSuppliersCny = r2(totals.reduce((s, t) => s + Math.max(0, t.payNow), 0));
-      out.notDueToSuppliersCny = r2(totals.reduce((s, t) => s + t.notDue.amount, 0));
+      // patch-overview-compact: each supplier is owed in their own currency (CNY, SAR or TRY): the totals are per currency, and the headline is
+      // their yuan value at today's rate (no margin); a currency without a rate is left out of the headline and shown on its own.
+      const ids = totals.map((t) => String(t.supplierId));
+      const { rows: sups } = ids.length ? await db.query('SELECT id, name, currency_code FROM suppliers WHERE id = ANY($1::text[])', [ids]) : { rows: [] };
+      const sup = Object.fromEntries(sups.map((n) => [String(n.id), n]));
+      const curOf = (t) => (sup[String(t.supplierId)] && sup[String(t.supplierId)].currency_code) || 'CNY';
+      const { usd } = await require('../shared/supplierCurrency').rates();
+      const inCny = (amount, cur) => (cur === 'CNY' ? amount : usd[cur] > 0 && usd.CNY > 0 ? amount * (usd[cur] / usd.CNY) : null);
+      const byCur = {}; const notDueByCur = {};
+      for (const t of totals) {
+        const c = curOf(t);
+        if (t.payNow > 0) byCur[c] = r2((byCur[c] || 0) + t.payNow);
+        if (t.notDue.amount) notDueByCur[c] = r2((notDueByCur[c] || 0) + t.notDue.amount);
+      }
+      const sumCny = (m) => r2(Object.entries(m).reduce((s, [c, a]) => s + (inCny(a, c) ?? 0), 0));
+      out.owedByCurrency = byCur;
+      out.owedToSuppliersCny = sumCny(byCur);
+      out.notDueToSuppliersCny = sumCny(notDueByCur);
       out.suppliersOwed = totals.filter((t) => t.payNow > 0).length;
-      // the 5 suppliers owed the most now, for the Overview's bars
-      const top = totals.filter((t) => t.payNow > 0).sort((a, b) => b.payNow - a.payNow).slice(0, 5);
-      const { rows: names } = top.length ? await db.query('SELECT id, name FROM suppliers WHERE id = ANY($1::text[])', [top.map((t) => String(t.supplierId))]) : { rows: [] };
-      const nameOf = Object.fromEntries(names.map((n) => [String(n.id), n.name]));
-      out.owedTop = top.map((t) => ({ supplierId: t.supplierId, name: nameOf[String(t.supplierId)] || String(t.supplierId), amountCny: r2(t.payNow) }));
+      // the 5 suppliers owed the most now (by their yuan value), for the Overview's bars, each in its own currency
+      const top = totals.filter((t) => t.payNow > 0).map((t) => ({ t, c: curOf(t), y: inCny(t.payNow, curOf(t)) ?? 0 })).sort((a, b) => b.y - a.y).slice(0, 5);
+      out.owedTop = top.map(({ t, c, y }) => ({ supplierId: t.supplierId, name: (sup[String(t.supplierId)] && sup[String(t.supplierId)].name) || String(t.supplierId), amount: r2(t.payNow), currencyCode: c, amountCny: r2(y) }));
     }
   } catch (err) { console.warn('[overview] owed to suppliers failed:', err.message); }
+  // patch-overview-compact: buyers (registered, and new in the last 7 days) and the average order of the last 30 days (USD, not cancelled)
+  try {
+    const { rows: [b] } = await db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE created_at > now() - interval '7 days') AS new7
+      FROM users WHERE role = 'buyer' AND deleted_at IS NULL`);
+    out.totalBuyers = Number(b.total); out.newBuyers7d = Number(b.new7);
+  } catch (err) { console.warn('[overview] buyers count failed:', err.message); }
+  try {
+    const { rows: [a] } = await db.query(`SELECT AVG(total) AS avg, COUNT(*) AS n FROM orders
+      WHERE placed_at > now() - interval '30 days' AND currency_code = 'USD' AND status <> 'cancelled'`);
+    out.avgOrderUsd30d = a.avg == null ? null : Math.round(Number(a.avg) * 100) / 100; out.orders30d = Number(a.n);
+  } catch (err) { console.warn('[overview] average order failed:', err.message); }
   // Sales, all time, parts not cancelled and not refused (USD): what the buyers were charged, what goes to the suppliers (at each order's own rate),
   // the shipping inside the prices, and the rest = Leap's markup and fees together (the fee lines are not kept per order). Admins who may open Profits only.
   try {

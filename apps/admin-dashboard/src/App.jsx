@@ -600,7 +600,8 @@ function OverviewPage({ onSessionExpired }) {
   const TONE = { bad: { bg: C.redBg, fg: C.redInk }, warn: { bg: C.amberBg, fg: C.amberInk }, info: { bg: C.torqueBg, fg: C.torqueInk } };
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = String(me?.name || "").trim().split(/\s+/)[0];
+  // patch-overview-compact: the admin's whole name as saved ("Mr. Ahmed Al-Harbi"), not only its first word
+  const fullName = String(me?.name || "").trim().replace(/\s+/g, " ");
   const todayLabel = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const maxDay = Math.max(1, ...dayTrend.map((d) => d.v));
   const maxSupplier = Math.max(1, ...data.topSuppliers.map((s) => s.orderCount));
@@ -609,19 +610,16 @@ function OverviewPage({ onSessionExpired }) {
   return (
     <div>
       <TopBar title="Overview" subtitle="Real counts across the platform, refreshed by themselves" />
-      <div style={{ padding: "28px 28px 40px", display: "flex", flexDirection: "column", gap: 24 }}>
+      <div style={{ padding: "14px 18px 24px", display: "flex", flexDirection: "column", gap: 12 }}>
         {/* the greeting: what to start with */}
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div>
             <div style={label11}>{todayLabel}</div>
-            <div style={{ ...disp, fontSize: 30, lineHeight: "36px", fontWeight: 800, letterSpacing: "-0.02em", color: C.ink, marginTop: 6 }}>{firstName ? `${greeting}, ${firstName}` : greeting}</div>
-            <div style={{ ...body, fontSize: 14, color: C.muted, marginTop: 6 }}>
-              {waitingTotal === 0 ? "Nothing is waiting for anyone right now." : `${waitingTotal} ${waitingTotal === 1 ? "thing is" : "things are"} waiting for someone. Start with ${waiting[0].title.toLowerCase()}.`}
-            </div>
+            <div data-testid="overview-greeting" style={{ ...disp, fontSize: 22, lineHeight: "28px", fontWeight: 800, letterSpacing: "-0.02em", color: C.ink, marginTop: 2 }}>{fullName ? `${greeting}, ${fullName}` : greeting}</div>
           </div>
           {waiting.length > 0 && (
             <button type="button" onClick={() => nav?.onNavigateToPage(waiting[0].page)}
-              style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 40, padding: "0 18px", borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised }}>
+              style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 36, padding: "0 16px", borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised }}>
               Open {waiting[0].title.toLowerCase()} <ChevronRight size={16} />
             </button>
           )}
@@ -635,17 +633,17 @@ function OverviewPage({ onSessionExpired }) {
           const card = (navy, onClick) => ({
             role: onClick ? "button" : undefined, tabIndex: onClick ? 0 : undefined, onClick: onClick || undefined,
             onKeyDown: onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined,
-            style: { position: "relative", overflow: "hidden", minWidth: 0, borderRadius: 14, padding: 18, cursor: onClick ? "pointer" : "default",
+            style: { position: "relative", overflow: "hidden", minWidth: 0, borderRadius: 12, padding: "12px 14px", cursor: onClick ? "pointer" : "default",
               background: navy ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : C.card, border: `1px solid ${navy ? C.navyDeep : C.line}`,
               boxShadow: navy ? SHADOW.navyRaised : SHADOW.card, color: navy ? "#fff" : C.ink },
           });
           const lbl = (navy) => ({ ...body, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: navy ? C.signal : C.muted });
-          const big = { ...mono, fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginTop: 6, whiteSpace: "nowrap" };
-          const sub = (navy) => ({ ...body, fontSize: 12, fontWeight: 600, color: navy ? C.onNavyMuted : C.muted, marginTop: 2 });
+          const big = { ...mono, fontSize: 21, fontWeight: 700, letterSpacing: "-0.02em", marginTop: 3, whiteSpace: "nowrap" };
+          const sub = (navy) => ({ ...body, fontSize: 11.5, fontWeight: 600, color: navy ? C.onNavyMuted : C.muted, marginTop: 1 });
           const legend = (parts, fmt, navy) => (
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
               {parts.map((p) => (
-                <div key={p.name} style={{ display: "flex", alignItems: "center", gap: 8, ...body, fontSize: 12.5 }}>
+                <div key={p.name} style={{ display: "flex", alignItems: "center", gap: 7, ...body, fontSize: 11.5 }}>
                   <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: p.color, flexShrink: 0 }} />
                   <span style={{ flex: 1, color: navy ? "#C9D6E0" : "#3B4350" }}>{p.name}</span>
                   <b style={{ ...mono, fontSize: 12 }}>{fmt(p.value)}</b>
@@ -660,7 +658,7 @@ function OverviewPage({ onSessionExpired }) {
                 <div style={big}>{value}</div>
                 {note && <div style={sub(navy)}>{note}</div>}
               </div>
-              {parts && <MiniDonut parts={parts} dark={navy} label={label} />}
+              {parts && <MiniDonut parts={parts} dark={navy} label={label} size={64} width={10} />}
             </div>
           );
           const ss = data.salesSplit;
@@ -684,16 +682,22 @@ function OverviewPage({ onSessionExpired }) {
           ] : null;
           const top = Array.isArray(data.owedTop) ? data.owedTop : [];
           const topMax = Math.max(1, ...top.map((t) => t.amountCny));
+          // patch-overview-compact: each supplier's amount in their own currency
+          const own = (n, cur) => `${({ SAR: "SAR ", TRY: "₺" })[cur] || "¥"}${Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+          const byCur = data.owedByCurrency || {};
+          const otherCur = Object.keys(byCur).filter((c) => c !== "CNY" && byCur[c] > 0);
           const lostPct = os && os.total > 0 ? Math.round(((os.returned + os.cancelled) / os.total) * 1000) / 10 : null;
           const strip = [
             typeof data.totalProfitUsd === "number" ? { label: "Total profit", value: usd0(data.totalProfitUsd), page: "profits" } : null,
             { label: "Active suppliers", value: num(data.activeSuppliers), page: "suppliers" },
             { label: "Open disputes", value: num(data.openDisputes), page: "returns" },
             typeof data.totalProducts === "number" ? { label: "Total products", value: num(data.totalProducts), page: "allProducts", note: `${num(data.liveProducts)} live` } : null,
+            typeof data.totalBuyers === "number" ? { label: "Buyers", value: num(data.totalBuyers), page: "buyers", note: `${num(data.newBuyers7d)} new this week` } : null,      // patch-overview-compact
+            data.avgOrderUsd30d != null ? { label: "Avg. order", value: `$${Number(data.avgOrderUsd30d).toLocaleString(undefined, { maximumFractionDigits: 1 })}`, page: "orders", note: "last 30 days" } : null,
           ].filter(Boolean);
           return (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 18, alignItems: "stretch" }}>
+              <div data-testid="overview-kpis" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, alignItems: "stretch" }}>
                 {ss && (
                   <div {...card(true, canOpen("profits") ? () => nav?.onNavigateToPage("profits") : null)}>
                     <span aria-hidden="true" style={{ position: "absolute", inset: "0 0 55% 0", background: "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0))", pointerEvents: "none" }} />
@@ -703,42 +707,43 @@ function OverviewPage({ onSessionExpired }) {
                     </div>
                   </div>
                 )}
-                <div {...card(!ss, canOpen("orders") ? () => nav?.onNavigateToPage("orders") : null)}>
-                  {head(!ss, "Total orders", data.totalOrders.toLocaleString(), lostPct != null ? `${lostPct}% returned or cancelled` : null, orderParts)}
-                  {orderParts && legend(orderParts, num, !ss)}
+                <div {...card(true, canOpen("orders") ? () => nav?.onNavigateToPage("orders") : null)}>
+                  {head(true, "Total orders", data.totalOrders.toLocaleString(), lostPct != null ? `${lostPct}% returned or cancelled` : null, orderParts)}
+                  {orderParts && legend(orderParts, num, true)}
                 </div>
-                <div {...card(false, canOpen("tickets") ? () => nav?.onNavigateToPage("tickets") : null)}>
-                  {head(false, ts ? "Support tickets" : "Open tickets", ts ? num(ts.total) : data.openTickets.toLocaleString(), ts ? `${num(ts.open + ts.inProgress)} waiting for an answer` : null, ticketParts)}
-                  {ticketParts && legend(ticketParts, num, false)}
+                <div {...card(true, canOpen("tickets") ? () => nav?.onNavigateToPage("tickets") : null)}>
+                  {head(true, ts ? "Support tickets" : "Open tickets", ts ? num(ts.total) : data.openTickets.toLocaleString(), ts ? `${num(ts.open + ts.inProgress)} waiting for an answer` : null, ticketParts)}
+                  {ticketParts && legend(ticketParts, num, true)}
                 </div>
                 {typeof data.owedToSuppliersCny === "number" && (
-                  <div {...card(false, canOpen("payouts") ? () => nav?.onNavigateToPage("payouts") : null)}>
-                    {head(false, "Owed to suppliers", cny0(data.owedToSuppliersCny), [data.suppliersOwed ? `${data.suppliersOwed} to pay now` : "Nothing due now", data.notDueToSuppliersCny ? `${cny0(data.notDueToSuppliersCny)} not due yet` : null].filter(Boolean).join(" · "), null)}
-                    {top.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, marginTop: 14 }}>No supplier is owed anything right now.</div>}
-                    {top.map((t) => (
-                      <div key={t.supplierId} style={{ marginTop: 9 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, ...body, fontSize: 12.5 }}>
-                          <span style={{ color: "#3B4350", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
-                          <b style={{ ...mono, fontSize: 12 }}>{cny0(t.amountCny)}</b>
+                  <div {...card(true, canOpen("payouts") ? () => nav?.onNavigateToPage("payouts") : null)}>
+                    {head(true, "Owed to suppliers", `${otherCur.length ? "≈ " : ""}${cny0(data.owedToSuppliersCny)}`,
+                      [data.suppliersOwed ? `${data.suppliersOwed} to pay now` : "Nothing due now", otherCur.length ? `incl. ${otherCur.map((c) => own(byCur[c], c)).join(" + ")}` : null, data.notDueToSuppliersCny ? `${cny0(data.notDueToSuppliersCny)} not due yet` : null].filter(Boolean).join(" · "), null)}
+                    {top.length === 0 && <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 10 }}>No supplier is owed anything right now.</div>}
+                    {top.slice(0, 4).map((t) => (
+                      <div key={t.supplierId} style={{ marginTop: 6 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, ...body, fontSize: 11.5 }}>
+                          <span style={{ color: "#C9D6E0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
+                          <b style={{ ...mono, fontSize: 11.5 }}>{t.currencyCode ? own(t.amount, t.currencyCode) : cny0(t.amountCny)}</b>
                         </div>
-                        <div style={{ height: 7, borderRadius: 999, background: "#EEF1F4", marginTop: 4, overflow: "hidden" }}>
-                          <div style={{ width: `${Math.max(3, Math.round((t.amountCny / topMax) * 100))}%`, height: "100%", borderRadius: 999, background: C.navy }} />
+                        <div style={{ height: 5, borderRadius: 999, background: "rgba(255,255,255,0.12)", marginTop: 3, overflow: "hidden" }}>
+                          <div style={{ width: `${Math.max(3, Math.round((t.amountCny / topMax) * 100))}%`, height: "100%", borderRadius: 999, background: C.signal }} />
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 18, marginTop: -6 }}>
+              <div data-testid="overview-strip" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
                 {strip.map((m) => {
                   const go = canOpen(m.page) ? () => nav?.onNavigateToPage(m.page) : null;
                   return (
-                    <div key={m.label} {...card(false, go)} style={{ ...card(false, go).style, padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                    <div key={m.label} {...card(true, go)} style={{ ...card(true, go).style, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ ...lbl(false), display: "block" }}>{m.label}</span>
-                        {m.note && <span style={{ ...sub(false), display: "block" }}>{m.note}</span>}
+                        <span style={{ ...lbl(true), display: "block" }}>{m.label}</span>
+                        {m.note && <span style={{ ...sub(true), display: "block" }}>{m.note}</span>}
                       </span>
-                      <span style={{ ...mono, fontSize: 21, fontWeight: 700, whiteSpace: "nowrap" }}>{m.value}</span>
+                      <span style={{ ...mono, fontSize: 18, fontWeight: 700, whiteSpace: "nowrap" }}>{m.value}</span>
                     </div>
                   );
                 })}
@@ -747,26 +752,28 @@ function OverviewPage({ onSessionExpired }) {
           );
         })()}
 
-        {/* orders per day and the latest orders side by side */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24, alignItems: "stretch" }}>
-          <Card title="Orders per day (last 7 days)" style={{ minWidth: 0, height: "100%", boxSizing: "border-box" }}>
-            <div style={{ padding: "20px 20px 14px" }}>
+        {/* patch-overview-compact (view B): three columns. Left: orders per day and units by category; middle: recent orders and top suppliers;
+            right: what needs attention. The columns stretch to the same height. */}
+        <div data-testid="overview-columns" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, 0.9fr)", gap: 12, alignItems: "stretch" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+          <Card title="Orders per day (last 7 days)" style={{ minWidth: 0, boxSizing: "border-box" }}>
+            <div style={{ padding: "10px 14px 8px" }}>
               {dayTrend.every((d) => d.v === 0) ? (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 200, ...body, fontSize: 12.5, color: C.muted }}>No orders in the last 7 days.</div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 130, ...body, fontSize: 12.5, color: C.muted }}>No orders in the last 7 days.</div>
               ) : (
                 <>
-                  <div style={{ display: "flex", alignItems: "flex-end", gap: 16, height: 200, borderBottom: `1px solid ${C.line}` }}>
+                  <div style={{ display: "flex", alignItems: "flex-end", gap: 10, height: 130, borderBottom: `1px solid ${C.line}` }}>
                     {dayTrend.map((d, i) => {
                       const today = i === dayTrend.length - 1;
                       return (
                         <div key={i} title={`${d.d}: ${d.v} orders`} style={{ flex: 1, height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
                           <span style={{ ...mono, fontSize: 12, fontWeight: today ? 700 : 500, color: today ? C.ink : C.muted }}>{`${d.v}`}&#8203;</span>
-                          <div style={{ width: "100%", maxWidth: 44, height: `${Math.max(3, Math.round((d.v / maxDay) * 160))}px`, borderRadius: "6px 6px 0 0", background: today ? C.signal : C.navySoft, boxShadow: today ? SHADOW.goldRaised : "none" }} />
+                          <div style={{ width: "100%", maxWidth: 34, height: `${Math.max(3, Math.round((d.v / maxDay) * 104))}px`, borderRadius: "6px 6px 0 0", background: today ? C.signal : C.navySoft, boxShadow: today ? SHADOW.goldRaised : "none" }} />
                         </div>
                       );
                     })}
                   </div>
-                  <div style={{ display: "flex", gap: 16, paddingTop: 8 }}>
+                  <div style={{ display: "flex", gap: 10, paddingTop: 5 }}>
                     {dayTrend.map((d, i) => <span key={i} style={{ flex: 1, textAlign: "center", ...body, fontSize: 12, fontWeight: i === dayTrend.length - 1 ? 700 : 500, color: i === dayTrend.length - 1 ? C.ink : C.muted }}>{i === dayTrend.length - 1 ? "Today" : d.d}</span>)}
                   </div>
                 </>
@@ -774,15 +781,43 @@ function OverviewPage({ onSessionExpired }) {
             </div>
           </Card>
 
-          <Card title="Recent orders" style={{ minWidth: 0, height: "100%", boxSizing: "border-box" }} action={canOpen("orders") ? <button type="button" onClick={() => nav?.onNavigateToPage("orders")} style={{ ...body, border: "none", background: "transparent", color: C.torque, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>See all orders</button> : null}>
+          <Card title="Units sold by category" style={{ minWidth: 0, flex: 1, boxSizing: "border-box" }}>
+            {categorySplit.length === 0 ? (
+              <div style={{ padding: 32, textAlign: "center", ...body, fontSize: 12.5, color: C.muted }}>No sales data yet.</div>
+            ) : (
+              <div style={{ padding: "10px 14px", display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ width: 96, height: 96, flexShrink: 0 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={categorySplit} dataKey="value" innerRadius={28} outerRadius={46} paddingAngle={2}>
+                        {categorySplit.map((c, i) => <Cell key={i} fill={c.color} />)}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minWidth: 0 }}>
+                  {categorySplit.map(c => (
+                    <div key={c.name} style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: 2, background: c.color }} />
+                      <span style={{ ...body, fontSize: 12, color: C.ink }}>{c.name}</span>
+                      <span style={{ ...mono, fontSize: 12, color: C.muted, marginLeft: "auto", paddingLeft: 10 }}>{c.value}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Card>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+          <Card title="Recent orders" style={{ minWidth: 0, flex: 1, boxSizing: "border-box" }} action={canOpen("orders") ? <button type="button" onClick={() => nav?.onNavigateToPage("orders")} style={{ ...body, border: "none", background: "transparent", color: C.torque, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>See all orders</button> : null}>
             {recent.length === 0 ? (
               <div style={{ padding: 32, textAlign: "center", ...body, fontSize: 12.5, color: C.muted }}>No orders yet.</div>
             ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <div>
+                <table data-fit="patch-overview-compact: the table fits its column" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                   <thead><tr><Th>Order</Th><Th>Buyer</Th><Th>Status</Th><Th align="right">Total</Th></tr></thead>
                   <tbody>
-                    {recent.map((o) => {
+                    {recent.slice(0, 4).map((o) => {
                       const meta = getHubStatusMeta(o.hubStatus);
                       return (
                         <tr key={o.id} onClick={() => nav?.onOpenOrder(o.id)} style={{ cursor: "pointer" }}>
@@ -799,14 +834,32 @@ function OverviewPage({ onSessionExpired }) {
             )}
           </Card>
 
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24, alignItems: "start" }}>
-          <Card title="Needs attention" action={waitingTotal > 0 ? <Badge label={`${waitingTotal} waiting`} color={C.amber} bg={C.amberBg} /> : null}>
+          <Card title="Top suppliers by order volume" style={{ minWidth: 0, flex: 1, boxSizing: "border-box" }}>
+            {data.topSuppliers.length === 0 ? (
+              <div style={{ padding: 32, textAlign: "center", ...body, fontSize: 12.5, color: C.muted }}>No orders yet.</div>
+            ) : (
+              <div style={{ padding: "10px 14px 12px", display: "flex", flexDirection: "column", gap: 9 }}>
+                {data.topSuppliers.map((s) => (
+                  <div key={s.id}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, ...body, fontSize: 12.5 }}>
+                      <b style={{ color: C.ink, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</b>
+                      <span style={{ ...mono, fontWeight: 700, color: C.ink }}>{s.orderCount}</span>
+                    </div>
+                    <div style={{ height: 6, borderRadius: 999, background: C.surfaceHigh, marginTop: 4, overflow: "hidden" }}>
+                      <div style={{ width: `${Math.round((s.orderCount / maxSupplier) * 100)}%`, height: "100%", borderRadius: 999, background: C.navy }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+          </div>
+          <Card style={{ minWidth: 0, height: "100%", boxSizing: "border-box" }} title="Needs attention" action={waitingTotal > 0 ? <Badge label={`${waitingTotal} waiting`} color={C.amber} bg={C.amberBg} /> : null}>
             <div style={{ padding: "4px 20px 8px" }}>
               {waiting.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, padding: "20px 0", textAlign: "center" }}>Nothing needs your attention right now.</div>}
               {waiting.map((w, i) => (
                 <button key={w.page} type="button" onClick={() => nav?.onNavigateToPage(w.page)}
-                  style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 0", border: "none", borderBottom: i === waiting.length - 1 ? "none" : `1px solid ${C.line}`, background: "transparent", cursor: "pointer", textAlign: "left" }}>
+                  style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "9px 0", border: "none", borderBottom: i === waiting.length - 1 ? "none" : `1px solid ${C.line}`, background: "transparent", cursor: "pointer", textAlign: "left" }}>
                   <span aria-hidden="true" style={{ minWidth: 34, height: 26, padding: "0 8px", boxSizing: "border-box", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 12.5, fontWeight: 700, background: TONE[w.tone].bg, color: TONE[w.tone].fg }}>{`${w.count}`}&#8203;</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: C.ink }}>{w.title} ({w.count})</span>
@@ -816,51 +869,6 @@ function OverviewPage({ onSessionExpired }) {
                 </button>
               ))}
             </div>
-          </Card>
-          <Card title="Top suppliers by order volume">
-            {data.topSuppliers.length === 0 ? (
-              <div style={{ padding: 32, textAlign: "center", ...body, fontSize: 12.5, color: C.muted }}>No orders yet.</div>
-            ) : (
-              <div style={{ padding: "16px 20px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-                {data.topSuppliers.map((s) => (
-                  <div key={s.id}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, ...body, fontSize: 13.5 }}>
-                      <b style={{ color: C.ink, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</b>
-                      <span style={{ ...mono, fontWeight: 700, color: C.ink }}>{s.orderCount}</span>
-                    </div>
-                    <div style={{ height: 8, borderRadius: 999, background: C.surfaceHigh, border: `1px solid ${C.line}`, marginTop: 6, overflow: "hidden" }}>
-                      <div style={{ width: `${Math.round((s.orderCount / maxSupplier) * 100)}%`, height: "100%", borderRadius: 999, background: C.navy }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-          <Card title="Units sold by category">
-            {categorySplit.length === 0 ? (
-              <div style={{ padding: 32, textAlign: "center", ...body, fontSize: 12.5, color: C.muted }}>No sales data yet.</div>
-            ) : (
-              <div style={{ padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
-                <div style={{ width: 110, height: 110, flexShrink: 0 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={categorySplit} dataKey="value" innerRadius={32} outerRadius={52} paddingAngle={2}>
-                        {categorySplit.map((c, i) => <Cell key={i} fill={c.color} />)}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1 }}>
-                  {categorySplit.map(c => (
-                    <div key={c.name} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                      <div style={{ width: 8, height: 8, borderRadius: 2, background: c.color }} />
-                      <span style={{ ...body, fontSize: 12, color: C.ink }}>{c.name}</span>
-                      <span style={{ ...mono, fontSize: 12, color: C.muted, marginLeft: "auto", paddingLeft: 10 }}>{c.value}%</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </Card>
         </div>
         <div style={{ minWidth: 0 }}>
