@@ -4,12 +4,13 @@ import { useLang } from "./langContext";
 import { apiMessage } from "./serverMessages";
 
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
-import { AuthPage, AUTH } from "./components/AuthShell";      // patch-login-redesign
+import { AuthPage, AuthHeader, AUTH } from "./components/AuthShell";      // patch-login-redesign
 // patch-supplier-signup: a new supplier makes its own account (Chinese / English), confirms its email with a 6-digit code, then is
 // signed in (the portal then asks for two-step sign-in, as for everyone). Its products stay hidden until Leap approves the company.
 const COPY = withLangs({
   zh: {
-    title: "注册供应商账户", intro: "向 40 个国家的买家销售汽车配件。免费加入。",
+    title: "创建您的供应商账户", intro: "通过 Leap，您的商品可以销往全球。",
+    stepCompany: "公司信息", stepAccount: "账户", stepEmail: "验证邮箱", next: "继续", prev: "上一步",
     company: "公司名称", country: "国家/地区", choose: "请选择", contact: "联系人", email: "邮箱", phone: "手机 / 微信（选填）",
     password: "密码（至少 12 个字符）", password2: "再次输入密码", agree: "我已阅读并同意", agreement: "《供应商协议》",
     create: "注册", creating: "正在注册…", back: "已有账户？返回登录", mismatch: "两次输入的密码不一致。",
@@ -19,7 +20,8 @@ const COPY = withLangs({
     notified: "谢谢！开放注册后我们会发邮件通知您。", notListed: "我的国家/地区不在列表中", yourCountry: "您所在的国家/地区",
   },
   en: {
-    title: "Create a supplier account", intro: "Sell car parts to buyers in 40 countries. Free to join.",
+    title: "Create your supplier account", intro: "With Leap you can sell your products worldwide.",
+    stepCompany: "Company", stepAccount: "Account", stepEmail: "Confirm email", next: "Continue", prev: "Back",
     company: "Company name", country: "Country / region", choose: "Choose", contact: "Contact name", email: "Email", phone: "Phone / WeChat (optional)",
     password: "Password (at least 12 characters)", password2: "Password again", agree: "I have read and agree to the", agreement: "Supplier Agreement",
     create: "Create account", creating: "Creating…", back: "Already have an account? Sign in", mismatch: "The two passwords are not the same.",
@@ -110,6 +112,7 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   const [, tick] = useState(0);
   // patch-supplier-countries: only the countries Leap has opened can sign up (Suppliers > Sign-up countries in the admin). The list shows
   // only those, plus "My country isn't listed": the others leave their email (the waiting list) and are told when their country opens.
+  const [part, setPart] = useState(1);      // patch-signup-steps: 1 company, 2 account (3 is the email code)
   const [openCountries, setOpenCountries] = useState(null);      // null until known (then the server still checks)
   const [waitCountry, setWaitCountry] = useState("");
   const [waitlisted, setWaitlisted] = useState(false);
@@ -165,11 +168,32 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
   };
 
 
+  // patch-signup-steps: the sign-up in three steps (1 Company, 2 Account, 3 Confirm email) under the same header as the sign-in page
+  const header = <AuthHeader eyebrow={tx(lang, "供应商门户", "Supplier portal")} title={c.title} subtitle={c.intro} />;
+  const stepper = (now) => (
+    <div data-testid="signup-steps" style={{ display: "flex", alignItems: "center", gap: 8, margin: "-4px 0 20px" }}>
+      {[c.stepCompany, c.stepAccount, c.stepEmail].map((label, i) => {
+        const n = i + 1; const on = n === now; const done = n < now;
+        return (
+          <div key={n} style={{ display: "flex", alignItems: "center", gap: 8, flex: n < 3 ? 1 : "none", minWidth: 0 }}>
+            <span style={{ width: 26, height: 26, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12.5, fontWeight: 900,
+              background: on ? "#0B3146" : done ? "#1E7A43" : "#EEF1F4", color: on ? "#F9B317" : done ? "#fff" : "#8A93A0" }}>{done ? "✓" : n}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: on || done ? "#0B3146" : "#8A93A0", whiteSpace: "nowrap" }}>{label}</span>
+            {n < 3 && <span style={{ flex: 1, minWidth: 10, height: 2, borderRadius: 2, background: done ? "#1E7A43" : "#EEF1F4" }} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const ltr = { direction: "ltr", textAlign: lang === "ar" ? "right" : "left" };      // an email or a phone number keeps its order in Arabic
+
   if (step === "code") {
     return (
       <AuthPage style={font}>
-        <form onSubmit={confirm} style={S.card} data-testid="supplier-signup-code">
-          <div style={S.title}>{c.codeTitle}</div>
+        <form onSubmit={confirm} style={{ ...S.card, width: 460 }} data-testid="supplier-signup-code">
+          {header}
+          {stepper(3)}
+          <div style={{ ...S.title, fontSize: 20 }}>{c.codeTitle}</div>
           <div style={S.hint}>{c.codeText(form.email, minutes)}</div>
           <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" aria-label={c.codeTitle}
             style={{ ...S.input, fontSize: 24, letterSpacing: 8, textAlign: "center", fontWeight: 800 }} />
@@ -185,29 +209,33 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
     );
   }
 
+  const toAccount = (e) => { e.preventDefault(); setError(null); setPart(2); };
+  const onSubmit = countryPaused ? joinWaitlist : part === 1 ? toAccount : create;
   return (
     <AuthPage style={font}>
-      <form onSubmit={countryPaused ? joinWaitlist : create} style={S.card} data-testid="supplier-signup">
-        <div style={S.title}>{c.title}</div>
-        <div style={S.hint}>{c.intro}</div>
-        <label style={S.label} htmlFor="su-company">{c.company}</label>
-        <input id="su-company" required value={form.companyName} onChange={set("companyName")} style={S.input} autoComplete="organization" />
-        <label style={S.label} htmlFor="su-country">{c.country}</label>
-        <select id="su-country" required value={form.country} onChange={set("country")} style={S.input}>
-          <option value="">{c.choose}</option>
-          {openCountries ? (<>
-            {[...countries.common, ...countries.rest].filter((o) => isOpen(o.en)).map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
-            <option value={OTHER}>＋ {c.notListed}</option>
-          </>) : (<>
-            <optgroup label={tx(lang, "常用", "Common")}>
-              {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
-            </optgroup>
-            <optgroup label={tx(lang, "全部国家和地区", "All countries and regions")}>
-              {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
-            </optgroup>
-          </>)}
-        </select>
-        {countryPaused && (
+      <form onSubmit={onSubmit} style={{ ...S.card, width: 460 }} data-testid="supplier-signup">
+        {header}
+        {stepper(part)}
+        {part === 1 && (<>
+          <label style={{ ...S.label, marginTop: 0 }} htmlFor="su-company">{c.company}</label>
+          <input id="su-company" required minLength={2} dir="auto" value={form.companyName} onChange={set("companyName")} style={S.input} autoComplete="organization" />
+          <label style={S.label} htmlFor="su-country">{c.country}</label>
+          <select id="su-country" required value={form.country} onChange={set("country")} style={S.input}>
+            <option value="">{c.choose}</option>
+            {openCountries ? (<>
+              {[...countries.common, ...countries.rest].filter((o) => isOpen(o.en)).map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+              <option value={OTHER}>＋ {c.notListed}</option>
+            </>) : (<>
+              <optgroup label={tx(lang, "常用", "Common")}>
+                {countries.common.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+              </optgroup>
+              <optgroup label={tx(lang, "全部国家和地区", "All countries and regions")}>
+                {countries.rest.map((o) => <option key={o.en} value={o.en}>{o.label}</option>)}
+              </optgroup>
+            </>)}
+          </select>
+        </>)}
+        {part === 1 && countryPaused && (
           <div data-testid="signup-paused">
             <div style={{ background: "#FDF3DC", borderInlineStart: "4px solid #F9B317", borderRadius: 10, padding: "12px 14px", fontSize: 13, lineHeight: 1.55, color: "#33414F", marginTop: 12 }}>
               <b>{c.pausedTitle}</b><br />{c.pausedText}
@@ -220,32 +248,38 @@ export default function SignUp({ onBack, onSignedIn, startWithCode = null }) {
               </select>
             </>)}
             <label style={S.label} htmlFor="su-wl-email">{c.email}</label>
-            <input id="su-wl-email" type="email" required value={form.email} onChange={set("email")} style={S.input} autoComplete="email" />
+            <input id="su-wl-email" type="email" required value={form.email} onChange={set("email")} style={{ ...S.input, ...ltr }} autoComplete="email" />
             {error && <div style={S.error} role="alert">{error}</div>}
             {waitlisted ? <div style={S.ok} role="status">{c.notified}</div>
               : <button type="submit" disabled={busy} style={S.btn(busy)}>{busy ? c.notifying : c.notify}</button>}
-            <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onBack(null)} style={S.link}>{c.back}</button></div>
           </div>
         )}
-        {!countryPaused && <>
-        <label style={S.label} htmlFor="su-contact">{c.contact}</label>
-        <input id="su-contact" required value={form.contactName} onChange={set("contactName")} style={S.input} autoComplete="name" />
-        <label style={S.label} htmlFor="su-email">{c.email}</label>
-        <input id="su-email" type="email" required value={form.email} onChange={set("email")} style={S.input} autoComplete="email" />
-        <label style={S.label} htmlFor="su-phone">{c.phone}</label>
-        <input id="su-phone" value={form.phone} onChange={set("phone")} style={S.input} autoComplete="tel" />
-        <label style={S.label} htmlFor="su-pw">{c.password}</label>
-        <input id="su-pw" type="password" required minLength={12} value={form.password} onChange={set("password")} style={S.input} autoComplete="new-password" />
-        <label style={S.label} htmlFor="su-pw2">{c.password2}</label>
-        <input id="su-pw2" type="password" required minLength={12} value={form.password2} onChange={set("password2")} style={S.input} autoComplete="new-password" />
-        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 14, fontSize: 12.5, color: "#33414F", cursor: "pointer" }}>
-          <input type="checkbox" checked={form.agree} onChange={set("agree")} style={{ marginTop: 2 }} />
-          <span>{c.agree} <a href="/supplier-agreement.html" target="_blank" rel="noopener noreferrer" style={{ color: "#0B3146", fontWeight: 700 }}>{c.agreement}</a></span>
-        </label>
-        {error && <div style={S.error} role="alert">{error}</div>}
-        <button type="submit" disabled={busy || !form.agree} style={S.btn(busy || !form.agree)}>{busy ? c.creating : c.create}</button>
-        <div style={{ textAlign: "center", marginTop: 14 }}><button type="button" onClick={() => onBack(null)} style={S.link}>{c.back}</button></div>
-        </>}
+        {part === 1 && !countryPaused && (<>
+          <label style={S.label} htmlFor="su-contact">{c.contact}</label>
+          <input id="su-contact" required minLength={2} dir="auto" value={form.contactName} onChange={set("contactName")} style={S.input} autoComplete="name" />
+          <label style={S.label} htmlFor="su-phone">{c.phone}</label>
+          <input id="su-phone" type="tel" value={form.phone} onChange={set("phone")} style={{ ...S.input, ...ltr }} autoComplete="tel" />
+          {error && <div style={S.error} role="alert">{error}</div>}
+          <button type="submit" style={S.btn(false)}>{c.next} {lang === "ar" ? "←" : "→"}</button>
+        </>)}
+        {part === 2 && (<>
+          <label style={{ ...S.label, marginTop: 0 }} htmlFor="su-email">{c.email}</label>
+          <input id="su-email" type="email" required value={form.email} onChange={set("email")} style={{ ...S.input, ...ltr }} autoComplete="email" autoFocus />
+          <label style={S.label} htmlFor="su-pw">{c.password}</label>
+          <input id="su-pw" type="password" required minLength={12} value={form.password} onChange={set("password")} style={S.input} autoComplete="new-password" />
+          <label style={S.label} htmlFor="su-pw2">{c.password2}</label>
+          <input id="su-pw2" type="password" required minLength={12} value={form.password2} onChange={set("password2")} style={S.input} autoComplete="new-password" />
+          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontSize: 13, color: "#33414F", cursor: "pointer" }}>
+            <input type="checkbox" checked={form.agree} onChange={set("agree")} style={{ marginTop: 2, width: 16, height: 16, accentColor: "#0B3146" }} />
+            <span>{c.agree} <a href="/supplier-agreement.html" target="_blank" rel="noopener noreferrer" style={{ color: "#0B3146", fontWeight: 800 }}>{c.agreement}</a></span>
+          </label>
+          {error && <div style={S.error} role="alert">{error}</div>}
+          <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+            <button type="button" onClick={() => { setError(null); setPart(1); }} style={{ ...S.btn(false), marginTop: 0, width: "auto", padding: "0 18px", background: "#fff", border: "1px solid #DDE2E8", boxShadow: "none" }}>{lang === "ar" ? "→" : "←"} {c.prev}</button>
+            <button type="submit" disabled={busy || !form.agree} style={{ ...S.btn(busy || !form.agree), marginTop: 0, flex: 1 }}>{busy ? c.creating : c.create}</button>
+          </div>
+        </>)}
+        <div style={{ textAlign: "center", marginTop: 16, fontSize: 13.5 }}><button type="button" onClick={() => onBack(null)} style={{ ...S.link, fontSize: 13.5 }}>{c.back}</button></div>
       </form>
     </AuthPage>
   );

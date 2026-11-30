@@ -925,4 +925,11 @@ export default {
   // patch-supplier-countries
   "My country isn't listed": "دولتي غير موجودة في القائمة",
   "Your country": "دولتك",
+  // patch-signup-steps
+  "Create your supplier account": "أنشئ حسابك كمورد",
+  "With Leap you can sell your products worldwide.": "مع Leap يمكنك بيع منتجاتك حول العالم.",
+  "Company": "الشركة",
+  "Account": "الحساب",
+  "Confirm email": "تأكيد البريد",
+  "Continue": "متابعة",
 };

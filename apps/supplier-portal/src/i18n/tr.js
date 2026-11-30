@@ -922,4 +922,11 @@ export default {
   // patch-supplier-countries
   "My country isn't listed": "Ülkem listede yok",
   "Your country": "Ülkeniz",
+  // patch-signup-steps
+  "Create your supplier account": "Tedarikçi hesabınızı oluşturun",
+  "With Leap you can sell your products worldwide.": "Leap ile ürünlerinizi dünya çapında satabilirsiniz.",
+  "Company": "Şirket",
+  "Account": "Hesap",
+  "Confirm email": "E-postayı doğrula",
+  "Continue": "Devam",
 };
