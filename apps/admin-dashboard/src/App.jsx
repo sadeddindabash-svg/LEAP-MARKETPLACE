@@ -32,6 +32,7 @@ import ProductDeleteDialog, { ProductSelectionBar, SelectBox, SelectAllBox, useP
 import CategoryInUseDialog from "./CategoryInUseDialog";
 import CategoriesTabs from "./CategoriesTabs";
 import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
+import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
 import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import OwedSuppliersTable from "./OwedSuppliersTable";
@@ -4024,9 +4025,11 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
   const [reviewing, setReviewing] = useState(null);       // the ids being sent back to review (the window is open), or null
   const [deleting, setDeleting] = useState(null);          // the ids being deleted (the window is open), or null
 
+  const [categoryNames, setCategoryNames] = useState({});      // patch-products-navy: the category's name on each card
   useEffect(() => {
     fetchSuppliers(getStoredToken()).then(setSuppliers).catch(() => {}); // non-critical -- filter just stays empty
     fetchBrands().then(setBrands).catch(() => {});
+    fetchCategories().then((list) => setCategoryNames(Object.fromEntries((Array.isArray(list) ? list : []).map((c) => [c.id, c.nameEn || c.nameZh || c.id])))).catch(() => {});
   }, []);
 
   const load = async (overrides = {}) => {
@@ -4069,63 +4072,68 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
     return null;
   };
 
-  const filterInputStyle = { ...body, fontSize: 12.5, border: `1px solid ${C.line}`, borderRadius: 6, padding: "6px 8px", width: 90 };
+  // patch-products-navy (mockup A): search, filters, sort and group in one navy bar
+  const filterInputStyle = { ...body, fontSize: 12.5, height: 32, boxSizing: "border-box", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 8, padding: "0 10px", width: "auto", minWidth: 110, background: "rgba(255,255,255,0.08)", color: "#fff", colorScheme: "dark" };
+  const barLabel = { ...body, fontSize: 11.5, fontWeight: 600, color: C.onNavyMuted, whiteSpace: "nowrap" };
 
   let lastGroupValue = undefined;
 
   return (
-    <div style={{ padding: 24 }}>
-      <form onSubmit={handleSearch} style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, OEM number, or supplier…"
-          style={{ ...body, fontSize: 13, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 12px", flex: 1, maxWidth: 360 }}
-        />
-        <button type="submit" style={{ ...body, fontSize: 13, fontWeight: 700, color: "#fff", background: C.signal, border: "none", borderRadius: 8, padding: "8px 18px", cursor: "pointer" }}>
-          Search
-        </button>
-      </form>
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 16, padding: 12, background: C.card, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-        <select value={supplierId} onChange={(e) => { setSupplierId(e.target.value); applyAndReload({ supplierId: e.target.value }); }} style={filterInputStyle}>
-          <option value="">All suppliers</option>
-          {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <select value={brand} onChange={(e) => { setBrand(e.target.value); applyAndReload({ brand: e.target.value }); }} style={filterInputStyle}>
-          <option value="">All brands</option>
-          {brands.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
-        </select>
-        <input type="number" placeholder="Year" value={year} onChange={(e) => { setYear(e.target.value); applyAndReload({ year: e.target.value }); }} style={{ ...filterInputStyle, width: 70 }} />
-        <span style={{ ...body, fontSize: 11.5, color: C.muted }}>Weight</span>
-        <input type="number" placeholder="min" value={weightMin} onChange={(e) => { setWeightMin(e.target.value); applyAndReload({ weightMin: e.target.value }); }} style={{ ...filterInputStyle, width: 60 }} />
-        <input type="number" placeholder="max" value={weightMax} onChange={(e) => { setWeightMax(e.target.value); applyAndReload({ weightMax: e.target.value }); }} style={{ ...filterInputStyle, width: 60 }} />
-        <span style={{ ...body, fontSize: 11.5, color: C.muted }}>Volume</span>
-        <input type="number" placeholder="min" value={volumeMin} onChange={(e) => { setVolumeMin(e.target.value); applyAndReload({ volumeMin: e.target.value }); }} style={{ ...filterInputStyle, width: 60 }} />
-        <input type="number" placeholder="max" value={volumeMax} onChange={(e) => { setVolumeMax(e.target.value); applyAndReload({ volumeMax: e.target.value }); }} style={{ ...filterInputStyle, width: 60 }} />
-
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ ...body, fontSize: 11.5, color: C.muted }}>Sort</span>
-          <select value={sortBy} onChange={(e) => { setSortBy(e.target.value); applyAndReload({ sortBy: e.target.value }); }} style={filterInputStyle}>
+    <div style={{ padding: "12px 20px 20px" }}>
+      <div data-testid="products-filter-bar" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10, padding: "10px 12px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, boxShadow: "0 6px 16px rgba(7,32,47,.18)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <form onSubmit={handleSearch} style={{ display: "flex", gap: 8, flex: "1 1 360px", maxWidth: 520 }}>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="🔎 Search by name, OEM number, or supplier…"
+              aria-label="Search products"
+              style={{ ...filterInputStyle, flex: 1, width: "auto", minWidth: 0 }}
+            />
+            <button type="submit" style={{ ...body, fontSize: 12.5, fontWeight: 800, color: C.onSignal, background: C.signal, border: "none", borderRadius: 8, padding: "0 18px", height: 32, cursor: "pointer" }}>
+              Search
+            </button>
+          </form>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={barLabel}>Sort</span>
+            <select value={sortBy} onChange={(e) => { setSortBy(e.target.value); applyAndReload({ sortBy: e.target.value }); }} style={filterInputStyle}>
             <option value="name">Name</option>
             <option value="supplier">Supplier</option>
             <option value="brand">Brand</option>
             <option value="year">Year</option>
             <option value="weight">Weight</option>
             <option value="volume">Volume</option>
-          </select>
-          <button onClick={() => { const next = sortDir === "asc" ? "desc" : "asc"; setSortDir(next); applyAndReload({ sortDir: next }); }} style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 6, padding: "5px 8px", cursor: "pointer" }} title="Toggle sort direction">
-            {sortDir === "asc" ? <ChevronUp size={14} color={C.muted} /> : <ChevronDown size={14} color={C.muted} />}
-          </button>
-          <span style={{ ...body, fontSize: 11.5, color: C.muted }}>Group</span>
-          <select value={groupBy} onChange={(e) => { setGroupBy(e.target.value); applyAndReload({ groupBy: e.target.value }); }} style={filterInputStyle}>
+            </select>
+            <button onClick={() => { const next = sortDir === "asc" ? "desc" : "asc"; setSortDir(next); applyAndReload({ sortDir: next }); }} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 8, padding: "0 9px", height: 32, cursor: "pointer" }} title="Toggle sort direction">
+            {sortDir === "asc" ? <ChevronUp size={14} color="#fff" /> : <ChevronDown size={14} color="#fff" />}
+            </button>
+            <span style={barLabel}>Group</span>
+            <select value={groupBy} onChange={(e) => { setGroupBy(e.target.value); applyAndReload({ groupBy: e.target.value }); }} style={filterInputStyle}>
             <option value="">None</option>
             <option value="supplier">Supplier</option>
             <option value="brand">Brand</option>
             <option value="year">Year</option>
             <option value="weight">Weight</option>
             <option value="volume">Volume</option>
+            </select>
+          </div>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <select value={supplierId} onChange={(e) => { setSupplierId(e.target.value); applyAndReload({ supplierId: e.target.value }); }} style={filterInputStyle}>
+          <option value="">All suppliers</option>
+          {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          <select value={brand} onChange={(e) => { setBrand(e.target.value); applyAndReload({ brand: e.target.value }); }} style={filterInputStyle}>
+          <option value="">All brands</option>
+          {brands.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
+          </select>
+          <input type="number" placeholder="Year" value={year} onChange={(e) => { setYear(e.target.value); applyAndReload({ year: e.target.value }); }} style={{ ...filterInputStyle, width: 74, minWidth: 0 }} />
+          <span style={barLabel}>Weight</span>
+          <input type="number" placeholder="min" value={weightMin} onChange={(e) => { setWeightMin(e.target.value); applyAndReload({ weightMin: e.target.value }); }} style={{ ...filterInputStyle, width: 66, minWidth: 0 }} />
+          <input type="number" placeholder="max" value={weightMax} onChange={(e) => { setWeightMax(e.target.value); applyAndReload({ weightMax: e.target.value }); }} style={{ ...filterInputStyle, width: 66, minWidth: 0 }} />
+          <span style={barLabel}>Volume</span>
+          <input type="number" placeholder="min" value={volumeMin} onChange={(e) => { setVolumeMin(e.target.value); applyAndReload({ volumeMin: e.target.value }); }} style={{ ...filterInputStyle, width: 66, minWidth: 0 }} />
+          <input type="number" placeholder="max" value={volumeMax} onChange={(e) => { setVolumeMax(e.target.value); applyAndReload({ volumeMax: e.target.value }); }} style={{ ...filterInputStyle, width: 66, minWidth: 0 }} />
         </div>
       </div>
 
@@ -4140,13 +4148,13 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
       <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0 12px" }}>
         <div>
           <div style={{ ...disp, fontSize: 18, fontWeight: 800, color: C.ink }}>{data ? `Products (${data.total})` : "Products"}</div>
-          <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>Click a card to open and edit it · tick cards to act on several{data && data.buyerCountry ? ` · buyer price: what a buyer in ${data.buyerCountry} pays now, before a discount` : ""}</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>Click a card to open and edit it · tick cards to act on several{data && data.buyerCountry ? ` · buyer price: what a buyer in ${data.buyerCountry} pays now, before a discount` : ""} · ⋯ for review or delete</div>
         </div>
         <label style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
           <SelectAllBox ids={(data?.products || []).map((x) => x.id)} picked={selection.picked} onToggleAll={selection.toggleAll} /> Select all on this page
         </label>
       </div>
-      <div data-testid="product-grid" style={productGrid}>
+      <div data-testid="product-grid" style={navyProductGrid}>
         {(data?.products || []).map((p) => {
           const groupValue = groupBy ? groupValueFor(p) : null;
           const showGroupHeader = groupBy && groupValue !== lastGroupValue;
@@ -4158,7 +4166,7 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
                   {groupLabels[groupBy]}: {groupValue}<span style={{ flex: 1, height: 1, background: C.line }} />
                 </div>
               )}
-              <ProductCard p={p} apiBase={API_BASE_URL} showStatus={view === "all"} buyerCountry={data && data.buyerCountry} picked={selection.picked.has(p.id)}
+              <NavyProductCard p={p} apiBase={API_BASE_URL} showStatus={view === "all"} catName={categoryNames[p.category]} picked={selection.picked.has(p.id)}
                 onToggle={() => selection.toggle(p.id)} onOpen={() => onSelect(p.id)}
                 onReview={p.status === "inactive" ? () => setReviewing([p.id]) : undefined} onDelete={() => setDeleting([p.id])} />
             </React.Fragment>
