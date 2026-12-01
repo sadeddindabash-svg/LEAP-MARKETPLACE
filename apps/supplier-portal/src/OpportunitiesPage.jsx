@@ -75,7 +75,7 @@ export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96, title = "",
     const r = el.getBoundingClientRect();
     const right = r.right + 12 + W <= window.innerWidth - 8;
     const left = right ? r.right + 12 : Math.max(8, r.left - 12 - W);
-    const top = Math.max(8, Math.min(r.top - 20, window.innerHeight - 280));
+    const top = Math.max(8, Math.min(r.top - 20, window.innerHeight - 400));      // patch-car-photo-square: the preview is square (about 390 px tall)
     setZoom({ left, top, origin: right ? "top left" : "top right" });
   };
   return (
@@ -94,8 +94,9 @@ export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96, title = "",
       {zoom && createPortal(
         <div data-testid="car-photo-zoom" onClick={() => setZoom(null)} style={{ position: "fixed", zIndex: 2000, left: zoom.left, top: zoom.top, width: W, background: "#fff", borderRadius: 16, padding: "10px 10px 12px", boxShadow: "0 20px 50px rgba(7,32,47,0.45), 0 2px 6px rgba(7,32,47,0.2)", transformOrigin: zoom.origin, animation: "leapZoomIn .14s ease-out" }}>
           <style>{"@keyframes leapZoomIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}@media (prefers-reduced-motion: reduce){[data-testid=car-photo-zoom]{animation:none!important}}"}</style>
-          <div style={{ height: 200, borderRadius: 12, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "grid", placeItems: "center", overflow: "hidden" }}>
-            <img src={imgSrc(photo)} alt="" style={pop ? { width: "94%", height: "94%", objectFit: "contain", filter: "drop-shadow(0 10px 12px rgba(0,0,0,0.3))" } : { width: "100%", height: "100%", objectFit: "cover" }} />
+          <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 12, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "grid", placeItems: "center", overflow: "hidden" }}>
+            {/* patch-car-photo-square: a square preview showing the whole photo (nothing cut off) */}
+            <img src={imgSrc(photo)} alt="" style={{ width: pop ? "94%" : "100%", height: pop ? "94%" : "100%", objectFit: "contain", filter: pop ? "drop-shadow(0 10px 12px rgba(0,0,0,0.3))" : "none" }} />
           </div>
           {(title || sub) && (
             <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 8, padding: "0 4px" }}>
