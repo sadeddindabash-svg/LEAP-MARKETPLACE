@@ -3,6 +3,7 @@ import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken } from "./auth";
 import { tx, localeOf } from "./i18n";
+import { createPortal } from "react-dom";      // patch-car-photo-zoom
 
 // patch-supplier-gaps (migration 175): "Leap is hiring". The car models of the supplier's Main brands that buyers want and nobody (or almost
 // nobody) sells on Leap: no supplier yet · few parts · missing categories, plus the models Leap marks as hiring. With the demand behind each
@@ -47,23 +48,61 @@ function isCutout(img) {
     return [0, 15, 240, 255].some((i) => d[i * 4 + 3] < 200);
   } catch { return false; }
 }
-export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96 }) {
+export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96, title = "", sub = "" }) {
   const [bad, setBad] = useState(false);
   const [badLogo, setBadLogo] = useState(false);
   const [pop, setPop] = useState(false);      // patch-car-photo-pop
+  const [zoom, setZoom] = useState(null);      // patch-car-photo-zoom: where the big preview opens, or null
   const h = Math.round(size * 0.65);
-  const logo = (s, fs) => (brandPhoto && !badLogo
-    ? <img src={imgSrc(brandPhoto)} alt="" onError={() => setBadLogo(true)} style={{ width: s, height: s, objectFit: "contain" }} />
-    : <span style={{ fontSize: fs, fontWeight: 800, color: "#0B3146" }}>{initials(brandLabel)}</span>);
-  if (!photo || bad) return <span data-testid="car-photo-none" style={{ width: size, height: h, borderRadius: 10, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>{logo(Math.round(h * 0.62), 18)}</span>;
+  useEffect(() => {      // the preview closes when the page scrolls
+    if (!zoom) return undefined;
+    const close = () => setZoom(null);
+    window.addEventListener("scroll", close, true);
+    return () => window.removeEventListener("scroll", close, true);
+  }, [zoom]);
+  if (!photo || bad) {
+    // patch-car-photo-zoom: the brand logo twice as big in the same white box
+    return (
+      <span data-testid="car-photo-none" style={{ width: size, height: h, borderRadius: 10, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>
+        {brandPhoto && !badLogo
+          ? <img src={imgSrc(brandPhoto)} alt="" onError={() => setBadLogo(true)} style={{ width: size - 14, height: h - 12, objectFit: "contain" }} />
+          : <span style={{ fontSize: 36, fontWeight: 800, color: "#0B3146" }}>{initials(brandLabel)}</span>}
+      </span>
+    );
+  }
+  const W = 340;
+  const open = (el) => {
+    const r = el.getBoundingClientRect();
+    const right = r.right + 12 + W <= window.innerWidth - 8;
+    const left = right ? r.right + 12 : Math.max(8, r.left - 12 - W);
+    const top = Math.max(8, Math.min(r.top - 20, window.innerHeight - 280));
+    setZoom({ left, top, origin: right ? "top left" : "top right" });
+  };
   return (
-    <span data-testid="car-photo" data-pop={pop ? "1" : "0"} style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "block", flex: "none", overflow: pop ? "visible" : "hidden" }}>
+    <span data-testid="car-photo" data-pop={pop ? "1" : "0"}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") open(e.currentTarget); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") setZoom(null); }}
+      onClick={(e) => { if (zoom && e.nativeEvent && e.nativeEvent.pointerType === "mouse") return; e.stopPropagation(); if (zoom) setZoom(null); else open(e.currentTarget); }}
+      style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "block", flex: "none", overflow: pop ? "visible" : "hidden", cursor: "zoom-in" }}>
       {/* patch-car-photo-pop: a cut-out car photo (transparent background) is drawn bigger than its light box, standing out of it with a
           shadow; a normal photo (with its own background) fills the box instead. No brand logo on a car that has a photo. */}
       <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => setPop(isCutout(e.currentTarget))}
         style={pop
           ? { position: "absolute", left: "50%", bottom: -5, transform: "translateX(-50%)", width: Math.round(size * 1.25), height: Math.round(h * 1.2), objectFit: "contain", objectPosition: "center bottom", filter: "drop-shadow(0 5px 6px rgba(0,0,0,0.35))", pointerEvents: "none" }
           : { display: "block", width: "100%", height: "100%", objectFit: "cover", borderRadius: 10 }} />
+      {/* patch-car-photo-zoom: the big preview, on top of everything (pointing at the photo with a mouse, or a tap on a phone) */}
+      {zoom && createPortal(
+        <div data-testid="car-photo-zoom" onClick={() => setZoom(null)} style={{ position: "fixed", zIndex: 2000, left: zoom.left, top: zoom.top, width: W, background: "#fff", borderRadius: 16, padding: "10px 10px 12px", boxShadow: "0 20px 50px rgba(7,32,47,0.45), 0 2px 6px rgba(7,32,47,0.2)", transformOrigin: zoom.origin, animation: "leapZoomIn .14s ease-out" }}>
+          <style>{"@keyframes leapZoomIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}@media (prefers-reduced-motion: reduce){[data-testid=car-photo-zoom]{animation:none!important}}"}</style>
+          <div style={{ height: 200, borderRadius: 12, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "grid", placeItems: "center", overflow: "hidden" }}>
+            <img src={imgSrc(photo)} alt="" style={pop ? { width: "94%", height: "94%", objectFit: "contain", filter: "drop-shadow(0 10px 12px rgba(0,0,0,0.3))" } : { width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+          {(title || sub) && (
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 8, padding: "0 4px" }}>
+              <b style={{ fontSize: 15, fontWeight: 800, color: "#0B3146" }}>{title}</b><span style={{ fontSize: 12, color: "#5B6470" }}>{sub}</span>
+            </div>
+          )}
+        </div>, document.body)}
     </span>
   );
 }
@@ -126,7 +165,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
               style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", borderRadius: 12, cursor: "pointer", minWidth: 0,
                 border: `1px solid ${hire ? "rgba(249,179,23,0.6)" : "rgba(255,255,255,0.12)"}`, background: hire ? "linear-gradient(160deg, rgba(249,179,23,0.16), rgba(255,255,255,0.05))" : "rgba(255,255,255,0.07)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>      {/* patch-gap-car-photos */}
-                <CarPhoto photo={m.photoUrl} brandPhoto={m.brandPhoto} brandLabel={m.brandLabel} />
+                <CarPhoto photo={m.photoUrl} brandPhoto={m.brandPhoto} brandLabel={m.brandLabel} title={`${m.brandLabel} ${nameOf(lang, m)}`} sub={m.years} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${m.brandLabel} ${nameOf(lang, m)}`}>{m.brandLabel} {nameOf(lang, m)}</div>
                   {m.years && <div style={{ fontSize: 11.5, color: ON_NAVY }}>{m.years}</div>}
@@ -290,7 +329,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                   {/* patch-gap-car-photos: navy card with the car's photo */}
                   {m.hiring && <span aria-hidden style={{ position: "absolute", insetInlineEnd: -50, top: -50, width: 180, height: 180, borderRadius: "50%", background: "radial-gradient(circle, rgba(249,179,23,0.25), rgba(249,179,23,0) 70%)", pointerEvents: "none" }} />}
                   <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
-                    <CarPhoto photo={m.photoUrl} brandPhoto={b.photoUrl} brandLabel={nameOf(lang, b)} />
+                    <CarPhoto photo={m.photoUrl} brandPhoto={b.photoUrl} brandLabel={nameOf(lang, b)} title={`${nameOf(lang, b)} ${nameOf(lang, m)}`} sub={m.years} />
                     <div style={{ minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.2, color: "#fff" }}>{nameOf(lang, b)} {nameOf(lang, m)}</div><div style={{ fontSize: 11.5, color: "#9FB4C3" }}>{m.years}</div></div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
