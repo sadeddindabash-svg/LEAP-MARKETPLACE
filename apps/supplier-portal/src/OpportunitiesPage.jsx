@@ -154,8 +154,9 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             {data.mainBrands.map((name) => {
               const br = data.brands.find((x) => String(x.name).trim().toLowerCase() === String(name).trim().toLowerCase());
               return br && br.photoUrl
-                ? <span key={name} title={name} data-testid="main-brand-logo" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", height: 30, minWidth: 44, padding: "3px 8px", borderRadius: 8, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)" }}><img src={imgSrc(br.photoUrl)} alt={name} style={{ height: 22, maxWidth: 64, objectFit: "contain" }} /></span>
-                : <span key={name} style={{ display: "inline-flex", alignItems: "center", height: 30, padding: "0 10px", borderRadius: 8, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 11.5, fontWeight: 800 }}>{name}</span>;
+                // patch-brand-logo-square: a 44 x 44 white square with the logo at 90%; no logo = the first two letters in a see-through square
+                ? <span key={name} title={name} data-testid="main-brand-logo" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(br.photoUrl)} alt={name} style={{ width: "90%", height: "90%", objectFit: "contain" }} /></span>
+                : <span key={name} title={name} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(name).trim().slice(0, 2).toUpperCase()}</span>;
             })}
           </div>
         </div>
