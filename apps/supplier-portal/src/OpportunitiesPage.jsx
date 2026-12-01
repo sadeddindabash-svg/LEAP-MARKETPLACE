@@ -147,8 +147,15 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             <span style={{ fontFamily: "'JetBrains Mono', monospace", color: C.signal }}>{n}</span>{" "}
             {say(lang, "个您品牌的车型需要配件", `car model${n === 1 ? "" : "s"} in your brands need${n === 1 ? "s" : ""} parts`, "markalarınızdaki araç modeli parça bekliyor", "موديل سيارة في ماركاتك يحتاج إلى قطع")}
           </div>
-          <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 3 }}>
-            {say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")} · {say(lang, "根据您的主营品牌：", "based on your Main brands: ", "Ana markalarınıza göre: ", "حسب ماركاتك الرئيسية: ")}{data.mainBrands.join(", ")}
+          <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span>{say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")} · {say(lang, "根据您的主营品牌：", "based on your Main brands:", "Ana markalarınıza göre:", "حسب ماركاتك الرئيسية:")}</span>
+            {/* patch-brand-logo-row: the Main brands as their logos (faster to recognise); a brand without a logo shows its name */}
+            {data.mainBrands.map((name) => {
+              const br = data.brands.find((x) => String(x.name).trim().toLowerCase() === String(name).trim().toLowerCase());
+              return br && br.photoUrl
+                ? <span key={name} title={name} data-testid="main-brand-logo" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", height: 30, minWidth: 44, padding: "3px 8px", borderRadius: 8, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)" }}><img src={imgSrc(br.photoUrl)} alt={name} style={{ height: 22, maxWidth: 64, objectFit: "contain" }} /></span>
+                : <span key={name} style={{ display: "inline-flex", alignItems: "center", height: 30, padding: "0 10px", borderRadius: 8, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 11.5, fontWeight: 800 }}>{name}</span>;
+            })}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
