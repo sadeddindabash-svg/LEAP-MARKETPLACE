@@ -21,6 +21,9 @@ const T = withLangs({
     lat: "纬度", lng: "经度", mapLink: "或粘贴地图链接（高德、百度、谷歌）", mapLinkPh: "粘贴链接后自动读取坐标", linkBad: "链接中没有找到坐标", pinSet: "已设定地图位置",
     contactTitle: "联系人", contactName: "姓名", contactRole: "职位", contactPhone: "手机号码", phoneHint: "Leap 可能会打电话核实。",
     businessTitle: "企业信息", yearFounded: "成立年份", staffCount: "员工人数", size: "场所面积（平方米）", brands: "主营品牌", categories: "主营类目", brandsPh: "例如：丰田、日产、现代", catsPh: "例如：刹车系统、滤清器",
+    // patch-main-brands: chosen from Leap's vehicle brands, at most 10
+    brandsSearch: "搜索品牌", brandsFull: "已选 10 个品牌", brandsHint: "最多选择 10 个您供应配件的汽车品牌。列表来自 Leap 的车辆品牌。", brandsFullHint: "您已选择 10 个品牌（上限）。删除一个才能添加其他品牌。",
+    brandsNone: "没有找到该品牌", brandsTooMany: "主营品牌最多 10 个：请删除多余的品牌。", brandsRemove: "删除",
     save: "保存", saving: "保存中…", saved: "已保存", optional: "选填", required: "必填",
     // patch-license-expiry
     licenseExpiry: "营业执照有效期至", licenseExpiryHint: "到期前 7 天我们会提醒您上传新的营业执照。", noExpiry: "我的营业执照长期有效（无到期日）",
@@ -47,6 +50,9 @@ const T = withLangs({
     lat: "Latitude", lng: "Longitude", mapLink: "Or paste a map link (Amap, Baidu, Google)", mapLinkPh: "Paste a link and the position is read from it", linkBad: "No position found in this link", pinSet: "Map position set",
     contactTitle: "Contact person", contactName: "Name", contactRole: "Role", contactPhone: "Mobile number", phoneHint: "Leap may call to confirm.",
     businessTitle: "Business details", yearFounded: "Year founded", staffCount: "Number of staff", size: "Size of the premises (m²)", brands: "Main brands", categories: "Main categories", brandsPh: "e.g. Toyota, Nissan, Hyundai", catsPh: "e.g. Brakes, Filters",
+    // patch-main-brands: chosen from Leap's vehicle brands, at most 10
+    brandsSearch: "Search brands", brandsFull: "10 brands picked", brandsHint: "Pick up to 10 car brands you sell parts for. The list is Leap's vehicle brands.", brandsFullHint: "You've picked 10 brands, the most allowed. Remove one to add another.",
+    brandsNone: "No brand found", brandsTooMany: "Main brands: at most 10. Remove the extra ones.", brandsRemove: "Remove",
     save: "Save", saving: "Saving…", saved: "Saved", optional: "optional", required: "required",
     // patch-license-expiry
     licenseExpiry: "License valid until", licenseExpiryHint: "We remind you 7 days before it expires to upload the new license.", noExpiry: "My license has no expiry date",
@@ -84,6 +90,72 @@ export function positionFromLink(link) {
   m = s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || s.match(/[?&](?:q|ll|query)=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || s.match(/(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/);
   if (m) return { latitude: Number(m[1]), longitude: Number(m[2]) };
   return null;
+}
+
+// patch-main-brands: Main brands, picked from Leap's vehicle brands (Vehicle data), at most 10. Saved as before: the names, separated by commas.
+// Brands typed before (free text) are kept as chips, even if not in the list.
+const MAX_BRANDS = 10;
+export const splitBrands = (s) => { const out = []; for (const x of String(s || "").split(/[,，、;；]/).map((y) => y.trim()).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === x.toLowerCase())) out.push(x); return out; };
+function BrandPicker({ value, onChange, lang, t, font }) {
+  const [all, setAll] = useState(null);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const wrap = React.useRef(null);
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/fitment/brands`).then((r) => (r.ok ? r.json() : [])).then((rows) => setAll(Array.isArray(rows) ? rows : [])).catch(() => setAll([]));
+  }, []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", off);
+    return () => document.removeEventListener("mousedown", off);
+  }, [open]);
+  const picked = splitBrands(value);
+  const label = (b) => (lang === "zh" && b.nameZh) || (lang === "ar" && b.nameAr) || b.name;
+  const shown = (name) => { const b = (all || []).find((x) => x.name.toLowerCase() === name.toLowerCase()); return b ? label(b) : name; };
+  const has = (name) => picked.some((p) => p.toLowerCase() === name.toLowerCase());
+  const full = picked.length >= MAX_BRANDS;
+  const set = (list) => onChange(list.join(", "));
+  const toggle = (name) => { if (has(name)) set(picked.filter((p) => p.toLowerCase() !== name.toLowerCase())); else if (!full) set([...picked, name]); };
+  const ql = q.trim().toLowerCase();
+  const list = (all || []).filter((b) => !ql || [b.name, b.nameZh, b.nameAr].some((n) => n && n.toLowerCase().includes(ql)));
+  return (
+    <div ref={wrap} data-testid="brand-picker" style={{ position: "relative", minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <span style={{ ...font, display: "block", fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 5 }}>{t.brands}</span>
+        <span data-testid="brand-count" style={{ ...font, fontSize: 11.5, fontWeight: 700, color: picked.length > MAX_BRANDS ? C.redInk : full ? C.amberInk : C.muted }}>{picked.length} / {MAX_BRANDS}</span>
+      </div>
+      <div onClick={() => setOpen(true)} style={{ ...font, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", minHeight: 40, boxSizing: "border-box", border: `1px solid ${picked.length > MAX_BRANDS ? C.red : open ? C.navy : C.lineStrong}`, borderRadius: 10, padding: "5px 8px", background: "#fff", cursor: "text" }}>
+        {picked.map((p) => (
+          <span key={p} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: C.navy, color: "#fff", borderRadius: 999, padding: "3px 4px 3px 10px", fontSize: 12, fontWeight: 700 }}>
+            {shown(p)}
+            <button type="button" aria-label={`${t.brandsRemove} ${p}`} onClick={(e) => { e.stopPropagation(); set(picked.filter((x) => x !== p)); }} style={{ border: "none", background: "transparent", color: C.signal, cursor: "pointer", padding: "0 3px", display: "flex" }}><X size={12} /></button>
+          </span>
+        ))}
+        <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} disabled={full && !open} placeholder={full ? t.brandsFull : picked.length ? t.brandsSearch : t.brandsPh} aria-label={t.brands}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "Enter") { e.preventDefault(); const first = list.find((b) => !has(b.name)); if (first && !full) { toggle(first.name); setQ(""); } } }}
+          style={{ ...font, border: "none", outline: "none", flex: "1 1 120px", minWidth: 100, height: 28, fontSize: 13.5, background: "transparent", color: C.ink }} />
+      </div>
+      {open && (
+        <div role="listbox" aria-multiselectable="true" style={{ position: "absolute", zIndex: 30, insetInlineStart: 0, insetInlineEnd: 0, top: "100%", marginTop: 4, maxHeight: 240, overflowY: "auto", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, boxShadow: "0 8px 24px rgba(11,49,70,0.14)" }}>
+          {all === null && <div style={{ ...font, padding: "9px 12px", fontSize: 12.5, color: C.muted }}>…</div>}
+          {all !== null && list.length === 0 && <div style={{ ...font, padding: "9px 12px", fontSize: 12.5, color: C.muted }}>{t.brandsNone}</div>}
+          {list.map((b) => {
+            const on = has(b.name); const off = full && !on;
+            return (
+              <div key={b.id} role="option" aria-selected={on} aria-disabled={off} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (!off) { toggle(b.name); setQ(""); } }}
+                style={{ ...font, display: "flex", alignItems: "center", gap: 9, padding: "8px 12px", fontSize: 13, fontWeight: on ? 800 : 500, color: off ? C.muted : C.ink, background: on ? C.goldTint : "#fff", cursor: off ? "default" : "pointer", borderBottom: `1px solid ${C.line}`, opacity: off ? 0.55 : 1 }}>
+                <span style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${on ? C.gauge : C.lineStrong}`, background: on ? C.gauge : "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{on && <Check size={11} color="#fff" />}</span>
+                {b.photoUrl && <img src={/^https?:/.test(b.photoUrl) ? b.photoUrl : `${API_BASE_URL}${b.photoUrl}`} alt="" style={{ width: 20, height: 20, objectFit: "contain" }} onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+                {label(b)}{label(b) !== b.name && <span style={{ color: C.muted, fontWeight: 500 }}>{b.name}</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <span style={{ ...font, display: "block", fontSize: 11.5, marginTop: 5, color: picked.length > MAX_BRANDS ? C.redInk : full ? C.amberInk : C.muted, fontWeight: full ? 700 : 500 }}>{picked.length > MAX_BRANDS ? t.brandsTooMany : full ? t.brandsFullHint : t.brandsHint}</span>
+    </div>
+  );
 }
 
 export default function VerificationPage() {
@@ -147,6 +219,7 @@ export default function VerificationPage() {
   const save = async () => {
     // patch-license-expiry: the date (or "no expiry date") is needed with the license; a date already passed only if it is the saved one
     if (form.licensePhotoUrl && !form.licenseNoExpiry && !form.licenseExpiresOn) { setError(t.expiryNeeded); return; }
+    if (splitBrands(form.mainBrands).length > MAX_BRANDS) { setError(t.brandsTooMany); return; }      // patch-main-brands
     if (!form.licenseNoExpiry && form.licenseExpiresOn && form.licenseExpiresOn < todayIso() && form.licenseExpiresOn !== server.licenseExpiresOn) { setError(t.expiryPast); return; }
     setSaving(true); setError(null);
     try {
@@ -331,7 +404,7 @@ export default function VerificationPage() {
               {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-              {field("mainBrands", t.brands, t.brandsPh)}
+              <BrandPicker value={form.mainBrands} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainBrands: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-brands */}
               {field("mainCategories", t.categories, t.catsPh)}
             </div>
           </div>

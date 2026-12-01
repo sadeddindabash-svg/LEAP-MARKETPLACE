@@ -66,6 +66,16 @@ function licenseDates(b) {
   return { licenseExpiresOn, licenseNoExpiry };
 }
 
+// patch-main-brands: Main brands (picked from Leap's vehicle brands in the supplier portal): at most 10, written as "A, B, C"
+const MAX_BRANDS = 10;
+function brandList(s) {
+  if (!s) return null;
+  const out = [];
+  for (const x of s.split(/[,，、;；]/).map((y) => y.trim()).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === x.toLowerCase())) out.push(x.slice(0, 60));
+  if (out.length > MAX_BRANDS) throw new VerificationError(`Main brands: at most ${MAX_BRANDS}`);
+  return out.length ? out.join(', ') : null;
+}
+
 // The supplier's form -> the values to save. Throws VerificationError with a message the supplier can act on.
 function validate(body) {
   const b = body || {};
@@ -105,7 +115,7 @@ function validate(body) {
     yearFounded: whole(b.yearFounded, 1900, year, 'The year founded'),
     staffCount: whole(b.staffCount, 1, 100000, 'The number of staff'),
     warehouseSizeM2: whole(b.warehouseSizeM2, 1, 10000000, 'The size (m²)'),
-    mainBrands: text(b.mainBrands, 400),
+    mainBrands: brandList(text(b.mainBrands, 400)),      // patch-main-brands: at most 10
     mainCategories: text(b.mainCategories, 400),
     ...licenseDates(b),      // patch-license-expiry
     photos,
