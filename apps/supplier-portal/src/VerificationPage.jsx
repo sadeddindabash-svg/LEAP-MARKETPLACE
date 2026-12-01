@@ -384,8 +384,8 @@ export default function VerificationPage() {
             </div>
           </div>
 
-          {/* the contact person */}
-          <div style={card}>
+          {/* the contact person (patch-verification-layout: fills the column, so it ends on the same line as Address and location) */}
+          <div style={{ ...card, flex: 1 }}>
             {head(Phone, t.contactTitle, false)}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
               {field("contactName", t.contactName, "")}
@@ -395,19 +395,6 @@ export default function VerificationPage() {
             <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
           </div>
 
-          {/* the business details */}
-          <div style={{ ...card, flex: 1 }}>
-            {head(Building2, t.businessTitle, false)}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
-              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
-              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-              <BrandPicker value={form.mainBrands} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainBrands: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-brands */}
-              {field("mainCategories", t.categories, t.catsPh)}
-            </div>
-          </div>
         </div>
         <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
           {/* the premises photos */}
@@ -450,6 +437,24 @@ export default function VerificationPage() {
               <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
                 style={{ width: "100%", height: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* the business details (patch-verification-layout: the width of both columns; the numbers and categories on the left, the brands on the right) */}
+      <div data-testid="business-details" style={card}>
+        {head(Building2, t.businessTitle, false)}
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+          <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12 }}>
+              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
+              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
+              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
+            </div>
+            {field("mainCategories", t.categories, t.catsPh)}
+          </div>
+          <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+            <BrandPicker value={form.mainBrands} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainBrands: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-brands */}
           </div>
         </div>
       </div>
