@@ -35,7 +35,8 @@ import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
 import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
 import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
-import SupplierDossier from "./SupplierDossier";      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
+import SupplierDossier from "./SupplierDossier";
+import CoverageGaps from "./CoverageGaps";      // patch-supplier-gaps: Suppliers > Coverage gaps (Leap is hiring)      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import DeliveryProofPanel from "./DeliveryProofPanel";      // patch-order-hub-passport
@@ -2748,6 +2749,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [showCountries, setShowCountries] = useState(false);      // patch-supplier-countries
   const [decision, setDecision] = useState(null);      // patch-supplier-signup: { id, status: 'more_info' | 'rejected', text } while the message is written
   const [exportingSuppliers, setExportingSuppliers] = useState(false);      // patch-supplier-lock: the 3-sheet export
+  const [showGaps, setShowGaps] = useState(false);      // patch-supplier-gaps: the Coverage gaps view
   const [exportError, setExportError] = useState(null);
 
   const load = () => {
@@ -2855,6 +2857,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
           })}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" data-testid="open-coverage-gaps" onClick={() => setShowGaps((v) => !v)} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showGaps ? C.signal : "rgba(255,255,255,0.25)"}`, background: showGaps ? C.signal : "rgba(255,255,255,0.1)", color: showGaps ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>🔍 Coverage gaps</button>      {/* patch-supplier-gaps */}
           <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", fontSize: 12.5, fontWeight: 800, color: "#fff", cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
           <SupplierSortControls dark suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 34, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 250 }}>
@@ -2888,7 +2891,10 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
           {exportError && <span role="alert" style={{ ...body, fontSize: 12, fontWeight: 700, color: "#FFB4AC" }}>{exportError}</span>}
         </div>
       </div>
-      <div style={{ padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: 18 }}>
+      <div data-sup-content="" style={{ padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: 18 }}>
+        {/* patch-supplier-gaps: the Coverage gaps view replaces the supplier list while it is open */}
+        {showGaps && <style>{"[data-sup-content] > :not([data-testid=coverage-gaps]) { display: none !important; }"}</style>}
+        {showGaps && <CoverageGaps onClose={() => setShowGaps(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading suppliers…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load suppliers: {errorMessage}</div></Card>}
 

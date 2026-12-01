@@ -52,7 +52,9 @@ import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
 import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides, setEnabledLangs, chosenLang } from "./i18n";
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
-import HubInboundLabel from "./HubInboundLabel";      // the striped 4×4 in supplier -> hub label
+import HubInboundLabel from "./HubInboundLabel";
+import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
+import { Target } from "lucide-react";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
 
 /* ============================================================
@@ -870,6 +872,8 @@ function OverviewPage({ onSessionExpired }) {
             Row 2: Orders per day | Recent orders | Low-stock products | Top-selling products. Row 3: Revenue trend (last 30 days). On a narrow window the rows wrap. */}
         {/* patch-overview-70: the boxes are 70% of their old height (row 1 230 px, row 2 245 px); a long list scrolls inside its box */}
         <style>{"[data-testid=overview-row-1]>div{height:230px;overflow-y:auto}[data-testid=overview-row-2]>div{height:245px;overflow-y:auto}[data-testid=overview-row-1]>div,[data-testid=overview-row-2]>div{scrollbar-width:thin}"}</style>
+        {/* patch-supplier-gaps: "Leap is looking for": the top gaps in the supplier's main brands (opens Opportunities) */}
+        <OpportunitiesBox onOpen={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "opportunities" }))} onPickBrands={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "settings:verification" }))} />
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
             {data.analytics && <SupplierAnalyticsSection analytics={data.analytics} lang={lang} part="payout" />}
@@ -1089,6 +1093,13 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   // The vehicle picker (Brand, then Model, then Year): shared with Bulk upload. A vehicle already chosen by a buyer comes in as the starting point.
   const cascade = useVehicleCascade({ initialGenerationId: prefill?.generationId || "", initialYear: prefill?.year, onError: setError });
   const { selectedGenerationId, selectedYear } = cascade;
+  // patch-supplier-gaps: from Opportunities, the brand and model come chosen (the supplier picks the year and can change them)
+  const brandPrefillDone = useRef(false);
+  useEffect(() => {
+    if (brandPrefillDone.current || !prefill || prefill.generationId || !prefill.brandId || !cascade.brands.length) return;
+    brandPrefillDone.current = true;
+    (async () => { await cascade.chooseBrand(prefill.brandId); if (prefill.modelId) await cascade.chooseModel(prefill.modelId); })();
+  }, [cascade.brands.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [versionChoice, setVersionChoice] = useState({ mode: "all", ids: [] });      // the optional Versions step: every version (default) or only some
   // A PART (the sub-category) whose weight and package size the admin has set supplies them: the supplier enters none, and the shipping cost uses the part's (migration 104).
   // patch-addform-layout: found by name with capitals and extra spaces ignored (as the server does); a part with only some of the four shows those.
@@ -2498,8 +2509,8 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
 }
 
 // Products: everything is a tab under the header: All (n), Low stock (n), Add product, Bulk upload, My Drafts, Export, Bulk edit.
-function ProductsPage({ openProductId = null } = {}) {
-  const [tab, setTab] = useState("all");
+function ProductsPage({ openProductId = null, addFor = null } = {}) {
+  const [tab, setTab] = useState(addFor ? "add" : "all");      // patch-supplier-gaps: opened from Opportunities: Add, with the brand and model chosen
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const mode = ["add", "bulk", "drafts"].includes(tab) ? tab : "list";
   const [products, setProducts] = useState([]);
@@ -2592,7 +2603,7 @@ function ProductsPage({ openProductId = null } = {}) {
     }
   };
 
-  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave /></div></div>;
+  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId } : undefined} /></div></div>;
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
@@ -4369,8 +4380,8 @@ function SettingsPage({ startTab = null } = {}) {
 
 /* ---------------- Shell ---------------- */
 
-const NAV_ICONS = { overview: LayoutGrid, products: PackageSearch, partRequests: FileQuestion, orders: ShoppingBag, returns: RotateCcw, messages: MessageSquare, finance: Wallet, settings: Settings };
-const NAV_ORDER = ["overview", "products", "orders", "returns", "messages", "finance", "settings"];
+const NAV_ICONS = { overview: LayoutGrid, opportunities: Target, products: PackageSearch, partRequests: FileQuestion, orders: ShoppingBag, returns: RotateCcw, messages: MessageSquare, finance: Wallet, settings: Settings };
+const NAV_ORDER = ["overview", "products", "opportunities", "orders", "returns", "messages", "finance", "settings"];      // patch-supplier-gaps: + Opportunities
 
 // The colors of the Orders buttons' numbers, by order status
 const ORDER_FILTER_TONES = { pending: "amber", preparing: "amber", shipped: "blue", in_transit: "blue", delivered: "green", completed: "green", dispute: "red", cancelled: "red", refused: "red", returned: "ink" };
@@ -4445,7 +4456,7 @@ function PortalShell() {
 
   const isLeapSupplier = currentUser?.supplierId === "supplier_leap";
   const navOrder = isLeapSupplier
-    ? ["overview", "products", "partRequests", "orders", "returns", "messages", "finance", "settings"]
+    ? ["overview", "products", "opportunities", "partRequests", "orders", "returns", "messages", "finance", "settings"]
     : NAV_ORDER;
 
   const refreshUnreadCount = () => {
@@ -4482,6 +4493,11 @@ function PortalShell() {
   };
   // patch-supplier-search-logo: a search result opens its place (an order opens straight away; a product opens its edit window; a return opens its thread)
   const [searchGo, setSearchGo] = useState({ n: 0, productId: null, caseId: null });
+  // patch-supplier-gaps: Opportunities > "Add parts for this model" opens Products > Add with the brand and model chosen; the dashboard box opens Opportunities
+  const [addGo, setAddGo] = useState({ n: 0, brandId: null, modelId: null });
+  const addPartsFor = ({ brandId, modelId }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId })); setOpenOrder(null); setPage("products"); };
+  useEffect(() => { const on = (e) => { if (e.detail) goFromBanner(e.detail); }; window.addEventListener("leap:go", on); return () => window.removeEventListener("leap:go", on); });
+  const navLabel = (id) => (id === "opportunities" ? ({ zh: "商机", en: "Opportunities", tr: "Fırsatlar", ar: "الفرص" }[lang] || "Opportunities") : t.nav[String(id)]);
   const goFromSearch = async (hit) => {
     if (hit.kind === "order") {
       try {
@@ -4499,7 +4515,8 @@ function PortalShell() {
   let content;
   if (openOrder) content = <OrderDetailPanel order={openOrder} onBack={() => setOpenOrder(null)} onUpdated={(updated) => setOpenOrder({ ...openOrder, ...updated })} />;
   else if (page === "overview") content = <OverviewPage onSessionExpired={onLogout} />;
-  else if (page === "products") content = <ProductsPage key={`products-${searchGo.n}`} openProductId={searchGo.productId} />;
+  else if (page === "products") content = <ProductsPage key={`products-${searchGo.n}-${addGo.n}`} openProductId={searchGo.productId} addFor={addGo.modelId ? addGo : null} />;
+  else if (page === "opportunities") content = <OpportunitiesPage onAddParts={addPartsFor} onPickBrands={() => goFromBanner("settings:verification")} />;      // patch-supplier-gaps
   else if (page === "partRequests") content = <PartRequestsPage onSessionExpired={onLogout} />;
   else if (page === "orders") content = <OrdersPage onOpen={setOpenOrder} />;
   else if (page === "returns") content = <ReturnsPage key={`returns-${searchGo.n}`} startCaseId={searchGo.caseId} />;
@@ -4508,7 +4525,7 @@ function PortalShell() {
   else if (page === "settings") content = <SettingsPage key={`settings-${bannerGo.n}`} startTab={bannerGo.sub === "verification" ? "verification" : null} />;
   else if (page === "notifications") content = <SupplierNotificationsPage onRefreshBadge={refreshUnreadCount} />;
   const tabId = openOrder ? "orders" : page;
-  const tabLabel = tabId === "notifications" ? t.notifications.title : t.nav[tabId];
+  const tabLabel = tabId === "notifications" ? t.notifications.title : navLabel(tabId);
   const pageTab = tabLabel ? { label: tabLabel, tabs: [{ id: tabId, label: tabLabel }], activeId: tabId, onSelect: () => {} } : null;
 
   // the side menu's highlight slides to the item clicked, and the new page fades in
@@ -4570,7 +4587,7 @@ function PortalShell() {
             const active = (page === id && !openOrder) || (id === "orders" && !!openOrder);
             const badge = menuBadge(menuCounts, id, lang);      // gold: waiting; red: an order is late
             return (
-              <button key={id} onClick={() => { setPage(id); setOpenOrder(null); }} className="leap-menu-item" aria-current={active ? "page" : undefined} aria-label={menuCollapsed ? (badge ? `${t.nav[id]} · ${badge.tip}` : t.nav[id]) : undefined} style={{
+              <button key={id} onClick={() => { setPage(id); setOpenOrder(null); setAddGo((g) => ({ ...g, brandId: null, modelId: null })); }} className="leap-menu-item" aria-current={active ? "page" : undefined} aria-label={menuCollapsed ? (badge ? `${navLabel(id)} · ${badge.tip}` : navLabel(id)) : undefined} style={{
                 position: "relative", width: "100%", display: "flex", alignItems: "center", justifyContent: menuCollapsed ? "center" : "flex-start", gap: 12, height: 40,
                 padding: menuCollapsed ? 0 : "0 10px", margin: "1px 0", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "start",
                 background: active && !menuSlides ? MENU.activeBg : "transparent", boxShadow: active && !menuSlides ? `inset calc(4px * var(--leap-edge, 1)) 0 0 ${C.signal}` : "none", color: active ? MENU.activeText : MENU.text, transition: "color 200ms ease",
@@ -4579,13 +4596,13 @@ function PortalShell() {
                 {active && !menuSlides && <span aria-hidden="true" className="leap-menu-curve top" />}
                 {active && !menuSlides && <span aria-hidden="true" className="leap-menu-curve bottom" />}
                 <span style={{ display: "inline-flex", color: active ? MENU.activeIcon : "inherit" }}><Icon size={18} /></span>
-                {!menuCollapsed && <span style={{ ...font, fontSize: 13, fontWeight: active ? 700 : 500, whiteSpace: "nowrap" }}>{t.nav[id]}</span>}
+                {!menuCollapsed && <span style={{ ...font, fontSize: 13, fontWeight: active ? 700 : 500, whiteSpace: "nowrap" }}>{navLabel(id)}</span>}
                 {badge && <span data-testid={`menu-count-${id}`} title={badge.tip} aria-label={menuCollapsed ? undefined : badge.tip} style={{
                   ...font, ...(menuCollapsed ? { position: "absolute", top: 3, insetInlineStart: "calc(50% + 3px)", minWidth: 16, height: 16, padding: "0 4px", fontSize: 10, boxShadow: `0 0 0 2px ${active ? MENU.activeBg : MENU.bg}` } : { marginInlineStart: "auto", minWidth: 20, height: 20, padding: "0 6px", fontSize: 11 }),
                   boxSizing: "border-box", borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, lineHeight: 1,
                   background: badge.late ? "#C0362C" : C.signal, color: badge.late ? "#FFFFFF" : C.onSignal,      // gold, or red when an order is late
                 }}>{badge.text}</span>}
-                {menuCollapsed && <span role="tooltip" className="leap-menu-tip">{badge ? `${t.nav[id]} · ${badge.tip}` : t.nav[id]}</span>}
+                {menuCollapsed && <span role="tooltip" className="leap-menu-tip">{badge ? `${navLabel(id)} · ${badge.tip}` : navLabel(id)}</span>}
               </button>
             );
           })}
