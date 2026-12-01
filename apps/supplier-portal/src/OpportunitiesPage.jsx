@@ -27,40 +27,100 @@ function useGaps() {
   return { data, error, setData, reload: load };
 }
 
-// patch-overview-box-text: the dashboard turns the usual dark text (C.ink) white and the grey (C.muted) pale for its navy boxes; this box is
-// white, so it uses its own navy and grey (the car names were invisible)
-const INK = "#0B3146";
-const MUTED = "#5B6470";
+// patch-looking-for-navy: the dashboard box in the dashboard's navy (design A): the count, then the top 3 cars as cards (hiring first, then the
+// most wanted) with buyers / searches / quotes, a demand bar and "+ Add parts" (Products > Add with the car chosen). A hiring car glows gold
+// and shows the first supplier bonus. Clicking a card opens Opportunities. Its radius is 15px and its colours are its own, so the dashboard's
+// navy-box styles leave it alone.
+const BOX_CSS = "[data-lf-card]{transition:transform .15s ease,background .15s ease}[data-lf-card]:hover{transform:translateY(-2px);background:rgba(255,255,255,0.12)!important}@media (prefers-reduced-motion: reduce){[data-lf-card]{transition:none}[data-lf-card]:hover{transform:none}}";
+const ON_NAVY = "#9FB4C3";
+const scoreOf = (m) => (m.demand ? m.demand.garage * 3 + m.demand.searches + m.demand.quotes * 2 : 0);
+const initials = (s) => String(s || "").replace(/[^A-Za-z0-9一-鿿؀-ۿ ]/g, " ").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "•";
+const addParts = (m) => window.dispatchEvent(new CustomEvent("leap:add-parts", { detail: { brandId: m.brandId || (m.brand && m.brand.id), modelId: m.id } }));
 export function OpportunitiesBox({ onOpen, onPickBrands }) {
   const { lang } = useLang();
   const font = useBodyFont();
   const { data } = useGaps();
   if (!data) return null;
-  const shell = { ...font, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 13, padding: "12px 16px", boxShadow: "0 1px 2px rgba(11,49,70,0.06)" };
+  const shell = { ...font, position: "relative", overflow: "hidden", background: "linear-gradient(120deg, #07202F, #0B3146 55%, #1F5574)", color: "#fff", borderRadius: 15, padding: "18px 20px", boxShadow: "0 1px 3px rgba(11,49,70,0.12), 0 10px 24px rgba(11,49,70,0.18)" };
+  const glow = <span aria-hidden style={{ position: "absolute", insetInlineEnd: -60, top: -60, width: 240, height: 240, borderRadius: "50%", background: "radial-gradient(circle, rgba(249,179,23,0.22), rgba(249,179,23,0) 70%)", pointerEvents: "none" }} />;
+  const eyebrow = <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: C.signal }}>🔍 {say(lang, "Leap 正在寻找", "Leap is looking for", "Leap arıyor", "تبحث Leap عن")}</div>;
+  const btn = (gold) => ({ ...font, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, height: 32, padding: "0 13px", borderRadius: 9, border: `1px solid ${gold ? C.signalDark : "rgba(255,255,255,0.28)"}`, background: gold ? C.signal : "rgba(255,255,255,0.08)", color: gold ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" });
   if (!data.mainBrands.length) {
     return (
-      <div data-testid="opportunities-box" style={{ ...shell, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", border: `2px dashed ${C.lineStrong}` }}>
-        <div style={{ flex: "1 1 300px", fontSize: 13, color: MUTED }}><b style={{ color: INK }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b><br />{say(lang, "选择您供应配件的汽车品牌，我们会告诉您买家需要哪些车型。", "Pick the car brands you sell parts for, and we'll show you which models buyers want.", "Parça sattığınız araç markalarını seçin, alıcıların hangi modelleri aradığını gösterelim.", "اختر ماركات السيارات التي تبيع قطعها، وسنريك الموديلات التي يطلبها المشترون.")}</div>
-        <button type="button" onClick={onPickBrands} style={{ ...font, height: 34, padding: "0 14px", borderRadius: 9, border: "none", background: C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>{say(lang, "选择主营品牌", "Pick my main brands", "Ana markalarımı seç", "اختر ماركاتي الرئيسية")}</button>
+      <div data-testid="opportunities-box" style={{ ...shell, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+        {glow}
+        <div style={{ flex: "1 1 320px", position: "relative" }}>
+          {eyebrow}
+          <div style={{ fontSize: 19, fontWeight: 800, marginTop: 2 }}>{say(lang, "买家在找哪些车型的配件？", "Which cars do buyers need parts for?", "Alıcılar hangi araçlar için parça arıyor?", "ما السيارات التي يحتاج المشترون قطعها؟")}</div>
+          <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 3 }}>{say(lang, "选择您供应配件的汽车品牌，我们会告诉您买家需要哪些车型。", "Pick the car brands you sell parts for, and we'll show you which models buyers want.", "Parça sattığınız araç markalarını seçin, alıcıların hangi modelleri aradığını gösterelim.", "اختر ماركات السيارات التي تبيع قطعها، وسنريك الموديلات التي يطلبها المشترون.")}</div>
+        </div>
+        <button type="button" onClick={onPickBrands} style={{ ...btn(true), position: "relative" }}>{say(lang, "选择主营品牌", "Pick my main brands", "Ana markalarımı seç", "اختر ماركاتي الرئيسية")}</button>
       </div>
     );
   }
-  const top = data.brands.flatMap((b) => b.models.map((m) => ({ ...m, brandLabel: nameOf(lang, b) }))).slice(0, 3);
-  if (!top.length) return null;
+  const all = data.brands.flatMap((b) => b.models.map((m) => ({ ...m, brandLabel: nameOf(lang, b), brandPhoto: b.photoUrl || null, brandId: b.id })));
+  if (!all.length) return null;
+  const top = [...all].sort((a, b) => (b.hiring ? 1 : 0) - (a.hiring ? 1 : 0) || scoreOf(b) - scoreOf(a)).slice(0, 3);
+  const maxScore = Math.max(1, ...top.map(scoreOf));
+  const n = data.totals.models;
+  const stat = (v, label) => <span style={{ whiteSpace: "nowrap" }}><b style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, color: "#fff", marginInlineEnd: 3 }}>{v}</b>{label}</span>;
+  const fmtDay = (at) => new Date(at).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short" });
   return (
     <div data-testid="opportunities-box" style={shell}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <b style={{ fontSize: 14, color: INK }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b>
-        <button type="button" onClick={onOpen} style={{ ...font, marginInlineStart: "auto", border: "none", background: "none", color: C.torque, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{say(lang, `查看全部 ${data.totals.models} 个 →`, `See all ${data.totals.models} →`, `Tümünü gör (${data.totals.models}) →`, `عرض الكل (${data.totals.models}) ←`)}</button>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-        {top.map((m) => (
-          <div key={m.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
-            <KindPill lang={lang} m={m} small />
-            <span style={{ fontWeight: 700, color: INK }}>{m.brandLabel} {nameOf(lang, m)}</span>
-            {m.demand.garage > 0 && <span style={{ color: MUTED }}>· {say(lang, `${m.demand.garage} 位买家`, `${m.demand.garage} buyers`, `${m.demand.garage} alıcı`, `${m.demand.garage} مشترٍ`)}</span>}
+      <style>{BOX_CSS}</style>
+      {glow}
+      <div style={{ position: "relative", display: "flex", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 340px" }}>
+          {eyebrow}
+          <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25, marginTop: 2 }}>
+            <span style={{ fontFamily: "'JetBrains Mono', monospace", color: C.signal }}>{n}</span>{" "}
+            {say(lang, "个您品牌的车型需要配件", `car model${n === 1 ? "" : "s"} in your brands need${n === 1 ? "s" : ""} parts`, "markalarınızdaki araç modeli parça bekliyor", "موديل سيارة في ماركاتك يحتاج إلى قطع")}
           </div>
-        ))}
+          <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 3 }}>
+            {say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")} · {say(lang, "根据您的主营品牌：", "based on your Main brands: ", "Ana markalarınıza göre: ", "حسب ماركاتك الرئيسية: ")}{data.mainBrands.join(", ")}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" onClick={onPickBrands} style={btn(false)}>{say(lang, "更改品牌", "Change brands", "Markaları değiştir", "تغيير الماركات")}</button>
+          <button type="button" data-testid="opportunities-see-all" onClick={onOpen} style={btn(true)}>{say(lang, `查看全部 ${n} 个 →`, `See all ${n} →`, `Tümünü gör (${n}) →`, `عرض الكل (${n}) ←`)}</button>
+        </div>
+      </div>
+      <div style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginTop: 16 }}>
+        {top.map((m) => {
+          const hire = Boolean(m.hiring);
+          const won = m.bonusWon && m.bonusWon.active;
+          return (
+            <div key={m.id} data-lf-card="" data-testid="opportunities-card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
+              style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", borderRadius: 12, cursor: "pointer", minWidth: 0,
+                border: `1px solid ${hire ? "rgba(249,179,23,0.6)" : "rgba(255,255,255,0.12)"}`, background: hire ? "linear-gradient(160deg, rgba(249,179,23,0.16), rgba(255,255,255,0.05))" : "rgba(255,255,255,0.07)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ width: 34, height: 34, borderRadius: 9, background: "#fff", color: "#0B3146", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 800, flex: "none", overflow: "hidden" }}>
+                  {m.brandPhoto ? <img src={/^https?:/.test(m.brandPhoto) ? m.brandPhoto : `${API_BASE_URL}${m.brandPhoto}`} alt="" style={{ width: 28, height: 28, objectFit: "contain" }} /> : initials(m.brandLabel)}
+                </span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${m.brandLabel} ${nameOf(lang, m)}`}>{m.brandLabel} {nameOf(lang, m)}</div>
+                  {m.years && <div style={{ fontSize: 11.5, color: ON_NAVY }}>{m.years}</div>}
+                </div>
+                {hire
+                  ? <span style={{ display: "inline-flex", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: C.signal, color: C.onSignal, whiteSpace: "nowrap" }}>★ {say(lang, "招募中", "Hiring", "Aranıyor", "مطلوب")}</span>
+                  : <KindPill lang={lang} m={m} small />}
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: ON_NAVY }}>
+                {stat(m.demand.garage, say(lang, "位买家", "buyers", "alıcı", "مشترٍ"))}
+                {stat(m.demand.searches, say(lang, "次搜索", "searches", "arama", "بحث"))}
+                {stat(m.demand.quotes, say(lang, "次询价", "quotes", "teklif", "طلب سعر"))}
+              </div>
+              <div style={{ height: 5, borderRadius: 999, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+                <i style={{ display: "block", height: "100%", width: `${Math.max(6, Math.round((scoreOf(m) * 100) / maxScore))}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: "auto" }}>
+                {won ? <span style={{ fontSize: 11, fontWeight: 700, color: "#8FE0BE" }}>🏆 {say(lang, `您的奖励至 ${fmtDay(m.bonusWon.endsAt)}`, `Your bonus until ${fmtDay(m.bonusWon.endsAt)}`, `Bonusunuz ${fmtDay(m.bonusWon.endsAt)} tarihine kadar`, `مكافأتك حتى ${fmtDay(m.bonusWon.endsAt)}`)}</span>
+                  : hire && m.hiring.bonus ? <span style={{ fontSize: 11, fontWeight: 700, color: C.signal }}>⭐ {say(lang, `首位供应商奖励 · ${m.hiring.bonus.days} 天`, `First supplier bonus · ${m.hiring.bonus.days} days`, `İlk tedarikçi bonusu · ${m.hiring.bonus.days} gün`, `مكافأة أول مورّد · ${m.hiring.bonus.days} يومًا`)}</span> : null}
+                <button type="button" data-testid="opportunities-add" onClick={(e) => { e.stopPropagation(); addParts(m); }} style={{ ...btn(hire), height: 30, fontSize: 12, padding: "0 11px", marginInlineStart: "auto" }}>+ {say(lang, "添加配件", "Add parts", "Parça ekle", "أضف قطعًا")}</button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -4501,6 +4501,8 @@ function PortalShell() {
   const [addGo, setAddGo] = useState({ n: 0, brandId: null, modelId: null });
   const addPartsFor = ({ brandId, modelId }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId })); setOpenOrder(null); setPage("products"); };
   useEffect(() => { const on = (e) => { if (e.detail) goFromBanner(e.detail); }; window.addEventListener("leap:go", on); return () => window.removeEventListener("leap:go", on); });
+  // patch-looking-for-navy: the dashboard box's "+ Add parts" opens Products > Add with the car chosen
+  useEffect(() => { const on = (e) => { if (e.detail && e.detail.modelId) addPartsFor(e.detail); }; window.addEventListener("leap:add-parts", on); return () => window.removeEventListener("leap:add-parts", on); });
   useDevicePing();      // patch-supplier-devices: once per browser session, which kind of device this is
   const navLabel = (id) => (id === "opportunities" ? ({ zh: "商机", en: "Opportunities", tr: "Fırsatlar", ar: "الفرص" }[lang] || "Opportunities") : t.nav[String(id)]);
   const goFromSearch = async (hit) => {
