@@ -9,16 +9,24 @@ const langSentOn = (res: Response) => res.headers.get("x-middleware-request-x-le
 describe("proxy: the language is part of the address", () => {
   it("CRITICAL: /ar/... is served by the normal page (a rewrite, the address in the browser stays /ar/...) and the page is told it is Arabic", () => {
     const res = call("/ar/search?category=brake");
-    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/search?category=brake");
+    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/search?category=brake&__leap_lang=ar");      // patch-arabic-second-pass: + the marker
     expect(langSentOn(res)).toBe("ar");
-    expect(call("/ar").headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/");
-    expect(call("/ar/products/p1").headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/products/p1");
+    expect(call("/ar").headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/?__leap_lang=ar");
+    expect(call("/ar/products/p1").headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/products/p1?__leap_lang=ar");
   });
 
   it("CRITICAL (patch-arabic-proxy-http): behind nginx (https outside, plain http inside) the Arabic rewrite stays on http://localhost, so Next serves it itself", () => {
     const res = proxy(new NextRequest("https://localhost:3000/ar/search?q=disc"));
-    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/search?q=disc");
-    expect(proxy(new NextRequest("https://localhost:3000/ar")).headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/");
+    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/search?q=disc&__leap_lang=ar");
+    expect(proxy(new NextRequest("https://localhost:3000/ar")).headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/?__leap_lang=ar");
+  });
+
+  it("CRITICAL (patch-arabic-second-pass): the rewritten request coming through the proxy a second time stays Arabic, and is not rewritten again", () => {
+    const res = call("/search?q=disc&__leap_lang=ar");
+    expect(langSentOn(res)).toBe("ar");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(langSentOn(call("/?__leap_lang=ar"))).toBe("ar");
+    expect(langSentOn(call("/?__leap_lang=fr"))).toBe("en");
   });
 
   it("an address without a prefix is English and is not rewritten", () => {
