@@ -27,6 +27,10 @@ function useGaps() {
   return { data, error, setData, reload: load };
 }
 
+// patch-overview-box-text: the dashboard turns the usual dark text (C.ink) white and the grey (C.muted) pale for its navy boxes; this box is
+// white, so it uses its own navy and grey (the car names were invisible)
+const INK = "#0B3146";
+const MUTED = "#5B6470";
 export function OpportunitiesBox({ onOpen, onPickBrands }) {
   const { lang } = useLang();
   const font = useBodyFont();
@@ -36,7 +40,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
   if (!data.mainBrands.length) {
     return (
       <div data-testid="opportunities-box" style={{ ...shell, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", border: `2px dashed ${C.lineStrong}` }}>
-        <div style={{ flex: "1 1 300px", fontSize: 13, color: C.muted }}><b style={{ color: C.ink }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b><br />{say(lang, "选择您供应配件的汽车品牌，我们会告诉您买家需要哪些车型。", "Pick the car brands you sell parts for, and we'll show you which models buyers want.", "Parça sattığınız araç markalarını seçin, alıcıların hangi modelleri aradığını gösterelim.", "اختر ماركات السيارات التي تبيع قطعها، وسنريك الموديلات التي يطلبها المشترون.")}</div>
+        <div style={{ flex: "1 1 300px", fontSize: 13, color: MUTED }}><b style={{ color: INK }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b><br />{say(lang, "选择您供应配件的汽车品牌，我们会告诉您买家需要哪些车型。", "Pick the car brands you sell parts for, and we'll show you which models buyers want.", "Parça sattığınız araç markalarını seçin, alıcıların hangi modelleri aradığını gösterelim.", "اختر ماركات السيارات التي تبيع قطعها، وسنريك الموديلات التي يطلبها المشترون.")}</div>
         <button type="button" onClick={onPickBrands} style={{ ...font, height: 34, padding: "0 14px", borderRadius: 9, border: "none", background: C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>{say(lang, "选择主营品牌", "Pick my main brands", "Ana markalarımı seç", "اختر ماركاتي الرئيسية")}</button>
       </div>
     );
@@ -46,15 +50,15 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
   return (
     <div data-testid="opportunities-box" style={shell}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <b style={{ fontSize: 14, color: C.ink }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b>
+        <b style={{ fontSize: 14, color: INK }}>🔍 {say(lang, "Leap 正在寻找的车型", "Leap is looking for", "Leap'in aradığı modeller", "تبحث Leap عن")}</b>
         <button type="button" onClick={onOpen} style={{ ...font, marginInlineStart: "auto", border: "none", background: "none", color: C.torque, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{say(lang, `查看全部 ${data.totals.models} 个 →`, `See all ${data.totals.models} →`, `Tümünü gör (${data.totals.models}) →`, `عرض الكل (${data.totals.models}) ←`)}</button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
         {top.map((m) => (
           <div key={m.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
             <KindPill lang={lang} m={m} small />
-            <span style={{ fontWeight: 700, color: C.ink }}>{m.brandLabel} {nameOf(lang, m)}</span>
-            {m.demand.garage > 0 && <span style={{ color: C.muted }}>· {say(lang, `${m.demand.garage} 位买家`, `${m.demand.garage} buyers`, `${m.demand.garage} alıcı`, `${m.demand.garage} مشترٍ`)}</span>}
+            <span style={{ fontWeight: 700, color: INK }}>{m.brandLabel} {nameOf(lang, m)}</span>
+            {m.demand.garage > 0 && <span style={{ color: MUTED }}>· {say(lang, `${m.demand.garage} 位买家`, `${m.demand.garage} buyers`, `${m.demand.garage} alıcı`, `${m.demand.garage} مشترٍ`)}</span>}
           </div>
         ))}
       </div>
