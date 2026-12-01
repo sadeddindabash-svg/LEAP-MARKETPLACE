@@ -34,7 +34,9 @@ async function modelRows(brandIds = null, supplierId = null) {
      SELECT m.id, m.name, m.name_ar, m.name_zh, m.brand_id, m.sort_order, b.name AS brand_name, b.name_ar AS brand_name_ar, b.name_zh AS brand_name_zh, b.photo_url AS brand_photo, b.sort_order AS brand_sort,
        gen.y0, gen.y1, gen.open_end,
        COALESCE(NULLIF(m.photo_url, ''), (SELECT g3.photo_url FROM vehicle_generations g3 WHERE g3.model_id = m.id AND COALESCE(g3.photo_url, '') <> ''
-          ORDER BY g3.year_start DESC NULLS LAST, g3.sort_order DESC LIMIT 1)) AS model_photo,      -- patch-gap-car-photos: the model's photo, else its newest generation's
+          ORDER BY g3.year_start DESC NULLS LAST, g3.sort_order DESC LIMIT 1),
+        (SELECT v3.photo_url FROM vehicle_versions v3 JOIN vehicle_generations g4 ON g4.id = v3.generation_id WHERE g4.model_id = m.id AND COALESCE(v3.photo_url, '') <> ''
+          ORDER BY g4.year_start DESC NULLS LAST, g4.sort_order DESC, v3.sort_order, v3.created_at LIMIT 1)) AS model_photo,      -- patch-gap-version-photos: the model's photo, else its newest generation's, else a version's (newest year first)
        (SELECT COUNT(DISTINCT product_id) FROM mp WHERE mp.model_id = m.id)::int AS parts,
        (SELECT COUNT(DISTINCT supplier_id) FROM mp WHERE mp.model_id = m.id)::int AS suppliers,
        (SELECT COUNT(DISTINCT product_id) FROM mp WHERE mp.model_id = m.id AND mp.supplier_id = $2)::int AS mine,
