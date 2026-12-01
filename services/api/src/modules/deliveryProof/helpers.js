@@ -21,7 +21,8 @@ const { getHubAddressRow } = require('../addressEnglish/helpers');
  *                     expired        past its 60 days
  *                     not_shipped_yet  the hub has not shipped the parcel (so the link does nothing yet)
  *                     ready          shipped, awaiting delivery: the first upload marks it DELIVERED
- *                     delivered      already delivered (by the hub, the carrier or an earlier upload): uploads only ADD photos
+ *                     delivered      already delivered (by the hub, the carrier or an earlier upload): LOCKED, the page only says so
+ *                                    (patch-proof-locked: it used to accept more photos from anyone who scanned the label)
  *
  * Migration 120 adds, for a parcel that is awaiting delivery: it is confirmed with the BUYER'S 4-digit code (5 wrong codes lock it for 15
  * minutes), who received it and, when the phone allows, where. A courier who cannot deliver records why.
@@ -91,7 +92,7 @@ async function parcelDetails(link) {
 async function loadLink(token, client = db) {
   if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null;
   const { rows } = await client.query(
-    `SELECT l.shipment_id, l.expires_at, hs.status, hs.sub_order_id, so.order_id
+    `SELECT l.shipment_id, l.expires_at, hs.status, hs.sub_order_id, so.order_id, hs.delivered_at
      FROM delivery_proof_links l JOIN hub_shipments hs ON hs.id = l.shipment_id JOIN supplier_sub_orders so ON so.id = hs.sub_order_id
      WHERE l.token = $1`, [token]
   );
@@ -111,6 +112,8 @@ async function describeLink(token) {
   const state = stateOf(link);
   if (!link) return { state };
   const { rows } = await db.query('SELECT count(*) AS n FROM delivery_proofs WHERE shipment_id = $1', [link.shipment_id]);
+  // patch-proof-locked: a delivered parcel tells only that it was delivered (and when), nothing else
+  if (state === 'delivered') return { state, orderId: link.order_id, deliveredAt: link.delivered_at || null };
   const info = { state, orderId: link.order_id, photoCount: Number(rows[0].n), maxPhotos: MAX_PHOTOS };
   if (state === 'ready') info.parcel = await parcelDetails(link); // only while it is awaiting delivery
   return info;
@@ -189,6 +192,7 @@ async function submitProof({ token, files, driver = null, courierName, courierPh
   if (state === 'unknown') throw new ProofError('This link was not found.', 404);
   if (state === 'expired') throw new ProofError('This link has expired.', 410);
   if (state === 'not_shipped_yet') throw new ProofError('This parcel has not been shipped yet.', 409);
+  if (state === 'delivered') throw new ProofError('This parcel has already been delivered.', 409, 'already_delivered');      // patch-proof-locked
   if (!files || files.length === 0) throw new ProofError('Please add at least one photo.');
   const received = typeof receivedBy === 'string' && RECEIVED_BY.includes(receivedBy) ? receivedBy : null;
   if (state === 'ready') {

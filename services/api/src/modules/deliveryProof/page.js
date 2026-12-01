@@ -110,7 +110,7 @@ const T = {
   not_shipped_yet: ['This parcel has not been shipped yet.', 'لم يتم شحن هذا الطرد بعد.', 'bad'],
   expired: ['This link has expired.', 'انتهت صلاحية هذا الرابط.', 'bad'],
   unknown: ['Link not found.', 'الرابط غير موجود.', 'bad'],
-  delivered: ['This parcel is already delivered. You can add more photos.', 'تم تسليم هذا الطرد بالفعل. يمكنك إضافة المزيد من الصور.', 'ok'],
+  delivered: ['This parcel has already been delivered.', 'تم تسليم هذا الطرد بالفعل.', 'ok'],
   ready: ['Order {order}', 'الطلب {order}', 'info'],
 };
 let info = null, receivedBy = null, reason = null, where = null;
@@ -128,7 +128,16 @@ async function load() {
   } catch (e) { say('Could not load. Check the connection and try again.', 'تعذّر التحميل. تحقق من الاتصال وحاول مرة أخرى.', 'bad'); return; }
   if (['unknown', 'expired', 'not_shipped_yet'].includes(info.state)) { sayKey(info.state); only(null); return; }
   fillCourier();
-  if (info.state === 'delivered') { sayKey('delivered'); $('receivedBox').hidden = true; only('deliver'); return; }
+  // patch-proof-locked: delivered = locked: only "Delivered", the order number and when; no form, no photos
+  if (info.state === 'delivered') {
+    $('status').hidden = true;
+    const when = info.deliveredAt ? new Date(info.deliveredAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    $('doneText').innerHTML = '<b style="font-size:18px">Delivered · تم التسليم</b><div class="muted" style="margin-top:6px">Order ' + esc(info.orderId) + (when ? ' · ' + esc(when) : '') + '</div>'
+      + '<div class="muted" style="margin-top:8px">This parcel has already been delivered. Nothing more is needed.</div>'
+      + '<div class="muted" dir="rtl" style="margin-top:4px">تم تسليم هذا الطرد. لا حاجة لأي إجراء.</div>';
+    only('done');
+    return;
+  }
   sayKey('ready');
   const p = info.parcel || {};
   $('parcelInfo').innerHTML = '<b>' + esc(p.recipientName || '—') + '</b>'
