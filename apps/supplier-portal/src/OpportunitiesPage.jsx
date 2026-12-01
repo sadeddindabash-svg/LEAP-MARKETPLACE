@@ -46,9 +46,9 @@ export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96 }) {
     : <span style={{ fontSize: fs, fontWeight: 800, color: "#0B3146" }}>{initials(brandLabel)}</span>);
   if (!photo || bad) return <span data-testid="car-photo-none" style={{ width: size, height: h, borderRadius: 10, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>{logo(Math.round(h * 0.62), 18)}</span>;
   return (
-    <span data-testid="car-photo" style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "grid", placeItems: "center", flex: "none" }}>
-      <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} style={{ width: "92%", height: "88%", objectFit: "contain", borderRadius: 8 }} />
-      <span style={{ position: "absolute", insetInlineStart: -6, bottom: -6, width: 26, height: 26, borderRadius: 7, background: "#fff", border: "2px solid #0B3146", display: "grid", placeItems: "center", overflow: "hidden" }}>{logo(18, 9.5)}</span>
+    <span data-testid="car-photo" style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "block", flex: "none", overflow: "hidden" }}>
+      {/* patch-car-photo-fill: the photo fills the box; no brand logo on a car that has a photo */}
+      <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }} />
     </span>
   );
 }
