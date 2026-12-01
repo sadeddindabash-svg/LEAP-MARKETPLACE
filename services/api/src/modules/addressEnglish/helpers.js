@@ -84,6 +84,8 @@ async function getHubAddressRow(orderId, client = db) {
     state: row.state_en || row.state,
     national_address: row.national_address,
     english_source: row.english_source, // lets the hub see whether the English text was produced automatically
+    // patch-labels-redesign: the address as the buyer typed it (the delivery label shows it beside the English when it is in Arabic)
+    original: { recipient_name: row.recipient_name, street_address: row.street_address, city: row.city, state: row.state },
   };
 }
 

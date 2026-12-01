@@ -5,9 +5,8 @@ import { useLang } from "./langContext";
 import { useSupplier } from "./supplierContext";
 
 import { tx, tt, withLangs, localeOf } from "./i18n";
-// The supplier -> hub label (confirmed with the person via mockup): a 4×4 in (100×100 mm) SQUARE, smaller than the buyer's 4×6 in delivery
-// label so the hub's label covers it completely, with a striped border and "HUB USE ONLY · NOT A DELIVERY LABEL" in English, Chinese and
-// Arabic, so a delivery driver never takes it for the delivery label. No buyer details on it.
+// The supplier -> hub label: a 4×4 in (100×100 mm) SQUARE, smaller than the buyer's 4×6 in delivery label so the hub's label covers it
+// completely, with a black "HUB USE ONLY" spine (patch-labels-redesign), so a delivery driver never takes it for the delivery label. No buyer details on it.
 // The QR opens API_BASE_URL/h/<hub shipment>: the hub's scanner reads the number at the end and opens the parcel; any other phone gets a page
 // saying "this is not the delivery label" (services/api/src/modules/hubCode/page.js).
 export const hubCodeUrl = (hubShipmentId) => `${String(API_BASE_URL).replace(/\/$/, "")}/h/${hubShipmentId}`;
@@ -17,46 +16,39 @@ const TEXT = withLangs({
   en: { hint: "Print this label (10×10 cm) and stick it on the parcel. The hub scans it on arrival, then covers it with the delivery label.", print: "Print label" },
 });
 
-// a striped (warning-tape) frame, drawn as SVG so it prints even when the browser does not print backgrounds
-function Stripes() {
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0 }} aria-hidden="true">
-      <defs><pattern id="hub-stripes" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.5" height="5" fill="#000" /></pattern></defs>
-      <rect width="100" height="100" fill="#fff" /><rect width="100" height="100" fill="url(#hub-stripes)" />
-    </svg>
-  );
-}
-
+// patch-labels-redesign: design B "black spine" (chosen by the person from the mockups). A thick black spine down the left side reads
+// HUB USE ONLY (seen from across the room, so no driver takes it for the delivery label); the QR as big as the label allows; the order
+// number in a black bar; the hub, the supplier and the tracking number small; "cover with the delivery label" at the foot, in English,
+// Chinese and Arabic. Drawn with real elements (not backgrounds), so it prints even when the browser does not print backgrounds.
 function Label({ order, supplierName, px }) {
   const s = px / 384;      // the label is drawn at 384 px (4 in at 96 dpi) and scaled
   const f = (n) => `${n * s}px`;
   const zh = { fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" };
   const ar = { fontFamily: "'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif", direction: "rtl", unicodeBidi: "isolate" };
-  const k = { fontSize: f(8.5), color: "#555", letterSpacing: "0.06em", fontWeight: 700 };
+  const black = { background: "#000", color: "#fff", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" };
+  const spine = 58;
   return (
-    <div className="hub-label" style={{ position: "relative", width: px, height: px, background: "#fff", color: "#000", fontFamily: "Inter, Arial, sans-serif", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact", boxSizing: "border-box" }}>
-      <Stripes />
-      <div style={{ position: "absolute", inset: f(13), background: "#fff", display: "flex", flexDirection: "column" }}>
-        <div style={{ background: "#000", color: "#fff", textAlign: "center", padding: `${f(5)} ${f(6)}`, fontWeight: 900, fontSize: f(10.5), lineHeight: 1.35, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
-          HUB USE ONLY · NOT A DELIVERY LABEL<br /><span style={zh}>仅限质检中心 · 非派送标签</span> · <span style={ar}>ليس ملصق توصيل</span>
+    <div className="hub-label" style={{ position: "relative", width: px, height: px, background: "#fff", color: "#000", fontFamily: "Inter, Arial, sans-serif", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact", boxSizing: "border-box", display: "flex", overflow: "hidden", border: `${f(1)} solid #000` }}>
+      <div style={{ ...black, width: f(spine), flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", whiteSpace: "nowrap", fontWeight: 900, fontSize: f(19), letterSpacing: "0.14em" }}>HUB USE ONLY</div>
+      </div>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: `${f(11)} ${f(12)} ${f(9)}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: f(7) }}>
+          <span style={{ ...black, width: f(26), height: f(26), borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: f(7), flexShrink: 0 }}>LEAP</span>
+          <span style={{ fontWeight: 800, fontSize: f(9.5), letterSpacing: "0.06em" }}>LEAP INSPECTION · <span style={zh}>仅限质检中心</span></span>
         </div>
-        <div style={{ padding: `${f(8)} ${f(10)} ${f(4)}` }}>
-          <div style={k}>SHIP TO · <span style={zh}>收件</span></div>
-          <div style={{ fontSize: f(12.5), fontWeight: 800, lineHeight: 1.25 }}>{order.hubName || "Leap inspection hub"}</div>
-          {order.hubAddress && <div style={{ ...zh, fontSize: f(10.5), fontWeight: 700, lineHeight: 1.35, whiteSpace: "pre-line" }}>{order.hubAddress}</div>}
-          <div style={{ ...k, marginTop: f(4) }}>FROM · <span style={zh}>发件</span> <b style={{ ...zh, color: "#000", fontSize: f(10) }}>{supplierName}</b></div>
+        <div style={{ display: "flex", justifyContent: "center", margin: `${f(10)} 0 ${f(6)}` }}>
+          <QRCodeSVG value={hubCodeUrl(order.hubShipmentId)} size={Math.round(170 * s)} level="M" marginSize={0} />
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: "flex", gap: f(10), alignItems: "center", padding: `0 ${f(10)}` }}>
-          <QRCodeSVG value={hubCodeUrl(order.hubShipmentId)} size={Math.round(148 * s)} level="M" marginSize={0} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 900, fontSize: f(13), lineHeight: 1.15 }}>SCAN AT<br />THE HUB</div>
-            <div style={{ ...zh, fontWeight: 800, fontSize: f(13) }}>质检中心扫码收货</div>
-            <div style={{ fontWeight: 800, fontSize: f(15), marginTop: f(8), wordBreak: "break-all" }}>{order.orderId}</div>
-            {order.trackingNumber && <div style={{ fontSize: f(9.5), fontWeight: 700 }}><span style={zh}>运单号</span> {order.trackingNumber}</div>}
-          </div>
+        <div style={{ textAlign: "center", fontWeight: 900, fontSize: f(14) }}>SCAN ON ARRIVAL · <span style={zh}>到货扫码</span></div>
+        <div style={{ ...black, textAlign: "center", fontWeight: 800, fontSize: f(19), padding: `${f(3)} ${f(6)}`, margin: `${f(7)} 0`, borderRadius: f(5), wordBreak: "break-all", fontFamily: "'JetBrains Mono', Consolas, monospace" }}>{order.orderId}</div>
+        <div style={{ fontSize: f(9), lineHeight: 1.4 }}>
+          <b>To</b> {order.hubName || "Leap inspection hub"}{order.hubAddress ? <span style={{ ...zh }}> · {String(order.hubAddress).replace(/\n+/g, " · ")}</span> : null}
+          {supplierName ? <><br /><b>From</b> <span style={zh}>{supplierName}</span></> : null}
+          {order.trackingNumber ? <><br /><b style={zh}>运单号</b> <span style={{ fontFamily: "'JetBrains Mono', Consolas, monospace", fontWeight: 700 }}>{order.trackingNumber}</span></> : null}
         </div>
-        <div style={{ borderTop: `${f(2)} solid #000`, padding: `${f(5)} ${f(8)}`, textAlign: "center", fontSize: f(9), fontWeight: 800, lineHeight: 1.35 }}>
-          COVER WITH THE DELIVERY LABEL BEFORE SHIPPING<br /><span style={zh}>发货前请用派送标签完全覆盖此标签</span>
+        <div style={{ marginTop: "auto", borderTop: `${f(1.5)} solid #000`, paddingTop: f(4), fontSize: f(8.5), fontWeight: 800, lineHeight: 1.35 }}>
+          Not a delivery label: cover it with the delivery label · <span style={zh}>发货前用派送标签覆盖</span> · <span style={ar}>ليس ملصق توصيل</span>
         </div>
       </div>
     </div>

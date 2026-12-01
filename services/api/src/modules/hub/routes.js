@@ -710,7 +710,7 @@ router.get('/me/shipments/:id/address-label', requireAuth, requireRole('hub_staf
     drawAddressLabel(doc, {
       orderId: rows[0].order_id, parcel: [shipmentIndex, totalShipments], name: addr.recipient_name, phone: addr.phone,
       addressLines: [addr.street_address, [addr.city, addr.state, addr.postal_code].filter(Boolean).join(', '), addr.country].filter(Boolean),
-      addressCode: addr.country === 'Saudi Arabia' ? addr.national_address : null, qr,
+      addressCode: addr.country === 'Saudi Arabia' ? addr.national_address : null, qr, arabic: require('../hub/addressLabelPdf').arabicSideOf(addr),      // patch-labels-redesign: the Arabic side
       logoPath: fs.existsSync(labelLogoPath) ? labelLogoPath : null, fonts: { arabicRegular: regularFontPath, arabicBold: boldFontPath },
     }, require('bidi-js')());
     doc.end();
