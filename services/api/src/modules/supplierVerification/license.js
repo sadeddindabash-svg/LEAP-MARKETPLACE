@@ -99,7 +99,9 @@ async function runLicenseCheck() {
     `SELECT s.id, s.name, s.country, s.frozen_at, s.verification_status, v.license_expires_on, v.license_frozen_for
      FROM suppliers s JOIN supplier_verification v ON v.supplier_id = s.id
      WHERE s.verification_status = 'verified' AND NOT v.license_no_expiry AND v.license_expires_on IS NOT NULL
-       AND v.license_expires_on <= $1::date`, [addDays(today(), SOON_DAYS)]);
+       AND v.license_expires_on <= $1::date
+       -- patch-supplier-lock: a new license date waiting for Leap's approval pauses the reminders and the freeze
+       AND NOT EXISTS (SELECT 1 FROM supplier_change_requests r WHERE r.supplier_id = s.id AND r.kind = 'verification' AND r.status = 'pending' AND r.changed && ARRAY['licenseExpiresOn', 'licenseNoExpiry'])`, [addDays(today(), SOON_DAYS)]);
   let sent = 0, frozen = 0;
   for (const s of rows) {
     const expiresOn = isoDay(s.license_expires_on);

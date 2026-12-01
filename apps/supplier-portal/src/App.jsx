@@ -4021,6 +4021,8 @@ function FinancePage({ focusPayout = false } = {}) {
       });
       setPayoutMethod(result);
       setIsEditing(false);
+      // patch-supplier-lock: a change waits for Leap: the account in use stays (the form goes back to it)
+      if (result) { setBankName(result.bankName); setAccountNumber(result.accountNumber); setAccountHolderName(result.accountHolderName); }
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
       setErrorMessage(err.message);
@@ -4028,6 +4030,21 @@ function FinancePage({ focusPayout = false } = {}) {
       setIsSaving(false);
     }
   };
+
+  // patch-supplier-lock (migration 174): a change of payout account waits for Leap; payouts go to the account in use until then
+  const bsay = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));
+  const [cancellingBank, setCancellingBank] = useState(false);
+  const cancelBankChange = async () => {
+    setCancellingBank(true); setErrorMessage(null);
+    try {
+      const r = await fetch(`${API_BASE_URL}/supplier-changes/me/bank`, { method: "DELETE", headers: { Authorization: `Bearer ${getStoredToken()}` } });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 401) return onSessionExpired();
+      if (!r.ok) throw new Error(body.error || `Error ${r.status}`);
+      setPayoutMethod(body);
+    } catch (err) { setErrorMessage(err.message); } finally { setCancellingBank(false); }
+  };
+  const bankDay = (at) => (at ? new Date(at).toLocaleDateString(uiLocale(), { day: "numeric", month: "short", year: "numeric" }) : "");
 
   // Amounts are RMB (¥): the supplier's own price x quantity (Leap's fees are inside the buyer's price, so nothing is taken from it).
   const cny = (n) => `${moneySymbol()}${Number(n).toLocaleString(uiLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;      // patch-supplier-currency: the supplier's currency
@@ -4049,12 +4066,29 @@ function FinancePage({ focusPayout = false } = {}) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.navy }}><CreditCard size={17} color={C.navySoft} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
           <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{tx(lang, "户名：", "Account holder: ")}{payoutMethod.accountHolderName}</div>
+          {payoutMethod.pending && (      /* patch-supplier-lock */
+            <div data-testid="bank-pending" style={{ marginTop: 10, padding: "9px 11px", borderRadius: 9, background: C.amberBg, color: C.amberInk, fontSize: 12, lineHeight: 1.55 }}>
+              <b>⏳ {bsay("等待 Leap 审核的新账户", "New account waiting for Leap's approval", "Leap onayı bekleyen yeni hesap", "حساب جديد بانتظار موافقة Leap")}</b>
+              <div>{payoutMethod.pending.bankName} — •••• {payoutMethod.pending.accountLast4} · {payoutMethod.pending.accountHolderName} · {bankDay(payoutMethod.pending.requestedAt)}</div>
+              <div>{bsay("审核通过前，结算款仍打入上面的账户。", "Payouts keep going to the account above until it is approved.", "Onaylanana kadar ödemeler yukarıdaki hesaba gönderilir.", "تستمر المدفوعات إلى الحساب أعلاه حتى تتم الموافقة.")}</div>
+              <button type="button" onClick={cancelBankChange} disabled={cancellingBank} style={{ marginTop: 6, padding: "4px 10px", borderRadius: 7, border: `1px solid ${C.amberInk}`, background: "#fff", color: C.amberInk, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}>
+                {cancellingBank ? "…" : bsay("撤回申请", "Cancel the request", "Talebi iptal et", "إلغاء الطلب")}
+              </button>
+            </div>
+          )}
+          {!payoutMethod.pending && payoutMethod.lastDecision && payoutMethod.lastDecision.status === "rejected" && (
+            <div data-testid="bank-rejected" style={{ marginTop: 10, padding: "9px 11px", borderRadius: 9, background: C.redBg, color: C.redInk, fontSize: 12, lineHeight: 1.55 }}>
+              <b>✕ {bsay("新账户未通过审核", "The new account was not accepted", "Yeni hesap kabul edilmedi", "لم يتم قبول الحساب الجديد")}</b> ({payoutMethod.lastDecision.bankName} •••• {payoutMethod.lastDecision.accountLast4})
+              {payoutMethod.lastDecision.reason && <div>{bsay("原因：", "Reason: ", "Neden: ", "السبب: ")}{payoutMethod.lastDecision.reason}</div>}
+            </div>
+          )}
         </div>
       )}
       {payoutMethod !== undefined && isEditing && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: "100%" }}>
           <div style={{ fontSize: 11.5, color: C.muted }}>
             {tx(lang, "请输入用于接收付款的银行账户信息。", "Enter the bank account details payouts should be sent to.")}
+            {payoutMethod && <span style={{ display: "block", marginTop: 4, color: C.amberInk, fontWeight: 700 }}>🔒 {bsay("更改账户需要 Leap 审核；在此之前结算款仍打入当前账户，我们也会发邮件通知您。", "A new account is checked by Leap first: until then payouts go to the current account, and we email you about it.", "Yeni hesap önce Leap tarafından kontrol edilir: o zamana kadar ödemeler mevcut hesaba gider ve size e-posta göndeririz.", "يُراجع الحساب الجديد من Leap أولاً: حتى ذلك الحين تُحوَّل المدفوعات إلى الحساب الحالي، وسنرسل لك بريداً بذلك.")}</span>}      {/* patch-supplier-lock */}
           </div>
           <input placeholder={tx(lang, "银行名称", "Bank name")} value={bankName} onChange={(e) => setBankName(e.target.value)}
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
@@ -4599,9 +4633,13 @@ function PortalShell() {
                 if (!["soon", "expired", "frozen", "no_date"].includes(L.status)) return null;
                 const say = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));
                 const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(localeOf(lang), { day: "numeric", month: "long", year: "numeric" });
-                const red = L.status === "expired" || L.status === "frozen";
+                const red = !L.review && (L.status === "expired" || L.status === "frozen");      // patch-supplier-lock: review = the new license waits for Leap
                 const lastDays = L.status === "expired" && !L.overdue && L.daysLeft <= -7;
-                const [head, body] = L.status === "no_date"
+                const [head, body] = L.review
+                  ? [say("新的营业执照已提交：Leap 正在审核", "New license sent: Leap is checking it", "Yeni ruhsat gönderildi: Leap kontrol ediyor", "تم إرسال الرخصة الجديدة: Leap تراجعها"),
+                     L.status === "frozen" ? say("审核通过后，您的店铺将自动解冻。", "Once it is approved, your store is unfrozen automatically.", "Onaylandığında mağazanız otomatik olarak açılır.", "بعد الموافقة عليها يُلغى تجميد متجرك تلقائياً.")
+                       : say("在审核期间，店铺不会因执照到期而被冻结。", "While Leap checks it, your store is not frozen for the expired license.", "Leap kontrol ederken mağazanız süresi dolan ruhsat yüzünden dondurulmaz.", "خلال مراجعة Leap لا يُجمَّد متجرك بسبب الرخصة المنتهية.")]
+                  : L.status === "no_date"
                   ? [say("请填写营业执照的到期日期", "Add your business license's expiry date", "İşletme ruhsatınızın son geçerlilik tarihini ekleyin", "أضف تاريخ انتهاء رخصتك التجارية"),
                      say("我们会在到期前 7 天提醒您。如果营业执照长期有效，请勾选“长期有效”。", "We remind you 7 days before it expires. If your license has no expiry date, tick \"My license has no expiry date\".", "Süresi dolmadan 7 gün önce size hatırlatırız. Ruhsatınızın son tarihi yoksa \"Ruhsatımın son geçerlilik tarihi yok\" kutusunu işaretleyin.", "سنذكّرك قبل انتهائها بـ 7 أيام. إذا كانت رخصتك بلا تاريخ انتهاء فاختر \"رخصتي بلا تاريخ انتهاء\".")]
                   : L.status === "soon"
@@ -4622,7 +4660,7 @@ function PortalShell() {
                     <AlertTriangle size={18} style={{ flexShrink: 0 }} />
                     <div style={{ flex: "1 1 320px", minWidth: 0 }}><b>{head}</b><div>{body}</div></div>
                     <button type="button" onClick={() => goFromBanner("settings:verification")} style={{ height: 34, padding: "0 14px", borderRadius: 9, border: "none", background: red ? C.red : C.navy, color: "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>
-                      {L.status === "no_date" ? say("填写到期日期", "Add the date", "Tarihi ekle", "أضف التاريخ") : say("上传新的营业执照", "Upload the new license", "Yeni ruhsatı yükle", "ارفع الرخصة الجديدة")}
+                      {L.review ? say("查看", "View", "Görüntüle", "عرض") : L.status === "no_date" ? say("填写到期日期", "Add the date", "Tarihi ekle", "أضف التاريخ") : say("上传新的营业执照", "Upload the new license", "Yeni ruhsatı yükle", "ارفع الرخصة الجديدة")}
                     </button>
                   </div>
                 );

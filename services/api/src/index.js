@@ -202,6 +202,7 @@ app.use('/supplier-signup', require('./modules/supplierSignup/routes').router); 
 app.use('/supplier/me/orders', orderResponse.supplierRouter);      // accept / refuse a new order
 app.use('/supplier-responses', orderResponse.adminRouter);              // the admin's list of refused / unanswered orders
 app.use('/order-cancellations', require('./modules/order/cancellation').adminRouter);      // Orders > Cancelled: every cancelled part and its refund
+app.use('/supplier-changes', require('./modules/supplierChanges/routes'));      // patch-supplier-lock (migration 174): documents and payout account changes wait for an admin; the 3-sheet export
 app.use('/supplier', supplierRoutes);
 app.use('/support', supportRoutes);
 app.use('/bug-reports', require('./modules/bugReports/routes'));

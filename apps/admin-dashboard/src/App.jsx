@@ -2805,6 +2805,8 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [supAction, setSupAction] = useState(null);
   const [showCountries, setShowCountries] = useState(false);      // patch-supplier-countries
   const [decision, setDecision] = useState(null);      // patch-supplier-signup: { id, status: 'more_info' | 'rejected', text } while the message is written
+  const [exportingSuppliers, setExportingSuppliers] = useState(false);      // patch-supplier-lock: the 3-sheet export
+  const [exportError, setExportError] = useState(null);
 
   const load = () => {
     setLoadState("loading");
@@ -2919,27 +2921,29 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
           </div>
           {/* Real export (new) -- same reusable exportToExcel() util already
               used for Orders/Payouts/Audit Log, just never added here. */}
+          {/* patch-supplier-lock: the server's 3-sheet file (Suppliers, Documents with every version, Bank changes with the last 4 digits only); written to the audit log */}
           <button
-            disabled={suppliers.length === 0}
-            onClick={() => exportToExcel({
-              filename: `suppliers-${new Date().toISOString().slice(0, 10)}`,
-              sheetName: "Suppliers",
-              columns: [
-                { header: "Supplier", key: "name", width: 30 },
-                { header: "Contact email", key: "contactEmail", width: 30 },
-                { header: "Listings", key: "listingCount", width: 12 },
-                { header: "Status", key: "verificationStatus", width: 16 },
-                { header: "Joined", key: "createdAt", width: 16 },
-              ],
-              rows: suppliers.map((s) => ({
-                name: s.name, contactEmail: s.contactEmail || "—", listingCount: s.listingCount,
-                verificationStatus: s.verificationStatus, createdAt: new Date(s.createdAt).toLocaleDateString(),
-              })),
-            })}
-            style={{ ...toolbarButtonStyle(suppliers.length === 0), height: 34, marginLeft: "auto", background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)" }}
+            disabled={suppliers.length === 0 || exportingSuppliers}
+            data-testid="suppliers-export"
+            title="Every supplier's data: Suppliers, Documents (every version), Bank changes (last 4 digits only)"
+            onClick={async () => {
+              setExportingSuppliers(true); setExportError(null);
+              try {
+                const r = await fetch(`${API_BASE_URL}/supplier-changes/export.xlsx`, { headers: { Authorization: `Bearer ${getStoredToken()}` } });
+                if (r.status === 401) return onSessionExpired();
+                if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || `Export failed (${r.status})`); }
+                const blob = await r.blob();
+                const name = ((r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || `Leap_Suppliers_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+              } catch (err) { setExportError(err.message); } finally { setExportingSuppliers(false); }
+            }}
+            style={{ ...toolbarButtonStyle(suppliers.length === 0 || exportingSuppliers), height: 34, marginLeft: "auto", background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)" }}
           >
-            <Download size={13} /> Export
+            <Download size={13} /> {exportingSuppliers ? "Exporting…" : "Export"}
           </button>
+          {exportError && <span role="alert" style={{ ...body, fontSize: 12, fontWeight: 700, color: "#FFB4AC" }}>{exportError}</span>}
         </div>
       </div>
       <div style={{ padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: 18 }}>

@@ -22,6 +22,55 @@ export function TrustBadge({ trust, small = false }) {
   );
 }
 
+// ---- patch-supplier-lock (migration 174): the supplier's change requests (documents and payout account): waiting ones to approve or reject,
+// and the history (nothing is ever replaced without an approval, and every old version is kept).
+async function changesApi(method, path, body) {
+  const r = await fetch(`${API_BASE_URL}/supplier-changes${path}`, { method, headers: { Authorization: `Bearer ${getStoredToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) throw new SessionExpiredError("Session expired");
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+  return data;
+}
+const CHANGE_LABEL = { premisesType: "Premises type", licensePhotoUrl: "License photo", creditCode: "Credit / registration code", legalRepName: "Legal representative", addressText: "Address", location: "Map position", licenseExpiresOn: "License valid until", licenseNoExpiry: "License valid until", photos: "Premises photos" };
+const STATUS_TONE = { pending: ["#8A5A00", "#FFF1D6", "Waiting"], approved: ["#0F6B47", "#DDF5EA", "Approved"], rejected: ["#B42318", "#FDE4E1", "Rejected"], cancelled: ["#475467", "#EEF0F3", "Cancelled"] };
+const statusPill = (st) => { const [fg, bg, text] = STATUS_TONE[st] || STATUS_TONE.cancelled; return <span style={{ ...body, fontSize: 11, fontWeight: 800, color: fg, background: bg, borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap" }}>{text}</span>; };
+const fmtDay = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const until = (x) => (!x ? "—" : x.licenseNoExpiry ? "No expiry date" : fmtDay(x.licenseExpiresOn));
+const accountLine = (a) => (a ? `${a.bankName} — ${a.accountNumber ? a.accountNumber : `•••• ${a.accountLast4}`} · ${a.accountHolderName}` : "—");
+
+function DecideButtons({ id, onDone, onSessionExpired, approveLabel = "Approve" }) {
+  const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState(null);
+  const go = async (approve) => {
+    setBusy(true); setErr(null);
+    try { await changesApi("POST", `/${id}/${approve ? "approve" : "reject"}`, approve ? {} : { reason }); onDone(); }
+    catch (e) { if (e instanceof SessionExpiredError) return onSessionExpired(); setErr(e.message); } finally { setBusy(false); }
+  };
+  const btn = (bg, fg, border) => ({ ...body, height: 32, padding: "0 14px", borderRadius: 9, border: `1px solid ${border}`, background: bg, color: fg, fontSize: 12.5, fontWeight: 800, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 });
+  return (
+    <div style={{ marginTop: 10 }}>
+      {!rejecting ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" data-testid="change-approve" disabled={busy} onClick={() => go(true)} style={btn(C.gauge, "#fff", C.gauge)}><Check size={13} style={{ verticalAlign: -2 }} /> {approveLabel}</button>
+          <button type="button" data-testid="change-reject" disabled={busy} onClick={() => setRejecting(true)} style={btn("#fff", C.redInk, "#F2C4BF")}>Reject…</button>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="Why it is not accepted (the supplier reads this)" aria-label="Reason"
+            style={{ ...body, width: "100%", boxSizing: "border-box", border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "8px 10px", fontSize: 12.5 }} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" disabled={busy || !reason.trim()} onClick={() => go(false)} style={btn(reason.trim() ? C.red : "#D1D5DB", "#fff", reason.trim() ? C.red : "#D1D5DB")}>Reject the change</button>
+            <button type="button" disabled={busy} onClick={() => { setRejecting(false); setReason(""); }} style={btn("#fff", C.ink, C.lineStrong)}>Back</button>
+          </div>
+        </div>
+      )}
+      {err && <div role="alert" style={{ ...body, fontSize: 12, color: C.redInk, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
+
 export default function SupplierVerificationCard({ supplierId, onSessionExpired }) {
   const [v, setV] = useState(null);
   const [error, setError] = useState(null);
@@ -32,6 +81,12 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
   const fail = (err) => { if (err instanceof SessionExpiredError) { onSessionExpired(); return; } setError(err.message); };
   const take = (d) => { setV(d); setNotes(d.adminNotes || ""); };
   useEffect(() => { fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // patch-supplier-lock: the change requests (documents + payout account)
+  const [changes, setChanges] = useState(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const loadChanges = () => changesApi("GET", `/supplier/${encodeURIComponent(supplierId)}`).then(setChanges).catch(fail);
+  useEffect(() => { loadChanges(); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const afterDecision = () => { loadChanges(); fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); };
 
   const toggle = async (item) => {
     setBusyItem(item); setError(null);
@@ -94,6 +149,43 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
         <div style={{ height: "100%", width: `${(v.trust.checked / v.trust.total) * 100}%`, background: v.trust.level === "verified" ? C.gauge : C.signal, transition: "width 0.2s" }} />
       </div>
       {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, padding: "9px 16px" }}>{error}</div>}
+      {/* patch-supplier-lock: a documents change waiting for Leap */}
+      {changes && changes.verification.filter((r) => r.status === "pending").map((r) => {
+        const prev = r.previous || {}; const req = r.requested || {};
+        const shown = [...new Set(r.changed.map((k) => (k === "licenseNoExpiry" ? "licenseExpiresOn" : k)))];
+        const cell = (k, x) => k === "licensePhotoUrl" ? (x.licensePhotoUrl ? thumb(x.licensePhotoUrl, 120, 84) : "—")
+          : k === "premisesType" ? (PREMISES[x.premisesType] || "—") : k === "location" ? (x.latitude !== null && x.latitude !== undefined ? <span style={mono}>{Number(x.latitude).toFixed(6)}, {Number(x.longitude).toFixed(6)}</span> : "—")
+          : k === "licenseExpiresOn" ? until(x) : k === "photos" ? null : (x[k] || "—");
+        const newPhotos = ["outside", "inside"].flatMap((kind) => ((req.photos || {})[kind] || []).filter((u) => !((prev.photos || {})[kind] || []).includes(u)).map((u) => [kind, u]));
+        return (
+          <div key={r.id} data-testid="change-pending" style={{ margin: "12px 16px 4px", border: "1.5px solid #F0D9A8", background: "#FFFBF0", borderRadius: 12, padding: "12px 14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.amberInk }}>⏳ The supplier asked to change its documents</span>
+              <span style={{ ...body, fontSize: 12, color: C.muted }}>sent {when(r.updatedAt || r.createdAt)} · the approved version stays in force until you decide</span>
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+              <thead><tr>{["", "Approved now", "Asked for"].map((h) => <th key={h} style={{ ...body, textAlign: "left", fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, padding: "4px 8px" }}>{h}</th>)}</tr></thead>
+              <tbody>
+                {shown.filter((k) => k !== "photos").map((k) => (
+                  <tr key={k} style={{ borderTop: `1px solid ${C.line}` }}>
+                    <td style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, padding: "6px 8px", width: 170 }}>{CHANGE_LABEL[k]}</td>
+                    <td style={{ ...body, fontSize: 13, color: C.muted, padding: "6px 8px", textDecoration: k === "licensePhotoUrl" ? "none" : "line-through" }}>{cell(k, prev)}</td>
+                    <td style={{ ...body, fontSize: 13, color: C.ink, fontWeight: 700, padding: "6px 8px" }}>{cell(k, req)}</td>
+                  </tr>
+                ))}
+                {newPhotos.length > 0 && (
+                  <tr style={{ borderTop: `1px solid ${C.line}` }}>
+                    <td style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, padding: "6px 8px" }}>New premises photos</td>
+                    <td colSpan={2} style={{ padding: "6px 8px" }}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{newPhotos.map(([kind, u]) => <div key={u}>{thumb(u, 96, 72)}<div style={{ ...body, fontSize: 10.5, color: C.muted, marginTop: 2 }}>{kind}</div></div>)}</div></td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Approving puts the new version in force, keeps the old one in the history and ticks the changed items as checked by you.{v.license && v.license.status === "frozen" && shown.includes("licenseExpiresOn") ? " The store is frozen for its expired license: approving a valid new license unfreezes it." : ""}</div>
+            <DecideButtons id={r.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the change" />
+          </div>
+        );
+      })}
 
       {section(FileText, "Business license", [["license", "Photo"], ["creditCode", "Code"]], (
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -101,6 +193,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
           <div style={{ flex: "1 1 320px", minWidth: 0 }}>
             {row("Credit / registration code", v.creditCode ? <span style={{ ...mono, fontWeight: 800, letterSpacing: "0.04em" }}>{v.creditCode}</span> : null, codeNote)}
             {row("Legal representative", v.legalRepName)}
+            {row("Valid until", v.licenseNoExpiry ? "No expiry date" : v.licenseExpiresOn ? fmtDay(v.licenseExpiresOn) : null, v.license && ["soon", "expired", "frozen"].includes(v.license.status) ? <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: v.license.status === "soon" ? C.amberInk : C.redInk, marginLeft: 8 }}>{v.license.status === "soon" ? `expires in ${v.license.daysLeft} days` : v.license.status === "frozen" ? "expired · store frozen" : "expired"}</span> : null)}      {/* patch-license-expiry */}
             {v.creditCode && v.creditCodeCheck !== "not_uscc" && (
               <a href="https://www.gsxt.gov.cn" target="_blank" rel="noreferrer" style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: C.torque, marginTop: 6 }}>
                 Look the code up on gsxt.gov.cn (China's company register) <ExternalLink size={12} />
@@ -162,6 +255,57 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
           </div>
         </div>
       ))}
+
+      {/* patch-supplier-lock: the payout account (a change waits for approval; payouts go to the account in use until then) */}
+      {changes && (
+        <div data-testid="payout-account-section" style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+            <span style={{ width: 30, height: 30, borderRadius: 9, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ShieldCheck size={15} color={C.signal} /></span>
+            <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.ink }}>Payout account</span>
+            <span style={{ ...body, fontSize: 11.5, color: C.muted }}>a change needs your approval · the supplier is emailed when one is asked for</span>
+          </div>
+          {row("In use", changes.bank.current ? `${changes.bank.current.bankName} — •••• ${changes.bank.current.accountLast4} · ${changes.bank.current.accountHolderName}` : null, changes.bank.current ? <span style={{ ...body, fontSize: 11.5, color: C.muted, marginLeft: 8 }}>since {when(changes.bank.current.updatedAt)}</span> : null)}
+          {changes.bank.requests.filter((r) => r.status === "pending").map((r) => (
+            <div key={r.id} data-testid="bank-change-pending" style={{ marginTop: 8, border: "1.5px solid #F0D9A8", background: "#FFFBF0", borderRadius: 12, padding: "12px 14px" }}>
+              <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.amberInk }}>⏳ New payout account asked for · {when(r.createdAt)}</div>
+              <div style={{ ...body, fontSize: 13, marginTop: 6 }}><span style={{ color: C.muted }}>From </span>{accountLine(r.previous)}</div>
+              <div style={{ ...body, fontSize: 13, marginTop: 2, fontWeight: 800 }}><span style={{ color: C.muted, fontWeight: 500 }}>To </span><span style={{ ...mono }}>{accountLine(r.requested)}</span></div>
+              <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Check it with the supplier (call the contact person) before approving. Payouts keep going to the account in use until you approve.</div>
+              <DecideButtons id={r.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the new account" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* patch-supplier-lock: the history of the documents and payout account (old versions are kept) */}
+      {changes && (changes.verification.some((r) => r.status !== "pending") || changes.bank.requests.some((r) => r.status !== "pending")) && (
+        <div style={{ padding: "12px 16px", borderTop: `1px solid ${C.line}` }}>
+          <button type="button" onClick={() => setShowHistory((x) => !x)} aria-expanded={showHistory} style={{ ...body, border: "none", background: "none", padding: 0, fontSize: 12.5, fontWeight: 800, color: C.torque, cursor: "pointer" }}>
+            {showHistory ? "▾" : "▸"} Change history ({changes.verification.filter((r) => r.status !== "pending").length + changes.bank.requests.filter((r) => r.status !== "pending").length})
+          </button>
+          {showHistory && (
+            <table data-testid="change-history" style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+              <thead><tr>{["Date", "What", "Result", "Decided by", "Old version"].map((h) => <th key={h} style={{ ...body, textAlign: "left", fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: "#fff", background: C.navy, padding: "6px 8px" }}>{h}</th>)}</tr></thead>
+              <tbody>
+                {[...changes.verification.filter((r) => r.status !== "pending"), ...changes.bank.requests.filter((r) => r.status !== "pending")]
+                  .sort((a, b) => new Date(b.decidedAt || b.createdAt) - new Date(a.decidedAt || a.createdAt)).map((r) => (
+                  <tr key={`${r.kind}-${r.id}`} style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "top" }}>
+                    <td style={{ ...body, fontSize: 12, padding: "6px 8px", whiteSpace: "nowrap" }}>{when(r.decidedAt || r.createdAt)}</td>
+                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>{r.kind === "bank" ? <>Payout account → <span style={mono}>{accountLine(r.requested)}</span></> : [...new Set(r.changed.map((k) => CHANGE_LABEL[k] || k))].join(", ")}</td>
+                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>{statusPill(r.status)}{r.reason ? <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>{r.reason}</div> : null}</td>
+                    <td style={{ ...body, fontSize: 12, padding: "6px 8px", color: C.muted }}>{r.decidedBy || "—"}</td>
+                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>
+                      {r.kind === "bank" ? (r.previous ? <span style={mono}>{accountLine(r.previous)}</span> : "—")
+                        : r.status === "approved" && r.previous && r.changed.includes("licensePhotoUrl") && r.previous.licensePhotoUrl ? <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{thumb(r.previous.licensePhotoUrl, 72, 52)}<span style={{ color: C.muted, fontSize: 11.5 }}>old license · {until(r.previous)}</span></div>
+                        : r.status === "approved" && r.previous ? <span style={{ color: C.muted, fontSize: 11.5 }}>{r.changed.filter((k) => k !== "photos" && k !== "licensePhotoUrl").map((k) => `${CHANGE_LABEL[k]}: ${k === "location" ? (r.previous.latitude ?? "—") + ", " + (r.previous.longitude ?? "—") : k === "licenseExpiresOn" || k === "licenseNoExpiry" ? until(r.previous) : k === "premisesType" ? (PREMISES[r.previous.premisesType] || "—") : (r.previous[k] || "—")}`).filter((x, i, a) => a.indexOf(x) === i).join(" · ") || "photos added"}</span> : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
 
       <div style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
         <div style={{ ...body, fontSize: 12, fontWeight: 800, color: C.muted, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6 }}>Leap's notes <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600 }}>· private, the supplier never sees them</span></div>

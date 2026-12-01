@@ -15,6 +15,7 @@ const { validateReturnAddress, getReturnAddress, saveReturnAddress } = require('
 const messages = require('../notifications/messages');
 const { notifyRestock } = require('../restockAlerts/notify');
 const verification = require('../supplierVerification/helpers');      // patch-supplier-verification (migration 152)
+const bankChanges = require('../supplierChanges/bank');      // patch-supplier-lock (migration 174): a payout account change waits for an admin
 const { sendTransactionalEmail } = require('../email/client');      // patch-supplier-signup
 
 /**
@@ -583,9 +584,7 @@ router.get('/me/finance', requireAuth, requireRole('supplier'), async (req, res,
 // there before, rather than keeping a history.
 router.get('/me/payout-method', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT * FROM supplier_payout_methods WHERE supplier_id = $1', [req.user.supplierId]);
-    if (rows.length === 0) return res.json(null);
-    res.json(toPayoutMethodDto(rows[0]));
+    res.json(await bankChanges.getForSupplier(req.user.supplierId));      // patch-supplier-lock: with the waiting change and the last decision
   } catch (err) {
     next(err);
   }
@@ -593,19 +592,10 @@ router.get('/me/payout-method', requireAuth, requireRole('supplier'), async (req
 
 router.put('/me/payout-method', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
-    const { bankName, accountNumber, accountHolderName } = req.body || {};
-    if (!bankName || !accountNumber || !accountHolderName) {
-      return res.status(400).json({ error: 'bankName, accountNumber, and accountHolderName are all required.' });
-    }
-    const { rows } = await db.query(
-      `INSERT INTO supplier_payout_methods (supplier_id, bank_name, account_number, account_holder_name, updated_at)
-       VALUES ($1, $2, $3, $4, now())
-       ON CONFLICT (supplier_id) DO UPDATE SET bank_name = $2, account_number = $3, account_holder_name = $4, updated_at = now()
-       RETURNING *`,
-      [req.user.supplierId, bankName, accountNumber, accountHolderName]
-    );
-    res.json(toPayoutMethodDto(rows[0]));
+    // patch-supplier-lock (migration 174): the first account is saved now; a change waits for an admin (payouts keep going to the current account)
+    res.json(await bankChanges.requestChange(req.user.supplierId, req.user.sub, req.body));
   } catch (err) {
+    if (err instanceof bankChanges.BankError) return res.status(err.statusCode).json({ error: err.message });
     next(err);
   }
 });
@@ -625,7 +615,7 @@ router.get('/me/verification', requireAuth, requireRole('supplier'), async (req,
 router.put('/me/verification', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const value = verification.validate(req.body);
-    const saved = await verification.saveForSupplier(req.user.supplierId, value);
+    const saved = await verification.saveForSupplier(req.user.supplierId, value, req.user.sub);      // patch-supplier-lock: once approved, a change to the documents waits for an admin
     // patch-supplier-signup: Leap had asked for more: the application is back in Leap's queue
     await db.query(`UPDATE suppliers SET verification_status = 'pending' WHERE id = $1 AND verification_status = 'more_info'`, [req.user.supplierId]);
     res.json(saved);
@@ -724,7 +714,9 @@ router.get('/:id/payout-method', requireAuth, requireRole('admin'), requirePageA
   try {
     const { rows } = await db.query('SELECT * FROM supplier_payout_methods WHERE supplier_id = $1', [req.params.id]);
     if (rows.length === 0) return res.json(null);
-    res.json(toPayoutMethodDto(rows[0]));
+    // patch-supplier-lock: a change waiting for approval is shown (payouts still go to the account above until it is approved)
+    const { rows: wait } = await db.query("SELECT requested, created_at FROM supplier_change_requests WHERE supplier_id = $1 AND kind = 'bank' AND status = 'pending'", [req.params.id]);
+    res.json({ ...toPayoutMethodDto(rows[0]), pending: wait[0] ? { bankName: wait[0].requested.bankName, accountLast4: bankChanges.last4(wait[0].requested.accountNumber), requestedAt: wait[0].created_at } : null });
   } catch (err) {
     next(err);
   }

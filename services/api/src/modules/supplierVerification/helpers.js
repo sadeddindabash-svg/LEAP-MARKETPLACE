@@ -173,11 +173,16 @@ function toDto(v, photos, sup = null) {
 // The supplier's own view (no checklist, no notes).
 async function getForSupplier(supplierId) {
   const { v, photos, sup } = await load(supplierId);
-  return toDto(v, photos, sup);
+  const lock = await lockInfo(supplierId, sup);      // patch-supplier-lock: locked once approved; the waiting change; the last decision
+  const dto = toDto(v, photos, sup);
+  if (lock.pendingChange && lock.pendingChange.changed.some((k) => k === 'licenseExpiresOn' || k === 'licenseNoExpiry')) dto.license = { ...dto.license, review: true };
+  return { ...dto, ...lock, approvedPhotos: lock.locked ? dto.photos : null };
 }
 
 // Saves the supplier's form (all of it, the photos replaced). Tells Leap's admins the first time every required item is there.
-async function saveForSupplier(supplierId, value) {
+// patch-supplier-lock: was saveForSupplier. Once the supplier is approved it is only run for the free part (contact, business details) and when
+// an admin approves a change request (opts.byAdmin).
+async function applyVerification(supplierId, value, opts = {}) {
   const client = await db.getPool().connect();
   let firstComplete = false;
   let licenseNews = null;      // patch-license-expiry: a verified supplier gave a new license date: the admins check it (and unfreeze, if it was frozen for it)
@@ -189,7 +194,7 @@ async function saveForSupplier(supplierId, value) {
     const same = (x, y) => String(x === null || x === undefined ? '' : x) === String(y === null || y === undefined ? '' : y);
     // patch-license-expiry: a date already passed is refused (unless it is the one saved before: the supplier is only changing something else)
     const beforeExp = b.license_expires_on ? license.isoDay(b.license_expires_on) : null;
-    if (value.licenseExpiresOn && value.licenseExpiresOn < license.today() && value.licenseExpiresOn !== beforeExp) throw new VerificationError('This license has already expired: upload the new license and enter its expiry date');
+    if (!opts.byAdmin && value.licenseExpiresOn && value.licenseExpiresOn < license.today() && value.licenseExpiresOn !== beforeExp) throw new VerificationError('This license has already expired: upload the new license and enter its expiry date');
     const licenseDateChanged = !same(beforeExp, value.licenseExpiresOn) || Boolean(b.license_no_expiry) !== Boolean(value.licenseNoExpiry);
     if (licenseDateChanged && before.sup && before.sup.verification_status === 'verified' && (value.licenseNoExpiry || value.licenseExpiresOn)) {
       const frozenForLicense = Boolean(before.sup.frozen_at && !before.sup.frozen_by && b.license_frozen_for);
@@ -247,7 +252,7 @@ async function saveForSupplier(supplierId, value) {
       }
     } catch (e) { console.error('[supplierVerification] could not tell the admins:', e.message); }
   }
-  if (licenseNews) {      // patch-license-expiry: never unfrozen by itself: an admin checks the new license first
+  if (licenseNews && !opts.byAdmin) {      // patch-license-expiry: never unfrozen by itself: an admin checks the new license first
     const until = licenseNews.noExpiry ? 'no expiry date' : `expires ${licenseNews.expiresOn}`;
     const untilAr = licenseNews.noExpiry ? 'بدون تاريخ انتهاء' : `تنتهي في ${licenseNews.expiresOn}`;
     if (licenseNews.frozenForLicense) {
@@ -259,6 +264,154 @@ async function saveForSupplier(supplierId, value) {
     }
   }
   return getForSupplier(supplierId);
+}
+
+// ---- patch-supplier-lock (migration 174) ------------------------------------------------------------------------------------------------
+// Once Leap has approved the supplier (verification_status = 'verified'), these are LOCKED: a change is a request an admin approves or rejects.
+// The approved values stay in force until then and are never thrown away (the request keeps the previous values: the documents' history).
+// Approved photos cannot be removed, only added to. Contact and business details still save straight away.
+const LOCKED = ['premisesType', 'licensePhotoUrl', 'creditCode', 'legalRepName', 'addressText', 'location', 'licenseExpiresOn', 'licenseNoExpiry', 'photos'];
+const LOCKED_FIELDS = ['premisesType', 'licensePhotoUrl', 'creditCode', 'legalRepName', 'addressText', 'latitude', 'longitude', 'licenseExpiresOn', 'licenseNoExpiry', 'photos'];
+// Which checklist item each locked change unticks (and the admin's approval ticks again)
+const ITEM_OF = { licensePhotoUrl: 'license', licenseExpiresOn: 'license', licenseNoExpiry: 'license', creditCode: 'creditCode', addressText: 'location', location: 'location' };
+const keyOf = (u) => privateFiles.key(u);
+const num6 = (x) => (x === null || x === undefined || x === '' ? null : Math.round(Number(x) * 1e6) / 1e6);
+
+// the saved row -> the same shape validate() gives
+function rowToValue(v, photos) {
+  const r = v || {};
+  return {
+    premisesType: r.premises_type || null, licensePhotoUrl: r.license_photo_url || null, creditCode: r.credit_code || null, legalRepName: r.legal_rep_name || null,
+    addressText: r.address_text || null, latitude: num6(r.latitude), longitude: num6(r.longitude),
+    contactName: r.contact_name || null, contactRole: r.contact_role || null, contactPhone: r.contact_phone || null,
+    yearFounded: r.year_founded === undefined ? null : r.year_founded, staffCount: r.staff_count === undefined ? null : r.staff_count,
+    warehouseSizeM2: r.warehouse_size_m2 === undefined ? null : r.warehouse_size_m2, mainBrands: r.main_brands || null, mainCategories: r.main_categories || null,
+    licenseExpiresOn: r.license_expires_on ? license.isoDay(r.license_expires_on) : null, licenseNoExpiry: Boolean(r.license_no_expiry),
+    photos: { outside: [...(photos ? photos.outside : [])], inside: [...(photos ? photos.inside : [])] },
+  };
+}
+const pickLocked = (value) => Object.fromEntries(LOCKED_FIELDS.map((k) => [k, k === 'photos' ? { outside: [...value.photos.outside], inside: [...value.photos.inside] } : (value[k] === undefined ? null : value[k])]));
+function lockedChanges(current, value) {
+  const s = (x) => (x === null || x === undefined ? '' : String(x));
+  const out = [];
+  if (s(current.premisesType) !== s(value.premisesType)) out.push('premisesType');
+  if (s(keyOf(current.licensePhotoUrl)) !== s(keyOf(value.licensePhotoUrl))) out.push('licensePhotoUrl');
+  if (s(current.creditCode) !== s(value.creditCode)) out.push('creditCode');
+  if (s(current.legalRepName) !== s(value.legalRepName)) out.push('legalRepName');
+  if (s(current.addressText) !== s(value.addressText)) out.push('addressText');
+  if (s(num6(current.latitude)) !== s(num6(value.latitude)) || s(num6(current.longitude)) !== s(num6(value.longitude))) out.push('location');
+  if (s(current.licenseExpiresOn) !== s(value.licenseExpiresOn)) out.push('licenseExpiresOn');
+  if (Boolean(current.licenseNoExpiry) !== Boolean(value.licenseNoExpiry)) out.push('licenseNoExpiry');
+  if (PHOTO_KINDS.some((k) => current.photos[k].map(keyOf).join('|') !== value.photos[k].map(keyOf).join('|'))) out.push('photos');
+  return out;
+}
+// the locked values for a screen: signed links for the private files
+const lockedView = (x) => (x ? { ...x, licensePhotoUrl: x.licensePhotoUrl ? privateFiles.viewUrl(x.licensePhotoUrl) : null, photos: { outside: ((x.photos || {}).outside || []).map(privateFiles.viewUrl), inside: ((x.photos || {}).inside || []).map(privateFiles.viewUrl) } } : null);
+const requestDto = (r) => ({
+  id: Number(r.id), kind: r.kind, status: r.status, changed: r.changed || [],
+  requested: r.kind === 'verification' ? lockedView(r.requested) : r.requested, previous: r.kind === 'verification' ? lockedView(r.previous) : r.previous,
+  createdAt: r.created_at, updatedAt: r.updated_at, decidedAt: r.decided_at, decidedBy: r.decided_by_email || null, reason: r.reason || null,
+});
+
+async function saveForSupplier(supplierId, value, userId = null) {
+  const { v, photos, sup } = await load(supplierId);
+  if (!sup || sup.verification_status !== 'verified' || !v) return applyVerification(supplierId, value);      // not approved yet: saved as it is
+  const current = rowToValue(v, photos);
+  // approved photos stay: the new ones are added after them
+  for (const kind of PHOTO_KINDS) {
+    const have = new Set(current.photos[kind].map(keyOf));
+    const merged = [...current.photos[kind], ...value.photos[kind].filter((u) => !have.has(keyOf(u)))];
+    if (merged.length > MAX_PHOTOS_PER_KIND) throw new VerificationError(`At most ${MAX_PHOTOS_PER_KIND} photos of each kind (approved photos cannot be removed)`);
+    value = { ...value, photos: { ...value.photos, [kind]: merged } };
+  }
+  if (value.licenseExpiresOn && value.licenseExpiresOn < license.today() && value.licenseExpiresOn !== current.licenseExpiresOn) throw new VerificationError('This license has already expired: upload the new license and enter its expiry date');
+  const changed = lockedChanges(current, value);
+  // the free part (contact, business details) is saved now; the locked part stays as approved
+  await applyVerification(supplierId, { ...value, ...pickLocked(current) });
+  if (!changed.length) {
+    await db.query("UPDATE supplier_change_requests SET status = 'cancelled', decided_at = now(), updated_at = now(), reason = 'Back to the approved values' WHERE supplier_id = $1 AND kind = 'verification' AND status = 'pending'", [supplierId]);
+    return getForSupplier(supplierId);
+  }
+  const requested = pickLocked({ ...value, licensePhotoUrl: privateFiles.makePrivate(value.licensePhotoUrl) });
+  const { rows } = await db.query(
+    `INSERT INTO supplier_change_requests (supplier_id, kind, requested, previous, changed, requested_by) VALUES ($1, 'verification', $2, $3, $4, $5)
+     ON CONFLICT (supplier_id, kind) WHERE status = 'pending' DO UPDATE SET requested = $2, previous = $3, changed = $4, requested_by = $5, updated_at = now()
+     RETURNING id, (xmax = 0) AS inserted`, [supplierId, JSON.stringify(requested), JSON.stringify(pickLocked(current)), changed, userId ? String(userId) : null]);
+  if (rows[0] && rows[0].inserted) {
+    const notify = require('../supplierChanges/notify');
+    const frozenForLicense = Boolean(sup.frozen_at && !sup.frozen_by && v.license_frozen_for) && (changed.includes('licenseExpiresOn') || changed.includes('licenseNoExpiry'));
+    const items = notify.itemList(changed, 'en');
+    await notify.tellAdmins(supplierId, `${sup.name} asked to change its documents`, `${sup.name} asked to change: ${items}.${frozenForLicense ? ' It is frozen for an expired license: approving the new license unfreezes it.' : ''} The approved documents stay in force until you approve or reject it in Suppliers.`,
+      `طلب ${sup.name} تعديل وثائقه`, `طلب ${sup.name} تعديل: ${notify.itemList(changed, 'ar')}. تبقى الوثائق المعتمدة سارية حتى توافق أو ترفض من صفحة الموردين.`);
+  }
+  return getForSupplier(supplierId);
+}
+
+// The supplier cancels its own waiting change
+async function cancelForSupplier(supplierId) {
+  await db.query("UPDATE supplier_change_requests SET status = 'cancelled', decided_at = now(), updated_at = now(), reason = 'Cancelled by the supplier' WHERE supplier_id = $1 AND kind = 'verification' AND status = 'pending'", [supplierId]);
+  return getForSupplier(supplierId);
+}
+
+// The lock, the waiting change and the last decision, for the supplier's page
+async function lockInfo(supplierId, sup) {
+  const locked = Boolean(sup && sup.verification_status === 'verified');
+  const { rows } = await db.query(
+    `SELECT * FROM supplier_change_requests WHERE supplier_id = $1 AND kind = 'verification' AND (status = 'pending' OR (status IN ('approved', 'rejected') AND decided_at > now() - interval '30 days'))
+     ORDER BY (status = 'pending') DESC, COALESCE(decided_at, created_at) DESC LIMIT 1`, [supplierId]);
+  const r = rows[0];
+  return { locked, pendingChange: r && r.status === 'pending' ? requestDto(r) : null, lastDecision: r && r.status !== 'pending' ? { status: r.status, reason: r.reason, decidedAt: r.decided_at, changed: r.changed } : null };
+}
+
+// An admin approves or rejects a verification change (the routes are in supplierChanges/routes.js)
+async function decideVerificationChange(requestId, approve, admin, reason = null) {
+  const { rows } = await db.query("SELECT * FROM supplier_change_requests WHERE id = $1 AND kind = 'verification'", [requestId]);
+  const r = rows[0];
+  if (!r) throw Object.assign(new VerificationError('Request not found'), { statusCode: 404 });
+  if (r.status !== 'pending') throw Object.assign(new VerificationError(`This request was already ${r.status}.`), { statusCode: 409 });
+  if (!approve) {
+    const why = text(reason, 1000);
+    if (!why) throw new VerificationError('Write why it is not accepted (the supplier reads it).');
+    await db.query("UPDATE supplier_change_requests SET status = 'rejected', decided_at = now(), decided_by = $2, decided_by_email = $3, reason = $4, updated_at = now() WHERE id = $1 AND status = 'pending'", [requestId, admin.id, admin.email || null, why]);
+    require('../supplierChanges/notify').tellSupplier(r.supplier_id, 'verification_rejected', { changed: r.changed, reason: why });
+    return { supplierId: r.supplier_id, status: 'rejected', changed: r.changed };
+  }
+  const claim = await db.query("UPDATE supplier_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, decided_by_email = $3, updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING id", [requestId, admin.id, admin.email || null]);
+  if (!claim.rows.length) throw Object.assign(new VerificationError('This request was already decided.'), { statusCode: 409 });
+  const { v, photos, sup } = await load(r.supplier_id);
+  const before = rowToValue(v, photos);
+  const req = r.requested || {};
+  const { rows: was } = await db.query('SELECT item FROM supplier_verification_checks WHERE supplier_id = $1', [r.supplier_id]);
+  try {
+    // the request's own date was checked when it was sent; the approval keeps it even if that day has come since
+    await applyVerification(r.supplier_id, { ...before, ...req, photos: { outside: (req.photos || {}).outside || before.photos.outside, inside: (req.photos || {}).inside || before.photos.inside }, licenseExpiresOn: req.licenseNoExpiry ? null : (req.licenseExpiresOn || null) }, { byAdmin: true });
+  } catch (err) {
+    await db.query("UPDATE supplier_change_requests SET status = 'pending', decided_at = NULL, decided_by = NULL, decided_by_email = NULL WHERE id = $1", [requestId]);
+    throw err;
+  }
+  // the admin has just looked at what changed: the items it unticked are ticked again by this admin (those that were ticked before)
+  const reTick = [...new Set((r.changed || []).map((k) => ITEM_OF[k]).filter(Boolean))].filter((i) => was.some((w) => w.item === i));
+  if ((r.changed || []).includes('photos')) for (const k of ['outsidePhotos', 'insidePhotos']) if (was.some((w) => w.item === k)) reTick.push(k);
+  for (const item of reTick) await db.query('INSERT INTO supplier_verification_checks (supplier_id, item, checked_by) VALUES ($1, $2, $3) ON CONFLICT (supplier_id, item) DO UPDATE SET checked_by = $3, checked_at = now()', [r.supplier_id, item, String(admin.id)]);
+  // frozen automatically for an expired license, and the approved license is valid: the store opens again
+  let unfrozen = false;
+  const newDateOk = req.licenseNoExpiry || (req.licenseExpiresOn && req.licenseExpiresOn >= license.today());
+  if (sup && sup.frozen_at && !sup.frozen_by && v && v.license_frozen_for && newDateOk && ((r.changed || []).includes('licenseExpiresOn') || (r.changed || []).includes('licenseNoExpiry'))) {
+    const client = await db.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const up = await client.query('UPDATE suppliers SET frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL WHERE id = $1 AND frozen_at IS NOT NULL AND frozen_by IS NULL RETURNING verification_status', [r.supplier_id]);
+      if (up.rows.length) {
+        if (up.rows[0].verification_status === 'verified') await client.query(`UPDATE products SET status = 'active', hidden_by_freeze = false WHERE supplier_id = $1 AND hidden_by_freeze AND status = 'inactive' AND deleted_at IS NULL`, [r.supplier_id]);
+        await client.query('UPDATE products SET hidden_by_freeze = false WHERE supplier_id = $1 AND hidden_by_freeze', [r.supplier_id]);
+        unfrozen = true;
+      }
+      await client.query('COMMIT');
+    } catch (err) { await client.query('ROLLBACK').catch(() => {}); console.error('[supplierLock] unfreeze after the new license failed (non-fatal):', err.message); }
+    finally { client.release(); }
+  }
+  require('../supplierChanges/notify').tellSupplier(r.supplier_id, 'verification_approved', { changed: r.changed });
+  return { supplierId: r.supplier_id, status: 'approved', changed: r.changed, unfrozen };
 }
 
 // The admin's view: everything, with the checklist, the notes and the trust level.
@@ -273,6 +426,7 @@ async function getForAdmin(supplierId) {
     trust: trustOf(checked, v ? v.premises_type : null),
     adminNotes: v ? v.admin_notes : null,
     adminNotesUpdatedAt: v ? v.admin_notes_updated_at : null,
+    locked: Boolean(sup && sup.verification_status === 'verified'),      // patch-supplier-lock
   };
 }
 
@@ -296,6 +450,8 @@ async function summaries(onlySupplierId = null) {      // patch-supplier-signup:
   const { rows } = await db.query(
     `SELECT s.id, v.premises_type, v.license_photo_url, v.credit_code, v.latitude, v.address_text,
        s.frozen_at, v.license_expires_on, v.license_no_expiry, v.license_frozen_for,
+       (SELECT COUNT(*)::int FROM supplier_change_requests r WHERE r.supplier_id = s.id AND r.status = 'pending') AS pending_changes,
+       EXISTS (SELECT 1 FROM supplier_change_requests r WHERE r.supplier_id = s.id AND r.kind = 'verification' AND r.status = 'pending' AND r.changed && ARRAY['licenseExpiresOn', 'licenseNoExpiry']) AS license_review,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'outside') AS outside_n,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'inside') AS inside_n,
        ARRAY(SELECT c.item FROM supplier_verification_checks c WHERE c.supplier_id = s.id) AS checked
@@ -305,9 +461,11 @@ async function summaries(onlySupplierId = null) {      // patch-supplier-signup:
   for (const r of rows) {
     const s = sentItems(r, { outside: new Array(r.outside_n).fill(1), inside: new Array(r.inside_n).fill(1) });
     out.set(r.id, { sent: s.sent, required: s.required, missing: s.missing, trust: trustOf(r.checked || [], r.premises_type),
-      license: r.license_expires_on || r.license_no_expiry ? license.licenseState(r, r) : { ...license.licenseState(null), status: r.license_photo_url ? 'no_date' : 'none' } });      // patch-license-expiry: no_date = a license photo without its expiry date (suppliers from before)
+      license: { ...(r.license_expires_on || r.license_no_expiry ? license.licenseState(r, r) : { ...license.licenseState(null), status: r.license_photo_url ? 'no_date' : 'none' }), review: Boolean(r.license_review) },      // patch-supplier-lock: review = a new license date waits for Leap
+      pendingChanges: r.pending_changes || 0 });      // patch-license-expiry: no_date = a license photo without its expiry date (suppliers from before)
   }
   return out;
 }
 
-module.exports = { CHECK_ITEMS, REQUIRED, VerificationError, creditCodeCheck, validate, getForSupplier, saveForSupplier, getForAdmin, setCheck, saveNotes, summaries };
+module.exports = { CHECK_ITEMS, REQUIRED, VerificationError, creditCodeCheck, validate, getForSupplier, saveForSupplier, getForAdmin, setCheck, saveNotes, summaries,
+  applyVerification, cancelForSupplier, decideVerificationChange, requestDto, rowToValue, load };      // patch-supplier-lock

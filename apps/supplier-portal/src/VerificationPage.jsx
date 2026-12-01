@@ -27,6 +27,13 @@ const T = withLangs({
     expiryNeeded: "请填写营业执照的到期日期，或勾选“长期有效”。", expiryPast: "这份营业执照已过期：请上传新的营业执照并填写新的到期日期。",
     licValid: (d) => `有效 · 还有 ${d} 天`, licSoon: (d) => `${d} 天后到期：请上传新的营业执照`, licToday: "今天到期：请上传新的营业执照",
     licExpired: (f) => `已过期 · 如不更新，店铺将于 ${f} 被冻结`, licOverdue: "已过期：请上传新的营业执照", licFrozen: "店铺因营业执照过期已被冻结：上传新的营业执照后，Leap 审核并解冻", licNoExpiry: "长期有效",
+    // patch-supplier-lock
+    lockTitle: "已通过 Leap 审核：您的资料已锁定",
+    lockBody: "修改营业执照、信用代码、法定代表人、经营场所类型、地址、定位和照片，需要 Leap 审核通过。在此之前，已审核的资料继续有效，任何资料都不会被删除。已审核的照片不能删除，只能添加新照片。联系人和经营信息保存后立即生效。",
+    pendingTitle: "等待 Leap 审核", pendingBody: (items, d) => `您申请修改：${items}（提交于 ${d}）。下方表单显示您的新版本；审核通过前，Leap 仍使用已审核的资料。`,
+    cancelReq: "撤回此申请", cancelling: "撤回中…", rejTitle: "Leap 未接受您上次的修改", rejBody: (r) => `原因：${r}。已审核的资料保持不变，您可以修改后重新提交。`,
+    apprTitle: "Leap 已通过您上次的修改", newVersion: "上传新版本", sentForApproval: "已提交，等待 Leap 审核",
+    chg: { premisesType: "经营场所类型", licensePhotoUrl: "营业执照", creditCode: "信用代码", legalRepName: "法定代表人", addressText: "地址", location: "地图位置", licenseExpiresOn: "执照到期日", licenseNoExpiry: "执照到期日", photos: "照片" },
   },
   en: {
     intro: "Please send the following so Leap can confirm you are a real shop or warehouse. Only Leap sees these; they are never shown to buyers.",
@@ -46,6 +53,13 @@ const T = withLangs({
     expiryNeeded: "Enter the license's expiry date, or tick \"My license has no expiry date\".", expiryPast: "This license has already expired: upload the new license and enter its new expiry date.",
     licValid: (d) => `Valid · ${d} days left`, licSoon: (d) => `Expires in ${d} days: upload the new license`, licToday: "Expires today: upload the new license",
     licExpired: (f) => `Expired · your store is frozen on ${f} unless you update it`, licOverdue: "Expired: upload the new license", licFrozen: "Your store is frozen because the license expired: upload the new one and Leap will check it and unfreeze", licNoExpiry: "No expiry date",
+    // patch-supplier-lock
+    lockTitle: "Approved by Leap: your documents are locked",
+    lockBody: "Changes to the license, credit code, legal representative, premises type, address, location and photos are sent to Leap for approval. Until then your approved documents stay in force, and nothing is ever deleted. Approved photos cannot be removed, only added to. The contact person and business details save straight away.",
+    pendingTitle: "Waiting for Leap's approval", pendingBody: (items, d) => `You asked to change: ${items} (sent ${d}). The form shows your new version; Leap keeps using the approved one until it is approved.`,
+    cancelReq: "Cancel this request", cancelling: "Cancelling…", rejTitle: "Leap did not accept your last change", rejBody: (r) => `Reason: ${r}. Your approved documents stay as they were; you can correct it and send it again.`,
+    apprTitle: "Leap approved your last change", newVersion: "Upload a new version", sentForApproval: "Sent to Leap for approval",
+    chg: { premisesType: "premises type", licensePhotoUrl: "business license", creditCode: "credit code", legalRepName: "legal representative", addressText: "address", location: "map position", licenseExpiresOn: "license expiry date", licenseNoExpiry: "license expiry date", photos: "photos" },
   },
 });
 const MAX_PHOTOS = 6;
@@ -85,9 +99,23 @@ export default function VerificationPage() {
   const [uploading, setUploading] = useState(null);      // "license" | "outside" | "inside"
   const [locating, setLocating] = useState(false);
   const [linkNote, setLinkNote] = useState(null);
+  // patch-supplier-lock: once approved, changes to the documents wait for Leap; approved photos cannot be removed
+  const [sentNote, setSentNote] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelRequest = async () => {
+    setCancelling(true); setError(null);
+    try {
+      const r = await fetch(`${API_BASE_URL}/supplier-changes/me/verification`, { method: "DELETE", headers: { Authorization: `Bearer ${getStoredToken()}` } });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || `Error ${r.status}`);
+      fill(body); setSavedAt(null); setSentNote(false);
+    } catch (e) { setError(e.message); } finally { setCancelling(false); }
+  };
 
-  const fill = (d) => {
-    setServer(d);
+  const fill = (d0) => {
+    setServer(d0);
+    // patch-supplier-lock: a change waiting for Leap: the form shows the new version (what is in force stays in `server`)
+    const d = d0.pendingChange && d0.pendingChange.requested ? { ...d0, ...d0.pendingChange.requested } : d0;
     setForm({ ...EMPTY, ...Object.fromEntries(Object.entries(d).filter(([k]) => k in EMPTY).map(([k, v]) => [k, v === null ? (k === "licensePhotoUrl" ? null : "") : (typeof v === "number" ? String(v) : v)])), photos: d.photos || { outside: [], inside: [] } });
   };
   useEffect(() => { fetchMyVerification(getStoredToken()).then(fill).catch((e) => setLoadError(e.message)); }, []);
@@ -126,6 +154,7 @@ export default function VerificationPage() {
       const saved = await saveMyVerification(getStoredToken(), payload);
       fill(saved);
       setSavedAt(Date.now());
+      setSentNote(Boolean(saved.pendingChange));      // patch-supplier-lock
       try { window.dispatchEvent(new CustomEvent("leap:license-saved", { detail: saved.license || null })); } catch { /* old browser */ }      // patch-license-expiry: the banner at the top
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
@@ -169,9 +198,30 @@ export default function VerificationPage() {
 
   if (loadError) return <div role="alert" style={{ ...font, ...card, color: C.redInk, background: C.redBg }}>{loadError}</div>;
   if (!server) return <div style={{ ...font, fontSize: 13, color: C.muted, padding: 12 }}>…</div>;
+  const locked = Boolean(server.locked);      // patch-supplier-lock
+  const approvedPhoto = (url) => locked && server.approvedPhotos && (server.approvedPhotos.outside.includes(url) || server.approvedPhotos.inside.includes(url));
+  const when = (at) => (at ? new Date(at).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", year: "numeric" }) : "");
+  const chgList = (list) => [...new Set((list || []).map((k) => t.chg[k] || k))].join(lang === "zh" ? "、" : ", ");
+  const strip = (bg, fg, border, title, bodyText, action = null, testid = undefined) => (
+    <div data-testid={testid} role="status" style={{ ...font, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: bg, color: fg, border: `1px solid ${border}`, borderRadius: 12, padding: "12px 16px", fontSize: 12.5, lineHeight: 1.6 }}>
+      <div style={{ flex: "1 1 360px", minWidth: 0 }}><b style={{ fontSize: 13.5 }}>{title}</b><div>{bodyText}</div></div>
+      {action}
+    </div>
+  );
 
   return (
     <div data-testid="verification-page" style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1, minWidth: 0, maxWidth: 1240 }}>
+      {/* patch-supplier-lock: locked once approved; the waiting change; the last decision */}
+      {locked && server.pendingChange && strip(C.amberBg, C.amberInk, "#F0D9A8", `⏳ ${t.pendingTitle}`, t.pendingBody(chgList(server.pendingChange.changed), when(server.pendingChange.updatedAt || server.pendingChange.createdAt)),
+        <button type="button" onClick={cancelRequest} disabled={cancelling} style={{ ...font, height: 34, padding: "0 14px", borderRadius: 9, border: `1px solid ${C.amberInk}`, background: "#fff", color: C.amberInk, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>{cancelling ? t.cancelling : t.cancelReq}</button>, "lock-pending")}
+      {locked && !server.pendingChange && server.lastDecision && server.lastDecision.status === "rejected" && strip(C.redBg, C.redInk, "#F2C4BF", `✕ ${t.rejTitle}`, t.rejBody(server.lastDecision.reason || ""), null, "lock-rejected")}
+      {locked && !server.pendingChange && server.lastDecision && server.lastDecision.status === "approved" && strip(C.gaugeBg, C.gaugeInk, "#BFE5CC", `✓ ${t.apprTitle}`, chgList(server.lastDecision.changed), null, "lock-approved")}
+      {locked && (
+        <div data-testid="lock-note" style={{ ...font, display: "flex", gap: 12, alignItems: "flex-start", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, color: "#fff", borderRadius: 12, padding: "12px 16px" }}>
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.2 }}>🔒</span>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 800, color: C.signal }}>{t.lockTitle}</div><div style={{ fontSize: 12.5, color: C.onNavyMuted, marginTop: 3, lineHeight: 1.6 }}>{t.lockBody}</div></div>
+        </div>
+      )}
       {/* where it stands */}
       <div style={{ ...card, padding: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
@@ -213,10 +263,10 @@ export default function VerificationPage() {
               <div>
                 <span style={label}>{t.licensePhoto}</span>
                 <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  {form.licensePhotoUrl ? photoTile(form.licensePhotoUrl, () => { setSavedAt(null); setForm((f) => ({ ...f, licensePhotoUrl: null })); }, true) : addTile("license", t.upload, true)}
+                  {form.licensePhotoUrl ? photoTile(form.licensePhotoUrl, locked ? null : () => { setSavedAt(null); setForm((f) => ({ ...f, licensePhotoUrl: null })); }, true) : addTile("license", t.upload, true)}      {/* patch-supplier-lock: once approved, only a new version */}
                   {form.licensePhotoUrl && (
                     <label style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.torque, cursor: "pointer" }}>
-                      {uploading === "license" ? t.uploading : t.replace}
+                      {uploading === "license" ? t.uploading : locked ? t.newVersion : t.replace}
                       <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { upload("license", e.target.files?.[0]); e.target.value = ""; }} style={{ display: "none" }} />
                     </label>
                   )}
@@ -297,7 +347,7 @@ export default function VerificationPage() {
                   <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{hint} · {t.max(MAX_PHOTOS)}</span>
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-                  {form.photos[kind].map((url, i) => photoTile(url, () => removePhoto(kind, i)))}
+                  {form.photos[kind].map((url, i) => photoTile(url, approvedPhoto(url) ? null : () => removePhoto(kind, i)))}      {/* patch-supplier-lock: approved photos stay */}
                   {form.photos[kind].length < MAX_PHOTOS && addTile(kind, t.upload)}
                 </div>
               </div>
@@ -334,7 +384,7 @@ export default function VerificationPage() {
       {/* save */}
       <div style={{ position: "sticky", bottom: 0, zIndex: 5, paddingBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, background: C.navy, borderRadius: 14, padding: "12px 14px 12px 18px", boxShadow: "0 10px 30px rgba(7,32,47,0.3)" }}>
-          <span style={{ ...font, flex: 1, fontSize: 13, fontWeight: 700, color: error ? "#FFB4AC" : savedAt ? "#8FE0BE" : "#fff" }}>{error || (savedAt ? `✓ ${t.saved}` : t.progress(sentN, keys.length))}</span>
+          <span style={{ ...font, flex: 1, fontSize: 13, fontWeight: 700, color: error ? "#FFB4AC" : savedAt ? "#8FE0BE" : "#fff" }}>{error || (savedAt ? `✓ ${sentNote ? t.sentForApproval : t.saved}` : t.progress(sentN, keys.length))}</span>
           <button type="button" onClick={save} disabled={saving || Boolean(uploading)} style={{ ...font, height: 42, padding: "0 26px", borderRadius: 10, border: `1px solid ${C.signalDark}`, background: saving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 14, fontWeight: 800, cursor: saving ? "default" : "pointer", boxShadow: SHADOW.goldRaised }}>
             {saving ? t.saving : t.save}
           </button>
