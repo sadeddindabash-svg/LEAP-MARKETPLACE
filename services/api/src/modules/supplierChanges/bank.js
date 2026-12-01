@@ -3,11 +3,42 @@
 // account cannot quietly move the money), and every request is kept (the account history).
 const db = require('../../../db/pool');
 const notify = require('./notify');
+const privateFiles = require('../shared/privateFiles');      // patch-china-payouts: the Alipay payment code is a private file
 
 class BankError extends Error { constructor(message, statusCode = 400) { super(message); this.statusCode = statusCode; } }
 const last4 = (n) => String(n || '').replace(/[^0-9A-Za-z]/g, '').slice(-4);
 const masked = (n) => (n ? `•••• ${last4(n)}` : '');
-const toDto = (row) => (row ? { bankName: row.bank_name, accountNumber: row.account_number, accountHolderName: row.account_holder_name, updatedAt: row.updated_at } : null);
+// patch-china-payouts (migration 178): suppliers paid in yuan also give the Chinese bank details and their Alipay (account, real name, payment code)
+const EXTRA = ['accountType', 'branchName', 'bankCode', 'alipayAccount', 'alipayName', 'alipayQrUrl'];
+const extrasOf = (row) => ({ accountType: row.account_type || null, branchName: row.branch_name || null, bankCode: row.bank_code || null,
+  alipayAccount: row.alipay_account || null, alipayName: row.alipay_name || null, alipayQrUrl: row.alipay_qr_url ? privateFiles.viewUrl(row.alipay_qr_url) : null });
+const toDto = (row) => (row ? { bankName: row.bank_name, accountNumber: row.account_number, accountHolderName: row.account_holder_name, ...extrasOf(row), updatedAt: row.updated_at } : null);
+const maskAlipay = (a) => { const v = String(a || ''); if (!v) return ''; if (v.includes('@')) { const [u, d] = v.split('@'); return `${u.slice(0, 2)}***@${d}`; } const n = v.replace(/\D/g, ''); return n.length >= 7 ? `${n.slice(0, 3)}****${n.slice(-4)}` : '****'; };
+const qrKey = (u) => (u ? privateFiles.key(u) || u : null);
+function readExtras(b) {
+  const opt = (v, max, label) => {
+    if (v == null || v === '') return null;
+    if (typeof v !== 'string') throw new BankError(`${label} is not valid.`);
+    const x = v.trim().replace(/\s+/g, ' ');
+    if (!x) return null;
+    if (x.length > max) throw new BankError(`${label} is too long (at most ${max} characters).`);
+    return x;
+  };
+  const accountType = b.accountType == null || b.accountType === '' ? null : b.accountType;
+  if (accountType !== null && accountType !== 'company' && accountType !== 'personal') throw new BankError('accountType must be company or personal.');
+  const bankCode = opt(b.bankCode, 20, 'The bank code');
+  if (bankCode && !/^[0-9]{6,20}$/.test(bankCode)) throw new BankError('The bank code (联行号) may only have digits.');
+  const alipayAccount = opt(b.alipayAccount, 100, 'The Alipay account');
+  if (alipayAccount && !(/^\+?[0-9 \-]{7,20}$/.test(alipayAccount) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(alipayAccount))) throw new BankError('The Alipay account must be a phone number or an email address.');
+  let alipayQrUrl = null;
+  if (b.alipayQrUrl) {
+    const signed = privateFiles.fromLink(b.alipayQrUrl);
+    const u = signed || b.alipayQrUrl;
+    if (typeof u !== 'string' || !(/^\/uploads\/[A-Za-z0-9._-]+$/.test(u) || /^https:\/\/[^\s]+$/.test(u)) || u.length > 500) throw new BankError('The Alipay payment code is not a picture uploaded here.');
+    alipayQrUrl = u;
+  }
+  return { accountType, branchName: opt(b.branchName, 120, 'The branch name'), bankCode, alipayAccount: alipayAccount ? alipayAccount.replace(/\s+/g, '') : null, alipayName: opt(b.alipayName, 120, 'The Alipay real name'), alipayQrUrl };
+}
 
 function validate(body) {
   const b = body || {};
@@ -20,9 +51,10 @@ function validate(body) {
   const accountNumber = t(b.accountNumber, 40, 'The account number');
   const accountHolderName = t(b.accountHolderName, 120, 'The account holder name');
   if (!/^[0-9A-Za-z \-]{4,40}$/.test(accountNumber)) throw new BankError('The account number may only have letters, digits, spaces and -.');
-  return { bankName, accountNumber, accountHolderName };
+  return { bankName, accountNumber, accountHolderName, ...readExtras(b) };      // patch-china-payouts
 }
-const same = (a, b) => a && b && a.bankName === b.bankName && a.accountNumber.replace(/[\s-]/g, '') === b.accountNumber.replace(/[\s-]/g, '') && a.accountHolderName === b.accountHolderName;
+const same = (a, b) => a && b && a.bankName === b.bankName && a.accountNumber.replace(/[\s-]/g, '') === b.accountNumber.replace(/[\s-]/g, '') && a.accountHolderName === b.accountHolderName
+  && EXTRA.every((k) => (k === 'alipayQrUrl' ? qrKey(a[k]) === qrKey(b[k]) : (a[k] || null) === (b[k] || null)));      // patch-china-payouts
 
 // For the supplier (Finance > Payout account): the account in use, the waiting change (masked) and the last decision
 async function getForSupplier(supplierId) {
@@ -34,18 +66,31 @@ async function getForSupplier(supplierId) {
   const r = rq[0];
   return {
     ...toDto(rows[0]),
-    pending: r && r.status === 'pending' ? { id: Number(r.id), bankName: r.requested.bankName, accountLast4: last4(r.requested.accountNumber), accountHolderName: r.requested.accountHolderName, requestedAt: r.created_at } : null,
+    pending: r && r.status === 'pending' ? { id: Number(r.id), bankName: r.requested.bankName, accountLast4: last4(r.requested.accountNumber), accountHolderName: r.requested.accountHolderName, alipay: r.requested.alipayAccount ? maskAlipay(r.requested.alipayAccount) : null, requestedAt: r.created_at } : null,
     lastDecision: r && r.status !== 'pending' ? { status: r.status, reason: r.reason, decidedAt: r.decided_at, bankName: r.requested.bankName, accountLast4: last4(r.requested.accountNumber) } : null,
   };
 }
 
+// patch-china-payouts: the columns of the payout account, in order, from a value
+const cols = (v) => [v.bankName, v.accountNumber, v.accountHolderName, v.accountType || null, v.branchName || null, v.bankCode || null, v.alipayAccount || null, v.alipayName || null, v.alipayQrUrl ? qrKey(v.alipayQrUrl) : null];
+const UPSERT = `INSERT INTO supplier_payout_methods (supplier_id, bank_name, account_number, account_holder_name, account_type, branch_name, bank_code, alipay_account, alipay_name, alipay_qr_url, updated_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+  ON CONFLICT (supplier_id) DO UPDATE SET bank_name = $2, account_number = $3, account_holder_name = $4, account_type = $5, branch_name = $6, bank_code = $7,
+    alipay_account = $8, alipay_name = $9, alipay_qr_url = $10, updated_at = now()`;
+
 async function requestChange(supplierId, userId, body) {
-  const value = validate(body);
+  let value = validate(body);
+  // patch-china-payouts: a supplier paid in yuan gives its Alipay too (Leap pays by bank transfer or Alipay)
+  const { rows: cur0 } = await db.query('SELECT currency_code FROM suppliers WHERE id = $1', [supplierId]);
+  if (cur0[0] && cur0[0].currency_code === 'CNY') {
+    if (!value.accountType) throw new BankError('Choose the account type: company or personal.');
+    if (!value.alipayAccount || !value.alipayName || !value.alipayQrUrl) throw new BankError('Add your Alipay account, the real name on it and your Alipay payment code (收款码).');
+  }
+  if (value.alipayQrUrl) value = { ...value, alipayQrUrl: privateFiles.makePrivate(value.alipayQrUrl) };
   const { rows } = await db.query('SELECT * FROM supplier_payout_methods WHERE supplier_id = $1', [supplierId]);
   const current = toDto(rows[0]);
   if (!current) {      // the first account: saved now (kept in the history too)
-    await db.query(`INSERT INTO supplier_payout_methods (supplier_id, bank_name, account_number, account_holder_name, updated_at) VALUES ($1, $2, $3, $4, now())
-      ON CONFLICT (supplier_id) DO UPDATE SET bank_name = $2, account_number = $3, account_holder_name = $4, updated_at = now()`, [supplierId, value.bankName, value.accountNumber, value.accountHolderName]);
+    await db.query(UPSERT, [supplierId, ...cols(value)]);      // patch-china-payouts
     await db.query(`INSERT INTO supplier_change_requests (supplier_id, kind, status, requested, previous, changed, requested_by, decided_at, reason) VALUES ($1, 'bank', 'approved', $2, NULL, '{bank}', $3, now(), 'First payout account')`,
       [supplierId, JSON.stringify(value), userId ? String(userId) : null]);
     return getForSupplier(supplierId);
@@ -54,7 +99,7 @@ async function requestChange(supplierId, userId, body) {
     await db.query("UPDATE supplier_change_requests SET status = 'cancelled', decided_at = now(), updated_at = now(), reason = 'Back to the account in use' WHERE supplier_id = $1 AND kind = 'bank' AND status = 'pending'", [supplierId]);
     return getForSupplier(supplierId);
   }
-  const prev = { bankName: current.bankName, accountNumber: current.accountNumber, accountHolderName: current.accountHolderName };
+  const prev = { bankName: current.bankName, accountNumber: current.accountNumber, accountHolderName: current.accountHolderName, ...Object.fromEntries(EXTRA.map((k) => [k, k === 'alipayQrUrl' ? qrKey(current[k]) : current[k]])) };      // patch-china-payouts
   const { rows: up } = await db.query(
     `INSERT INTO supplier_change_requests (supplier_id, kind, requested, previous, changed, requested_by) VALUES ($1, 'bank', $2, $3, '{bank}', $4)
      ON CONFLICT (supplier_id, kind) WHERE status = 'pending' DO UPDATE SET requested = $2, previous = $3, requested_by = $4, updated_at = now(), created_at = now()
@@ -91,9 +136,8 @@ async function decide(requestId, approve, admin, reason = null) {
     current = toDto(cur[0]);
     if (approve) {
       // the account really replaced is the one kept as "previous"
-      if (current) await client.query('UPDATE supplier_change_requests SET previous = $2 WHERE id = $1', [requestId, JSON.stringify({ bankName: current.bankName, accountNumber: current.accountNumber, accountHolderName: current.accountHolderName })]);
-      await client.query(`INSERT INTO supplier_payout_methods (supplier_id, bank_name, account_number, account_holder_name, updated_at) VALUES ($1, $2, $3, $4, now())
-        ON CONFLICT (supplier_id) DO UPDATE SET bank_name = $2, account_number = $3, account_holder_name = $4, updated_at = now()`, [r.supplier_id, r.requested.bankName, r.requested.accountNumber, r.requested.accountHolderName]);
+      if (current) await client.query('UPDATE supplier_change_requests SET previous = $2 WHERE id = $1', [requestId, JSON.stringify({ bankName: current.bankName, accountNumber: current.accountNumber, accountHolderName: current.accountHolderName, ...Object.fromEntries(EXTRA.map((k) => [k, k === 'alipayQrUrl' ? qrKey(current[k]) : current[k]])) })]);
+      await client.query(UPSERT, [r.supplier_id, ...cols(r.requested)]);      // patch-china-payouts: with the Chinese bank details and the Alipay
     }
     await client.query('COMMIT');
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
@@ -104,7 +148,9 @@ async function decide(requestId, approve, admin, reason = null) {
 
 // For the admin (the supplier's page): the account in use, the waiting change (in full: the admin checks it with the supplier) and the history
 function historyDto(r, full = false) {
-  const acct = (x) => (x ? { bankName: x.bankName, accountHolderName: x.accountHolderName, accountLast4: last4(x.accountNumber), ...(full ? { accountNumber: x.accountNumber } : {}) } : null);
+  const acct = (x) => (x ? { bankName: x.bankName, accountHolderName: x.accountHolderName, accountLast4: last4(x.accountNumber), ...(full ? { accountNumber: x.accountNumber } : {}),
+    ...(x.alipayAccount ? { alipay: full ? x.alipayAccount : maskAlipay(x.alipayAccount), alipayName: x.alipayName || null, ...(full && x.alipayQrUrl ? { alipayQrUrl: privateFiles.viewUrl(x.alipayQrUrl) } : {}) } : {}),
+    ...(x.branchName ? { branchName: x.branchName } : {}), ...(x.accountType ? { accountType: x.accountType } : {}) } : null);      // patch-china-payouts
   return { id: Number(r.id), kind: 'bank', status: r.status, requested: acct(r.requested), previous: acct(r.previous), createdAt: r.created_at, updatedAt: r.updated_at,
     decidedAt: r.decided_at, decidedBy: r.decided_by_email || (r.decided_by ? null : (r.status === 'approved' ? 'automatic (first account)' : null)), reason: r.reason || null };
 }
@@ -113,9 +159,10 @@ async function adminView(supplierId) {
   const { rows: hist } = await db.query("SELECT * FROM supplier_change_requests WHERE supplier_id = $1 AND kind = 'bank' ORDER BY created_at DESC LIMIT 100", [supplierId]);
   const cur = rows[0];
   return {
-    current: cur ? { bankName: cur.bank_name, accountHolderName: cur.account_holder_name, accountLast4: last4(cur.account_number), updatedAt: cur.updated_at } : null,
+    current: cur ? { bankName: cur.bank_name, accountHolderName: cur.account_holder_name, accountLast4: last4(cur.account_number), accountType: cur.account_type || null, branchName: cur.branch_name || null,
+      alipay: cur.alipay_account ? maskAlipay(cur.alipay_account) : null, alipayName: cur.alipay_name || null, updatedAt: cur.updated_at } : null,      // patch-china-payouts
     requests: hist.map((r) => historyDto(r, r.status === 'pending')),
   };
 }
 
-module.exports = { BankError, validate, getForSupplier, requestChange, cancelForSupplier, decide, adminView, last4, masked, historyDto };
+module.exports = { BankError, validate, getForSupplier, requestChange, cancelForSupplier, decide, adminView, last4, masked, historyDto, maskAlipay, toDto };

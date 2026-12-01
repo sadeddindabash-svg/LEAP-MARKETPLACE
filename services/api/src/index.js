@@ -202,6 +202,7 @@ app.use('/supplier-signup', require('./modules/supplierSignup/routes').router); 
 app.use('/supplier/me/orders', orderResponse.supplierRouter);      // accept / refuse a new order
 app.use('/supplier-responses', orderResponse.adminRouter);              // the admin's list of refused / unanswered orders
 app.use('/order-cancellations', require('./modules/order/cancellation').adminRouter);      // Orders > Cancelled: every cancelled part and its refund
+app.use('/china-payouts', require('./modules/chinaPayouts/routes'));      // patch-china-payouts (migration 178): paying suppliers in China by bank or Alipay
 app.use('/supplier-devices', require('./modules/supplierDevices/routes'));      // patch-supplier-devices (migration 177): phone, tablet or computer (Suppliers > Devices)
 app.use('/supplier-gaps', require('./modules/supplierGaps/routes'));      // patch-supplier-gaps (migration 175): Leap is hiring (gaps per model, hiring marks, leads)
 app.use('/supplier-changes', require('./modules/supplierChanges/routes'));      // patch-supplier-lock (migration 174): documents and payout account changes wait for an admin; the 3-sheet export

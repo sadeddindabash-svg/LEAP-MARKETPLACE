@@ -55,6 +55,7 @@ import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-ca
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { DeviceNudge, DeviceTip, useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: better on a computer
+import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
 
@@ -3981,6 +3982,7 @@ function FinancePage({ focusPayout = false } = {}) {
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountHolderName, setAccountHolderName] = useState("");
+  const [cn, setCn] = useState(pickCn(null));      // patch-china-payouts: the Chinese bank details and the Alipay
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
@@ -4012,6 +4014,7 @@ function FinancePage({ focusPayout = false } = {}) {
           setBankName(result.bankName);
           setAccountNumber(result.accountNumber);
           setAccountHolderName(result.accountHolderName);
+          setCn(pickCn(result));      // patch-china-payouts
         } else {
           setIsEditing(true); // no real payout method yet -- go straight to the real form
         }
@@ -4027,16 +4030,18 @@ function FinancePage({ focusPayout = false } = {}) {
       setErrorMessage(tx(lang, "请填写所有字段", "Please fill in every field."));
       return;
     }
+    if (isChinaSupplier()) { const miss = cnMissing(cn, lang); if (miss) { setErrorMessage(miss); return; } }      // patch-china-payouts
     setIsSaving(true);
     setErrorMessage(null);
     try {
       const result = await updateMyPayoutMethod(getStoredToken(), {
         bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountHolderName: accountHolderName.trim(),
+        ...(isChinaSupplier() || cn.alipayAccount ? cn : {}),      // patch-china-payouts
       });
       setPayoutMethod(result);
       setIsEditing(false);
       // patch-supplier-lock: a change waits for Leap: the account in use stays (the form goes back to it)
-      if (result) { setBankName(result.bankName); setAccountNumber(result.accountNumber); setAccountHolderName(result.accountHolderName); }
+      if (result) { setBankName(result.bankName); setAccountNumber(result.accountNumber); setAccountHolderName(result.accountHolderName); setCn(pickCn(result)); }
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
       setErrorMessage(err.message);
@@ -4080,10 +4085,11 @@ function FinancePage({ focusPayout = false } = {}) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800, color: C.navy }}><CreditCard size={17} color={C.navySoft} />{payoutMethod.bankName} — {payoutMethod.accountNumber}</div>
           <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{tx(lang, "户名：", "Account holder: ")}{payoutMethod.accountHolderName}</div>
+          <ChinaSummary m={payoutMethod} />      {/* patch-china-payouts */}
           {payoutMethod.pending && (      /* patch-supplier-lock */
             <div data-testid="bank-pending" style={{ marginTop: 10, padding: "9px 11px", borderRadius: 9, background: C.amberBg, color: C.amberInk, fontSize: 12, lineHeight: 1.55 }}>
               <b>⏳ {bsay("等待 Leap 审核的新账户", "New account waiting for Leap's approval", "Leap onayı bekleyen yeni hesap", "حساب جديد بانتظار موافقة Leap")}</b>
-              <div>{payoutMethod.pending.bankName} — •••• {payoutMethod.pending.accountLast4} · {payoutMethod.pending.accountHolderName} · {bankDay(payoutMethod.pending.requestedAt)}</div>
+              <div>{payoutMethod.pending.bankName} — •••• {payoutMethod.pending.accountLast4} · {payoutMethod.pending.accountHolderName}{payoutMethod.pending.alipay ? ` · 支付宝 ${payoutMethod.pending.alipay}` : ""} · {bankDay(payoutMethod.pending.requestedAt)}</div>
               <div>{bsay("审核通过前，结算款仍打入上面的账户。", "Payouts keep going to the account above until it is approved.", "Onaylanana kadar ödemeler yukarıdaki hesaba gönderilir.", "تستمر المدفوعات إلى الحساب أعلاه حتى تتم الموافقة.")}</div>
               <button type="button" onClick={cancelBankChange} disabled={cancellingBank} style={{ marginTop: 6, padding: "4px 10px", borderRadius: 7, border: `1px solid ${C.amberInk}`, background: "#fff", color: C.amberInk, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}>
                 {cancellingBank ? "…" : bsay("撤回申请", "Cancel the request", "Talebi iptal et", "إلغاء الطلب")}
@@ -4110,6 +4116,7 @@ function FinancePage({ focusPayout = false } = {}) {
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
           <input placeholder={tx(lang, "账户持有人姓名", "Account holder name")} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
             style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
+          {isChinaSupplier() && <ChinaFields value={cn} onChange={setCn} />}      {/* patch-china-payouts */}
           {errorMessage && <div style={{ fontSize: 12, color: C.red }}>{errorMessage}</div>}
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -4119,7 +4126,7 @@ function FinancePage({ focusPayout = false } = {}) {
             >{isSaving ? "…" : (tx(lang, "保存", "Save"))}</button>
             {payoutMethod && (
               <button
-                onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setErrorMessage(null); }}
+                onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setCn(pickCn(payoutMethod)); setErrorMessage(null); }}
                 style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "none", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
               >{tx(lang, "取消", "Cancel")}</button>
             )}
@@ -4136,6 +4143,7 @@ function FinancePage({ focusPayout = false } = {}) {
       <TopBar title={fi.title} subtitle={finance ? fi.subtitle(finance.returnWindowDays) : ""} />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
         <DeviceTip />      {/* patch-supplier-devices */}
+        <PayoutReceipts />      {/* patch-china-payouts: paid by bank transfer or Alipay, with the reference and the receipt */}
         {financeError && (
           <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 12 }}>{fi.loadError}{financeError}</div>
         )}

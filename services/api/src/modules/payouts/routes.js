@@ -172,6 +172,10 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts')
     if (payoutMethodRows.length === 0) {
       return res.status(400).json({ error: 'This supplier has no payout method on file yet — add their bank details before recording a payout.' });
     }
+    // patch-china-payouts: a supplier in a China transfer batch that is not finished is paid there (the same orders cannot be paid twice)
+    if (await require('../chinaPayouts/batches').openItemFor(supplierId)) {
+      return res.status(409).json({ error: 'This supplier is in a China transfer batch that is not finished: pay or skip it there first (Payouts > China transfers).' });
+    }
 
     await client.query('BEGIN');
     const { rows: eligibleLineRows } = await client.query(

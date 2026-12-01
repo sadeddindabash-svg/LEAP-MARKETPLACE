@@ -37,6 +37,7 @@ import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import SupplierDossier from "./SupplierDossier";
 import SupplierDevices from "./SupplierDevices";      // patch-supplier-devices: Suppliers > Devices
+import ChinaPayouts from "./ChinaPayouts";      // patch-china-payouts: Payouts > China transfers (bank / Alipay)
 import CoverageGaps from "./CoverageGaps";      // patch-supplier-gaps: Suppliers > Coverage gaps (Leap is hiring)      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
@@ -10042,7 +10043,8 @@ function PayoutsPage({ onSessionExpired }) {
   return (
     <div>
       <TopBar title="Commission & payouts" subtitle="Recorded manually per supplier, based on each supplier's own payment agreement — no fixed platform-wide schedule" />
-      <div style={{ padding: 24 }}>
+      <div style={{ padding: 24 }} data-payouts-body="">
+        <ChinaPayouts onSessionExpired={onSessionExpired} onChanged={load} />      {/* patch-china-payouts */}
         {/* patch-financial-redesign: the numbers on top */}
         {(() => {
           const since = Date.now() - 30 * 86400000;
