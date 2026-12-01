@@ -24,7 +24,7 @@ export function TrustBadge({ trust, small = false }) {
 
 // ---- patch-supplier-lock (migration 174): the supplier's change requests (documents and payout account): waiting ones to approve or reject,
 // and the history (nothing is ever replaced without an approval, and every old version is kept).
-async function changesApi(method, path, body) {
+export async function changesApi(method, path, body) {      // patch-supplier-page: also used by the supplier page's Money tab
   const r = await fetch(`${API_BASE_URL}/supplier-changes${path}`, { method, headers: { Authorization: `Bearer ${getStoredToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 401) throw new SessionExpiredError("Session expired");
   const data = await r.json().catch(() => ({}));
@@ -38,7 +38,7 @@ const fmtDay = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).
 const until = (x) => (!x ? "—" : x.licenseNoExpiry ? "No expiry date" : fmtDay(x.licenseExpiresOn));
 const accountLine = (a) => (a ? `${a.bankName} — ${a.accountNumber ? a.accountNumber : `•••• ${a.accountLast4}`} · ${a.accountHolderName}` : "—");
 
-function DecideButtons({ id, onDone, onSessionExpired, approveLabel = "Approve" }) {
+export function DecideButtons({ id, onDone, onSessionExpired, approveLabel = "Approve" }) {
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
@@ -71,7 +71,7 @@ function DecideButtons({ id, onDone, onSessionExpired, approveLabel = "Approve" 
   );
 }
 
-export default function SupplierVerificationCard({ supplierId, onSessionExpired }) {
+export default function SupplierVerificationCard({ supplierId, onSessionExpired, hideBank = false, onChanged = null }) {      // patch-supplier-page: hideBank (the Money tab has it), onChanged (the page's numbers)
   const [v, setV] = useState(null);
   const [error, setError] = useState(null);
   const [busyItem, setBusyItem] = useState(null);
@@ -86,7 +86,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
   const [showHistory, setShowHistory] = useState(false);
   const loadChanges = () => changesApi("GET", `/supplier/${encodeURIComponent(supplierId)}`).then(setChanges).catch(fail);
   useEffect(() => { loadChanges(); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const afterDecision = () => { loadChanges(); fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); };
+  const afterDecision = () => { loadChanges(); fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); if (onChanged) onChanged(); };
 
   const toggle = async (item) => {
     setBusyItem(item); setError(null);
@@ -257,7 +257,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired 
       ))}
 
       {/* patch-supplier-lock: the payout account (a change waits for approval; payouts go to the account in use until then) */}
-      {changes && (
+      {changes && !hideBank && (
         <div data-testid="payout-account-section" style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
             <span style={{ width: 30, height: 30, borderRadius: 9, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ShieldCheck size={15} color={C.signal} /></span>

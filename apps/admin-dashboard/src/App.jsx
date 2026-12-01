@@ -35,6 +35,7 @@ import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
 import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
 import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
+import SupplierDossier from "./SupplierDossier";      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
 import OwedSuppliersTable from "./OwedSuppliersTable";
 import DeliveryProofCard from "./DeliveryProofCard";
 import DeliveryProofPanel from "./DeliveryProofPanel";      // patch-order-hub-passport
@@ -2043,6 +2044,7 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
   const [countryArDraft, setCountryArDraft] = useState("");
   const [isEditingCountry, setIsEditingCountry] = useState(false);
   const [isSavingCountry, setIsSavingCountry] = useState(false);
+  const pageNav = useContext(NavigationContext);      // patch-supplier-page: an order row opens the order (Back comes back here)
 
   useEffect(() => {
     fetchSupplierById(getStoredToken(), supplierId)
@@ -2093,36 +2095,16 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
     );
   }
 
-  // patch-suppliers-redesign: a navy band (initials, name, status, ships-from country with its pencil, contact email, and the numbers);
-  // then the products as a list on the left, the payment terms and the return address on the right.
-  const initials = String(supplier.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  const products = supplier.products || [];
-  const liveCount = products.filter((p) => p.status === "active").length;
-  const stockTotal = products.reduce((n, p) => n + (Number(p.stockQuantity) || 0), 0);
-  const productStatus = (st) => (st === "active" ? { label: "Live", color: C.gauge, bg: C.gaugeBg } : st === "inactive" ? { label: "Hidden", color: C.muted, bg: "#EEEFF1" } : { label: "Waiting for review", color: C.amber, bg: C.amberBg });
-  const bandStat = (value, label) => (
-    <div key={label} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 12, padding: "9px 14px", minWidth: 92 }}>
-      <div style={{ ...mono, fontSize: 19, fontWeight: 800, color: "#fff" }}>{value.toLocaleString()}</div>
-      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.onNavyMuted }}>{label}</div>
-    </div>
-  );
+  // patch-supplier-page: the page is SupplierDossier.jsx (header with the numbers, "Needs you", tabs). The ships-from country with its pencil,
+  // the actions (freeze / delete) and the currency, and the return address card stay as they were, passed in.
   return (
-    <div>
-      <div data-leap-header="" style={{ padding: "22px 32px 24px", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 55%, ${C.navySoft} 130%)` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <button onClick={onBack} aria-label="Back" title="Back" style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={18} color="#fff" /></button>
-          <span aria-hidden="true" style={{ width: 58, height: 58, borderRadius: 14, background: C.signal, color: C.onSignal, display: "flex", alignItems: "center", justifyContent: "center", ...disp, fontWeight: 800, fontSize: 20, flexShrink: 0 }}>{initials}</span>
-          <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ ...disp, fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", color: "#fff" }}>{supplier.name}</div>
-              {supplier.verificationStatus === "verified" && <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} />}
-              {supplier.verificationStatus === "pending" && <Badge label="Pending review" color={C.amber} bg={C.amberBg} />}
-              {supplier.verificationStatus === "more_info" && <Badge label="More info asked" color={C.amber} bg={C.amberBg} />}
-              {supplier.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
-              <SupplierDetailActions supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onDeleted={onBack} onSessionExpired={onSessionExpired} />
-              <SupplierCurrencyControl supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onSessionExpired={onSessionExpired} />      {/* patch-supplier-currency */}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+    <SupplierDossier supplier={supplier} supplierId={supplierId} onBack={onBack} onSessionExpired={onSessionExpired} errorMessage={errorMessage}
+      onOpenOrder={pageNav && pageNav.onOpenOrder ? (orderId) => pageNav.onOpenOrder(orderId) : null}
+      actions={<>
+        <SupplierDetailActions supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onDeleted={onBack} onSessionExpired={onSessionExpired} />
+        <SupplierCurrencyControl supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onSessionExpired={onSessionExpired} />
+      </>}
+      countryPill={(
               <div style={{ ...body, fontSize: 12.5, color: "#fff", display: "flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 999, padding: "4px 12px" }}>
                 <Globe size={13} color={C.onNavyMuted} />
                 {isEditingCountry ? (
@@ -2157,49 +2139,9 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
                   </>
                 )}
               </div>
-              <span style={{ ...body, fontSize: 12.5, color: C.onNavyMuted }}>{supplier.contactEmail || "no contact email"}</span>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {bandStat(products.length, "products")}
-            {bandStat(liveCount, "live")}
-            {bandStat(stockTotal, "in stock")}
-          </div>
-        </div>
-      </div>
-      {errorMessage && (
-        <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, padding: "10px 32px" }}>{errorMessage}</div>
       )}
-      <div style={{ padding: "24px 24px 0" }}>
-        <SupplierVerificationCard supplierId={supplierId} onSessionExpired={onSessionExpired} />
-      </div>
-      <div style={{ padding: 24, display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(320px, 1fr)", gap: 18, alignItems: "start" }}>
-        <Card title={`Products (${products.length})`}>
-          {products.length === 0 && <div style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32 }}>No products yet.</div>}
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {products.map((p, i) => {
-              const st = productStatus(p.status);
-              const low = Number(p.stockQuantity) <= 0;
-              return (
-                <div key={p.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto auto", gap: 14, alignItems: "center", padding: "11px 16px", borderTop: i ? `1px solid ${C.line}` : "none" }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ ...body, fontSize: 13.5, fontWeight: 700, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
-                    <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{p.category}</div>
-                  </div>
-                  <span style={{ ...mono, fontSize: 13, fontWeight: 800, color: C.ink, whiteSpace: "nowrap" }}>{p.currencyCode} {Number(p.price).toFixed(2)}</span>
-                  <span style={{ ...mono, fontSize: 12, fontWeight: 700, color: low ? C.red : C.muted, whiteSpace: "nowrap" }}>{p.stockQuantity} in stock</span>
-                  <Badge label={st.label} color={st.color} bg={st.bg} />
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-          <SupplierPaymentTermsCard supplierId={supplierId} onSessionExpired={onSessionExpired} />
-          <SupplierReturnAddressCard supplierId={supplierId} onSessionExpired={onSessionExpired} />
-        </div>
-      </div>
-    </div>
+      returnAddressCard={<SupplierReturnAddressCard supplierId={supplierId} onSessionExpired={onSessionExpired} />}
+    />
   );
 }
 

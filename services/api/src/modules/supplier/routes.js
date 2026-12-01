@@ -566,6 +566,18 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('supplie
   }
 });
 
+// patch-supplier-page: GET /supplier/:id/dossier -- what the redesigned supplier page shows beyond GET /supplier/:id (numbers, orders, money,
+// activity). Admin with Suppliers access. Two segments, so it never catches /me routes.
+router.get('/:id/dossier', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT 1 FROM suppliers WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Supplier not found' });
+    res.json(await require('../supplierDossier/queries').getSupplierDossier(req.params.id));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /supplier/me/finance -- the supplier's own real money picture: what is ready to be paid,
 // what is still inside the return window, what has been paid, the commission rates that apply to
 // what they sell, and their payout history. Scoped to the logged-in supplier (no id in the URL),
