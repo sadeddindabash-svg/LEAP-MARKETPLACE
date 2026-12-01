@@ -39,9 +39,17 @@ const ELIGIBLE_SUB_ORDERS_CTE = `${ledgerCte()},
 
 // GET /payouts/owed: per supplier, what is owed now (orders due by their terms + released fault payments), what must be recovered, what
 // would be paid now (owed - to recover), and what is not due yet. A supplier with nothing in any of these is left out.
+// patch-owed-usd: the US dollar value of one unit of each supplier currency at today's rate (Admin > Pricing > Exchange rates), sent with each
+// row as usdPerUnit so the admin can add the suppliers up in dollars. null when there is no rate yet. The supplier is still paid in their own.
+async function usdRates() {
+  try { const { usd } = await require('../shared/supplierCurrency').rates(); return { ...usd, USD: 1 }; } catch (err) { return { USD: 1 }; }
+}
+const perUnit = (rates, cur) => (Number(rates[cur || 'CNY']) > 0 ? Number(rates[cur || 'CNY']) : null);
+
 router.get('/owed', requireAuth, requireRole('admin'), requirePageAccess('payouts'), async (req, res, next) => {
   try {
     const totals = await supplierTotals(db);
+    const fx = await usdRates();
     const { rows: suppliers } = await db.query('SELECT id, name, payment_term, payment_term_days, currency_code FROM suppliers');
     const out = [];
     for (const s of suppliers) {
@@ -54,6 +62,7 @@ router.get('/owed', requireAuth, requireRole('admin'), requirePageAccess('payout
         supplierName: s.name,
         amountOwed: owedNow,                    // owed now: due orders + released fault payments (before anything is recovered)
         currencyCode: s.currency_code || 'CNY',      // patch-supplier-currency
+        usdPerUnit: perUnit(fx, s.currency_code || 'CNY'),      // patch-owed-usd
         eligibleSubOrderCount: t.owed.count,
         adjustmentCount: t.adjustments.count,
         paymentTerm: s.payment_term || DEFAULT_TERM,
@@ -125,12 +134,14 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('payouts'),
       JOIN suppliers s ON s.id = p.supplier_id
       ORDER BY p.created_at DESC
     `);
+    const fx = await usdRates();      // patch-owed-usd
     res.json(rows.map((r) => ({
       id: r.id,
       supplierId: r.supplier_id,
       supplierName: r.supplier_name,
       amount: Number(r.amount),
       currencyCode: r.currency_code,
+      usdPerUnit: perUnit(fx, r.currency_code),      // patch-owed-usd: today's rate (the "In USD" column)
       notes: r.notes,
       subOrderCount: Number(r.sub_order_count),
       createdAt: r.created_at,
@@ -185,7 +196,9 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts')
     }
 
     const { rows: payoutRows } = await client.query(
-      `INSERT INTO payouts (supplier_id, amount, currency_code, notes, created_by_admin_id) VALUES ($1, $2, 'CNY', $3, $4) RETURNING *`,
+      // patch-owed-usd: in the supplier's OWN currency (it was always 'CNY', so a SAR or TRY payout was recorded, shown and emailed as yuan)
+      `INSERT INTO payouts (supplier_id, amount, currency_code, notes, created_by_admin_id)
+       VALUES ($1, $2, COALESCE((SELECT currency_code FROM suppliers WHERE id = $1), 'CNY'), $3, $4) RETURNING *`,
       [supplierId, totalAmount.toFixed(2), notes || null, req.user.sub]
     );
     const payoutId = payoutRows[0].id;

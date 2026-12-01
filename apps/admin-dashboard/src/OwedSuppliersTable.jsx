@@ -7,8 +7,13 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
  * Admin -> Payouts, "Amount owed" (migration 122). Per supplier: their payment terms, owed now, to recover (paid, then cancelled / refused /
  * returned), what "Record payout" pays now (owed - to recover) and what is not due yet. "Details" lists the orders and why.
  * patch-financial-navy: the header row in navy; "Pay this time" in gold.
+ * patch-owed-usd: every amount in the supplier's OWN currency (CNY ¥, SAR, TRY ₺: it used to print ¥ for everyone), with its US dollar
+ * value at today's rate under it ("≈ $"), so suppliers in different currencies can be compared. The supplier is paid the own-currency amount.
  */
-const yuan = (n) => `¥${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const SYM = { CNY: "¥", SAR: "SAR ", TRY: "₺", USD: "$" };
+const own = (n, cur) => `${SYM[cur] || `${cur} `}${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usdOf = (n, rate) => (rate > 0 ? `≈ $${(Number(n || 0) * rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "no rate");
+const CUR_CHIP = { CNY: ["#FDECEC", "#B42318"], SAR: ["#E7F6EC", "#16794F"], TRY: ["#FDEFE7", "#B5471B"] };
 const STATE = { owed: ["Owed", C.gauge], recover: ["To recover", C.red], not_due: ["Not due yet", C.amber], on_hold: ["On hold", C.muted] };
 
 export default function OwedSuppliersTable({ owed, payoutMethods, payingSupplierId, onRecord, onSessionExpired }) {
@@ -41,15 +46,19 @@ export default function OwedSuppliersTable({ owed, payoutMethods, payingSupplier
           const payNow = o.payNow !== undefined ? o.payNow : o.amountOwed;
           const cannotPay = payingSupplierId === o.supplierId || !method || !(payNow > 0);
           const d = details[o.supplierId];
+          const cur = o.currencyCode || "CNY";
+          const rate = Number(o.usdPerUnit) || 0;
+          const yuan = (n) => own(n, cur);
+          const sub = (n) => <div style={{ ...body, fontSize: 10.5, color: C.muted, fontWeight: 600 }}>{usdOf(n, rate)}</div>;
           return (
             <React.Fragment key={o.supplierId}>
               <tr data-testid={`owed-row-${o.supplierId}`}>
-                <Td style={{ fontWeight: 600 }}>{o.supplierName}</Td>
+                <Td style={{ fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>{o.supplierName}<span title={`Paid in ${cur}`} style={{ ...body, fontSize: 10, fontWeight: 800, letterSpacing: "0.04em", padding: "1px 6px", borderRadius: 5, background: (CUR_CHIP[cur] || ["#EEF1F4", C.ink])[0], color: (CUR_CHIP[cur] || ["#EEF1F4", C.ink])[1] }}>{cur}</span></span></Td>
                 <Td style={{ color: C.muted, fontSize: 12 }}>{o.paymentTermText || "—"}</Td>
-                <Td align="right">{yuan(o.amountOwed)}<div style={{ ...body, fontSize: 10.5, color: C.muted }}>{o.eligibleSubOrderCount} order{o.eligibleSubOrderCount === 1 ? "" : "s"}</div></Td>
+                <Td align="right">{yuan(o.amountOwed)}{sub(o.amountOwed)}<div style={{ ...body, fontSize: 10.5, color: C.muted }}>{o.eligibleSubOrderCount} order{o.eligibleSubOrderCount === 1 ? "" : "s"}</div></Td>
                 <Td align="right" style={{ color: recover.amount > 0 ? C.red : C.muted }}>{recover.amount > 0 ? `− ${yuan(recover.amount)}` : "—"}</Td>
-                <Td align="right" style={{ fontWeight: 800 }}>{yuan(payNow)}</Td>
-                <Td align="right" style={{ color: C.muted }}>{notDue.count > 0 ? <>{yuan(notDue.amount)}<div style={{ fontSize: 10.5 }}>{notDue.count} order{notDue.count === 1 ? "" : "s"}{notDue.nextDueAt ? ` · next ${new Date(notDue.nextDueAt).toLocaleDateString("en-GB")}` : ""}</div></> : "—"}</Td>
+                <Td align="right" style={{ fontWeight: 800 }}>{yuan(payNow)}{sub(payNow)}</Td>
+                <Td align="right" style={{ color: C.muted }}>{notDue.count > 0 ? <>{yuan(notDue.amount)}{sub(notDue.amount)}<div style={{ fontSize: 10.5 }}>{notDue.count} order{notDue.count === 1 ? "" : "s"}{notDue.nextDueAt ? ` · next ${new Date(notDue.nextDueAt).toLocaleDateString("en-GB")}` : ""}</div></> : "—"}</Td>
                 <Td>
                   {method ? (
                     <div style={{ ...body, fontSize: 12 }}>

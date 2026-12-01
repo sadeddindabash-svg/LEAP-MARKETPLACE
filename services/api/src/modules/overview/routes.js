@@ -64,9 +64,16 @@ async function moneyAndProducts(req) {
       out.owedToSuppliersCny = sumCny(byCur);
       out.notDueToSuppliersCny = sumCny(notDueByCur);
       out.suppliersOwed = totals.filter((t) => t.payNow > 0).length;
+      // patch-owed-usd: the same totals in US dollars at today's rate (no margin); a currency with no rate is left out and named in owedNoRate
+      const inUsd = (amount, cur) => (cur === 'USD' ? amount : usd[cur] > 0 ? amount * usd[cur] : null);
+      const sumUsd = (m) => r2(Object.entries(m).reduce((s, [c, a]) => s + (inUsd(a, c) ?? 0), 0));
+      out.owedToSuppliersUsd = sumUsd(byCur);
+      out.notDueToSuppliersUsd = sumUsd(notDueByCur);
+      out.notDueByCurrency = notDueByCur;
+      out.owedNoRate = Object.keys(byCur).filter((c) => byCur[c] > 0 && inUsd(1, c) === null);
       // the 5 suppliers owed the most now (by their yuan value), for the Overview's bars, each in its own currency
-      const top = totals.filter((t) => t.payNow > 0).map((t) => ({ t, c: curOf(t), y: inCny(t.payNow, curOf(t)) ?? 0 })).sort((a, b) => b.y - a.y).slice(0, 5);
-      out.owedTop = top.map(({ t, c, y }) => ({ supplierId: t.supplierId, name: (sup[String(t.supplierId)] && sup[String(t.supplierId)].name) || String(t.supplierId), amount: r2(t.payNow), currencyCode: c, amountCny: r2(y) }));
+      const top = totals.filter((t) => t.payNow > 0).map((t) => ({ t, c: curOf(t), y: inCny(t.payNow, curOf(t)) ?? 0, u: inUsd(t.payNow, curOf(t)) })).sort((a, b) => (b.u ?? 0) - (a.u ?? 0) || b.y - a.y).slice(0, 5);
+      out.owedTop = top.map(({ t, c, y, u }) => ({ supplierId: t.supplierId, name: (sup[String(t.supplierId)] && sup[String(t.supplierId)].name) || String(t.supplierId), amount: r2(t.payNow), currencyCode: c, amountCny: r2(y), amountUsd: u === null ? null : r2(u) }));      // patch-owed-usd: amountUsd
     }
   } catch (err) { console.warn('[overview] owed to suppliers failed:', err.message); }
   // patch-overview-compact: buyers (registered, and new in the last 7 days) and the average order of the last 30 days (USD, not cancelled)

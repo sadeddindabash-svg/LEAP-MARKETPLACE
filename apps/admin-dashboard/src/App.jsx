@@ -717,7 +717,24 @@ function OverviewPage({ onSessionExpired }) {
                   {head(true, ts ? "Support tickets" : "Open tickets", ts ? num(ts.total) : data.openTickets.toLocaleString(), ts ? `${num(ts.open + ts.inProgress)} waiting for an answer` : null, ticketParts)}
                   {ticketParts && legend(ticketParts, num, true)}
                 </div>
-                {typeof data.owedToSuppliersCny === "number" && (
+                {typeof data.owedToSuppliersUsd === "number" ? (      // patch-owed-usd: the total in US dollars at today's rate, each supplier in their own currency
+                  <div {...card(true, canOpen("payouts") ? () => nav?.onNavigateToPage("payouts") : null)}>
+                    {head(true, "Owed to suppliers", `≈ ${usd0(data.owedToSuppliersUsd)}`,
+                      [data.suppliersOwed ? `${data.suppliersOwed} to pay now` : "Nothing due now", data.notDueToSuppliersUsd ? `≈ ${usd0(data.notDueToSuppliersUsd)} not due yet` : null].filter(Boolean).join(" · "))}
+                    {Object.keys(byCur).length > 0 && <div style={{ ...mono, fontSize: 11, color: C.onNavyMuted, marginTop: 2 }}>{Object.keys(byCur).filter((c) => byCur[c] > 0).map((c) => own(byCur[c], c)).join(" + ")}{(data.owedNoRate || []).length ? ` · ${data.owedNoRate.join(", ")} has no rate yet` : ""}</div>}
+                    {top.length === 0 && <div style={{ ...body, fontSize: 12, color: C.onNavyMuted, marginTop: 10 }}>No supplier is owed anything right now.</div>}
+                    {top.slice(0, 4).map((t) => (
+                      <div key={t.supplierId} style={{ marginTop: 8 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, ...body, fontSize: 11.5 }}>
+                          <span style={{ color: "#C9D6E0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
+                          <span style={{ whiteSpace: "nowrap" }}><b style={{ ...mono, fontSize: 11.5 }}>{own(t.amount, t.currencyCode)}</b>{typeof t.amountUsd === "number" && <span style={{ ...mono, fontSize: 11, color: C.onNavyMuted }}> ≈ {usd0(t.amountUsd)}</span>}</span>
+                        </div>
+                        <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,0.12)", marginTop: 4 }}><div style={{ width: `${top[0].amountUsd > 0 ? Math.max(4, Math.round(((t.amountUsd || 0) / top[0].amountUsd) * 100)) : 0}%`, height: "100%", borderRadius: 3, background: C.signal }} /></div>
+                      </div>
+                    ))}
+                    <div style={{ ...body, fontSize: 10.5, color: C.onNavyMuted, marginTop: 10 }}>USD at today's rate</div>
+                  </div>
+                ) : typeof data.owedToSuppliersCny === "number" && (
                   <div {...card(true, canOpen("payouts") ? () => nav?.onNavigateToPage("payouts") : null)}>
                     {head(true, "Owed to suppliers", `${otherCur.length ? "≈ " : ""}${cny0(data.owedToSuppliersCny)}`,
                       [data.suppliersOwed ? `${data.suppliersOwed} to pay now` : "Nothing due now", otherCur.length ? `incl. ${otherCur.map((c) => own(byCur[c], c)).join(" + ")}` : null, data.notDueToSuppliersCny ? `${cny0(data.notDueToSuppliersCny)} not due yet` : null].filter(Boolean).join(" · "), null)}
@@ -10026,26 +10043,55 @@ function PayoutsPage({ onSessionExpired }) {
         {/* patch-financial-redesign: the numbers on top */}
         {(() => {
           const since = Date.now() - 30 * 86400000;
-          // patch-supplier-currency: suppliers are owed and paid in their own currency (CNY, SAR, TRY): one total per currency
-          const perCurrency = (list, cur, amt) => Object.entries(list.reduce((m, x) => { const c = cur(x) || "CNY"; if (c !== "USD") m[c] = (m[c] || 0) + Number(amt(x) || 0); return m; }, {}))
-            .map(([c, n]) => `${CUR_SYM[c] || c + " "}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") || "¥0.00";
-          const paid30 = perCurrency(history.filter((p) => new Date(p.createdAt).getTime() >= since), (p) => p.currencyCode, (p) => p.amount);
-          const owedText = perCurrency(owed, (o) => o.currencyCode, (o) => o.amountOwed);
+          // patch-owed-usd: every supplier is owed and paid in their OWN currency (CNY, SAR, TRY); the totals are in US dollars at today's rate
+          // (the server sends usdPerUnit with each row), with the real split by currency under them. A currency with no rate is left out of the
+          // dollar total and named on its own.
+          const SYMS = { CNY: "¥", SAR: "SAR ", TRY: "₺", USD: "$" };
+          const ownTxt = (n, c) => `${SYMS[c] || `${c} `}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+          const usdTxt = (n) => `$${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+          const sum = (list, amt) => {
+            const by = {}; let usd = 0; const noRate = new Set();
+            for (const x of list) {
+              const c = x.currencyCode || "CNY"; const a = Number(amt(x) || 0); if (!(a > 0)) continue;
+              by[c] = (by[c] || 0) + a;
+              if (c === "USD") usd += a; else if (Number(x.usdPerUnit) > 0) usd += a * Number(x.usdPerUnit); else noRate.add(c);
+            }
+            return { usd, split: Object.entries(by).map(([c, n]) => ownTxt(n, c)).join(" + "), noRate: [...noRate], any: Object.keys(by).length > 0 };
+          };
+          const recent = history.filter((p) => new Date(p.createdAt).getTime() >= since);
+          const owedSum = sum(owed, (o) => (o.payNow !== undefined ? o.payNow : o.amountOwed));
+          const notDueSum = sum(owed, (o) => o.notDue && o.notDue.amount);
+          const paidSum = sum(recent, (p) => p.amount);
+          const notDueCount = owed.reduce((n, o) => n + ((o.notDue && o.notDue.count) || 0), 0);
+          const nextDue = owed.map((o) => o.notDue && o.notDue.nextDueAt).filter(Boolean).sort()[0];
           const noBank = loadState === "ready" ? owed.filter((o) => !payoutMethods[o.supplierId]).length : 0;
-          const tile = (label, value, sub, tone) => (
-            <div key={label} style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`,      /* patch-financial-navy: every tile navy */ border: "none", borderRadius: 14, padding: "14px 16px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)" }}>
+          const rateLine = Object.entries(owed.concat(history).reduce((m, x) => { if (x.currencyCode && x.currencyCode !== "USD" && Number(x.usdPerUnit) > 0) m[x.currencyCode] = Number(x.usdPerUnit); return m; }, {}))
+            .map(([c, r]) => `1 ${c} = $${r.toFixed(4)}`).join(" · ");
+          const tile = (label, value, split, sub, tone, money = true) => (
+            <div key={label} style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)`, border: "none", borderRadius: 14, padding: "14px 16px", boxShadow: "0 6px 16px rgba(7,32,47,0.18)", minWidth: 0 }}>
               <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.signal }}>{label}</div>
-              <div style={{ ...mono, fontSize: 24, fontWeight: 800, color: tone === "navy" ? C.signal : tone === "red" ? "#FF8A7A" : "#fff", marginTop: 2 }}>{value}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                <span style={{ ...mono, fontSize: 24, fontWeight: 800, color: tone === "gold" ? C.signal : tone === "red" ? "#FF8A7A" : "#fff" }}>{value}</span>
+                {money && <span style={{ ...body, fontSize: 10.5, fontWeight: 800, color: C.onNavyMuted, border: "1px solid rgba(255,255,255,0.2)", borderRadius: 999, padding: "1px 7px", whiteSpace: "nowrap" }}>USD · today's rate</span>}
+              </div>
+              {split && <div style={{ ...mono, fontSize: 11.5, color: "#DCE5EC", marginTop: 3, overflowWrap: "anywhere" }}>{split}</div>}
               {sub && <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>{sub}</div>}
             </div>
           );
+          const money = (s0) => (s0.any ? `≈ ${usdTxt(s0.usd)}` : "$0");
+          const missing = (s0) => (s0.noRate.length ? ` · ${s0.noRate.join(", ")} has no rate yet, not in the total` : "");
           return (
-            <div style={{ display: "grid", gridTemplateColumns: "1.3fr repeat(3, minmax(0, 1fr))", gap: 12, marginBottom: 16 }}>
-              {tile("Currently owed", owedText, "to all suppliers, each in their own currency", "navy")}
-              {tile("Suppliers with a balance", owed.length, owed.length ? "see the list below" : "nothing to pay now")}
-              {tile("Without a bank account", noBank, noBank ? "they cannot be paid yet" : "every supplier owed has one", noBank ? "red" : null)}
-              {tile("Paid in the last 30 days", paid30, `${history.filter((p) => new Date(p.createdAt).getTime() >= since).length} payouts`)}
-            </div>
+            <>
+              <div data-testid="payout-kpis" style={{ display: "grid", gridTemplateColumns: "1.3fr repeat(3, minmax(0, 1fr))", gap: 12, marginBottom: 8 }}>
+                {tile("Currently owed", money(owedSum), owedSum.split, `${owed.length} supplier${owed.length === 1 ? "" : "s"} · each is paid in their own currency${missing(owedSum)}`, "gold")}
+                {tile("Not due yet", money(notDueSum), notDueSum.split, notDueCount ? `${notDueCount} order${notDueCount === 1 ? "" : "s"}${nextDue ? `, next due ${new Date(nextDue).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}${missing(notDueSum)}` : "nothing waiting")}
+                {tile("Paid in the last 30 days", money(paidSum), paidSum.split, `${recent.length} payout${recent.length === 1 ? "" : "s"}${missing(paidSum)}`)}
+                {tile("Without a bank account", noBank, null, noBank ? "they cannot be paid yet" : "every supplier owed has one", noBank ? "red" : null, false)}
+              </div>
+              <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 16 }}>
+                Dollar figures use today's exchange rates{rateLine ? ` (${rateLine})` : ""}. They are for comparing only: each supplier is paid the exact amount in their own currency.
+              </div>
+            </>
           );
         })()}
 
@@ -10068,7 +10114,9 @@ function PayoutsPage({ onSessionExpired }) {
                       sheetName: "Amount Owed",
                       columns: [
                         { header: "Supplier", key: "supplierName", width: 30 },
+                        { header: "Currency", key: "currencyCode", width: 10 },
                         { header: "Amount owed", key: "amountOwed", width: 16 },
+                        { header: "Amount owed (USD, today's rate)", key: "amountOwedUsd", width: 22 },
                         { header: "Eligible orders", key: "eligibleSubOrderCount", width: 16 },
                         { header: "Payout method", key: "payoutMethod", width: 40 },
                       ],
@@ -10076,7 +10124,9 @@ function PayoutsPage({ onSessionExpired }) {
                         const method = payoutMethods[o.supplierId];
                         return {
                           supplierName: o.supplierName,
+                          currencyCode: o.currencyCode || "CNY",
                           amountOwed: o.amountOwed,
+                          amountOwedUsd: Number(o.usdPerUnit) > 0 ? Number((o.amountOwed * Number(o.usdPerUnit)).toFixed(2)) : "",
                           eligibleSubOrderCount: o.eligibleSubOrderCount,
                           payoutMethod: method ? `${method.bankName} — ${method.accountNumber} (${method.accountHolderName})` : "None on file",
                         };
@@ -10107,14 +10157,18 @@ function PayoutsPage({ onSessionExpired }) {
                       sheetName: "Payout History",
                       columns: [
                         { header: "Supplier", key: "supplierName", width: 30 },
+                        { header: "Currency", key: "currencyCode", width: 10 },
                         { header: "Amount", key: "amount", width: 14 },
+                        { header: "Amount (USD, today's rate)", key: "amountUsd", width: 22 },
                         { header: "Orders covered", key: "subOrderCount", width: 16 },
                         { header: "Date", key: "date", width: 16 },
                         { header: "Notes", key: "notes", width: 40 },
                       ],
                       rows: history.map((p) => ({
                         supplierName: p.supplierName,
+                        currencyCode: p.currencyCode,
                         amount: p.amount,
+                        amountUsd: p.currencyCode === "USD" ? p.amount : Number(p.usdPerUnit) > 0 ? Number((p.amount * Number(p.usdPerUnit)).toFixed(2)) : "",
                         subOrderCount: p.subOrderCount,
                         date: new Date(p.createdAt).toLocaleDateString(),
                         notes: p.notes || "",
@@ -10131,12 +10185,13 @@ function PayoutsPage({ onSessionExpired }) {
                 <div style={{ padding: 24, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>No payouts recorded yet.</div>
               ) : (
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead><tr>{[["Supplier"], ["Amount", "right"], ["Orders covered", "right"], ["Date"], ["Notes"]].map(([h, al]) => <th key={h} style={{ ...body, textAlign: al || "left", background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", padding: "9px 12px", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
+                  <thead><tr>{[["Supplier"], ["Amount", "right"], ["In USD", "right"], ["Orders covered", "right"], ["Date"], ["Notes"]].map(([h, al]) => <th key={h} style={{ ...body, textAlign: al || "left", background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", padding: "9px 12px", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
                   <tbody>
                     {history.map((p) => (
                       <tr key={p.id}>
                         <Td style={{ fontWeight: 600 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 8, background: C.navy, color: C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800 }}>{String(p.supplierName || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</span>{p.supplierName}</span></Td>
-                        <Td align="right" style={{ ...mono, fontWeight: 800 }}>{CUR_SYM[p.currencyCode] || "$"}{p.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}{p.currencyCode === "CNY" ? "" : " USD"}</Td>
+                        <Td align="right" style={{ ...mono, fontWeight: 800, whiteSpace: "nowrap" }}>{({ CNY: "¥", SAR: "SAR ", TRY: "₺", USD: "$" })[p.currencyCode] || `${p.currencyCode} `}{p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Td>
+                        <Td align="right" style={{ ...mono, color: C.muted, whiteSpace: "nowrap" }}>{p.currencyCode === "USD" ? `$${p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : Number(p.usdPerUnit) > 0 ? `≈ $${(p.amount * Number(p.usdPerUnit)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "no rate"}</Td>
                         <Td align="right" style={{ color: C.muted }}>{p.subOrderCount}</Td>
                         <Td style={{ color: C.muted }}>{new Date(p.createdAt).toLocaleDateString()}</Td>
                         <Td style={{ color: C.muted }}>{p.notes || "—"}</Td>
