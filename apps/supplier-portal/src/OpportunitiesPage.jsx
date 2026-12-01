@@ -37,18 +37,33 @@ const scoreOf = (m) => (m.demand ? m.demand.garage * 3 + m.demand.searches + m.d
 const initials = (s) => String(s || "").replace(/[^A-Za-z0-9一-鿿؀-ۿ ]/g, " ").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "•";
 // patch-gap-car-photos: the car's photo (the model's, else its newest generation's) with the brand logo on its corner; no photo = the brand logo
 const imgSrc = (u) => (/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+// patch-car-photo-pop: true when the photo's corners are see-through (a cut-out car). A JPEG, or a photo the browser may not read, counts as normal.
+function isCutout(img) {
+  try {
+    if (/\.jpe?g(\?|$)/i.test(img.currentSrc || img.src)) return false;
+    const c = document.createElement("canvas"); c.width = 16; c.height = 16;
+    const x = c.getContext("2d"); x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data;
+    return [0, 15, 240, 255].some((i) => d[i * 4 + 3] < 200);
+  } catch { return false; }
+}
 export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96 }) {
   const [bad, setBad] = useState(false);
   const [badLogo, setBadLogo] = useState(false);
+  const [pop, setPop] = useState(false);      // patch-car-photo-pop
   const h = Math.round(size * 0.65);
   const logo = (s, fs) => (brandPhoto && !badLogo
     ? <img src={imgSrc(brandPhoto)} alt="" onError={() => setBadLogo(true)} style={{ width: s, height: s, objectFit: "contain" }} />
     : <span style={{ fontSize: fs, fontWeight: 800, color: "#0B3146" }}>{initials(brandLabel)}</span>);
   if (!photo || bad) return <span data-testid="car-photo-none" style={{ width: size, height: h, borderRadius: 10, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>{logo(Math.round(h * 0.62), 18)}</span>;
   return (
-    <span data-testid="car-photo" style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "block", flex: "none", overflow: "hidden" }}>
-      {/* patch-car-photo-fill: the photo fills the box; no brand logo on a car that has a photo */}
-      <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }} />
+    <span data-testid="car-photo" data-pop={pop ? "1" : "0"} style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "block", flex: "none", overflow: pop ? "visible" : "hidden" }}>
+      {/* patch-car-photo-pop: a cut-out car photo (transparent background) is drawn bigger than its light box, standing out of it with a
+          shadow; a normal photo (with its own background) fills the box instead. No brand logo on a car that has a photo. */}
+      <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => setPop(isCutout(e.currentTarget))}
+        style={pop
+          ? { position: "absolute", left: "50%", bottom: -5, transform: "translateX(-50%)", width: Math.round(size * 1.25), height: Math.round(h * 1.2), objectFit: "contain", objectPosition: "center bottom", filter: "drop-shadow(0 5px 6px rgba(0,0,0,0.35))", pointerEvents: "none" }
+          : { display: "block", width: "100%", height: "100%", objectFit: "cover", borderRadius: 10 }} />
     </span>
   );
 }
