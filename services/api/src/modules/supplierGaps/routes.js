@@ -20,6 +20,14 @@ router.get('/me', requireAuth, requireRole('supplier'), async (req, res, next) =
 router.post('/me/leads', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try { res.json(await gaps.addLead(req.user.supplierId, req.body)); } catch (err) { fail(res, next, err); }
 });
+// patch-supplier-gaps-2: the supplier's weekly "new gaps" email on / off
+router.put('/me/settings', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    if (typeof (req.body && req.body.weeklyEmail) !== 'boolean') return res.status(400).json({ error: 'weeklyEmail must be true or false' });
+    await require('../../../db/pool').query('UPDATE suppliers SET gap_emails_off = $2 WHERE id = $1', [req.user.supplierId, !req.body.weeklyEmail]);
+    res.json({ weeklyEmail: req.body.weeklyEmail });
+  } catch (err) { fail(res, next, err); }
+});
 router.get('/coverage', ...admin, async (req, res, next) => {
   try { res.json(await gaps.coverage(typeof req.query.brandId === 'string' && req.query.brandId ? req.query.brandId : null)); } catch (err) { fail(res, next, err); }
 });
@@ -28,6 +36,7 @@ router.put('/hiring/:modelId', ...admin, async (req, res, next) => {
     const out = await gaps.setHiring(req.params.modelId, req.body, req.user.sub);
     await logAdminAction(req, out.hiring ? 'supplier_hiring_set' : 'supplier_hiring_removed', 'vehicle_model', req.params.modelId, { model: out.label, ...(out.hiring || {}) });
     res.json(out);
+    if (out.hiring && (out.isNew || out.bonusTurnedOn)) require('./alerts').tellHiring(req.params.modelId);      // patch-supplier-gaps-2: the suppliers of that brand get a bell
   } catch (err) { fail(res, next, err); }
 });
 router.get('/leads', ...admin, async (req, res, next) => {

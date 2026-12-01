@@ -44,10 +44,13 @@ async function modelRows(brandIds = null, supplierId = null) {
        (SELECT COUNT(*) FROM quote_requests q JOIN vehicle_generations g ON g.id = q.generation_id
           WHERE g.model_id = m.id AND q.created_at > now() - interval '90 days' AND q.status <> 'draft')::int AS quotes,
        h.priority AS h_priority, h.categories AS h_categories, h.note AS h_note, h.bonus_enabled AS h_bonus, h.bonus_days AS h_bonus_days, h.bonus_commission_off AS h_bonus_off, h.updated_at AS h_updated_at,
-       (SELECT l.created_at FROM supplier_supply_leads l WHERE l.supplier_id = $2 AND l.model_id = m.id ORDER BY l.created_at DESC LIMIT 1) AS lead_at
+       (SELECT l.created_at FROM supplier_supply_leads l WHERE l.supplier_id = $2 AND l.model_id = m.id ORDER BY l.created_at DESC LIMIT 1) AS lead_at,
+       fb.supplier_id AS bonus_winner, fb.ends_at AS bonus_ends_at, (SELECT name FROM suppliers ws WHERE ws.id = fb.supplier_id) AS bonus_winner_name,      -- patch-supplier-gaps-2
+       (SELECT COUNT(*) FROM search_log s2 WHERE s2.model_id = m.id AND s2.result_count = 0 AND s2.created_at > now() - interval '30 days')::int AS empty_searches
      FROM vehicle_models m JOIN vehicle_brands b ON b.id = m.brand_id
      LEFT JOIN gen ON gen.model_id = m.id
      LEFT JOIN supplier_hiring h ON h.model_id = m.id
+     LEFT JOIN supplier_first_bonus fb ON fb.model_id = m.id
      WHERE $1::text[] IS NULL OR m.brand_id = ANY($1::text[])
      ORDER BY b.sort_order, b.name, m.sort_order, m.name`, [brandIds, supplierId]);
   return rows;
@@ -59,14 +62,16 @@ function shape(r, core) {
   const missing = coreCounts.filter((c) => c.n === 0).map((c) => c.id);
   const kind = r.parts === 0 ? 'none' : r.parts < FEW_PARTS ? 'few' : missing.length >= 2 ? 'cat' : 'ok';
   const years = r.y0 ? `${r.y0}${r.open_end ? '+' : r.y1 && r.y1 !== r.y0 ? `–${r.y1}` : ''}` : '';
-  const demand = { garage: r.garage || 0, searches: r.searches || 0, quotes: r.quotes || 0 };
+  const demand = { garage: r.garage || 0, searches: r.searches || 0, quotes: r.quotes || 0, emptySearches: r.empty_searches || 0 };      // patch-supplier-gaps-2: + searches that found nothing
   return {
     id: r.id, name: r.name, nameAr: r.name_ar || null, nameZh: r.name_zh || null, years,
     brand: { id: r.brand_id, name: r.brand_name, nameAr: r.brand_name_ar || null, nameZh: r.brand_name_zh || null, photoUrl: r.brand_photo || null },
     parts: r.parts, suppliers: r.suppliers, mine: r.mine || 0, kind,
     categories: coreCounts, missing,
     demand, demandScore: demand.garage + demand.searches * 2 + demand.quotes * 5,
-    hiring: r.h_priority ? { priority: r.h_priority, categories: r.h_categories || [], note: r.h_note || null, bonus: r.h_bonus ? { days: r.h_bonus_days, commissionOff: Number(r.h_bonus_off) } : null, updatedAt: r.h_updated_at } : null,
+    // patch-supplier-gaps-2: the bonus is offered while nobody has won it; won = { supplierId, supplierName, endsAt }
+    hiring: r.h_priority ? { priority: r.h_priority, categories: r.h_categories || [], note: r.h_note || null, bonus: r.h_bonus && !r.bonus_winner ? { days: r.h_bonus_days } : null, bonusEnabled: Boolean(r.h_bonus), bonusDays: r.h_bonus_days, updatedAt: r.h_updated_at } : null,
+    bonusWon: r.bonus_winner ? { supplierId: r.bonus_winner, supplierName: r.bonus_winner_name || null, endsAt: r.bonus_ends_at, active: new Date(r.bonus_ends_at) > new Date() } : null,
     leadSentAt: r.lead_at || null,
   };
 }
@@ -92,10 +97,16 @@ async function supplierBrands(supplierId) {
 async function forSupplier(supplierId) {
   const mb = await supplierBrands(supplierId);
   const core = await coreCategories();
-  if (!mb.brandIds.length) return { mainBrands: mb.names, unmatched: mb.unmatched, brands: [], categories: core.map(catDto), totals: { models: 0, none: 0, few: 0, cat: 0, hiring: 0, buyers: 0 } };
+  // patch-supplier-gaps-2: the weekly email setting, and the bonuses this supplier won (any model, also outside its gaps now)
+  const { rows: srow } = await db.query('SELECT gap_emails_off FROM suppliers WHERE id = $1', [supplierId]);
+  const weeklyEmail = !(srow[0] && srow[0].gap_emails_off);
+  const { rows: wonRows } = await db.query(`SELECT fb.model_id, fb.ends_at, m.name, b.name AS brand FROM supplier_first_bonus fb JOIN vehicle_models m ON m.id = fb.model_id JOIN vehicle_brands b ON b.id = m.brand_id
+    WHERE fb.supplier_id = $1 AND fb.ends_at > now() ORDER BY fb.ends_at`, [supplierId]);
+  const bonusesWon = wonRows.map((w) => ({ modelId: w.model_id, label: `${w.brand} ${w.name}`, endsAt: w.ends_at }));
+  if (!mb.brandIds.length) return { mainBrands: mb.names, unmatched: mb.unmatched, brands: [], categories: core.map(catDto), weeklyEmail, bonusesWon, totals: { models: 0, none: 0, few: 0, cat: 0, hiring: 0, buyers: 0 } };
   const models = (await modelRows(mb.brandIds, supplierId)).map((r) => shape(r, core)).filter((m) => m.kind !== 'ok' || m.hiring);
   // what a supplier sees: no other supplier's numbers (only whether there are none / few)
-  const pub = models.sort(byInterest).map(({ suppliers, demandScore, ...m }) => m);      // sorted while the demand score is still there
+  const pub = models.sort(byInterest).map(({ suppliers, demandScore, ...m }) => ({ ...m, bonusWon: m.bonusWon && m.bonusWon.supplierId === supplierId ? { endsAt: m.bonusWon.endsAt, active: m.bonusWon.active } : null }));      // sorted while the demand score is still there; patch-supplier-gaps-2: only its own bonus
   const brands = [];
   for (const m of pub) {
     let b = brands.find((x) => x.id === m.brand.id);
@@ -104,7 +115,7 @@ async function forSupplier(supplierId) {
   }
   brands.sort((a, b) => mb.brandIds.indexOf(a.id) - mb.brandIds.indexOf(b.id));
   return {
-    mainBrands: mb.names, unmatched: mb.unmatched, categories: core.map(catDto), brands,
+    mainBrands: mb.names, unmatched: mb.unmatched, categories: core.map(catDto), brands, weeklyEmail, bonusesWon,
     totals: { models: pub.length, none: pub.filter((m) => m.kind === 'none').length, few: pub.filter((m) => m.kind === 'few').length, cat: pub.filter((m) => m.kind === 'cat').length,
       hiring: pub.filter((m) => m.hiring).length, buyers: pub.reduce((s, m) => s + m.demand.garage, 0) },
   };
@@ -130,11 +141,15 @@ async function setHiring(modelId, body, adminId) {
     if (rows.length !== categories.length) throw new GapsError('A category is not known');
   }
   const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 300) : null;
-  const { rows: before } = await db.query('SELECT 1 FROM supplier_hiring WHERE model_id = $1', [modelId]);
+  // patch-supplier-gaps-2: the first supplier bonus (featured for N days)
+  const bonusEnabled = b.bonusEnabled === true;
+  const bonusDays = b.bonusDays === undefined || b.bonusDays === null || b.bonusDays === '' ? 90 : Number(b.bonusDays);
+  if (!Number.isInteger(bonusDays) || bonusDays < 1 || bonusDays > 365) throw new GapsError('The bonus lasts 1 to 365 days');
+  const { rows: before } = await db.query('SELECT bonus_enabled FROM supplier_hiring WHERE model_id = $1', [modelId]);
   await db.query(
-    `INSERT INTO supplier_hiring (model_id, priority, categories, note, created_by) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (model_id) DO UPDATE SET priority = $2, categories = $3, note = $4, updated_at = now()`, [modelId, priority, categories, note, adminId ? String(adminId) : null]);
-  return { modelId, hiring: { priority, categories, note }, label: `${m[0].brand} ${m[0].name}`, isNew: before.length === 0 };
+    `INSERT INTO supplier_hiring (model_id, priority, categories, note, created_by, bonus_enabled, bonus_days) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (model_id) DO UPDATE SET priority = $2, categories = $3, note = $4, bonus_enabled = $6, bonus_days = $7, updated_at = now()`, [modelId, priority, categories, note, adminId ? String(adminId) : null, bonusEnabled, bonusDays]);
+  return { modelId, hiring: { priority, categories, note, bonusEnabled, bonusDays }, label: `${m[0].brand} ${m[0].name}`, isNew: before.length === 0, bonusTurnedOn: bonusEnabled && !(before[0] && before[0].bonus_enabled) };
 }
 
 // "I can supply this": one open lead per supplier and model (sending again updates the message). Leap's admins are told.

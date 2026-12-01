@@ -294,6 +294,7 @@ if (require.main === module) {
   // The reminders for a supplier who has not answered a new order (every 4 hours, then to the admin after 24 hours).
   startScheduledResponseCheck();
   require('./modules/discountHold/check').startScheduledDiscountHoldCheck();
+  require('./modules/supplierGaps/alerts').startScheduledGapDigest();      // patch-supplier-gaps-2: the weekly "new gaps in your brands" email (Mondays)
   require('./modules/supplierVerification/license').startScheduledLicenseCheck();      // patch-license-expiry: license reminders and the freeze 10 days after expiry (every 6 hours)
   require('./modules/returns/reminders').startScheduledReturnReminders();      // a supplier who has not answered a return in 48 hours (every 30 minutes)      // discount ended / ends soon / hold ended (every 15 minutes)
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6

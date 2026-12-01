@@ -469,11 +469,7 @@ router.get('/products', async (req, res, next) => {
     // Real search query logging (new) -- the foundation for real, genuinely computed trending searches (see the new GET /trending-searches below), not fabricated
     // example terms. Only real, non-trivial text searches count (>= 3 chars, matching the same real minimum length the mobile app's own search-as-you-type
     // debounce already uses). Fire-and-forget: a real logging failure must never affect the real search results being returned right now.
-    if (!isContinuation && typeof search === 'string' && search.trim().length >= 3) {
-      db.query('INSERT INTO search_log (query, user_id) VALUES ($1, $2)', [search.trim(), null]).catch((err) => {
-        console.error('[search-log] Failed to log a real search query:', err.message);
-      });
-    }
+    // patch-supplier-gaps-2: logged further down, once the list is known (with how many results it found, and the car model it names)
 
     // A STABLE order, always. This endpoint used to have no ORDER BY unless sort=newest, so "whatever order Postgres returned" was incidental and could differ between
     // two requests: harmless for one page, wrong for a buyer who scrolls (page 2 might repeat or skip what page 1 showed). Oldest first is what the unordered list
@@ -517,6 +513,8 @@ router.get('/products', async (req, res, next) => {
       else if (sort === 'price_desc') dtos.sort((a, b) => b.price - a.price);
       // the home page's "Newest products" (no search, category or car chosen): one product per brand at a time
       if (sort === 'newest' && !category && !part && !search && !vehicleId && !generationId) dtos = await interleaveNewestByBrand(dtos);
+      // patch-supplier-gaps-2: the first supplier bonus: the winner's parts for its model come first (the default order only)
+      if (!sort && (search || modelId || generationId || brandId || vehicleId || category || part)) dtos = await require('../supplierGaps/bonus').featureFirst(dtos);
       return dtos;
     };
 
@@ -532,6 +530,12 @@ router.get('/products', async (req, res, next) => {
     // never changed.
     const totalCount = dtos.length;
     res.set('X-Total-Count', String(totalCount));
+    // Real search query logging -- the foundation for trending searches and autocomplete. Only real, non-trivial text searches count (>= 3 chars). Fire-and-forget:
+    // a logging failure never affects the results. patch-supplier-gaps-2: with the number of results and the car model it names; nothing found = the suppliers of
+    // that brand get an alert (supplierGaps/alerts.js).
+    if (!isContinuation && typeof search === 'string' && search.trim().length >= 3) {
+      require('../supplierGaps/alerts').logSearch({ query: search.trim(), resultCount: totalCount, modelId: modelId || null, generationId: generationId || null });
+    }
     if (page !== undefined || limit !== undefined) {
       const limitNum = Math.min(Math.max(Number(limit) || 24, 1), 100);
       const pageNum = Math.max(Number(page) || 1, 1);
@@ -951,6 +955,7 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     await client.query('COMMIT');
     await logAdminAction(req, action === 'approve' ? 'product_approved' : 'product_rejected', 'product', req.params.id, { name: rows[0].name, ...(rejection ? { reasons: rejection.reasons } : {}) });
     if (action === 'reject') await notifySupplierOfRejection(req.params.id, rejection.reasons, rejection.note);
+    if (action === 'approve') require('../supplierGaps/bonus').onProductLive(req.params.id);      // patch-supplier-gaps-2: the first supplier bonus (not awaited)
     res.json(rows[0]);
   } catch (err) {
     await client.query('ROLLBACK');
@@ -1057,6 +1062,7 @@ router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requir
           if (action === 'reject') await saveRejection(db, productId, rejection.reasons, rejection.note);
           else await clearRejection(db, productId);
           results.push({ productId, success: true });
+          if (action === 'approve') require('../supplierGaps/bonus').onProductLive(productId);      // patch-supplier-gaps-2
           if (action === 'reject') await notifySupplierOfRejection(productId, rejection.reasons, rejection.note);
         }
       } catch (err) {

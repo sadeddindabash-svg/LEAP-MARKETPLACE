@@ -47,10 +47,11 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
     return data.models.filter((m) => (!brand || m.brand.id === brand) && (only === "all" || (only === "hiring" ? m.hiring : m.kind !== "ok" || m.hiring))
       && (!ql || `${m.brand.name} ${m.name}`.toLowerCase().includes(ql)));
   }, [data, brand, only, q]);
-  const pick = (m) => { setSel(m); setForm({ hiring: Boolean(m.hiring), priority: m.hiring ? m.hiring.priority : "high", categories: m.hiring ? m.hiring.categories : [], note: m.hiring && m.hiring.note ? m.hiring.note : "" }); };
+  const pick = (m) => { setSel(m); setForm({ hiring: Boolean(m.hiring), priority: m.hiring ? m.hiring.priority : "high", categories: m.hiring ? m.hiring.categories : [], note: m.hiring && m.hiring.note ? m.hiring.note : "",
+    bonusEnabled: Boolean(m.hiring && m.hiring.bonusEnabled), bonusDays: m.hiring && m.hiring.bonusDays ? m.hiring.bonusDays : 90 }); };      // patch-supplier-gaps-2: + the first supplier bonus
   const save = async () => {
     setSaving(true); setError(null);
-    try { await api("PUT", `/hiring/${encodeURIComponent(sel.id)}`, form); setSel(null); load(); } catch (e) { fail(e); } finally { setSaving(false); }
+    try { await api("PUT", `/hiring/${encodeURIComponent(sel.id)}`, { ...form, bonusDays: Number(form.bonusDays) }); setSel(null); load(); } catch (e) { fail(e); } finally { setSaving(false); }
   };
   const handled = async (id) => { try { await api("POST", `/leads/${id}/handled`, {}); load(); } catch (e) { fail(e); } };
   const heat = (n) => <span style={{ ...mono, display: "inline-block", minWidth: 30, textAlign: "center", borderRadius: 6, padding: "1px 6px", fontSize: 12, fontWeight: 700, background: n === 0 ? C.redBg : n < 5 ? C.amberBg : C.gaugeBg, color: n === 0 ? C.redInk : n < 5 ? C.amberInk : C.gaugeInk }}>{n}</span>;
@@ -92,8 +93,9 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
                       <td style={{ ...td, ...mono, textAlign: "right", fontWeight: 700 }}>{m.parts}</td>
                       <td style={{ ...td, ...mono, textAlign: "right" }}>{m.suppliers}</td>
                       {m.categories.map((c) => <td key={c.id} style={td}>{heat(c.n)}</td>)}
-                      <td style={{ ...td, ...mono, textAlign: "right", whiteSpace: "nowrap" }} title={`${m.demand.garage} in garages · ${m.demand.searches} searches · ${m.demand.quotes} quotes`}>{m.demand.garage} · {m.demand.searches} · {m.demand.quotes}</td>
-                      <td style={td}>{m.hiring ? <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: C.signal, color: C.onSignal, whiteSpace: "nowrap" }}>★ {PRIORITY[m.hiring.priority]}</span> : <span style={{ ...body, fontSize: 12, color: C.torque, fontWeight: 700 }}>Set…</span>}</td>
+                      <td style={{ ...td, ...mono, textAlign: "right", whiteSpace: "nowrap" }} title={`${m.demand.garage} in garages · ${m.demand.searches} searches (${m.demand.emptySearches || 0} found nothing) · ${m.demand.quotes} quotes`}>{m.demand.garage} · {m.demand.searches} · {m.demand.quotes}</td>
+                      <td style={td}>{m.hiring ? <span style={{ ...body, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: C.signal, color: C.onSignal, whiteSpace: "nowrap" }}>★ {PRIORITY[m.hiring.priority]}{m.hiring.bonusEnabled ? " · ⭐" : ""}</span> : <span style={{ ...body, fontSize: 12, color: C.torque, fontWeight: 700 }}>Set…</span>}
+                        {m.bonusWon && m.bonusWon.active && <div style={{ ...body, fontSize: 11, color: C.gaugeInk, fontWeight: 700, marginTop: 2, whiteSpace: "nowrap" }}>🏆 {m.bonusWon.supplierName}</div>}</td>
                     </tr>
                   ); })}
                 </tbody>
@@ -123,6 +125,18 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
                             style={{ ...body, height: 28, padding: "0 10px", borderRadius: 999, border: `1px solid ${on ? C.navy : C.line}`, background: on ? C.navy : "#fff", color: on ? "#fff" : C.ink, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{c.nameEn}</button>
                         ); })}
                       </div>
+                    </div>
+                    {/* patch-supplier-gaps-2: the first supplier bonus */}
+                    <div style={{ borderTop: `1px dashed ${C.line}`, paddingTop: 10 }}>
+                      <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer" }}>
+                        <input type="checkbox" checked={form.bonusEnabled} onChange={(e) => setForm({ ...form, bonusEnabled: e.target.checked })} style={{ width: 18, height: 18, accentColor: C.gauge }} />
+                        <b>⭐ First supplier bonus</b>
+                      </label>
+                      {form.bonusEnabled && (
+                        <label style={{ display: "block", marginTop: 8 }}>Featured for (days)<br /><input type="number" min={1} max={365} value={form.bonusDays} onChange={(e) => setForm({ ...form, bonusDays: e.target.value })} style={{ ...body, width: 110, height: 34, borderRadius: 8, border: `1px solid ${C.line}`, padding: "0 10px", marginTop: 4 }} /></label>
+                      )}
+                      <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>The first supplier whose part goes live for this model (when nobody else sells one) gets its parts for it shown first in searches and the car's lists. One winner per model.</div>
+                      {sel.bonusWon && <div style={{ fontSize: 12.5, fontWeight: 700, color: C.gaugeInk, marginTop: 6 }}>🏆 Won by {sel.bonusWon.supplierName || sel.bonusWon.supplierId} · {sel.bonusWon.active ? "until" : "ended"} {new Date(sel.bonusWon.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</div>}
                     </div>
                     <label>Note shown to suppliers<br /><input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. Most-searched pickup: brake pads and shocks wanted." style={{ ...body, width: "100%", boxSizing: "border-box", height: 34, borderRadius: 8, border: `1px solid ${C.line}`, padding: "0 10px", marginTop: 4 }} /></label>
                   </>

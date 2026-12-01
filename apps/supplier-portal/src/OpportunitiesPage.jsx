@@ -80,6 +80,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const [leadText, setLeadText] = useState("");
   const [sending, setSending] = useState(false);
   const [leadError, setLeadError] = useState(null);
+  const [weeklySaving, setWeeklySaving] = useState(false);      // patch-supplier-gaps-2
 
   if (error) return <div role="alert" style={{ ...font, padding: 24, color: C.redInk }}>{error}</div>;
   if (!data) return <div style={{ ...font, padding: 24, color: C.muted }}>…</div>;
@@ -93,6 +94,33 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
       setOpenLead(null); setLeadText("");
     } catch (e) { setLeadError(e.message); } finally { setSending(false); }
   };
+  // patch-supplier-gaps-2: the weekly "new gaps" email on / off
+  const setWeekly = async (on) => {
+    setWeeklySaving(true);
+    try { await api("PUT", "/me/settings", { weeklyEmail: on }); setData((d) => ({ ...d, weeklyEmail: on })); } catch (e) { setLeadError(e.message); } finally { setWeeklySaving(false); }
+  };
+  const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", year: "numeric" }) : "");
+  const bonusOffered = data.brands.some((b) => b.models.some((m) => m.hiring && m.hiring.bonus));
+  const bonusBox = (bonusOffered || (data.bonusesWon || []).length > 0) && (
+    <div data-testid="bonus-box" style={{ border: `2px dashed ${C.signal}`, background: "#FFF8E5", borderRadius: 14, padding: "14px 16px", display: "flex", gap: 16, flexWrap: "wrap" }}>
+      {bonusOffered && (
+        <div style={{ flex: "1 1 340px" }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>⭐ {say(lang, "首位供应商奖励", "First supplier bonus", "İlk tedarikçi ödülü", "مكافأة أول مورد")}</div>
+          <div style={{ fontSize: 13, color: C.ink, marginTop: 4, lineHeight: 1.6 }}>{say(lang, "在带有 ⭐ 的车型上第一个上架配件，您的该车型配件将在一段时间内优先展示给买家（在搜索结果和该车型的配件列表中排在最前）。",
+            "Be the first to put a live part on a model marked ⭐, and your parts for that model are shown first to buyers for a while (at the top of searches and of that car's parts).",
+            "⭐ işaretli bir modelde ilk canlı parçayı siz koyun; o modeldeki parçalarınız bir süre alıcılara önce gösterilsin (aramaların ve o aracın parçalarının en üstünde).",
+            "كن أول من يضع قطعة متاحة لموديل عليه ⭐، فتُعرض قطعك لهذا الموديل أولاً للمشترين لفترة (في أعلى نتائج البحث وقطع تلك السيارة).")}</div>
+          <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>{say(lang, "每个车型只有一位获奖者。从您的第一件配件上架开始计算。", "One winner per model. It starts when your first part goes live.", "Model başına bir kazanan. İlk parçanız yayına girdiğinde başlar.", "فائز واحد لكل موديل. تبدأ عند نشر أول قطعة لك.")}</div>
+        </div>
+      )}
+      {(data.bonusesWon || []).length > 0 && (
+        <div style={{ flex: "1 1 260px" }}>
+          <div style={{ fontSize: 13.5, fontWeight: 800, color: C.gaugeInk }}>🏆 {say(lang, "您的奖励", "Your bonuses", "Ödülleriniz", "مكافآتك")}</div>
+          {data.bonusesWon.map((w) => <div key={w.modelId} style={{ fontSize: 13, marginTop: 4 }}><b>{w.label}</b> · {say(lang, `优先展示至 ${fmtDay(w.endsAt)}`, `shown first until ${fmtDay(w.endsAt)}`, `${fmtDay(w.endsAt)} tarihine kadar önce gösterilir`, `تُعرض أولاً حتى ${fmtDay(w.endsAt)}`)}</div>)}
+        </div>
+      )}
+    </div>
+  );
   const match = (m) => filter === "all" || (filter === "hire" ? Boolean(m.hiring) : m.kind === filter);
   const chips = [["all", say(lang, "全部", "All", "Tümü", "الكل"), t.models, null], ["hire", say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف"), t.hiring, C.signal],
     ["none", say(lang, "暂无供应商", "No supplier yet", "Henüz tedarikçi yok", "لا يوجد مورد بعد"), t.none, C.red], ["few", say(lang, "配件很少", "Few parts", "Az parça", "قطع قليلة"), t.few, C.amber],
@@ -143,6 +171,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   return (
     <div data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
       {header}
+      {bonusBox}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         {chips.map(([id, label, n, dot]) => (
           <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
@@ -168,6 +197,8 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {m.hiring && <KindPill lang={lang} m={m} />}
                     <KindPill lang={lang} m={{ ...m, hiring: null, kind: m.kind === "ok" ? "cat" : m.kind }} />
+                    {m.hiring && m.hiring.bonus && <span style={{ fontSize: 11, fontWeight: 800, color: C.onSignal, background: C.signal, borderRadius: 999, padding: "2px 9px" }}>⭐ {say(lang, `首位供应商奖励 · ${m.hiring.bonus.days} 天`, `First supplier bonus · ${m.hiring.bonus.days} days`, `İlk tedarikçi ödülü · ${m.hiring.bonus.days} gün`, `مكافأة أول مورد · ${m.hiring.bonus.days} يوماً`)}</span>}
+                    {m.bonusWon && m.bonusWon.active && <span style={{ fontSize: 11, fontWeight: 800, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "2px 9px" }}>🏆 {say(lang, `您的奖励至 ${fmtDay(m.bonusWon.endsAt)}`, `Your bonus until ${fmtDay(m.bonusWon.endsAt)}`, `Ödülünüz ${fmtDay(m.bonusWon.endsAt)} tarihine kadar`, `مكافأتك حتى ${fmtDay(m.bonusWon.endsAt)}`)}</span>}
                     {m.mine > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "2px 9px" }}>{say(lang, `您有 ${m.mine} 件`, `You have ${m.mine}`, `Sizde ${m.mine}`, `لديك ${m.mine}`)}</span>}
                   </div>
                   {(m.kind === "cat" || m.kind === "few" || (m.hiring && m.hiring.categories.length > 0)) && (
@@ -183,6 +214,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                     {stat(m.demand.searches, say(lang, "🔍 搜索 30天", "🔍 searches 30 d", "🔍 arama 30 g", "🔍 بحث 30 يوماً"))}
                     {stat(m.demand.quotes, say(lang, "📝 询价", "📝 quotes", "📝 teklif", "📝 طلبات سعر"))}
                   </div>
+                  {m.demand.emptySearches > 0 && <div style={{ fontSize: 11.5, fontWeight: 700, color: C.redInk }}>🔍 {say(lang, `${m.demand.emptySearches} 次搜索没有结果（30 天）`, `${m.demand.emptySearches} searches found nothing (30 days)`, `${m.demand.emptySearches} arama sonuç vermedi (30 gün)`, `${m.demand.emptySearches} عملية بحث بلا نتائج (30 يوماً)`)}</div>}
                   <div style={{ height: 6, borderRadius: 99, background: "#E8EBEF", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: C.red }} /></div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
                     <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
@@ -206,6 +238,11 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
           </div>
         );
       })}
+      {/* patch-supplier-gaps-2: the weekly email */}
+      <label data-testid="weekly-email" style={{ display: "flex", gap: 10, alignItems: "center", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px", cursor: "pointer", fontSize: 13 }}>
+        <input type="checkbox" checked={data.weeklyEmail !== false} disabled={weeklySaving} onChange={(e) => setWeekly(e.target.checked)} style={{ width: 18, height: 18, accentColor: C.navy }} />
+        <span><b>{say(lang, "每周邮件：您的品牌中的新空缺", "Weekly email: new gaps in your brands", "Haftalık e-posta: markalarınızdaki yeni boşluklar", "بريد أسبوعي: فجوات جديدة في ماركاتك")}</b><br /><span style={{ color: C.muted, fontSize: 12 }}>{say(lang, "每周一，仅在有新内容时发送。", "Mondays, only when there is something new.", "Pazartesi, yalnızca yeni bir şey olduğunda.", "كل اثنين، فقط عند وجود جديد.")}</span></span>
+      </label>
       <div style={{ fontSize: 11.5, color: C.muted }}>{say(lang, "需求：车库 = 买家保存了这辆车；搜索 = 30 天内提到该车型的搜索；询价 = 90 天内的询价请求。我们不会显示其他供应商的名称。",
         "Demand: garages = buyers who saved this car; searches = searches naming the model in the last 30 days; quotes = quote requests in the last 90 days. Other suppliers' names are never shown.",
         "Talep: garaj = bu aracı kaydeden alıcılar; arama = son 30 günde modeli anan aramalar; teklif = son 90 gündeki teklif talepleri. Diğer tedarikçilerin adları gösterilmez.",
