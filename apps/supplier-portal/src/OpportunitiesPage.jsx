@@ -35,6 +35,23 @@ const BOX_CSS = "[data-lf-card]{transition:transform .15s ease,background .15s e
 const ON_NAVY = "#9FB4C3";
 const scoreOf = (m) => (m.demand ? m.demand.garage * 3 + m.demand.searches + m.demand.quotes * 2 : 0);
 const initials = (s) => String(s || "").replace(/[^A-Za-z0-9一-鿿؀-ۿ ]/g, " ").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "•";
+// patch-gap-car-photos: the car's photo (the model's, else its newest generation's) with the brand logo on its corner; no photo = the brand logo
+const imgSrc = (u) => (/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96 }) {
+  const [bad, setBad] = useState(false);
+  const [badLogo, setBadLogo] = useState(false);
+  const h = Math.round(size * 0.65);
+  const logo = (s, fs) => (brandPhoto && !badLogo
+    ? <img src={imgSrc(brandPhoto)} alt="" onError={() => setBadLogo(true)} style={{ width: s, height: s, objectFit: "contain" }} />
+    : <span style={{ fontSize: fs, fontWeight: 800, color: "#0B3146" }}>{initials(brandLabel)}</span>);
+  if (!photo || bad) return <span data-testid="car-photo-none" style={{ width: size, height: h, borderRadius: 10, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>{logo(Math.round(h * 0.62), 18)}</span>;
+  return (
+    <span data-testid="car-photo" style={{ position: "relative", width: size, height: h, borderRadius: 10, background: "linear-gradient(180deg, #F4F6F9, #DCE2E9)", display: "grid", placeItems: "center", flex: "none" }}>
+      <img src={imgSrc(photo)} alt="" loading="lazy" onError={() => setBad(true)} style={{ width: "92%", height: "88%", objectFit: "contain", borderRadius: 8 }} />
+      <span style={{ position: "absolute", insetInlineStart: -6, bottom: -6, width: 26, height: 26, borderRadius: 7, background: "#fff", border: "2px solid #0B3146", display: "grid", placeItems: "center", overflow: "hidden" }}>{logo(18, 9.5)}</span>
+    </span>
+  );
+}
 const addParts = (m) => window.dispatchEvent(new CustomEvent("leap:add-parts", { detail: { brandId: m.brandId || (m.brand && m.brand.id), modelId: m.id } }));
 export function OpportunitiesBox({ onOpen, onPickBrands }) {
   const { lang } = useLang();
@@ -93,17 +110,12 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             <div key={m.id} data-lf-card="" data-testid="opportunities-card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
               style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", borderRadius: 12, cursor: "pointer", minWidth: 0,
                 border: `1px solid ${hire ? "rgba(249,179,23,0.6)" : "rgba(255,255,255,0.12)"}`, background: hire ? "linear-gradient(160deg, rgba(249,179,23,0.16), rgba(255,255,255,0.05))" : "rgba(255,255,255,0.07)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ width: 34, height: 34, borderRadius: 9, background: "#fff", color: "#0B3146", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 800, flex: "none", overflow: "hidden" }}>
-                  {m.brandPhoto ? <img src={/^https?:/.test(m.brandPhoto) ? m.brandPhoto : `${API_BASE_URL}${m.brandPhoto}`} alt="" style={{ width: 28, height: 28, objectFit: "contain" }} /> : initials(m.brandLabel)}
-                </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>      {/* patch-gap-car-photos */}
+                <CarPhoto photo={m.photoUrl} brandPhoto={m.brandPhoto} brandLabel={m.brandLabel} />
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${m.brandLabel} ${nameOf(lang, m)}`}>{m.brandLabel} {nameOf(lang, m)}</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${m.brandLabel} ${nameOf(lang, m)}`}>{m.brandLabel} {nameOf(lang, m)}</div>
                   {m.years && <div style={{ fontSize: 11.5, color: ON_NAVY }}>{m.years}</div>}
                 </div>
-                {hire
-                  ? <span style={{ display: "inline-flex", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: C.signal, color: C.onSignal, whiteSpace: "nowrap" }}>★ {say(lang, "招募中", "Hiring", "Aranıyor", "مطلوب")}</span>
-                  : <KindPill lang={lang} m={m} small />}
               </div>
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: ON_NAVY }}>
                 {stat(m.demand.garage, say(lang, "位买家", "buyers", "alıcı", "مشترٍ"))}
@@ -113,9 +125,10 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
               <div style={{ height: 5, borderRadius: 999, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
                 <i style={{ display: "block", height: "100%", width: `${Math.max(6, Math.round((scoreOf(m) * 100) / maxScore))}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} />
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: "auto" }}>
-                {won ? <span style={{ fontSize: 11, fontWeight: 700, color: "#8FE0BE" }}>🏆 {say(lang, `您的奖励至 ${fmtDay(m.bonusWon.endsAt)}`, `Your bonus until ${fmtDay(m.bonusWon.endsAt)}`, `Bonusunuz ${fmtDay(m.bonusWon.endsAt)} tarihine kadar`, `مكافأتك حتى ${fmtDay(m.bonusWon.endsAt)}`)}</span>
-                  : hire && m.hiring.bonus ? <span style={{ fontSize: 11, fontWeight: 700, color: C.signal }}>⭐ {say(lang, `首位供应商奖励 · ${m.hiring.bonus.days} 天`, `First supplier bonus · ${m.hiring.bonus.days} days`, `İlk tedarikçi bonusu · ${m.hiring.bonus.days} gün`, `مكافأة أول مورّد · ${m.hiring.bonus.days} يومًا`)}</span> : null}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
+                {won ? <span style={{ flexBasis: "100%", fontSize: 11, fontWeight: 700, color: "#8FE0BE" }}>🏆 {say(lang, `您的奖励至 ${fmtDay(m.bonusWon.endsAt)}`, `Your bonus until ${fmtDay(m.bonusWon.endsAt)}`, `Bonusunuz ${fmtDay(m.bonusWon.endsAt)} tarihine kadar`, `مكافأتك حتى ${fmtDay(m.bonusWon.endsAt)}`)}</span>
+                  : hire && m.hiring.bonus ? <span style={{ flexBasis: "100%", fontSize: 11, fontWeight: 700, color: C.signal }}>⭐ {say(lang, `首位供应商奖励 · ${m.hiring.bonus.days} 天`, `First supplier bonus · ${m.hiring.bonus.days} days`, `İlk tedarikçi bonusu · ${m.hiring.bonus.days} gün`, `مكافأة أول مورّد · ${m.hiring.bonus.days} يومًا`)}</span> : null}
+                <KindPill lang={lang} m={m} />      {/* patch-gap-car-photos: the status beside "+ Add parts" */}
                 <button type="button" data-testid="opportunities-add" onClick={(e) => { e.stopPropagation(); addParts(m); }} style={{ ...btn(hire), height: 30, fontSize: 12, padding: "0 11px", marginInlineStart: "auto" }}>+ {say(lang, "添加配件", "Add parts", "Parça ekle", "أضف قطعًا")}</button>
               </div>
             </div>
@@ -225,9 +238,9 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   }
 
   const stat = (n, label) => (
-    <div style={{ background: C.canvas, borderRadius: 8, padding: "5px 6px", textAlign: "center" }}>
-      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 800, fontSize: 14, color: C.ink }}>{n}</div>
-      <div style={{ fontSize: 10, color: C.muted }}>{label}</div>
+    <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "5px 6px", textAlign: "center" }}>
+      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 800, fontSize: 15, color: "#fff" }}>{n}</div>
+      <div style={{ fontSize: 10, color: "#9FB4C3" }}>{label}</div>
     </div>
   );
   const maxGarage = Math.max(1, ...data.brands.flatMap((b) => b.models.map((m) => m.demand.garage)));
@@ -256,8 +269,15 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 12 }}>
               {list.map((m) => (
-                <div key={m.id} data-testid="gap-card" style={{ position: "relative", background: m.hiring ? "#FFFCF2" : "#fff", border: m.hiring ? `2px solid ${C.signal}` : `1px solid ${C.line}`, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div><div style={{ fontSize: 14, fontWeight: 800, color: C.ink }}>{nameOf(lang, b)} {nameOf(lang, m)}</div><div style={{ fontSize: 12, color: C.muted }}>{m.years}</div></div>
+                <div key={m.id} data-testid="gap-card" data-gap-card="" style={{ position: "relative", overflow: "hidden", color: "#fff", borderRadius: 13, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 9,
+                  background: m.hiring ? "linear-gradient(150deg, #2A2A1A, #0B3146 45%, #1F5574)" : "linear-gradient(150deg, #07202F, #0B3146 55%, #1F5574)",
+                  border: m.hiring ? "1.5px solid rgba(249,179,23,0.75)" : "1px solid rgba(255,255,255,0.06)", boxShadow: "0 1px 3px rgba(11,49,70,0.12), 0 6px 16px rgba(11,49,70,0.16)" }}>
+                  {/* patch-gap-car-photos: navy card with the car's photo */}
+                  {m.hiring && <span aria-hidden style={{ position: "absolute", insetInlineEnd: -50, top: -50, width: 180, height: 180, borderRadius: "50%", background: "radial-gradient(circle, rgba(249,179,23,0.25), rgba(249,179,23,0) 70%)", pointerEvents: "none" }} />}
+                  <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
+                    <CarPhoto photo={m.photoUrl} brandPhoto={b.photoUrl} brandLabel={nameOf(lang, b)} />
+                    <div style={{ minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.2, color: "#fff" }}>{nameOf(lang, b)} {nameOf(lang, m)}</div><div style={{ fontSize: 11.5, color: "#9FB4C3" }}>{m.years}</div></div>
+                  </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {m.hiring && <KindPill lang={lang} m={m} />}
                     <KindPill lang={lang} m={{ ...m, hiring: null, kind: m.kind === "ok" ? "cat" : m.kind }} />
@@ -268,31 +288,31 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                   {(m.kind === "cat" || m.kind === "few" || (m.hiring && m.hiring.categories.length > 0)) && (
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       {(m.hiring && m.hiring.categories.length ? m.hiring.categories.map((id) => ({ id, n: (m.categories.find((c) => c.id === id) || {}).n || 0 })) : m.categories).map((c) => (
-                        <span key={c.id} style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 6, padding: "1px 6px", background: c.n ? C.gaugeBg : C.redBg, color: c.n ? C.gaugeInk : C.redInk, textDecoration: c.n ? "none" : "line-through" }}>{catName(lang, catById[c.id]) || c.id}</span>
+                        <span key={c.id} style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 6, padding: "1px 6px", background: c.n ? "rgba(30,157,107,0.22)" : "rgba(192,54,44,0.25)", color: c.n ? "#8FE0BE" : "#FFB4AC", textDecoration: c.n ? "none" : "line-through" }}>{catName(lang, catById[c.id]) || c.id}</span>
                       ))}
                     </div>
                   )}
-                  {m.hiring && m.hiring.note && <div style={{ fontSize: 12, color: C.amberInk, fontWeight: 600 }}>“{m.hiring.note}” · Leap</div>}
+                  {m.hiring && m.hiring.note && <div style={{ fontSize: 12, color: "#FFD36B", fontWeight: 600, fontStyle: "italic" }}>“{m.hiring.note}” · Leap</div>}
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                     {stat(m.demand.garage, say(lang, "🚗 车库", "🚗 in garages", "🚗 garajda", "🚗 في المرائب"))}
                     {stat(m.demand.searches, say(lang, "🔍 搜索 30天", "🔍 searches 30 d", "🔍 arama 30 g", "🔍 بحث 30 يوماً"))}
                     {stat(m.demand.quotes, say(lang, "📝 询价", "📝 quotes", "📝 teklif", "📝 طلبات سعر"))}
                   </div>
-                  {m.demand.emptySearches > 0 && <div style={{ fontSize: 11.5, fontWeight: 700, color: C.redInk }}>🔍 {say(lang, `${m.demand.emptySearches} 次搜索没有结果（30 天）`, `${m.demand.emptySearches} searches found nothing (30 days)`, `${m.demand.emptySearches} arama sonuç vermedi (30 gün)`, `${m.demand.emptySearches} عملية بحث بلا نتائج (30 يوماً)`)}</div>}
-                  <div style={{ height: 6, borderRadius: 99, background: "#E8EBEF", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: C.red }} /></div>
+                  {m.demand.emptySearches > 0 && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#FFB4AC" }}>🔍 {say(lang, `${m.demand.emptySearches} 次搜索没有结果（30 天）`, `${m.demand.emptySearches} searches found nothing (30 days)`, `${m.demand.emptySearches} arama sonuç vermedi (30 gün)`, `${m.demand.emptySearches} عملية بحث بلا نتائج (30 يوماً)`)}</div>}
+                  <div style={{ height: 5, borderRadius: 99, background: "rgba(255,255,255,0.12)", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} /></div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
                     <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
-                    {m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: C.gaugeInk, alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
-                      : <button type="button" onClick={() => { setOpenLead(m.id); setLeadText(""); setLeadError(null); }} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{say(lang, "我能供应", "I can supply this", "Bunu tedarik edebilirim", "أستطيع توفيره")}</button>}
+                    {m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#8FE0BE", alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
+                      : <button type="button" onClick={() => { setOpenLead(m.id); setLeadText(""); setLeadError(null); }} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{say(lang, "我能供应", "I can supply this", "Bunu tedarik edebilirim", "أستطيع توفيره")}</button>}
                   </div>
                   {openLead === m.id && (
-                    <div style={{ borderTop: `1px dashed ${C.line}`, paddingTop: 8 }}>
+                    <div style={{ position: "relative", borderTop: "1px dashed rgba(255,255,255,0.2)", paddingTop: 8 }}>
                       <textarea value={leadText} onChange={(e) => setLeadText(e.target.value)} rows={2} maxLength={500} placeholder={say(lang, "选填：您有什么配件（例如：刹车片，库存 300）", "Optional: what you have (e.g. brake pads, 300 in stock)", "İsteğe bağlı: elinizde ne var (ör. fren balatası, 300 stok)", "اختياري: ما لديك (مثلاً: فحمات فرامل، 300 في المخزون)")}
-                        style={{ ...font, width: "100%", boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 8, padding: "7px 9px", fontSize: 13 }} />
-                      {leadError && <div style={{ fontSize: 12, color: C.redInk }}>{leadError}</div>}
+                        style={{ ...font, width: "100%", boxSizing: "border-box", border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.08)", color: "#fff", borderRadius: 8, padding: "7px 9px", fontSize: 13 }} />
+                      {leadError && <div style={{ fontSize: 12, color: "#FFB4AC" }}>{leadError}</div>}
                       <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                        <button type="button" disabled={sending} onClick={() => sendLead(m)} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.navy, color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{sending ? "…" : say(lang, "告诉 Leap", "Tell Leap", "Leap'e bildir", "أبلغ Leap")}</button>
-                        <button type="button" onClick={() => setOpenLead(null)} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{say(lang, "取消", "Cancel", "Vazgeç", "إلغاء")}</button>
+                        <button type="button" disabled={sending} onClick={() => sendLead(m)} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{sending ? "…" : say(lang, "告诉 Leap", "Tell Leap", "Leap'e bildir", "أبلغ Leap")}</button>
+                        <button type="button" onClick={() => setOpenLead(null)} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{say(lang, "取消", "Cancel", "Vazgeç", "إلغاء")}</button>
                       </div>
                     </div>
                   )}

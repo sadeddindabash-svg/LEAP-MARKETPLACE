@@ -33,6 +33,8 @@ async function modelRows(brandIds = null, supplierId = null) {
      gen AS (SELECT model_id, MIN(year_start) AS y0, MAX(year_end) AS y1, BOOL_OR(year_end IS NULL) AS open_end FROM vehicle_generations GROUP BY model_id)
      SELECT m.id, m.name, m.name_ar, m.name_zh, m.brand_id, m.sort_order, b.name AS brand_name, b.name_ar AS brand_name_ar, b.name_zh AS brand_name_zh, b.photo_url AS brand_photo, b.sort_order AS brand_sort,
        gen.y0, gen.y1, gen.open_end,
+       COALESCE(NULLIF(m.photo_url, ''), (SELECT g3.photo_url FROM vehicle_generations g3 WHERE g3.model_id = m.id AND COALESCE(g3.photo_url, '') <> ''
+          ORDER BY g3.year_start DESC NULLS LAST, g3.sort_order DESC LIMIT 1)) AS model_photo,      -- patch-gap-car-photos: the model's photo, else its newest generation's
        (SELECT COUNT(DISTINCT product_id) FROM mp WHERE mp.model_id = m.id)::int AS parts,
        (SELECT COUNT(DISTINCT supplier_id) FROM mp WHERE mp.model_id = m.id)::int AS suppliers,
        (SELECT COUNT(DISTINCT product_id) FROM mp WHERE mp.model_id = m.id AND mp.supplier_id = $2)::int AS mine,
@@ -65,6 +67,7 @@ function shape(r, core) {
   const demand = { garage: r.garage || 0, searches: r.searches || 0, quotes: r.quotes || 0, emptySearches: r.empty_searches || 0 };      // patch-supplier-gaps-2: + searches that found nothing
   return {
     id: r.id, name: r.name, nameAr: r.name_ar || null, nameZh: r.name_zh || null, years,
+    photoUrl: r.model_photo || null,      // patch-gap-car-photos
     brand: { id: r.brand_id, name: r.brand_name, nameAr: r.brand_name_ar || null, nameZh: r.brand_name_zh || null, photoUrl: r.brand_photo || null },
     parts: r.parts, suppliers: r.suppliers, mine: r.mine || 0, kind,
     categories: coreCounts, missing,
