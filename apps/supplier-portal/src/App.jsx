@@ -2968,71 +2968,86 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
       </div>
       <div style={{ padding: 24, display: "flex", gap: 16 }}>
         <div style={{ flex: 2, display: "flex", flexDirection: "column", gap: 16 }}>
-          <Card title={o.itemsTitle}>
-            <div style={{ padding: 6 }}>
-              {order.items.map((it, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
-                  <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
-                  {/* quantity, price each and the line total in a light gold box (design C) */}
-                  <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, textAlign: "end", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
-                    <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}`}</div>
-                    <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-          {order.directShip && <DirectInspectionCard order={order} onUpdated={onUpdated} />}
-          <Card title={o.shippingTitle}>
-            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-              <Field label={o.trackingLabel}>
-                <input style={awaitingLeap ? { ...inputStyle, background: "#F3F4F6", color: C.muted } : inputStyle} value={tracking} onChange={e => setTracking(e.target.value)}
-                  placeholder={awaitingLeap ? say("Leap 通过照片后才能填写", "Available after Leap approves your photos", "Leap fotoğraflarınızı onayladıktan sonra", "متاح بعد موافقة Leap على صورك") : o.trackingPlaceholder}
-                  disabled={!canEditTracking || Boolean(order.canAccept) || awaitingLeap} />
-              </Field>
-              {awaitingLeap && !order.canAccept && (
-                <div data-testid="tracking-locked" style={{ ...font, display: "flex", gap: 9, alignItems: "flex-start", background: inspectionStatus === "rejected" ? C.redBg : C.amberBg, border: `1px solid ${inspectionStatus === "rejected" ? "#EBC2BD" : "#F0D9A8"}`, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: inspectionStatus === "rejected" ? C.redInk : C.amberInk, lineHeight: 1.45 }}>
-                  <span style={{ marginTop: 2 }}><LockIcon /></span>
-                  <span><b>{inspectionStatus === "rejected" ? say("请勿发货。", "Do not ship.", "Göndermeyin.", "لا تشحن.") : say("等待 Leap 审核。", "Waiting for Leap's approval.", "Leap'in onayı bekleniyor.", "بانتظار موافقة Leap.")}</b> {leapNote}</span>
-                </div>
-              )}
-              {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
-                <div data-testid="tracking-unlocked" style={{ ...font, background: C.gaugeBg, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.gaugeInk, fontWeight: 600, lineHeight: 1.45 }}>
-                  ✓ {say("Leap 已通过您的照片。请打印快递面单，将配件直接发给买家，然后填写运单号。", "Leap approved your photos. Print the delivery label, ship the part to the buyer, then enter the tracking number.", "Leap fotoğraflarınızı onayladı. Teslimat etiketini yazdırın, parçayı alıcıya gönderin ve takip numarasını girin.", "وافقت Leap على صورك. اطبع ملصق التوصيل واشحن القطعة إلى المشتري ثم أدخل رقم التتبع.")}
-                </div>
-              )}
-              {!order.canAccept && allowedStatuses.includes("shipped") && !trackingOk && (
-                <div data-testid="tracking-needed" style={{ ...font, fontSize: 12, fontWeight: 600, color: C.red }}>{tx(lang, "请先填写快递运单号，才能标记已发货。", "Enter the courier's tracking number first, then mark it shipped.")}</div>
-              )}
-              {error && <div style={{ ...font, fontSize: 12, color: C.red }}>{error}</div>}
-              {order.canAccept ? null : allowedStatuses.includes("shipped") ? (
-                <button
-                disabled={isSaving || !trackingOk}
-                onClick={() => handleUpdate({ status: "shipped", trackingNumber: tracking })}
-                style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: isSaving || !trackingOk ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSaving || !trackingOk ? "default" : "pointer" }}
-              >
-                <Truck size={14} /> {o.markShipped}
-              </button>
-              ) : awaitingLeap ? (
-                <button
-                disabled
-                data-testid="update-tracking-locked"
-                title={leapNote}
-                style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: "#E5E7EB", color: "#9CA3AF", fontSize: 13, fontWeight: 700, cursor: "not-allowed" }}
-              >
-                <LockIcon /> {o.updateTracking}
-              </button>
-              ) : canEditTracking ? (
-                <button
-                disabled={isSaving}
-                onClick={() => handleUpdate({ trackingNumber: tracking })}
-                style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
-              >
-                <Truck size={14} /> {o.updateTracking}
-              </button>
-              ) : null}
-            </div>
-          </Card>
+          {/* patch-supplier-order-stack: straight to the buyer, the box for the step the supplier is on comes first: a new order shows its items,
+              an accepted one the photo check, an approved one the shipping box (then the photo check, then the items). Hub orders as before. */}
+          {(() => {
+            const itemsCard = (
+                  <Card title={o.itemsTitle}>
+                    <div style={{ padding: 6 }}>
+                      {order.items.map((it, i) => (
+                        <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
+                          <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
+                          {/* quantity, price each and the line total in a light gold box (design C) */}
+                          <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, textAlign: "end", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
+                            <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}`}</div>
+                            <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+            );
+            const shippingCard = (
+                  <Card title={o.shippingTitle}>
+                    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+                      <Field label={o.trackingLabel}>
+                        <input style={awaitingLeap ? { ...inputStyle, background: "#F3F4F6", color: C.muted } : inputStyle} value={tracking} onChange={e => setTracking(e.target.value)}
+                          placeholder={awaitingLeap ? say("Leap 通过照片后才能填写", "Available after Leap approves your photos", "Leap fotoğraflarınızı onayladıktan sonra", "متاح بعد موافقة Leap على صورك") : o.trackingPlaceholder}
+                          disabled={!canEditTracking || Boolean(order.canAccept) || awaitingLeap} />
+                      </Field>
+                      {awaitingLeap && !order.canAccept && (
+                        <div data-testid="tracking-locked" style={{ ...font, display: "flex", gap: 9, alignItems: "flex-start", background: inspectionStatus === "rejected" ? C.redBg : C.amberBg, border: `1px solid ${inspectionStatus === "rejected" ? "#EBC2BD" : "#F0D9A8"}`, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: inspectionStatus === "rejected" ? C.redInk : C.amberInk, lineHeight: 1.45 }}>
+                          <span style={{ marginTop: 2 }}><LockIcon /></span>
+                          <span><b>{inspectionStatus === "rejected" ? say("请勿发货。", "Do not ship.", "Göndermeyin.", "لا تشحن.") : say("等待 Leap 审核。", "Waiting for Leap's approval.", "Leap'in onayı bekleniyor.", "بانتظار موافقة Leap.")}</b> {leapNote}</span>
+                        </div>
+                      )}
+                      {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
+                        <div data-testid="tracking-unlocked" style={{ ...font, background: C.gaugeBg, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.gaugeInk, fontWeight: 600, lineHeight: 1.45 }}>
+                          ✓ {say("Leap 已通过您的照片。请打印快递面单，将配件直接发给买家，然后填写运单号。", "Leap approved your photos. Print the delivery label, ship the part to the buyer, then enter the tracking number.", "Leap fotoğraflarınızı onayladı. Teslimat etiketini yazdırın, parçayı alıcıya gönderin ve takip numarasını girin.", "وافقت Leap على صورك. اطبع ملصق التوصيل واشحن القطعة إلى المشتري ثم أدخل رقم التتبع.")}
+                        </div>
+                      )}
+                      {!order.canAccept && allowedStatuses.includes("shipped") && !trackingOk && (
+                        <div data-testid="tracking-needed" style={{ ...font, fontSize: 12, fontWeight: 600, color: C.red }}>{tx(lang, "请先填写快递运单号，才能标记已发货。", "Enter the courier's tracking number first, then mark it shipped.")}</div>
+                      )}
+                      {error && <div style={{ ...font, fontSize: 12, color: C.red }}>{error}</div>}
+                      {order.canAccept ? null : allowedStatuses.includes("shipped") ? (
+                        <button
+                        disabled={isSaving || !trackingOk}
+                        onClick={() => handleUpdate({ status: "shipped", trackingNumber: tracking })}
+                        style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: isSaving || !trackingOk ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSaving || !trackingOk ? "default" : "pointer" }}
+                      >
+                        <Truck size={14} /> {o.markShipped}
+                      </button>
+                      ) : awaitingLeap ? (
+                        <button
+                        disabled
+                        data-testid="update-tracking-locked"
+                        title={leapNote}
+                        style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: "#E5E7EB", color: "#9CA3AF", fontSize: 13, fontWeight: 700, cursor: "not-allowed" }}
+                      >
+                        <LockIcon /> {o.updateTracking}
+                      </button>
+                      ) : canEditTracking ? (
+                        <button
+                        disabled={isSaving}
+                        onClick={() => handleUpdate({ trackingNumber: tracking })}
+                        style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
+                      >
+                        <Truck size={14} /> {o.updateTracking}
+                      </button>
+                      ) : null}
+                    </div>
+                  </Card>
+            );
+            const photoCard = order.directShip ? <DirectInspectionCard order={order} onUpdated={onUpdated} /> : null;
+            const approvedNow = order.directShip && (inspectionStatus === "approved" || order.status === "shipped");
+            const seq = !order.directShip || order.canAccept || order.status === "pending"
+              ? [["items", itemsCard], ["photo", photoCard], ["shipping", shippingCard]]
+              : approvedNow
+                ? [["shipping", shippingCard], ["photo", photoCard], ["items", itemsCard]]
+                : [["photo", photoCard], ["items", itemsCard], ["shipping", shippingCard]];
+            return seq.filter(([, el]) => el).map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>);
+          })()}
           {order.hubShipmentId && !order.directShip && (
             <Card title={o.labelTitle}>
               <HubInboundLabel order={order} />

@@ -1159,6 +1159,51 @@ function AdminAnswerChip({ dueAt, windowHours, waiting, testId, awaitingHub = 0 
     </div>
   );
 }
+// patch-supplier-status: the admin list's "Supplier status": the supplier's latest step (answer, photo check, shipping), not only their answer.
+// While they still have to answer (or the hub is not assigned yet) it is the countdown / "Not sent yet" chip as before.
+const SUPPLIER_STEP_LOOK = {
+  no_answer: ["No answer · overdue", "redBg", "redInk"], refused: ["✕ Refused", "redBg", "redInk"],
+  preparing: ["✓ Accepted · preparing", "gaugeBg", "gaugeInk"], adding_photos: ["✓ Accepted · adding photos", "gaugeBg", "gaugeInk"],
+  photos_to_check: ["📷 Photos to check", "signal", "onSignal"], photos_again: ["Photos asked again", "amberBg", "amberInk"],
+  photos_rejected: ["✕ Photos rejected", "redBg", "redInk"], photos_approved: ["✓ Photos approved · to ship", "torqueBg", "torqueInk"],
+  to_hub: ["🚚 Shipped to hub", "torqueBg", "torqueInk"], to_buyer: ["🚚 Shipped to buyer", "torqueBg", "torqueInk"], done: ["✓ Supplier part done", "gaugeBg", "gaugeInk"],
+};
+function adminWhen(at) {
+  if (!at) return null;
+  const d = new Date(at); const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins >= 0 && mins < 60) return `${Math.max(1, mins)} min ago`;
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? `today ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+function AdminSupplierStatus({ o, testId }) {
+  const st = o.supplierStatus;
+  if (!st || st.kind === "waiting" || st.kind === "hub") return <AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={testId} />;
+  const look = SUPPLIER_STEP_LOOK[st.kind];
+  if (!look) return <span style={{ color: C.muted }}>—</span>;
+  const when = adminWhen(st.at);
+  const detail = {
+    no_answer: when ? `answer time ran out ${when}` : "answer time ran out",
+    refused: when ? `refused ${when}` : null,
+    preparing: when ? `accepted ${when}` : null,
+    adding_photos: when ? `accepted ${when} · ships straight to the buyer` : "ships straight to the buyer",
+    photos_to_check: `${when ? `sent ${when} · ` : ""}round ${st.round || 1} · open the order to check`,
+    photos_again: when ? `you asked ${when}` : null,
+    photos_rejected: when ? `rejected ${when} · cancel or move the part` : "cancel or move the part",
+    photos_approved: when ? `approved ${when}` : null,
+    to_hub: [when, st.tracking ? `tracking …${st.tracking}` : null].filter(Boolean).join(" · ") || null,
+    to_buyer: [when, st.tracking ? `tracking …${st.tracking}` : null].filter(Boolean).join(" · ") || null,
+    done: st.direct ? "delivered to the buyer" : "the hub has it now",
+  }[st.kind];
+  return (
+    <div data-testid={testId} data-step={st.kind} style={{ minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+        <span style={{ ...body, display: "inline-flex", alignItems: "center", borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>
+        {st.others > 0 && <span title={`${st.others} more supplier part${st.others === 1 ? "" : "s"} in this order`} style={{ ...body, fontSize: 11, color: C.muted, flexShrink: 0 }}>+{st.others}</span>}
+      </div>
+      {detail && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{detail}</div>}
+    </div>
+  );
+}
 function AdminAnswerBig({ subOrder }) {
   const now = useAdminNowTick(true);
   const left = adminAnswerLeft(subOrder.respondBy, subOrder.answerWindowHours, now);
@@ -1647,7 +1692,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
             <table data-testid="orders-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <colgroup><col style={{ width: 40 }} /><col style={{ width: 104 }} /><col style={{ width: "24%" }} /><col style={{ width: "9%" }} /><col style={{ width: "15%" }} /><col style={{ width: "15%" }} /><col style={{ width: "12%" }} /><col /></colgroup>
               <thead>
-                <tr><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Order</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier → buyer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "right", padding: "8px 10px", whiteSpace: "nowrap" }}>Total</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Progress</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Hub</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier answer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}></th></tr>
+                <tr><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}><input type="checkbox" aria-label="Select all orders in this list" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shownIds))} /></th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Order</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier → buyer</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "right", padding: "8px 10px", whiteSpace: "nowrap" }}>Total</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Progress</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Hub</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}>Supplier status</th><th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "left", padding: "8px 10px", whiteSpace: "nowrap" }}></th></tr>
               </thead>
               <tbody>
                 {filtered.length === 0 && (
@@ -1689,7 +1734,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                         )}
                         {!o.hubStatus && asg.of === 0 && <span style={{ color: C.muted }}>—</span>}
                       </Td>
-                      <Td style={{ overflow: "hidden" }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`admin-answer-chip-${o.id}`} /></Td>
+                      <Td style={{ overflow: "hidden" }}><AdminSupplierStatus o={o} testId={`admin-answer-chip-${o.id}`} /></Td>
                       <Td align="right" style={{ padding: "8px 8px 8px 0", textOverflow: "clip" }}><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
                     </tr>
                   );
@@ -1741,7 +1786,7 @@ function OrderPreviewPanel({ order: o, onOpen, onClose }) {
         {fact("Hub", asg.of === 0 ? "—" : asg.done >= asg.of ? "Assigned" : asg.of > 1 ? `Not assigned (${asg.done} of ${asg.of})` : "Not assigned")}
       </div>
       <OrderPlaces order={o} />
-      <div><div style={lbl}>Supplier answer</div><div style={{ marginTop: 6 }}><AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={`preview-answer-chip-${o.id}`} /></div></div>
+      <div><div style={lbl}>Supplier status</div><div style={{ marginTop: 6 }}><AdminSupplierStatus o={o} testId={`preview-answer-chip-${o.id}`} /></div></div>
       <button type="button" onClick={onOpen} style={{ ...body, height: 40, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Open order <ChevronRight size={15} /></button>
       <div style={{ ...body, fontSize: 11.5, color: C.muted, textAlign: "center" }}>Tip: double-click a row to open it straight away.</div>
     </aside>

@@ -1002,6 +1002,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
     // Admin list (new): the buyer's name, how far each order has come (the step its SLOWEST supplier part has reached, 0-6), and
     // whether every part has a hub. Cancelled and refused parts are left out. One query for all the orders.
     const progressByOrder = {};
+    const statusByOrder = {};      // patch-supplier-status
     const answerByOrder = {};
     const answerWindow = isAdmin ? await adminAnswerWindowHours() : null;
     const buyerNames = {};
@@ -1009,13 +1010,18 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       const { rows: parts } = await db.query(
         `SELECT so.order_id, so.status AS part_status, so.hub_id, (to_jsonb(so) ->> 'refused_at') IS NOT NULL AS refused,
                 so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.awaiting_hub, so.direct_ship,
-                hs.status AS hub_status, hs.resolved_at
+                hs.status AS hub_status, hs.resolved_at,
+                so.tracking_number, hs.created_at AS hub_created_at, hs.updated_at AS hub_updated_at,
+                di.status AS di_status, di.submitted_at AS di_submitted_at, di.decided_at AS di_decided_at, di.rounds AS di_rounds
          FROM supplier_sub_orders so
          LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
+         LEFT JOIN direct_inspections di ON di.sub_order_id = so.id
          WHERE so.order_id = ANY($1::text[])`,
         [orderIds]
       );
       for (const p of parts) {
+        // patch-supplier-status: the supplier's latest step for the admin list's "Supplier status" column (the part that most needs attention wins)
+        { const st = supplierStep(p); if (st) { const cur = statusByOrder[p.order_id]; if (!cur) statusByOrder[p.order_id] = { ...st, parts: 1 }; else { cur.parts++; if (st.rank < cur.rank) Object.assign(cur, st); } } }
         const e = progressByOrder[p.order_id] || (progressByOrder[p.order_id] = { steps: [], assigned: 0, active: 0, flagged: false });
         // Admin countdown: the soonest time a supplier of this order still has to answer by, and how many parts are waiting.
         if (isAwaitingAnswer({ ...p, status: p.part_status })) {
@@ -1090,7 +1096,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         faultEnding: endingsByOrder[o.id]?.ending || null,
         replacementOrderIds: endingsByOrder[o.id]?.ending ? endingsByOrder[o.id].replacementOrderIds : [],
         ...(isAdmin ? adminListExtras(o, progressByOrder[o.id], buyerNames, endingsByOrder[o.id] || null) : {}),
-        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow, awaitingHub: answerByOrder[o.id]?.hubWait || 0, delivery: deliveryByOrder[o.id] || null, supplierFlags: suppliers.map((s) => ({ name: s.name, country: s.country || null, isoCode: flagIso(s.country) })) } : {}),
+        ...(isAdmin ? { answerDueAt: answerByOrder[o.id]?.dueAt || null, answerWaiting: answerByOrder[o.id]?.waiting || 0, answerWindowHours: answerWindow, awaitingHub: answerByOrder[o.id]?.hubWait || 0, supplierStatus: statusByOrder[o.id] ? { ...statusByOrder[o.id], others: statusByOrder[o.id].parts - 1 } : null, delivery: deliveryByOrder[o.id] || null, supplierFlags: suppliers.map((s) => ({ name: s.name, country: s.country || null, isoCode: flagIso(s.country) })) } : {}),
       };
     }));
 
@@ -1115,6 +1121,36 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
 // issue caught at the hub still hasn't left for the buyer), counts
 // as cancellable. Already-cancelled stays excluded.
 // Admin countdown: a supplier part still waiting for its supplier's first answer (same test as the no-answer rules).
+// patch-supplier-status: where one supplier part stands, for the admin list. rank: the lower, the more it needs the admin's eye (photos to check,
+// no answer, waiting, refused), then the earlier its step (the slowest part is shown). at: when that step happened, when known.
+function supplierStep(p) {
+  if (p.part_status === 'cancelled') return null;
+  const tail = (t) => (t ? String(t).replace(/\s/g, '').slice(-6) : null);
+  if (p.refused || p.refused_at) return { kind: 'refused', rank: 3, at: p.refused_at || null };
+  if (p.part_status === 'pending') {
+    if (p.awaiting_hub) return { kind: 'hub', rank: 5, at: null };
+    if (p.escalated_at) return { kind: 'no_answer', rank: 1, at: p.escalated_at };
+    if (p.respond_by && new Date(p.respond_by) < new Date()) return { kind: 'no_answer', rank: 1, at: p.respond_by };
+    return { kind: 'waiting', rank: 2, at: p.respond_by || null };
+  }
+  if (p.part_status === 'preparing') {
+    if (!p.direct_ship) return { kind: 'preparing', rank: 7, at: p.accepted_at || null };
+    if (p.hub_status === 'inspected' || p.di_status === 'approved') return { kind: 'photos_approved', rank: 8, at: p.di_decided_at || null };
+    if (p.di_status === 'submitted') return { kind: 'photos_to_check', rank: 0, at: p.di_submitted_at || null, round: Number(p.di_rounds) || 1 };
+    if (p.di_status === 'redo') return { kind: 'photos_again', rank: 4, at: p.di_decided_at || null };
+    if (p.di_status === 'rejected') return { kind: 'photos_rejected', rank: 3, at: p.di_decided_at || null };
+    return { kind: 'adding_photos', rank: 7, at: p.accepted_at || null };
+  }
+  if (p.part_status === 'shipped' || p.part_status === 'delivered') {
+    if (p.direct_ship) {
+      if (p.hub_status === 'delivered') return { kind: 'done', rank: 10, at: p.hub_updated_at || null, direct: true };
+      return { kind: 'to_buyer', rank: 9, at: p.hub_updated_at || null, tracking: tail(p.tracking_number) };
+    }
+    if (!p.hub_status || p.hub_status === 'awaiting_receipt') return { kind: 'to_hub', rank: 9, at: p.hub_created_at || null, tracking: tail(p.tracking_number) };
+    return { kind: 'done', rank: 10, at: p.hub_created_at || null };
+  }
+  return null;
+}
 function isAwaitingAnswer(so) {
   return so.status === 'pending' && !so.accepted_at && !so.escalated_at && !so.refused_at && !!so.respond_by;
 }
