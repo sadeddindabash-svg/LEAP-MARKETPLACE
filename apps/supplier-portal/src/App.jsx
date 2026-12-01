@@ -2954,6 +2954,33 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
       : inspectionStatus === "rejected"
         ? say("Leap 未通过此配件的照片。请不要发货，Leap 会与您联系。", "Leap could not accept this part from the photos. Do not ship it; Leap will contact you.", "Leap bu parçayı fotoğraflardan kabul edemedi. Göndermeyin; Leap sizinle iletişime geçecek.", "لم تتمكن Leap من قبول هذه القطعة من الصور. لا تشحنها؛ ستتواصل معك Leap.")
         : say("请先在上方添加 6 张照片并发送给 Leap。照片通过后，您即可填写运单号并发货。", "First add the 6 photos above and send them to Leap. You can enter the tracking number and ship once Leap approves them.", "Önce yukarıdaki 6 fotoğrafı ekleyip Leap'e gönderin. Leap onayladıktan sonra takip numarasını girip gönderebilirsiniz.", "أضف أولاً الصور الست في الأعلى وأرسلها إلى Leap. يمكنك إدخال رقم التتبع والشحن بعد موافقة Leap عليها.");
+  // patch-delivery-qr: once Leap has approved the photos, the Shipping box shows the courier's QR (the same one printed on the delivery label)
+  // and the button to print the label. The server gives only the link, never the buyer's code.
+  const [deliveryQr, setDeliveryQr] = useState(null);      // { url, orderId, parcel } | { error }
+  const [labelBusy, setLabelBusy] = useState(false);
+  const qrReady = Boolean(order.directShip) && (inspectionStatus === "approved" || order.status === "shipped") && order.status !== "cancelled";
+  useEffect(() => {
+    if (!qrReady) return undefined;
+    let live = true;
+    fetch(`${API_BASE_URL}/direct-inspection/me/${encodeURIComponent(order.subOrderId)}/delivery-qr`, { headers: { Authorization: `Bearer ${getStoredToken()}` } })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Could not load the delivery QR"); return d; })
+      .then((d) => { if (live) setDeliveryQr(d); })
+      .catch((err) => { if (live) setDeliveryQr({ error: err.message }); });
+    return () => { live = false; };
+  }, [qrReady, order.subOrderId]);
+  const printDeliveryLabel = async () => {
+    setLabelBusy(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/direct-inspection/me/${encodeURIComponent(order.subOrderId)}/label`, { headers: { Authorization: `Bearer ${getStoredToken()}` } });
+      if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      if (!response.ok) { const d = await response.json().catch(() => ({})); throw new Error(d.error || "Could not make the label"); }
+      const url = URL.createObjectURL(await response.blob());
+      const w = window.open(url, "_blank");
+      if (!w) { const a2 = document.createElement("a"); a2.href = url; a2.download = `LEAP-address-${order.orderId}.pdf`; a2.click(); }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { setError(err.message); }
+    finally { setLabelBusy(false); }
+  };
   const LockIcon = () => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
   // "Shipped" needs the courier's tracking number (the server refuses it otherwise too)
   const trackingOk = String(tracking || "").replace(/\s/g, "").length >= 4;
@@ -3001,7 +3028,31 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                           <span><b>{inspectionStatus === "rejected" ? say("请勿发货。", "Do not ship.", "Göndermeyin.", "لا تشحن.") : say("等待 Leap 审核。", "Waiting for Leap's approval.", "Leap'in onayı bekleniyor.", "بانتظار موافقة Leap.")}</b> {leapNote}</span>
                         </div>
                       )}
-                      {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
+                      {qrReady && (
+                <div data-testid="delivery-qr" style={{ display: "flex", gap: 16, alignItems: "stretch", flexWrap: "wrap", background: "#F7F9FB", border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
+                  <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, minWidth: 152, minHeight: 152 }}>
+                    {deliveryQr && deliveryQr.url ? <QRCodeSVG value={deliveryQr.url} size={132} level="M" fgColor="#0B3146" />
+                      : <span style={{ ...font, fontSize: 12, color: deliveryQr && deliveryQr.error ? C.red : C.muted, textAlign: "center", maxWidth: 130 }}>{deliveryQr && deliveryQr.error ? deliveryQr.error : say("加载中…", "Loading…", "Yükleniyor…", "جارٍ التحميل…")}</span>}
+                    {deliveryQr && deliveryQr.url && <span style={{ ...font, fontSize: 10.5, fontWeight: 800, color: C.navy, letterSpacing: "0.04em" }}>{deliveryQr.orderId}{deliveryQr.parcel && deliveryQr.parcel[1] ? ` · ${deliveryQr.parcel[0]}/${deliveryQr.parcel[1]}` : ""}</span>}
+                  </div>
+                  <div style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.navy }}>{say("送达二维码", "Delivery QR code", "Teslimat QR kodu", "رمز QR للتسليم")}</div>
+                    <div style={{ ...font, fontSize: 12.5, color: C.muted, lineHeight: 1.5 }}>{say(
+                      "快递员在买家门口扫描此码，并输入买家提供的 4 位取件码，即可确认送达。此码也印在快递面单上：请把面单贴在箱子上，确保二维码可以被扫描。",
+                      "The courier scans it at the buyer's door and enters the buyer's 4-digit code to confirm delivery. It is also printed on the delivery label: stick the label on the box so the QR can be scanned.",
+                      "Kurye bunu alıcının kapısında tarar ve teslimatı onaylamak için alıcının 4 haneli kodunu girer. Teslimat etiketinde de basılıdır: QR taranabilsin diye etiketi kutuya yapıştırın.",
+                      "يمسح المندوب هذا الرمز عند باب المشتري ويُدخل رمز المشتري المكوّن من 4 أرقام لتأكيد التسليم. وهو مطبوع أيضاً على ملصق التوصيل: ألصق الملصق على الصندوق ليمكن مسح الرمز.")}</div>
+                    <div style={{ display: "flex", gap: 8, marginTop: "auto", flexWrap: "wrap", alignItems: "center" }}>
+                      <button type="button" data-testid="delivery-label" disabled={labelBusy} onClick={printDeliveryLabel}
+                        style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, border: "none", background: labelBusy ? "#D1D5DB" : C.navy, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: labelBusy ? "default" : "pointer" }}>
+                        {labelBusy ? say("生成中…", "Making the label…", "Etiket hazırlanıyor…", "جارٍ إعداد الملصق…") : say("打印快递面单", "Print the delivery label", "Teslimat etiketini yazdır", "اطبع ملصق التوصيل")}
+                      </button>
+                      <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{say("买家地址 + 此二维码", "buyer's address + this QR", "alıcı adresi + bu QR", "عنوان المشتري + هذا الرمز")}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
                         <div data-testid="tracking-unlocked" style={{ ...font, background: C.gaugeBg, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.gaugeInk, fontWeight: 600, lineHeight: 1.45 }}>
                           ✓ {say("Leap 已通过您的照片。请打印快递面单，将配件直接发给买家，然后填写运单号。", "Leap approved your photos. Print the delivery label, ship the part to the buyer, then enter the tracking number.", "Leap fotoğraflarınızı onayladı. Teslimat etiketini yazdırın, parçayı alıcıya gönderin ve takip numarasını girin.", "وافقت Leap على صورك. اطبع ملصق التوصيل واشحن القطعة إلى المشتري ثم أدخل رقم التتبع.")}
                         </div>

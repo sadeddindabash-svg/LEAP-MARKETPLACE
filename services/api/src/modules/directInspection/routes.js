@@ -64,6 +64,23 @@ router.get('/me/:subOrderId/label', requireAuth, requireRole('supplier'), async 
   } catch (err) { fail(res, next, err); }
 });
 
+// patch-delivery-qr: the courier's link (the QR printed on the delivery label) so the Shipping box can show it, only once Leap has approved the
+// photos, for the supplier's own direct order. Only the link: never the buyer's code (the courier asks the buyer for it at the door).
+router.get('/me/:subOrderId/delivery-qr', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT hs.id, so.order_id FROM supplier_sub_orders so JOIN hub_shipments hs ON hs.sub_order_id = so.id
+       WHERE so.id = $1 AND so.supplier_id = $2 AND so.direct_ship AND hs.hub_id IS NULL AND so.status <> 'cancelled'`,
+      [req.params.subOrderId, req.user.supplierId]);
+    if (!rows.length) return res.status(409).json({ error: 'The delivery QR is ready once Leap has approved your photos.', code: 'photos_not_approved' });
+    const link = await require('../deliveryProof/helpers').ensureProofLink(rows[0].id);
+    const { rows: siblings } = await db.query(
+      'SELECT hs2.id FROM hub_shipments hs2 JOIN supplier_sub_orders so2 ON so2.id = hs2.sub_order_id WHERE so2.order_id = $1 ORDER BY hs2.id ASC', [rows[0].order_id]);
+    const index = siblings.findIndex((s) => String(s.id) === String(rows[0].id)) + 1;
+    res.json({ url: link.url, expiresAt: link.expiresAt, orderId: rows[0].order_id, parcel: [index, siblings.length] });
+  } catch (err) { fail(res, next, err); }
+});
+
 // ---- Leap (Admin > Orders > Photo check, and the part on the Order page)
 router.get('/admin/queue', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
   try { res.json(await service.queue()); } catch (err) { fail(res, next, err); }
