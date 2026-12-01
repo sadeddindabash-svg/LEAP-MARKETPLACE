@@ -15,6 +15,12 @@ describe("proxy: the language is part of the address", () => {
     expect(call("/ar/products/p1").headers.get("x-middleware-rewrite")).toBe("http://localhost:3001/products/p1");
   });
 
+  it("CRITICAL (patch-arabic-proxy-http): behind nginx (https outside, plain http inside) the Arabic rewrite stays on http://localhost, so Next serves it itself", () => {
+    const res = proxy(new NextRequest("https://localhost:3000/ar/search?q=disc"));
+    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/search?q=disc");
+    expect(proxy(new NextRequest("https://localhost:3000/ar")).headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/");
+  });
+
   it("an address without a prefix is English and is not rewritten", () => {
     const res = call("/search?q=disc");
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();

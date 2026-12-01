@@ -10,6 +10,10 @@ export function proxy(request: NextRequest) {
   if (lang === "ar") {
     const url = request.nextUrl.clone();
     url.pathname = path;
+    // patch-arabic-proxy-http: behind nginx the request says https (X-Forwarded-Proto) but Next itself listens on plain http on localhost. A rewrite to
+    // https://localhost:3000 is then not "the same site" for Next: it tries to fetch it over TLS from its own plain-http port ("Failed to proxy ...
+    // EPROTO wrong version number") and every Arabic page answered "Internal Server Error". On localhost the rewrite keeps http, so Next serves it inside.
+    if (url.hostname === "localhost" || url.hostname === "127.0.0.1") url.protocol = "http:";
     return NextResponse.rewrite(url, { request: { headers } });
   }
   return NextResponse.next({ request: { headers } });
