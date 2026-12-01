@@ -81,7 +81,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" onClick={onPickBrands} style={btn(false)}>{say(lang, "更改品牌", "Change brands", "Markaları değiştir", "تغيير الماركات")}</button>
+          {/* patch-drop-change-brands: no "Change brands" button in the dashboard box */}
           <button type="button" data-testid="opportunities-see-all" onClick={onOpen} style={btn(true)}>{say(lang, `查看全部 ${n} 个 →`, `See all ${n} →`, `Tümünü gör (${n}) →`, `عرض الكل (${n}) ←`)}</button>
         </div>
       </div>
