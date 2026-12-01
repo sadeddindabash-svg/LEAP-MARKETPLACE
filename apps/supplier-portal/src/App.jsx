@@ -2942,6 +2942,19 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   const allowedStatuses = (Array.isArray(order.allowedStatuses) ? order.allowedStatuses : ORDER_STAGES.filter((_, i) => i > stagePosition)).filter((s) => !(order.directShip && s === "shipped" && !(order.inspection && order.inspection.status === "approved")));
   const locked = Boolean(order.locked);
   const canEditTracking = order.canEditTracking !== undefined ? Boolean(order.canEditTracking) : !locked;
+  // patch-direct-tracking-lock: straight to the buyer, the tracking number can be entered only once Leap has approved the 6 photos (the server
+  // refuses it before too). Until then the field and "Update tracking number" are locked, with a note that says why.
+  const inspectionStatus = order.inspection && order.inspection.status ? order.inspection.status : "draft";
+  const awaitingLeap = Boolean(order.directShip) && inspectionStatus !== "approved" && order.status !== "shipped" && order.status !== "cancelled";
+  const say = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));
+  const leapNote = inspectionStatus === "submitted"
+    ? say("Leap 正在检查您的 6 张照片。照片通过后，您即可填写运单号并发货。", "Leap is checking your 6 photos. You can enter the tracking number and ship as soon as they are approved.", "Leap 6 fotoğrafınızı kontrol ediyor. Onaylanır onaylanmaz takip numarasını girip gönderebilirsiniz.", "تتحقق Leap من صورك الست. يمكنك إدخال رقم التتبع والشحن فور الموافقة عليها.")
+    : inspectionStatus === "redo"
+      ? say("Leap 需要您重新上传部分照片。请在上方补充并重新提交，照片通过后才能填写运单号。", "Leap needs some photos again. Add them above and send them again; you can enter the tracking number once they are approved.", "Leap bazı fotoğrafları yeniden istiyor. Yukarıdan ekleyip tekrar gönderin; onaylandıktan sonra takip numarasını girebilirsiniz.", "تحتاج Leap إلى بعض الصور مرة أخرى. أضفها في الأعلى وأرسلها من جديد؛ يمكنك إدخال رقم التتبع بعد الموافقة عليها.")
+      : inspectionStatus === "rejected"
+        ? say("Leap 未通过此配件的照片。请不要发货，Leap 会与您联系。", "Leap could not accept this part from the photos. Do not ship it; Leap will contact you.", "Leap bu parçayı fotoğraflardan kabul edemedi. Göndermeyin; Leap sizinle iletişime geçecek.", "لم تتمكن Leap من قبول هذه القطعة من الصور. لا تشحنها؛ ستتواصل معك Leap.")
+        : say("请先在上方添加 6 张照片并发送给 Leap。照片通过后，您即可填写运单号并发货。", "First add the 6 photos above and send them to Leap. You can enter the tracking number and ship once Leap approves them.", "Önce yukarıdaki 6 fotoğrafı ekleyip Leap'e gönderin. Leap onayladıktan sonra takip numarasını girip gönderebilirsiniz.", "أضف أولاً الصور الست في الأعلى وأرسلها إلى Leap. يمكنك إدخال رقم التتبع والشحن بعد موافقة Leap عليها.");
+  const LockIcon = () => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
   // "Shipped" needs the courier's tracking number (the server refuses it otherwise too)
   const trackingOk = String(tracking || "").replace(/\s/g, "").length >= 4;
 
@@ -2973,8 +2986,21 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
           <Card title={o.shippingTitle}>
             <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
               <Field label={o.trackingLabel}>
-                <input style={inputStyle} value={tracking} onChange={e => setTracking(e.target.value)} placeholder={o.trackingPlaceholder} disabled={!canEditTracking || Boolean(order.canAccept)} />
+                <input style={awaitingLeap ? { ...inputStyle, background: "#F3F4F6", color: C.muted } : inputStyle} value={tracking} onChange={e => setTracking(e.target.value)}
+                  placeholder={awaitingLeap ? say("Leap 通过照片后才能填写", "Available after Leap approves your photos", "Leap fotoğraflarınızı onayladıktan sonra", "متاح بعد موافقة Leap على صورك") : o.trackingPlaceholder}
+                  disabled={!canEditTracking || Boolean(order.canAccept) || awaitingLeap} />
               </Field>
+              {awaitingLeap && !order.canAccept && (
+                <div data-testid="tracking-locked" style={{ ...font, display: "flex", gap: 9, alignItems: "flex-start", background: inspectionStatus === "rejected" ? C.redBg : C.amberBg, border: `1px solid ${inspectionStatus === "rejected" ? "#EBC2BD" : "#F0D9A8"}`, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: inspectionStatus === "rejected" ? C.redInk : C.amberInk, lineHeight: 1.45 }}>
+                  <span style={{ marginTop: 2 }}><LockIcon /></span>
+                  <span><b>{inspectionStatus === "rejected" ? say("请勿发货。", "Do not ship.", "Göndermeyin.", "لا تشحن.") : say("等待 Leap 审核。", "Waiting for Leap's approval.", "Leap'in onayı bekleniyor.", "بانتظار موافقة Leap.")}</b> {leapNote}</span>
+                </div>
+              )}
+              {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
+                <div data-testid="tracking-unlocked" style={{ ...font, background: C.gaugeBg, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.gaugeInk, fontWeight: 600, lineHeight: 1.45 }}>
+                  ✓ {say("Leap 已通过您的照片。请打印快递面单，将配件直接发给买家，然后填写运单号。", "Leap approved your photos. Print the delivery label, ship the part to the buyer, then enter the tracking number.", "Leap fotoğraflarınızı onayladı. Teslimat etiketini yazdırın, parçayı alıcıya gönderin ve takip numarasını girin.", "وافقت Leap على صورك. اطبع ملصق التوصيل واشحن القطعة إلى المشتري ثم أدخل رقم التتبع.")}
+                </div>
+              )}
               {!order.canAccept && allowedStatuses.includes("shipped") && !trackingOk && (
                 <div data-testid="tracking-needed" style={{ ...font, fontSize: 12, fontWeight: 600, color: C.red }}>{tx(lang, "请先填写快递运单号，才能标记已发货。", "Enter the courier's tracking number first, then mark it shipped.")}</div>
               )}
@@ -2986,6 +3012,15 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: isSaving || !trackingOk ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSaving || !trackingOk ? "default" : "pointer" }}
               >
                 <Truck size={14} /> {o.markShipped}
+              </button>
+              ) : awaitingLeap ? (
+                <button
+                disabled
+                data-testid="update-tracking-locked"
+                title={leapNote}
+                style={{ ...font, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 8, border: "none", background: "#E5E7EB", color: "#9CA3AF", fontSize: 13, fontWeight: 700, cursor: "not-allowed" }}
+              >
+                <LockIcon /> {o.updateTracking}
               </button>
               ) : canEditTracking ? (
                 <button
