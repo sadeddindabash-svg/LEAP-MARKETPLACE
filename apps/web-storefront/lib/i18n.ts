@@ -33,7 +33,12 @@ export function localizePath(lang: Lang, path: string): string {
 /** The same page in the other language, keeping the query string: used by the language switch. */
 export function switchLangPath(currentPathname: string, search: string, to: Lang): string {
   const { path } = splitLang(currentPathname);
-  return localizePath(to, `${path}${search ? (search.startsWith("?") ? search : `?${search}`) : ""}`);
+  // patch-lang-switch-unmark: drop proxy.ts's internal marker (__leap_lang). On the server an Arabic page sees it among its query parameters, so the
+  // "English" link carried it and opened the Arabic page again.
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  params.delete("__leap_lang");
+  const q = params.toString();
+  return localizePath(to, `${path}${q ? `?${q}` : ""}`);
 }
 
 /** The hreflang set for a page: its address in each language, plus the default. `path` is the English (unprefixed) path. */

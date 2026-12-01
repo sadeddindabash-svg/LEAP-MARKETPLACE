@@ -31,6 +31,10 @@ describe("addresses carry the language", () => {
     expect(switchLangPath("/ar", "", "en")).toBe("/");
     expect(switchLangPath("/products/p1", "?x=1", "ar")).toBe("/ar/products/p1?x=1");
     expect(switchLangPath("/ar/products/p1", "", "ar")).toBe("/ar/products/p1");         // switching to the language it is already in changes nothing
+    // patch-lang-switch-unmark: proxy.ts's internal marker never ends up in the switch link (it would keep the page in Arabic)
+    expect(switchLangPath("/search", "q=disc&__leap_lang=ar", "en")).toBe("/search?q=disc");
+    expect(switchLangPath("/", "__leap_lang=ar", "en")).toBe("/");
+    expect(switchLangPath("/search", "?__leap_lang=ar&page=2", "ar")).toBe("/ar/search?page=2");
   });
 
   it("the hreflang set lists each language's own address, and the default", () => {
