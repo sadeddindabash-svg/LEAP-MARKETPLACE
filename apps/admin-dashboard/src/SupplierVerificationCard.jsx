@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BadgeCheck, Check, FileText, Camera, MapPin, Phone, Building2, ExternalLink, ShieldCheck } from "lucide-react";
+import { Check, ExternalLink, ShieldCheck } from "lucide-react";
 import { C, body, disp, mono } from "./theme";
 import { EnlargeablePhoto } from "./components/ui";
 import { API_BASE_URL, SessionExpiredError, getStoredToken, fetchSupplierVerification, setSupplierVerificationCheck, saveSupplierVerificationNotes } from "./auth";
@@ -71,6 +71,30 @@ export function DecideButtons({ id, onDone, onSessionExpired, approveLabel = "Ap
   );
 }
 
+// ---- patch-trust-redesign: the Documents & trust tab, redesigned. Three columns:
+//   left   the trust ring (N of 7 checked, the badge it gives) and the 7 items, each with a note when something new waits; a click jumps to it
+//   middle the waiting change (approved now -> asked for, Approve / Reject), then each document with its own Checked button (who, when):
+//          license (photo, valid-until timeline to the reminder, expiry and freeze, every version kept), code, photos (waiting ones dashed),
+//          location (address + map), contact, business details
+//   right  Leap's notes, the history (changes, checks), what was sent
+const CHECK_NAMES = [["license", "License photo", "sv-license"], ["creditCode", "Credit code", "sv-license"], ["outsidePhotos", "Outside photos", "sv-photos"], ["insidePhotos", "Inside photos", "sv-photos"], ["location", "Location", "sv-location"], ["contact", "Contact answered", "sv-contact"], ["business", "Business details", "sv-contact"]];
+const SV_CSS = `
+.sv-cols{display:grid;grid-template-columns:250px minmax(0,1fr) 310px;gap:16px;align-items:start}
+.sv-rail{position:sticky;top:12px}
+.sv-step{display:flex;gap:10px;align-items:center;width:100%;padding:10px 14px;border:none;border-top:1px solid ${C.line};background:#fff;cursor:pointer;text-align:left;font-size:13px}
+.sv-step:hover{background:#F7F8FA}
+@media(max-width:1250px){.sv-cols{grid-template-columns:230px minmax(0,1fr)}.sv-right{grid-column:1/-1}}
+@media(max-width:820px){.sv-cols{grid-template-columns:minmax(0,1fr)}.sv-rail{position:static}.sv-two{grid-template-columns:minmax(0,1fr)!important}}
+`;
+const navyHead = (label, title, right = null) => (
+  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", flexWrap: "wrap" }}>
+    {label && <span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{label}</span>}
+    <span style={{ ...disp, fontSize: 13.5, fontWeight: 800 }}>{title}</span>
+    {right && <span style={{ ...body, marginLeft: "auto", fontSize: 12, color: C.onNavyMuted }}>{right}</span>}
+  </div>
+);
+const panel = { background: "#fff", borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.05)", overflow: "hidden", minWidth: 0 };
+
 export default function SupplierVerificationCard({ supplierId, onSessionExpired, hideBank = false, onChanged = null }) {      // patch-supplier-page: hideBank (the Money tab has it), onChanged (the page's numbers)
   const [v, setV] = useState(null);
   const [error, setError] = useState(null);
@@ -78,149 +102,242 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
   const [notes, setNotes] = useState("");
   const [notesSaved, setNotesSaved] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
+  const [changes, setChanges] = useState(null);
   const fail = (err) => { if (err instanceof SessionExpiredError) { onSessionExpired(); return; } setError(err.message); };
   const take = (d) => { setV(d); setNotes(d.adminNotes || ""); };
-  useEffect(() => { fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // patch-supplier-lock: the change requests (documents + payout account)
-  const [changes, setChanges] = useState(null);
-  const [showHistory, setShowHistory] = useState(false);
   const loadChanges = () => changesApi("GET", `/supplier/${encodeURIComponent(supplierId)}`).then(setChanges).catch(fail);
-  useEffect(() => { loadChanges(); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); loadChanges(); }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
   const afterDecision = () => { loadChanges(); fetchSupplierVerification(getStoredToken(), supplierId).then(take).catch(fail); if (onChanged) onChanged(); };
-
   const toggle = async (item) => {
     setBusyItem(item); setError(null);
-    try { take(await setSupplierVerificationCheck(getStoredToken(), supplierId, item, !v.checks[item])); } catch (err) { fail(err); } finally { setBusyItem(null); }
+    try { take(await setSupplierVerificationCheck(getStoredToken(), supplierId, item, !v.checks[item])); if (onChanged) onChanged(); } catch (err) { fail(err); } finally { setBusyItem(null); }
   };
   const saveNotes = async () => {
     setSavingNotes(true); setError(null);
     try { take(await saveSupplierVerificationNotes(getStoredToken(), supplierId, notes)); setNotesSaved(true); } catch (err) { fail(err); } finally { setSavingNotes(false); }
   };
 
-  const panel = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)" };
   if (!v) return <div style={{ ...panel, padding: 18, ...body, fontSize: 13, color: error ? C.redInk : C.muted }}>{error || "Loading the verification…"}</div>;
+
+  const pending = changes ? changes.verification.find((r) => r.status === "pending") : null;
+  const pc = pending ? pending.changed : [];
+  const prevPhotos = pending && pending.previous ? pending.previous.photos || {} : {};
+  const newPhotos = (kind) => (pending && pending.requested ? ((pending.requested.photos || {})[kind] || []).filter((u) => !(prevPhotos[kind] || []).includes(u)) : []);
+  const waitNote = {
+    license: pc.some((k) => k === "licensePhotoUrl" || k === "licenseExpiresOn" || k === "licenseNoExpiry") ? "new version" : null,
+    creditCode: pc.includes("creditCode") ? "new code" : null,
+    outsidePhotos: newPhotos("outside").length ? `${newPhotos("outside").length} new photo${newPhotos("outside").length === 1 ? "" : "s"}` : null,
+    insidePhotos: newPhotos("inside").length ? `${newPhotos("inside").length} new photo${newPhotos("inside").length === 1 ? "" : "s"}` : null,
+    location: pc.includes("addressText") || pc.includes("location") ? "new address" : null,
+    business: pc.includes("premisesType") ? "new premises type" : null,
+  };
+  const checkedN = CHECK_NAMES.filter(([k]) => v.checks[k]).length;
+  const jump = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const thumb = (url, w = 120, h = 90, extra = {}) => <EnlargeablePhoto key={url} src={src(url)} style={{ width: w, height: h, objectFit: "cover", borderRadius: 10, border: `1px solid ${C.line}`, display: "block", ...extra }} />;
 
   const checkButton = (item) => {
     const c = v.checks[item];
     return (
-      <button type="button" onClick={() => toggle(item)} disabled={busyItem === item} aria-pressed={Boolean(c)} title={c ? `Checked${c.checkedBy ? ` by ${c.checkedBy}` : ""} · ${when(c.checkedAt)}` : "Mark as checked"}
-        style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 800,
+      <button type="button" onClick={() => toggle(item)} disabled={busyItem === item} aria-pressed={Boolean(c)} data-testid={`check-${item}`}
+        style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 14px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 800,
           border: `1px solid ${c ? C.gauge : C.lineStrong}`, background: c ? C.gauge : "#fff", color: c ? "#fff" : C.ink, opacity: busyItem === item ? 0.6 : 1 }}>
         <Check size={13} /> {c ? "Checked" : "Mark checked"}
       </button>
     );
   };
-  const section = (Icon, title, items, children, sentOk) => (
-    <div style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}` }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-        <span style={{ width: 30, height: 30, borderRadius: 9, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={15} color={C.signal} /></span>
-        <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.ink }}>{title}</span>
-        {sentOk === false && <span style={{ ...body, fontSize: 11, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 999, padding: "2px 9px" }}>Not sent yet</span>}
-        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, flexWrap: "wrap" }}>{items.map(([item, label]) => <span key={item} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{label && <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{label}</span>}{checkButton(item)}</span>)}</span>
+  const docHead = (title, item, note = null, top = false) => {
+    const c = v.checks[item];
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: `1px solid ${C.line}`, borderTop: top ? `1px solid ${C.line}` : "none", flexWrap: "wrap" }}>
+        <span style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink }}>{title}</span>
+        <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{c ? `checked${c.checkedBy ? ` by ${c.checkedBy}` : ""} · ${when(c.checkedAt)}` : "not checked yet"}{note ? ` · ${note}` : ""}</span>
+        {checkButton(item)}
       </div>
-      {children}
-    </div>
-  );
-  const row = (label, value, extra = null) => (
-    <div style={{ display: "grid", gridTemplateColumns: "170px minmax(0, 1fr)", gap: 10, padding: "4px 0", alignItems: "baseline" }}>
+    );
+  };
+  const row = (label, value, extra = null, w = 160) => (
+    <div style={{ display: "grid", gridTemplateColumns: `${w}px minmax(0, 1fr)`, gap: 10, padding: "4px 0", alignItems: "baseline" }}>
       <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}</span>
-      <span style={{ ...body, fontSize: 13, color: value ? C.ink : C.muted }}>{value || "—"}{extra}</span>
+      <span style={{ ...body, fontSize: 13, color: value ? C.ink : C.muted, minWidth: 0, overflowWrap: "anywhere" }}>{value || "—"}{extra}</span>
     </div>
   );
-  const thumb = (url, w = 120, h = 90) => <EnlargeablePhoto key={url} src={src(url)} style={{ width: w, height: h, objectFit: "cover", borderRadius: 10, border: `1px solid ${C.line}`, display: "block" }} />;
   const codeNote = v.creditCodeCheck === "valid" ? <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.gaugeInk, marginLeft: 8 }}>✓ China credit code: format and check character correct</span>
     : v.creditCodeCheck === "check_digit_wrong" ? <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.redInk, marginLeft: 8 }}>⚠ the check character does not match (typo, or not a real code)</span>
     : v.creditCodeCheck === "not_uscc" ? <span style={{ ...body, fontSize: 11.5, color: C.muted, marginLeft: 8 }}>not a China 18-character code (another country's number?)</span> : null;
-  const hasPin = v.latitude !== null && v.longitude !== null;
+  const hasPin = v.latitude !== null && v.latitude !== undefined && v.longitude !== null;
   const lat = v.latitude, lng = v.longitude;
+  const L = v.license || {};
 
-  return (
-    <div data-testid="supplier-verification" style={{ ...panel, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: "wrap" }}>
-        <BadgeCheck size={20} color={C.navy} />
-        <span style={{ ...disp, fontSize: 16, fontWeight: 800, color: C.ink }}>Verification &amp; trust</span>
-        <TrustBadge trust={v.trust} />
-        <span style={{ ...body, fontSize: 12, color: C.muted }}>
-          {v.sent} of {v.required} required items sent{v.missing.length ? ` · missing: ${v.missing.map((m) => MISSING[m]).join(", ")}` : ""}{v.submittedAt ? ` · complete since ${when(v.submittedAt)}` : ""}
-        </span>
-        {v.premisesType && <span style={{ ...body, marginLeft: "auto", fontSize: 12, fontWeight: 800, color: C.torqueInk, background: C.torqueBg, borderRadius: 999, padding: "4px 11px" }}>{PREMISES[v.premisesType]}</span>}
+  // the license timeline: today, the reminder (7 days before), the expiry, the freeze (10 days after)
+  let timeline = null;
+  if (v.licenseExpiresOn && !v.licenseNoExpiry) {
+    const D = (iso) => new Date(`${String(iso).slice(0, 10)}T00:00:00`).getTime();
+    const exp = D(v.licenseExpiresOn), today = D(new Date().toISOString()), rem = exp - 7 * 864e5, frz = exp + 10 * 864e5;
+    const start = Math.min(today, rem - 23 * 864e5), end = Math.max(frz, today);
+    const pct = (t) => `${Math.max(0, Math.min(100, ((t - start) / (end - start)) * 100))}%`;
+    const f = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    timeline = (
+      <div data-testid="license-timeline" style={{ marginTop: 12 }}>
+        <div style={{ position: "relative", height: 10, borderRadius: 99, background: `linear-gradient(90deg, ${C.gauge} 0 ${pct(rem)}, ${C.amber} ${pct(rem)} ${pct(exp)}, ${C.red} ${pct(exp)} 100%)` }}>
+          {[[rem, C.ink], [exp, C.ink], [frz, C.red]].map(([t, col], i) => <span key={i} style={{ position: "absolute", top: -5, left: pct(t), width: 2, height: 20, background: col }} />)}
+          <span title="today" style={{ position: "absolute", top: -4, left: `calc(${pct(today)} - 9px)`, width: 18, height: 18, borderRadius: "50%", background: "#fff", border: `3px solid ${C.navy}` }} />
+        </div>
+        <div style={{ ...body, display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8, fontSize: 11.5, color: C.muted }}>
+          <span>● today {f(today)}</span><span>▏reminder {f(rem)}</span><span>▏expires {f(exp)}</span><span style={{ color: C.redInk }}>▏frozen {f(frz)} if not renewed</span>
+        </div>
       </div>
-      <div style={{ height: 6, background: "#E8EBEF" }}>
-        <div style={{ height: "100%", width: `${(v.trust.checked / v.trust.total) * 100}%`, background: v.trust.level === "verified" ? C.gauge : C.signal, transition: "width 0.2s" }} />
+    );
+  }
+  // every license version: the waiting one, the one in use, the replaced ones (from the approved changes)
+  const versions = [];
+  if (changes) {
+    const olds = changes.verification.filter((r) => r.status === "approved" && r.previous && r.previous.licensePhotoUrl && (r.changed || []).includes("licensePhotoUrl")).sort((a, b) => new Date(a.decidedAt) - new Date(b.decidedAt));
+    olds.forEach((r, i) => versions.push({ n: i + 1, url: r.previous.licensePhotoUrl, kind: "old", text: `replaced ${fmtDay(r.decidedAt)}`, until: until(r.previous) }));
+    if (v.licensePhotoUrl) versions.push({ n: olds.length + 1, url: v.licensePhotoUrl, kind: "current", text: "in use", until: until(v) });
+    if (pending && pending.requested && pc.includes("licensePhotoUrl") && pending.requested.licensePhotoUrl) versions.push({ n: olds.length + 2, url: pending.requested.licensePhotoUrl, kind: "waiting", text: "waiting", until: until(pending.requested) });
+    versions.reverse();
+  }
+  // the history: changes asked for / decided, items checked, documents complete
+  const history = [
+    ...(changes ? changes.verification.map((r) => ({ at: r.status === "pending" ? (r.updatedAt || r.createdAt) : (r.decidedAt || r.createdAt), head: r.status === "pending" ? "Asked" : r.status === "approved" ? "Approved" : r.status === "rejected" ? "Rejected" : "Cancelled",
+      text: [...new Set((r.changed || []).map((k) => CHANGE_LABEL[k] || k))].join(", "), sub: [r.decidedBy, r.reason ? `“${r.reason}”` : null, r.status === "pending" ? "waiting" : null].filter(Boolean).join(" · "), tone: r.status })) : []),
+    ...CHECK_NAMES.filter(([k]) => v.checks[k] && v.checks[k].checkedAt).map(([k, name]) => ({ at: v.checks[k].checkedAt, head: "Checked", text: name, sub: v.checks[k].checkedBy || "", tone: "check" })),
+    ...(v.submittedAt ? [{ at: v.submittedAt, head: "Sent", text: "every required document", sub: "supplier", tone: "sent" }] : []),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const toneColor = { pending: C.amber, approved: C.gauge, rejected: C.red, cancelled: C.muted, check: C.navy, sent: C.signal };
+
+  // ---- the waiting change
+  const prev = pending ? pending.previous || {} : {}; const req = pending ? pending.requested || {} : {};
+  const shown = pending ? [...new Set(pc.map((k) => (k === "licenseNoExpiry" ? "licenseExpiresOn" : k)))].filter((k) => k !== "photos") : [];
+  const cell = (k, x) => k === "licensePhotoUrl" ? (x.licensePhotoUrl ? thumb(x.licensePhotoUrl, 110, 76) : "—")
+    : k === "premisesType" ? (PREMISES[x.premisesType] || "—") : k === "location" ? (x.latitude !== null && x.latitude !== undefined ? <span style={mono}>{Number(x.latitude).toFixed(6)}, {Number(x.longitude).toFixed(6)}</span> : "—")
+    : k === "licenseExpiresOn" ? until(x) : (x[k] || "—");
+  const allNew = ["outside", "inside"].flatMap((kind) => newPhotos(kind).map((u) => [kind, u]));
+  const pendingBox = pending && (
+    <section id="sv-change" data-testid="change-pending" style={{ border: "2px solid #F0D9A8", background: "#FFFBF0", borderRadius: 14, overflow: "hidden", scrollMarginTop: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "12px 16px", background: C.amberBg, color: C.amberInk }}>
+        <span style={{ ...disp, fontSize: 14, fontWeight: 800 }}>⏳ Change asked for · waiting for you</span>
+        <span style={{ ...body, fontSize: 12 }}>sent {when(pending.updatedAt || pending.createdAt)} · the approved version stays in force until you decide</span>
       </div>
-      {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, padding: "9px 16px" }}>{error}</div>}
-      {/* patch-supplier-lock: a documents change waiting for Leap */}
-      {changes && changes.verification.filter((r) => r.status === "pending").map((r) => {
-        const prev = r.previous || {}; const req = r.requested || {};
-        const shown = [...new Set(r.changed.map((k) => (k === "licenseNoExpiry" ? "licenseExpiresOn" : k)))];
-        const cell = (k, x) => k === "licensePhotoUrl" ? (x.licensePhotoUrl ? thumb(x.licensePhotoUrl, 120, 84) : "—")
-          : k === "premisesType" ? (PREMISES[x.premisesType] || "—") : k === "location" ? (x.latitude !== null && x.latitude !== undefined ? <span style={mono}>{Number(x.latitude).toFixed(6)}, {Number(x.longitude).toFixed(6)}</span> : "—")
-          : k === "licenseExpiresOn" ? until(x) : k === "photos" ? null : (x[k] || "—");
-        const newPhotos = ["outside", "inside"].flatMap((kind) => ((req.photos || {})[kind] || []).filter((u) => !((prev.photos || {})[kind] || []).includes(u)).map((u) => [kind, u]));
-        return (
-          <div key={r.id} data-testid="change-pending" style={{ margin: "12px 16px 4px", border: "1.5px solid #F0D9A8", background: "#FFFBF0", borderRadius: 12, padding: "12px 14px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.amberInk }}>⏳ The supplier asked to change its documents</span>
-              <span style={{ ...body, fontSize: 12, color: C.muted }}>sent {when(r.updatedAt || r.createdAt)} · the approved version stays in force until you decide</span>
-            </div>
-            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
-              <thead><tr>{["", "Approved now", "Asked for"].map((h) => <th key={h} style={{ ...body, textAlign: "left", fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, padding: "4px 8px" }}>{h}</th>)}</tr></thead>
-              <tbody>
-                {shown.filter((k) => k !== "photos").map((k) => (
-                  <tr key={k} style={{ borderTop: `1px solid ${C.line}` }}>
-                    <td style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, padding: "6px 8px", width: 170 }}>{CHANGE_LABEL[k]}</td>
-                    <td style={{ ...body, fontSize: 13, color: C.muted, padding: "6px 8px", textDecoration: k === "licensePhotoUrl" ? "none" : "line-through" }}>{cell(k, prev)}</td>
-                    <td style={{ ...body, fontSize: 13, color: C.ink, fontWeight: 700, padding: "6px 8px" }}>{cell(k, req)}</td>
-                  </tr>
-                ))}
-                {newPhotos.length > 0 && (
-                  <tr style={{ borderTop: `1px solid ${C.line}` }}>
-                    <td style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted, padding: "6px 8px" }}>New premises photos</td>
-                    <td colSpan={2} style={{ padding: "6px 8px" }}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{newPhotos.map(([kind, u]) => <div key={u}>{thumb(u, 96, 72)}<div style={{ ...body, fontSize: 10.5, color: C.muted, marginTop: 2 }}>{kind}</div></div>)}</div></td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-            <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Approving puts the new version in force, keeps the old one in the history and ticks the changed items as checked by you.{v.license && v.license.status === "frozen" && shown.includes("licenseExpiresOn") ? " The store is frozen for its expired license: approving a valid new license unfreezes it." : ""}</div>
-            <DecideButtons id={r.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the change" />
+      <div className="sv-two" style={{ display: "grid", gridTemplateColumns: "150px minmax(0, 1fr) 20px minmax(0, 1fr)", gap: "8px 12px", alignItems: "center", padding: "14px 16px" }}>
+        <span /><span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted }}>Approved now</span><span /><span style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted }}>Asked for</span>
+        {shown.map((k) => (
+          <React.Fragment key={k}>
+            <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{CHANGE_LABEL[k]}</span>
+            <span style={{ ...body, fontSize: 13, color: C.muted, textDecoration: k === "licensePhotoUrl" ? "none" : "line-through" }}>{cell(k, prev)}</span>
+            <span style={{ color: C.muted }}>→</span>
+            <span style={{ ...body, fontSize: 13, fontWeight: 800, color: C.ink }}>{cell(k, req)}</span>
+          </React.Fragment>
+        ))}
+        {allNew.length > 0 && (
+          <React.Fragment>
+            <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>New photos</span><span style={{ color: C.muted }}>—</span><span style={{ color: C.muted }}>+</span>
+            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{allNew.map(([kind, u]) => <span key={u} style={{ textAlign: "center" }}>{thumb(u, 86, 62)}<span style={{ ...body, fontSize: 10.5, color: C.muted }}>{kind}</span></span>)}</span>
+          </React.Fragment>
+        )}
+      </div>
+      <div style={{ padding: "0 16px 14px" }}>
+        <div style={{ ...body, fontSize: 11.5, color: C.muted }}>Approving puts the new version in force, keeps the old one in the history and ticks the changed items as checked by you.{L.status === "frozen" && pc.some((k) => k.startsWith("license")) ? " The store is frozen for its expired license: approving a valid new license unfreezes it." : ""}</div>
+        <DecideButtons id={pending.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the change" />
+      </div>
+    </section>
+  );
+
+  // ---- the left rail
+  const ring = 2 * Math.PI * 15.5;
+  const rail = (
+    <aside className="sv-rail" data-testid="trust-rail" style={panel}>
+      <div style={{ padding: 16, textAlign: "center", background: `linear-gradient(160deg, ${C.navyDeep}, ${C.navy})`, color: "#fff" }}>
+        <div style={{ width: 124, height: 124, margin: "4px auto 8px", position: "relative" }}>
+          <svg viewBox="0 0 36 36" style={{ width: "100%", height: "100%", transform: "rotate(-90deg)" }} aria-hidden="true">
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="3.5" />
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke={checkedN === 7 ? "#3FBF7F" : C.signal} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ring} strokeDashoffset={ring * (1 - checkedN / 7)} style={{ transition: "stroke-dashoffset 0.3s" }} />
+          </svg>
+          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ ...disp, fontSize: 28, fontWeight: 800 }}>{checkedN}</span><span style={{ ...body, fontSize: 11, color: C.onNavyMuted }}>of 7 checked</span>
           </div>
+        </div>
+        <div style={{ ...disp, fontSize: 13, fontWeight: 800, color: C.signal }}>{v.trust.level === "verified" ? v.trust.label : checkedN ? "Partly verified" : "Not checked yet"}</div>
+        <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted, marginTop: 2 }}>{v.trust.level === "verified" ? "Buyers see the badge" : `All 7 checked = “${v.premisesType === "warehouse" ? "Verified warehouse" : v.premisesType === "both" ? "Verified shop & warehouse" : "Verified shop"}”`}</div>
+      </div>
+      {pending && (
+        <button type="button" className="sv-step" onClick={() => jump("sv-change")} style={{ ...body, background: "#FFFBF0" }}>
+          <span style={{ width: 22, height: 22, borderRadius: "50%", background: C.amber, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, flexShrink: 0 }}>!</span>
+          <b>Change to approve</b><span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: C.amberInk }}>{pc.length} item{pc.length === 1 ? "" : "s"}</span>
+        </button>
+      )}
+      {CHECK_NAMES.map(([k, name, target]) => {
+        const on = Boolean(v.checks[k]);
+        return (
+          <button key={k} type="button" className="sv-step" onClick={() => jump(target)} style={body}>
+            <span style={{ width: 22, height: 22, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, background: on ? C.gauge : "#fff", color: "#fff", border: on ? "none" : "2px solid #C9CED6", boxSizing: "border-box" }}>{on ? "✓" : ""}</span>
+            {name}<span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: waitNote[k] ? C.amberInk : C.muted, textAlign: "right" }}>{waitNote[k] || ""}</span>
+          </button>
         );
       })}
+    </aside>
+  );
 
-      {section(FileText, "Business license", [["license", "Photo"], ["creditCode", "Code"]], (
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-          {v.licensePhotoUrl ? thumb(v.licensePhotoUrl, 200, 140) : <div style={{ width: 200, height: 140, borderRadius: 10, border: `2px dashed ${C.lineStrong}`, display: "flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 12, color: C.muted }}>No license photo</div>}
-          <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-            {row("Credit / registration code", v.creditCode ? <span style={{ ...mono, fontWeight: 800, letterSpacing: "0.04em" }}>{v.creditCode}</span> : null, codeNote)}
+  // ---- the documents
+  const docs = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+      {pendingBox}
+      <section id="sv-license" style={{ ...panel, scrollMarginTop: 12 }}>
+        {navyHead("1 · 2", "Business license and code")}
+        {docHead("License photo", "license", waitNote.license ? "a new version waits" : null)}
+        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: "220px minmax(0, 1fr)", gap: 16, padding: "14px 16px" }}>
+          {v.licensePhotoUrl ? thumb(v.licensePhotoUrl, 220, 156) : <div style={{ width: 220, height: 156, borderRadius: 10, border: `2px dashed ${C.lineStrong}`, display: "flex", alignItems: "center", justifyContent: "center", ...body, fontSize: 12, color: C.muted }}>No license photo</div>}
+          <div style={{ minWidth: 0 }}>
+            {row("Valid until", v.licenseNoExpiry ? "No expiry date" : v.licenseExpiresOn ? fmtDay(v.licenseExpiresOn) : null,
+              L.status && ["valid", "soon", "expired", "frozen"].includes(L.status) ? <span style={{ ...body, marginLeft: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 9px", color: L.status === "valid" ? C.gaugeInk : L.status === "soon" ? C.amberInk : C.redInk, background: L.status === "valid" ? C.gaugeBg : L.status === "soon" ? C.amberBg : C.redBg }}>
+                {L.status === "valid" ? `${L.daysLeft} days left` : L.status === "soon" ? (L.daysLeft === 0 ? "expires today" : `${L.daysLeft} days left`) : L.status === "frozen" ? "expired · store frozen" : "expired"}</span> : null)}
             {row("Legal representative", v.legalRepName)}
-            {row("Valid until", v.licenseNoExpiry ? "No expiry date" : v.licenseExpiresOn ? fmtDay(v.licenseExpiresOn) : null, v.license && ["soon", "expired", "frozen"].includes(v.license.status) ? <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: v.license.status === "soon" ? C.amberInk : C.redInk, marginLeft: 8 }}>{v.license.status === "soon" ? `expires in ${v.license.daysLeft} days` : v.license.status === "frozen" ? "expired · store frozen" : "expired"}</span> : null)}      {/* patch-license-expiry */}
-            {v.creditCode && v.creditCodeCheck !== "not_uscc" && (
-              <a href="https://www.gsxt.gov.cn" target="_blank" rel="noreferrer" style={{ ...body, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: C.torque, marginTop: 6 }}>
-                Look the code up on gsxt.gov.cn (China's company register) <ExternalLink size={12} />
-              </a>
-            )}
+            {timeline}
           </div>
         </div>
-      ), Boolean(v.licensePhotoUrl && v.creditCode))}
-
-      {section(Camera, "Premises photos", [["outsidePhotos", "Outside"], ["insidePhotos", "Inside"]], (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
-          {[["outside", "Outside, with the sign"], ["inside", "Inside, shelves and stock"]].map(([kind, label]) => (
-            <div key={kind}>
-              <div style={{ ...body, fontSize: 12, fontWeight: 800, color: C.muted, marginBottom: 6 }}>{label} ({v.photos[kind].length})</div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {v.photos[kind].length === 0 ? <span style={{ ...body, fontSize: 12.5, color: C.muted }}>None yet</span> : v.photos[kind].map((u) => thumb(u))}
-              </div>
+        {versions.length > 1 && (
+          <div style={{ padding: "0 16px 14px" }}>
+            <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>Versions · every one is kept</div>
+            <div data-testid="license-versions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {versions.map((x) => (
+                <div key={`${x.kind}-${x.n}`} style={{ display: "flex", gap: 8, alignItems: "center", padding: 6, borderRadius: 10, background: x.kind === "waiting" ? "#FFFBF0" : "#fff", border: x.kind === "current" ? `2px solid ${C.gauge}` : x.kind === "waiting" ? `2px dashed ${C.amber}` : `1px solid ${C.line}` }}>
+                  {thumb(x.url, 50, 36, { borderRadius: 6 })}
+                  <span style={{ ...body, fontSize: 11.5, lineHeight: 1.35 }}><b>v{x.n}</b> · {x.text}<br /><span style={{ color: C.muted }}>to {x.until}</span></span>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
+        )}
+        {docHead("Credit / registration code", "creditCode", waitNote.creditCode ? "a new code waits" : null, true)}
+        <div style={{ padding: "12px 16px 14px" }}>
+          {v.creditCode ? <span style={{ ...mono, fontSize: 16, fontWeight: 800, letterSpacing: "0.04em" }}>{v.creditCode}</span> : <span style={{ ...body, color: C.muted }}>Not sent yet</span>}{codeNote}
+          {v.creditCode && v.creditCodeCheck !== "not_uscc" && (
+            <a href="https://www.gsxt.gov.cn" target="_blank" rel="noreferrer" style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: C.torque, marginTop: 6 }}>Look the code up on gsxt.gov.cn (China's company register) <ExternalLink size={12} /></a>
+          )}
         </div>
-      ), v.photos.outside.length > 0 && v.photos.inside.length > 0)}
+      </section>
 
-      {section(MapPin, "Location", [["location", ""]], (
-        <div style={{ display: "grid", gridTemplateColumns: hasPin ? "minmax(0, 1fr) minmax(0, 1.2fr)" : "1fr", gap: 14, alignItems: "start" }}>
+      <section id="sv-photos" style={{ ...panel, scrollMarginTop: 12 }}>
+        {navyHead("3 · 4", "Premises photos")}
+        {[["outside", "outsidePhotos", "Outside, with the sign"], ["inside", "insidePhotos", "Inside, shelves and stock"]].map(([kind, item, title], i) => (
+          <div key={kind}>
+            {docHead(title, item, `${v.photos[kind].length} photo${v.photos[kind].length === 1 ? "" : "s"}${newPhotos(kind).length ? ` · ${newPhotos(kind).length} more waiting` : ""}`, i > 0)}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 8, padding: "12px 16px 14px" }}>
+              {v.photos[kind].length === 0 && newPhotos(kind).length === 0 && <span style={{ ...body, fontSize: 12.5, color: C.muted }}>None yet</span>}
+              {v.photos[kind].map((u) => thumb(u, "100%", 100))}
+              {newPhotos(kind).map((u) => <div key={u} style={{ position: "relative" }}>{thumb(u, "100%", 100, { border: `2px dashed ${C.amber}` })}<span style={{ ...body, position: "absolute", left: 6, bottom: 6, fontSize: 10.5, fontWeight: 800, background: "rgba(7,32,47,0.78)", color: "#fff", borderRadius: 6, padding: "1px 6px" }}>waiting</span></div>)}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section id="sv-location" style={{ ...panel, scrollMarginTop: 12 }}>
+        {navyHead("5", "Location")}
+        {docHead("Address and map position", "location", waitNote.location ? "a new address waits" : null)}
+        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: hasPin ? "minmax(0, 1fr) minmax(0, 1.2fr)" : "1fr", gap: 14, padding: "14px 16px", alignItems: "start" }}>
           <div>
-            {row("Address", v.addressText)}
-            {row("Map position", hasPin ? <span style={mono}>{lat.toFixed(6)}, {lng.toFixed(6)}</span> : null)}
+            {row("Address", v.addressText, null, 90)}
+            {row("Position", hasPin ? <span style={mono}>{Number(lat).toFixed(6)}, {Number(lng).toFixed(6)}</span> : null, null, 90)}
             {hasPin && (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 6 }}>
                 {[["OpenStreetMap", `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`], ["Google Maps", `https://www.google.com/maps?q=${lat},${lng}`], ["Amap 高德", `https://uri.amap.com/marker?position=${lng},${lat}`]].map(([name, href]) => (
@@ -230,93 +347,97 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
             )}
             {hasPin && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.45 }}>Compare the street view or satellite picture with the outside photos. In China, Amap's map is shifted a little from GPS: a pin a few hundred metres off there is normal.</div>}
           </div>
-          {hasPin && <iframe title="Supplier location" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`} style={{ width: "100%", height: 200, border: `1px solid ${C.line}`, borderRadius: 12 }} />}
+          {hasPin && <iframe title="Supplier location" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`} style={{ width: "100%", height: 210, border: `1px solid ${C.line}`, borderRadius: 12 }} />}
         </div>
-      ), Boolean(hasPin || v.addressText))}
+      </section>
 
-      {section(Phone, "Contact person", [["contact", "Phone answered"]], (
-        <div>
-          {row("Name", v.contactName)}
-          {row("Role", v.contactRole)}
+      <section id="sv-contact" style={{ ...panel, scrollMarginTop: 12 }}>
+        {navyHead("6 · 7", "Contact and business")}
+        {docHead("Contact person", "contact", "was the phone answered?")}
+        <div style={{ padding: "12px 16px 14px" }}>
+          {row("Name", [v.contactName, v.contactRole].filter(Boolean).join(" · ") || null)}
           {row("Mobile", v.contactPhone ? <a href={`tel:${v.contactPhone.replace(/[^0-9+]/g, "")}`} style={{ ...mono, color: C.torque, fontWeight: 700 }}>{v.contactPhone}</a> : null)}
         </div>
-      ))}
-
-      {section(Building2, "Business details", [["business", ""]], (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "0 20px" }}>
-          <div>
-            {row("Year founded", v.yearFounded ? `${v.yearFounded} (${new Date().getFullYear() - v.yearFounded} years)` : null)}
-            {row("Staff", v.staffCount ? v.staffCount.toLocaleString() : null)}
-            {row("Size of the premises", v.warehouseSizeM2 ? `${v.warehouseSizeM2.toLocaleString()} m²` : null)}
-          </div>
-          <div>
-            {row("Main brands", v.mainBrands)}
-            {row("Main categories", v.mainCategories)}
-          </div>
+        {docHead("Business details", "business", waitNote.business, true)}
+        <div style={{ padding: "12px 16px 14px" }}>
+          {row("Premises", [PREMISES[v.premisesType], v.warehouseSizeM2 ? `${Number(v.warehouseSizeM2).toLocaleString()} m²` : null, v.staffCount ? `${Number(v.staffCount).toLocaleString()} staff` : null, v.yearFounded ? `since ${v.yearFounded} (${new Date().getFullYear() - v.yearFounded} years)` : null].filter(Boolean).join(" · ") || null)}
+          {row("Main brands", v.mainBrands ? <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>{v.mainBrands.split(/,\s*/).filter(Boolean).map((b) => <span key={b} style={{ ...body, background: C.navy, color: "#fff", borderRadius: 999, padding: "2px 10px", fontSize: 11.5, fontWeight: 700 }}>{b}</span>)}</span> : null)}
+          {row("Main categories", v.mainCategories)}
         </div>
-      ))}
+      </section>
 
-      {/* patch-supplier-lock: the payout account (a change waits for approval; payouts go to the account in use until then) */}
+      {/* the payout account: on the supplier page it is in the Money tab (hideBank) */}
       {changes && !hideBank && (
-        <div data-testid="payout-account-section" style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
-            <span style={{ width: 30, height: 30, borderRadius: 9, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ShieldCheck size={15} color={C.signal} /></span>
-            <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.ink }}>Payout account</span>
-            <span style={{ ...body, fontSize: 11.5, color: C.muted }}>a change needs your approval · the supplier is emailed when one is asked for</span>
+        <section data-testid="payout-account-section" style={panel}>
+          {navyHead("Bank", "Payout account", "a change needs your approval")}
+          <div style={{ padding: "12px 16px 14px" }}>
+            {row("In use", changes.bank.current ? `${changes.bank.current.bankName} — •••• ${changes.bank.current.accountLast4} · ${changes.bank.current.accountHolderName}` : null)}
+            {changes.bank.requests.filter((r) => r.status === "pending").map((r) => (
+              <div key={r.id} data-testid="bank-change-pending" style={{ marginTop: 8, border: "1.5px solid #F0D9A8", background: "#FFFBF0", borderRadius: 12, padding: "12px 14px" }}>
+                <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.amberInk }}>⏳ New payout account asked for · {when(r.createdAt)}</div>
+                <div style={{ ...body, fontSize: 13, marginTop: 6 }}><span style={{ color: C.muted }}>From </span>{accountLine(r.previous)}</div>
+                <div style={{ ...body, fontSize: 13, marginTop: 2, fontWeight: 800 }}><span style={{ color: C.muted, fontWeight: 500 }}>To </span><span style={mono}>{accountLine(r.requested)}</span></div>
+                <DecideButtons id={r.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the new account" />
+              </div>
+            ))}
           </div>
-          {row("In use", changes.bank.current ? `${changes.bank.current.bankName} — •••• ${changes.bank.current.accountLast4} · ${changes.bank.current.accountHolderName}` : null, changes.bank.current ? <span style={{ ...body, fontSize: 11.5, color: C.muted, marginLeft: 8 }}>since {when(changes.bank.current.updatedAt)}</span> : null)}
-          {changes.bank.requests.filter((r) => r.status === "pending").map((r) => (
-            <div key={r.id} data-testid="bank-change-pending" style={{ marginTop: 8, border: "1.5px solid #F0D9A8", background: "#FFFBF0", borderRadius: 12, padding: "12px 14px" }}>
-              <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.amberInk }}>⏳ New payout account asked for · {when(r.createdAt)}</div>
-              <div style={{ ...body, fontSize: 13, marginTop: 6 }}><span style={{ color: C.muted }}>From </span>{accountLine(r.previous)}</div>
-              <div style={{ ...body, fontSize: 13, marginTop: 2, fontWeight: 800 }}><span style={{ color: C.muted, fontWeight: 500 }}>To </span><span style={{ ...mono }}>{accountLine(r.requested)}</span></div>
-              <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Check it with the supplier (call the contact person) before approving. Payouts keep going to the account in use until you approve.</div>
-              <DecideButtons id={r.id} onDone={afterDecision} onSessionExpired={onSessionExpired} approveLabel="Approve the new account" />
-            </div>
-          ))}
-        </div>
+        </section>
       )}
+    </div>
+  );
 
-      {/* patch-supplier-lock: the history of the documents and payout account (old versions are kept) */}
-      {changes && (changes.verification.some((r) => r.status !== "pending") || changes.bank.requests.some((r) => r.status !== "pending")) && (
-        <div style={{ padding: "12px 16px", borderTop: `1px solid ${C.line}` }}>
-          <button type="button" onClick={() => setShowHistory((x) => !x)} aria-expanded={showHistory} style={{ ...body, border: "none", background: "none", padding: 0, fontSize: 12.5, fontWeight: 800, color: C.torque, cursor: "pointer" }}>
-            {showHistory ? "▾" : "▸"} Change history ({changes.verification.filter((r) => r.status !== "pending").length + changes.bank.requests.filter((r) => r.status !== "pending").length})
-          </button>
-          {showHistory && (
-            <table data-testid="change-history" style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
-              <thead><tr>{["Date", "What", "Result", "Decided by", "Old version"].map((h) => <th key={h} style={{ ...body, textAlign: "left", fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: "#fff", background: C.navy, padding: "6px 8px" }}>{h}</th>)}</tr></thead>
-              <tbody>
-                {[...changes.verification.filter((r) => r.status !== "pending"), ...changes.bank.requests.filter((r) => r.status !== "pending")]
-                  .sort((a, b) => new Date(b.decidedAt || b.createdAt) - new Date(a.decidedAt || a.createdAt)).map((r) => (
-                  <tr key={`${r.kind}-${r.id}`} style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "top" }}>
-                    <td style={{ ...body, fontSize: 12, padding: "6px 8px", whiteSpace: "nowrap" }}>{when(r.decidedAt || r.createdAt)}</td>
-                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>{r.kind === "bank" ? <>Payout account → <span style={mono}>{accountLine(r.requested)}</span></> : [...new Set(r.changed.map((k) => CHANGE_LABEL[k] || k))].join(", ")}</td>
-                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>{statusPill(r.status)}{r.reason ? <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>{r.reason}</div> : null}</td>
-                    <td style={{ ...body, fontSize: 12, padding: "6px 8px", color: C.muted }}>{r.decidedBy || "—"}</td>
-                    <td style={{ ...body, fontSize: 12, padding: "6px 8px" }}>
-                      {r.kind === "bank" ? (r.previous ? <span style={mono}>{accountLine(r.previous)}</span> : "—")
-                        : r.status === "approved" && r.previous && r.changed.includes("licensePhotoUrl") && r.previous.licensePhotoUrl ? <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{thumb(r.previous.licensePhotoUrl, 72, 52)}<span style={{ color: C.muted, fontSize: 11.5 }}>old license · {until(r.previous)}</span></div>
-                        : r.status === "approved" && r.previous ? <span style={{ color: C.muted, fontSize: 11.5 }}>{r.changed.filter((k) => k !== "photos" && k !== "licensePhotoUrl").map((k) => `${CHANGE_LABEL[k]}: ${k === "location" ? (r.previous.latitude ?? "—") + ", " + (r.previous.longitude ?? "—") : k === "licenseExpiresOn" || k === "licenseNoExpiry" ? until(r.previous) : k === "premisesType" ? (PREMISES[r.previous.premisesType] || "—") : (r.previous[k] || "—")}`).filter((x, i, a) => a.indexOf(x) === i).join(" · ") || "photos added"}</span> : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+  // ---- the right column
+  const right = (
+    <div className="sv-right" style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+      <div style={panel}>
+        {navyHead("Private", "Leap's notes", "the supplier never sees them")}
+        <div style={{ padding: "12px 16px 14px" }}>
+          <textarea value={notes} onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }} rows={5} aria-label="Leap's notes" placeholder="e.g. Video call with Mr Li on 9 Nov: showed the warehouse and the license original."
+            style={{ ...body, width: "100%", boxSizing: "border-box", border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, resize: "vertical", background: "#fff" }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+            <span style={{ ...body, fontSize: 11.5, color: notesSaved ? C.gaugeInk : C.muted, fontWeight: notesSaved ? 800 : 500 }}>{notesSaved ? "✓ Notes saved" : v.adminNotesUpdatedAt ? `Last saved ${when(v.adminNotesUpdatedAt)}` : ""}</span>
+            <button type="button" onClick={saveNotes} disabled={savingNotes || notes === (v.adminNotes || "")} style={{ ...body, marginLeft: "auto", height: 34, padding: "0 16px", borderRadius: 9, border: "none", background: savingNotes || notes === (v.adminNotes || "") ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>
+              {savingNotes ? "Saving…" : "Save notes"}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div style={panel} data-testid="change-history">
+        {navyHead("History", "What changed")}
+        <div style={{ padding: "14px 16px 4px" }}>
+          {history.length === 0 ? <div style={{ ...body, fontSize: 12.5, color: C.muted, paddingBottom: 10 }}>Nothing yet.</div> : (
+            <div style={{ position: "relative", paddingLeft: 20 }}>
+              <span style={{ position: "absolute", left: 6, top: 4, bottom: 10, width: 2, background: C.line }} />
+              {history.slice(0, 30).map((h, i) => (
+                <div key={i} style={{ position: "relative", paddingBottom: 13 }}>
+                  <span style={{ position: "absolute", left: -18, top: 4, width: 10, height: 10, borderRadius: "50%", background: toneColor[h.tone] || C.navy, border: "2px solid #fff", boxShadow: `0 0 0 1px ${C.line}` }} />
+                  <div style={{ ...body, fontSize: 12.5 }}><b>{h.head}:</b> {h.text}</div>
+                  <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{when(h.at)}{h.sub ? ` · ${h.sub}` : ""}</div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
-      )}
-
-      <div style={{ padding: "14px 16px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
-        <div style={{ ...body, fontSize: 12, fontWeight: 800, color: C.muted, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6 }}>Leap's notes <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600 }}>· private, the supplier never sees them</span></div>
-        <textarea value={notes} onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }} rows={3} aria-label="Leap's notes" placeholder="e.g. Video call with Mr Li on 9 Nov: showed the warehouse and the license original."
-          style={{ ...body, width: "100%", boxSizing: "border-box", border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, resize: "vertical", background: "#fff" }} />
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
-          <span style={{ ...body, fontSize: 11.5, color: notesSaved ? C.gaugeInk : C.muted, fontWeight: notesSaved ? 800 : 500 }}>{notesSaved ? "✓ Notes saved" : v.adminNotesUpdatedAt ? `Last saved ${when(v.adminNotesUpdatedAt)}` : ""}</span>
-          <button type="button" onClick={saveNotes} disabled={savingNotes || notes === (v.adminNotes || "")} style={{ ...body, marginLeft: "auto", height: 34, padding: "0 16px", borderRadius: 9, border: "none", background: savingNotes || notes === (v.adminNotes || "") ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>
-            {savingNotes ? "Saving…" : "Save notes"}
-          </button>
+      </div>
+      <div style={panel}>
+        {navyHead("Sent", "Documents")}
+        <div style={{ ...body, padding: "12px 16px 14px", fontSize: 13 }}>
+          {v.sent} of {v.required} required items sent{v.submittedAt ? ` · complete since ${fmtDay(v.submittedAt)}` : ""}
+          {v.missing.length > 0 && <div style={{ color: C.amberInk, fontSize: 12, fontWeight: 700, marginTop: 4 }}>Missing: {v.missing.map((m) => MISSING[m]).join(", ")}</div>}
+          <div style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>{v.locked ? "🔒 Locked since approval: changes come as requests you approve." : "Not approved yet: the supplier can still change everything."}</div>
         </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div data-testid="supplier-verification">
+      <style>{SV_CSS}</style>
+      {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, padding: "9px 16px", borderRadius: 10, marginBottom: 12 }}>{error}</div>}
+      <div className="sv-cols">
+        {rail}
+        {docs}
+        {right}
       </div>
     </div>
   );
