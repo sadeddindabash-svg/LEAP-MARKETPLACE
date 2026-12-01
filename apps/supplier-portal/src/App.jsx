@@ -54,6 +54,7 @@ import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, 
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
+import { DeviceNudge, DeviceTip, useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: better on a computer
 import { Target } from "lucide-react";      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
 
@@ -873,6 +874,8 @@ function OverviewPage({ onSessionExpired }) {
         {/* patch-overview-70: the boxes are 70% of their old height (row 1 230 px, row 2 245 px); a long list scrolls inside its box */}
         <style>{"[data-testid=overview-row-1]>div{height:230px;overflow-y:auto}[data-testid=overview-row-2]>div{height:245px;overflow-y:auto}[data-testid=overview-row-1]>div,[data-testid=overview-row-2]>div{scrollbar-width:thin}"}</style>
         {/* patch-supplier-gaps: "Leap is looking for": the top gaps in the supplier's main brands (opens Opportunities) */}
+        {/* patch-supplier-devices: on a phone or tablet, "Faster on a computer" (never blocks) */}
+        <DeviceNudge />
         <OpportunitiesBox onOpen={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "opportunities" }))} onPickBrands={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "settings:verification" }))} />
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -2603,8 +2606,8 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     }
   };
 
-  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId } : undefined} /></div></div>;
-  if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
+  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId } : undefined} /></div></div>;
+  if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
     const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
@@ -4132,6 +4135,7 @@ function FinancePage({ focusPayout = false } = {}) {
       <style>{FIN_NAVY_CSS}</style>
       <TopBar title={fi.title} subtitle={finance ? fi.subtitle(finance.returnWindowDays) : ""} />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+        <DeviceTip />      {/* patch-supplier-devices */}
         {financeError && (
           <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 12 }}>{fi.loadError}{financeError}</div>
         )}
@@ -4344,7 +4348,7 @@ function SettingsPage({ startTab = null } = {}) {
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
       <div style={{ padding: 24, display: "flex", gap: 16, maxWidth: tab === "verification" ? 1290 : 820 }}>
-        {tab === "verification" && <VerificationPage />}
+        {tab === "verification" && <div style={{ flex: 1, minWidth: 0 }}><DeviceTip style={{ marginBottom: 16 }} /><VerificationPage /></div>}      {/* patch-supplier-devices */}
         {tab === "company" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
             {/* Real profile data only. A business license number and a "main categories" list used to
@@ -4497,6 +4501,7 @@ function PortalShell() {
   const [addGo, setAddGo] = useState({ n: 0, brandId: null, modelId: null });
   const addPartsFor = ({ brandId, modelId }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId })); setOpenOrder(null); setPage("products"); };
   useEffect(() => { const on = (e) => { if (e.detail) goFromBanner(e.detail); }; window.addEventListener("leap:go", on); return () => window.removeEventListener("leap:go", on); });
+  useDevicePing();      // patch-supplier-devices: once per browser session, which kind of device this is
   const navLabel = (id) => (id === "opportunities" ? ({ zh: "商机", en: "Opportunities", tr: "Fırsatlar", ar: "الفرص" }[lang] || "Opportunities") : t.nav[String(id)]);
   const goFromSearch = async (hit) => {
     if (hit.kind === "order") {
