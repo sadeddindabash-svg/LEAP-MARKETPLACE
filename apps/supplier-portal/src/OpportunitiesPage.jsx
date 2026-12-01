@@ -243,7 +243,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
             {dot && <span style={{ width: 8, height: 8, borderRadius: "50%", background: dot }} />}{label} <span style={{ opacity: 0.75 }}>{n}</span>
           </button>
         ))}
-        <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.muted }}>{say(lang, "按需求排序", "Sorted by demand", "Talebe göre sıralı", "مرتبة حسب الطلب")} · <button type="button" onClick={onPickBrands} style={{ ...font, border: "none", background: "none", padding: 0, color: C.torque, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>{say(lang, "修改主营品牌", "Change main brands", "Ana markaları değiştir", "تغيير الماركات الرئيسية")}</button></span>
+        <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.muted }}>{say(lang, "按需求排序", "Sorted by demand", "Talebe göre sıralı", "مرتبة حسب الطلب")}</span>{/* patch-remove-change-brands-2: no "Change main brands" link here */}
       </div>
       {data.brands.map((b) => {
         const list = b.models.filter(match);
