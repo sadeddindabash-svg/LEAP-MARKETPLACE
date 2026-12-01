@@ -4437,6 +4437,9 @@ function PortalShell() {
   // patch-banner-links: the application banner's buttons open the right place ("settings:verification" = the documents tab, "finance:payout" =
   // the payout account card on Finance), also when that page is already open
   const [bannerGo, setBannerGo] = useState({ n: 0, sub: null });
+  // patch-license-expiry: the license as just saved on the Verification documents page (the banner changes without a reload)
+  const [licenseNow, setLicenseNow] = useState(null);
+  useEffect(() => { const on = (e) => setLicenseNow(e.detail || null); window.addEventListener("leap:license-saved", on); return () => window.removeEventListener("leap:license-saved", on); }, []);
   const goFromBanner = (target) => {
     const [to, sub] = String(target).split(":");
     setOpenOrder(null);
@@ -4591,6 +4594,39 @@ function PortalShell() {
                   {profile.frozenReason && <div style={{ marginTop: 4 }}>Leap: {profile.frozenReason}</div>}
                 </div>
               )}
+              {profile && profile.verificationStatus === "verified" && (licenseNow || profile.license) && !openOrder && (() => {      /* patch-license-expiry: the business license's expiry */
+                const L = licenseNow || profile.license;
+                if (!["soon", "expired", "frozen", "no_date"].includes(L.status)) return null;
+                const say = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));
+                const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(localeOf(lang), { day: "numeric", month: "long", year: "numeric" });
+                const red = L.status === "expired" || L.status === "frozen";
+                const lastDays = L.status === "expired" && !L.overdue && L.daysLeft <= -7;
+                const [head, body] = L.status === "no_date"
+                  ? [say("请填写营业执照的到期日期", "Add your business license's expiry date", "İşletme ruhsatınızın son geçerlilik tarihini ekleyin", "أضف تاريخ انتهاء رخصتك التجارية"),
+                     say("我们会在到期前 7 天提醒您。如果营业执照长期有效，请勾选“长期有效”。", "We remind you 7 days before it expires. If your license has no expiry date, tick \"My license has no expiry date\".", "Süresi dolmadan 7 gün önce size hatırlatırız. Ruhsatınızın son tarihi yoksa \"Ruhsatımın son geçerlilik tarihi yok\" kutusunu işaretleyin.", "سنذكّرك قبل انتهائها بـ 7 أيام. إذا كانت رخصتك بلا تاريخ انتهاء فاختر \"رخصتي بلا تاريخ انتهاء\".")]
+                  : L.status === "soon"
+                  ? [L.daysLeft === 0 ? say("您的营业执照今天到期", "Your business license expires today", "İşletme ruhsatınızın süresi bugün doluyor", "تنتهي رخصتك التجارية اليوم")
+                       : say(`您的营业执照将在 ${L.daysLeft} 天后到期`, `Your business license expires in ${L.daysLeft} days`, `İşletme ruhsatınızın süresi ${L.daysLeft} gün içinde doluyor`, `تنتهي رخصتك التجارية خلال ${L.daysLeft} أيام`),
+                     say(`到期日：${day(L.expiresOn)}。请上传新的营业执照，以免店铺受影响。`, `It expires on ${day(L.expiresOn)}. Upload the new license so your store keeps running.`, `Son tarih: ${day(L.expiresOn)}. Mağazanızın çalışmaya devam etmesi için yeni ruhsatı yükleyin.`, `تاريخ الانتهاء: ${day(L.expiresOn)}. ارفع الرخصة الجديدة حتى يستمر متجرك في العمل.`)]
+                  : L.status === "frozen"
+                  ? [say("您的店铺因营业执照过期已被冻结", "Your store is frozen: your business license expired", "Mağazanız donduruldu: işletme ruhsatınızın süresi doldu", "تم تجميد متجرك: انتهت صلاحية رخصتك التجارية"),
+                     say("请上传新的营业执照并填写新的到期日期，Leap 审核后会为您解冻。", "Upload the new license and its new expiry date. Leap will check it and unfreeze your store.", "Yeni ruhsatı ve yeni son tarihini yükleyin. Leap kontrol edip mağazanızı açacak.", "ارفع الرخصة الجديدة وتاريخ انتهائها الجديد، وستتحقق منها Leap وتعيد فتح متجرك.")]
+                  : L.overdue
+                  ? [say("您的营业执照已过期", "Your business license has expired", "İşletme ruhsatınızın süresi doldu", "انتهت صلاحية رخصتك التجارية"),
+                     say(`已于 ${day(L.expiresOn)} 到期。请上传新的营业执照。`, `It expired on ${day(L.expiresOn)}. Upload the new license.`, `${day(L.expiresOn)} tarihinde doldu. Yeni ruhsatı yükleyin.`, `انتهت في ${day(L.expiresOn)}. ارفع الرخصة الجديدة.`)]
+                  : [lastDays ? say(`还有 ${10 + L.daysLeft} 天：您的店铺将被冻结`, `${10 + L.daysLeft} days left: your store will be frozen`, `${10 + L.daysLeft} gün kaldı: mağazanız dondurulacak`, `بقي ${10 + L.daysLeft} أيام: سيتم تجميد متجرك`)
+                       : say("您的营业执照已过期", "Your business license has expired", "İşletme ruhsatınızın süresi doldu", "انتهت صلاحية رخصتك التجارية"),
+                     say(`已于 ${day(L.expiresOn)} 到期。如果在 ${day(L.freezeOn)} 之前没有上传新的营业执照，店铺将被自动冻结：商品将被隐藏，也不会收到新订单。`, `It expired on ${day(L.expiresOn)}. If the new license is not uploaded before ${day(L.freezeOn)}, your store is frozen automatically: your products are hidden and you get no new orders.`, `${day(L.expiresOn)} tarihinde doldu. Yeni ruhsat ${day(L.freezeOn)} tarihinden önce yüklenmezse mağazanız otomatik olarak dondurulur: ürünleriniz gizlenir ve yeni sipariş almazsınız.`, `انتهت في ${day(L.expiresOn)}. إذا لم تُرفع الرخصة الجديدة قبل ${day(L.freezeOn)} فسيُجمَّد متجرك تلقائياً: تُخفى منتجاتك ولن تصلك طلبات جديدة.`)];
+                return (
+                  <div role="status" data-testid="license-banner" data-state={L.status} style={{ margin: "16px 24px 0", padding: "12px 16px", borderRadius: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: red ? C.redBg : C.amberBg, border: `1px solid ${red ? "#F2C4BF" : "#F0D9A8"}`, color: red ? C.redInk : C.amberInk, fontSize: 13, lineHeight: 1.6 }}>
+                    <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                    <div style={{ flex: "1 1 320px", minWidth: 0 }}><b>{head}</b><div>{body}</div></div>
+                    <button type="button" onClick={() => goFromBanner("settings:verification")} style={{ height: 34, padding: "0 14px", borderRadius: 9, border: "none", background: red ? C.red : C.navy, color: "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>
+                      {L.status === "no_date" ? say("填写到期日期", "Add the date", "Tarihi ekle", "أضف التاريخ") : say("上传新的营业执照", "Upload the new license", "Yeni ruhsatı yükle", "ارفع الرخصة الجديدة")}
+                    </button>
+                  </div>
+                );
+              })()}
               <PageTabsContext.Provider value={pageTab}>
                 {content}
               </PageTabsContext.Provider>

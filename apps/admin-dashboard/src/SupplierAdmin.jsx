@@ -154,7 +154,12 @@ export function SupplierCard({ s, onOpen, onAction }) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
           <div style={{ ...body, fontSize: 12, color: soft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
-          {s.verification && s.verification.trust && s.verification.trust.level !== "none" && <div style={{ marginTop: 5 }}><TrustBadge trust={s.verification.trust} small /></div>}
+          {s.verification && ((s.verification.trust && s.verification.trust.level !== "none") || (s.verification.license && s.verification.license.status !== "none")) && (      /* patch-license-expiry: the license chip beside the trust badge */
+            <div style={{ marginTop: 5, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {s.verification.trust && s.verification.trust.level !== "none" && <TrustBadge trust={s.verification.trust} small />}
+              <LicenseChip L={s.verification.license} />
+            </div>
+          )}
         </div>
         {frozen ? <Badge label="❄ Frozen" color="#1F5574" bg="#DFF3FF" /> : verified ? <Badge label="Verified" color={C.gauge} bg={C.gaugeBg} /> : null}
         {s.verificationStatus === "rejected" && <Badge label="Rejected" color={C.red} bg={C.redBg} />}
@@ -173,6 +178,20 @@ export function SupplierCard({ s, onOpen, onAction }) {
       )}
     </div>
   );
+}
+
+// patch-license-expiry: where the supplier's business license stands, as a small chip (Suppliers cards). L = s.verification.license
+export function LicenseChip({ L }) {
+  if (!L || L.status === "none") return null;
+  const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const [text, fg, bg, title] = L.status === "valid" ? [`License ✓ · ${L.daysLeft} days`, "#0F6B47", "#DDF5EA", `Valid until ${day(L.expiresOn)}`]
+    : L.status === "no_expiry" ? ["License ✓ · no expiry", "#0F6B47", "#DDF5EA", "The supplier says the license has no expiry date"]
+    : L.status === "soon" ? [L.daysLeft === 0 ? "License expires today" : `License expires in ${L.daysLeft} days`, "#8A5A00", "#FFF1D6", `Expires ${day(L.expiresOn)}. The supplier was reminded.`]
+    : L.status === "frozen" ? ["❄ Frozen · license expired", "#B42318", "#FDE4E1", `Expired ${day(L.expiresOn)}; frozen automatically. Unfreeze at any time.`]
+    : L.status === "no_date" ? ["License: expiry date missing", "#475467", "#EEF0F3", "A supplier from before the expiry date was asked for: they are asked to add it"]
+    : L.overdue ? ["License expired", "#B42318", "#FDE4E1", `Expired ${day(L.expiresOn)}`]
+    : [`License expired · freezes in ${Math.max(0, 10 + L.daysLeft)} days`, "#B42318", "#FDE4E1", `Expired ${day(L.expiresOn)}; frozen automatically on ${day(L.freezeOn)} unless a new license is uploaded`];
+  return <span data-testid="license-chip" data-state={L.status} title={title} style={{ ...body, display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 800, color: fg, background: bg, borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>{text}</span>;
 }
 
 /** Freeze / Unfreeze / Delete, as a dialog. action = { kind: 'freeze' | 'unfreeze' | 'delete', s: supplier }. */
@@ -218,6 +237,11 @@ export function SupplierActionDialog({ action, onClose, onDone, onSessionExpired
       <h3 style={{ margin: "0 0 8px", fontSize: 17, color: C.gaugeInk || C.gauge }}>☀ Unfreeze {s.name}?</h3>
       <div>The products the freeze hid go back on sale{s.verificationStatus === "verified" ? "" : " once the supplier is verified"}, and new orders can include them again. The supplier is told.</div>
       {s.frozenReason && <div style={{ color: C.muted, marginTop: 8 }}>Frozen because: “{s.frozenReason}”</div>}
+      {s.verification && s.verification.license && s.verification.license.status === "frozen" && (      /* patch-license-expiry */
+        <div data-testid="unfreeze-license-note" style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: "#FFF1D6", color: "#8A5A00", fontSize: 12.5 }}>
+          Frozen automatically because the business license expired. Once you unfreeze, it is not frozen again for this same expired license; the supplier keeps seeing the banner until they upload a new one.
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>{btn(busy ? "Unfreezing…" : "Unfreeze supplier", C.gauge, "#fff", () => run("POST", `/${encodeURIComponent(s.id)}/unfreeze`, {}, () => ({ frozenAt: null, frozenReason: null })), false, "unfreeze-confirm")}{cancel}</div>
     </>);
   } else {

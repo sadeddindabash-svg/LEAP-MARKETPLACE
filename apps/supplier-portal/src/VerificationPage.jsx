@@ -22,6 +22,11 @@ const T = withLangs({
     contactTitle: "联系人", contactName: "姓名", contactRole: "职位", contactPhone: "手机号码", phoneHint: "Leap 可能会打电话核实。",
     businessTitle: "企业信息", yearFounded: "成立年份", staffCount: "员工人数", size: "场所面积（平方米）", brands: "主营品牌", categories: "主营类目", brandsPh: "例如：丰田、日产、现代", catsPh: "例如：刹车系统、滤清器",
     save: "保存", saving: "保存中…", saved: "已保存", optional: "选填", required: "必填",
+    // patch-license-expiry
+    licenseExpiry: "营业执照有效期至", licenseExpiryHint: "到期前 7 天我们会提醒您上传新的营业执照。", noExpiry: "我的营业执照长期有效（无到期日）",
+    expiryNeeded: "请填写营业执照的到期日期，或勾选“长期有效”。", expiryPast: "这份营业执照已过期：请上传新的营业执照并填写新的到期日期。",
+    licValid: (d) => `有效 · 还有 ${d} 天`, licSoon: (d) => `${d} 天后到期：请上传新的营业执照`, licToday: "今天到期：请上传新的营业执照",
+    licExpired: (f) => `已过期 · 如不更新，店铺将于 ${f} 被冻结`, licOverdue: "已过期：请上传新的营业执照", licFrozen: "店铺因营业执照过期已被冻结：上传新的营业执照后，Leap 审核并解冻", licNoExpiry: "长期有效",
   },
   en: {
     intro: "Please send the following so Leap can confirm you are a real shop or warehouse. Only Leap sees these; they are never shown to buyers.",
@@ -36,11 +41,17 @@ const T = withLangs({
     contactTitle: "Contact person", contactName: "Name", contactRole: "Role", contactPhone: "Mobile number", phoneHint: "Leap may call to confirm.",
     businessTitle: "Business details", yearFounded: "Year founded", staffCount: "Number of staff", size: "Size of the premises (m²)", brands: "Main brands", categories: "Main categories", brandsPh: "e.g. Toyota, Nissan, Hyundai", catsPh: "e.g. Brakes, Filters",
     save: "Save", saving: "Saving…", saved: "Saved", optional: "optional", required: "required",
+    // patch-license-expiry
+    licenseExpiry: "License valid until", licenseExpiryHint: "We remind you 7 days before it expires to upload the new license.", noExpiry: "My license has no expiry date",
+    expiryNeeded: "Enter the license's expiry date, or tick \"My license has no expiry date\".", expiryPast: "This license has already expired: upload the new license and enter its new expiry date.",
+    licValid: (d) => `Valid · ${d} days left`, licSoon: (d) => `Expires in ${d} days: upload the new license`, licToday: "Expires today: upload the new license",
+    licExpired: (f) => `Expired · your store is frozen on ${f} unless you update it`, licOverdue: "Expired: upload the new license", licFrozen: "Your store is frozen because the license expired: upload the new one and Leap will check it and unfreeze", licNoExpiry: "No expiry date",
   },
 });
 const MAX_PHOTOS = 6;
 const EMPTY = { premisesType: "", licensePhotoUrl: null, creditCode: "", legalRepName: "", addressText: "", latitude: "", longitude: "", contactName: "", contactRole: "", contactPhone: "",
-  yearFounded: "", staffCount: "", warehouseSizeM2: "", mainBrands: "", mainCategories: "", photos: { outside: [], inside: [] } };
+  yearFounded: "", staffCount: "", warehouseSizeM2: "", mainBrands: "", mainCategories: "", licenseExpiresOn: "", licenseNoExpiry: false, photos: { outside: [], inside: [] } };      // patch-license-expiry: the two license fields
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const src = (url) => (url && url.startsWith("http") ? url : `${API_BASE_URL}${url}`);
 
 // China's credit code check character (the server checks the same; this is only for a quick hint while typing)
@@ -106,11 +117,16 @@ export default function VerificationPage() {
     setForm((f) => ({ ...f, latitude: pos.latitude.toFixed(6), longitude: pos.longitude.toFixed(6) }));
   };
   const save = async () => {
+    // patch-license-expiry: the date (or "no expiry date") is needed with the license; a date already passed only if it is the saved one
+    if (form.licensePhotoUrl && !form.licenseNoExpiry && !form.licenseExpiresOn) { setError(t.expiryNeeded); return; }
+    if (!form.licenseNoExpiry && form.licenseExpiresOn && form.licenseExpiresOn < todayIso() && form.licenseExpiresOn !== server.licenseExpiresOn) { setError(t.expiryPast); return; }
     setSaving(true); setError(null);
     try {
-      const payload = { ...form, premisesType: form.premisesType || null };
-      fill(await saveMyVerification(getStoredToken(), payload));
+      const payload = { ...form, premisesType: form.premisesType || null, licenseExpiresOn: form.licenseNoExpiry ? null : (form.licenseExpiresOn || null), licenseNoExpiry: Boolean(form.licenseNoExpiry) };
+      const saved = await saveMyVerification(getStoredToken(), payload);
+      fill(saved);
       setSavedAt(Date.now());
+      try { window.dispatchEvent(new CustomEvent("leap:license-saved", { detail: saved.license || null })); } catch { /* old browser */ }      // patch-license-expiry: the banner at the top
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
 
@@ -216,6 +232,31 @@ export default function VerificationPage() {
                   </span>
                 </label>
                 {field("legalRepName", `${t.legalRep} (${t.optional})`, "")}
+                {/* patch-license-expiry: until when the license is valid (reminder 7 days before; frozen 10 days after it expires) */}
+                <div data-testid="license-expiry">
+                  <span style={label}>{t.licenseExpiry} <span style={{ color: C.red }}>*</span></span>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <input type="date" value={form.licenseNoExpiry ? "" : form.licenseExpiresOn} disabled={form.licenseNoExpiry} min={server.licenseExpiresOn && server.licenseExpiresOn < todayIso() ? server.licenseExpiresOn : todayIso()} max="2100-12-31"
+                      onChange={set("licenseExpiresOn")} aria-label={t.licenseExpiry}
+                      style={{ ...input, ...mono, width: 190, opacity: form.licenseNoExpiry ? 0.5 : 1, borderColor: !form.licenseNoExpiry && form.licensePhotoUrl && !form.licenseExpiresOn ? C.amber : undefined }} />
+                    {(() => {
+                      const L = server.license;
+                      const same = !form.licenseNoExpiry && form.licenseExpiresOn === (server.licenseExpiresOn || "") && !server.licenseNoExpiry;
+                      if (!L || L.status === "none" || (!same && !(form.licenseNoExpiry && server.licenseNoExpiry))) return null;
+                      const [txt, fg, bg] = L.status === "no_expiry" ? [t.licNoExpiry, C.gaugeInk, C.gaugeBg]
+                        : L.status === "valid" ? [t.licValid(L.daysLeft), C.gaugeInk, C.gaugeBg]
+                        : L.status === "soon" ? [L.daysLeft === 0 ? t.licToday : t.licSoon(L.daysLeft), C.amberInk, C.amberBg]
+                        : L.status === "frozen" ? [t.licFrozen, C.redInk, C.redBg]
+                        : [L.overdue ? t.licOverdue : t.licExpired(new Date(`${L.freezeOn}T00:00:00`).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", year: "numeric" })), C.redInk, C.redBg];
+                      return <span data-testid="license-state" style={{ ...font, fontSize: 12, fontWeight: 800, color: fg, background: bg, borderRadius: 999, padding: "5px 11px", lineHeight: 1.4 }}>{txt}</span>;
+                    })()}
+                  </div>
+                  <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 12.5, fontWeight: 600, color: C.ink, cursor: "pointer" }}>
+                    <input type="checkbox" checked={Boolean(form.licenseNoExpiry)} onChange={(e) => { const on = e.target.checked; setSavedAt(null); setForm((f) => ({ ...f, licenseNoExpiry: on })); }} style={{ width: 16, height: 16, accentColor: C.navy }} />
+                    {t.noExpiry}
+                  </label>
+                  <span style={{ ...font, display: "block", fontSize: 11.5, marginTop: 4, color: C.muted }}>{t.licenseExpiryHint}</span>
+                </div>
               </div>
             </div>
           </div>

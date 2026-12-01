@@ -478,7 +478,8 @@ router.get('/me', requireAuth, requireRole('supplier'), async (req, res, next) =
   try {
     const { rows } = await db.query('SELECT * FROM suppliers WHERE id = $1', [req.user.supplierId]);
     if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
-    res.json(toSupplierDto({ ...rows[0], listing_count: 0 }));
+    const docs = (await verification.summaries(req.user.supplierId)).get(req.user.supplierId);      // patch-license-expiry: where the business license stands (the banner)
+    res.json({ ...toSupplierDto({ ...rows[0], listing_count: 0 }), license: docs ? docs.license : null });
   } catch (err) {
     next(err);
   }

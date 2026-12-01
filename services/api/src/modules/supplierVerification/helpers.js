@@ -1,6 +1,7 @@
 const db = require('../../../db/pool');
 const privateFiles = require('../shared/privateFiles');      // patch-security-fixes-2
 const { createNotification } = require('../notifications/helpers');
+const license = require('./license');      // patch-license-expiry (migration 173)
 
 /**
  * Supplier verification (migration 152, patch-supplier-verification): what a supplier sends so Leap can trust it is a real shop or warehouse,
@@ -51,6 +52,20 @@ const photoUrl = (u) => {
   return u;
 };
 
+// patch-license-expiry (migration 173): the business license's expiry date ('YYYY-MM-DD'), or "this license has no expiry date".
+// Needed once a license photo is given. A date already passed is refused in saveForSupplier unless it is the one saved before.
+function licenseDates(b) {
+  const licenseNoExpiry = b.licenseNoExpiry === true;
+  let licenseExpiresOn = b.licenseExpiresOn === undefined || b.licenseExpiresOn === null || b.licenseExpiresOn === '' || licenseNoExpiry ? null : String(b.licenseExpiresOn).slice(0, 10);
+  if (licenseExpiresOn) {
+    const t = Date.parse(`${licenseExpiresOn}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(licenseExpiresOn) || Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== licenseExpiresOn) throw new VerificationError('The license expiry date is not a real date');
+    if (licenseExpiresOn > '2100-12-31') throw new VerificationError('The license expiry date is too far away');
+  }
+  if (b.licensePhotoUrl && !licenseNoExpiry && !licenseExpiresOn) throw new VerificationError('Enter the business license expiry date, or tick "My license has no expiry date"');
+  return { licenseExpiresOn, licenseNoExpiry };
+}
+
 // The supplier's form -> the values to save. Throws VerificationError with a message the supplier can act on.
 function validate(body) {
   const b = body || {};
@@ -92,6 +107,7 @@ function validate(body) {
     warehouseSizeM2: whole(b.warehouseSizeM2, 1, 10000000, 'The size (m²)'),
     mainBrands: text(b.mainBrands, 400),
     mainCategories: text(b.mainCategories, 400),
+    ...licenseDates(b),      // patch-license-expiry
     photos,
   };
 }
@@ -120,10 +136,11 @@ async function load(supplierId, q = db) {
   const { rows: ph } = await q.query('SELECT kind, url FROM supplier_verification_photos WHERE supplier_id = $1 ORDER BY kind, sort_order, id', [supplierId]);
   const photos = { outside: [], inside: [] };
   for (const p of ph) photos[p.kind].push(p.url);
-  return { v: rows[0] || null, photos };
+  const { rows: sr } = await q.query('SELECT name, frozen_at, frozen_by, verification_status FROM suppliers WHERE id = $1', [supplierId]);      // patch-license-expiry
+  return { v: rows[0] || null, photos, sup: sr[0] || null };
 }
 
-function toDto(v, photos) {
+function toDto(v, photos, sup = null) {
   const num = (x) => (x === null || x === undefined ? null : Number(x));
   const s = sentItems(v, photos);
   return {
@@ -143,6 +160,9 @@ function toDto(v, photos) {
     warehouseSizeM2: v ? v.warehouse_size_m2 : null,
     mainBrands: v ? v.main_brands : null,
     mainCategories: v ? v.main_categories : null,
+    licenseExpiresOn: v && v.license_expires_on ? license.isoDay(v.license_expires_on) : null,      // patch-license-expiry
+    licenseNoExpiry: Boolean(v && v.license_no_expiry),
+    license: license.licenseState(v, sup),
     photos,
     sent: s.sent, required: s.required, missing: s.missing,
     submittedAt: v ? v.submitted_at : null,
@@ -152,22 +172,31 @@ function toDto(v, photos) {
 
 // The supplier's own view (no checklist, no notes).
 async function getForSupplier(supplierId) {
-  const { v, photos } = await load(supplierId);
-  return toDto(v, photos);
+  const { v, photos, sup } = await load(supplierId);
+  return toDto(v, photos, sup);
 }
 
 // Saves the supplier's form (all of it, the photos replaced). Tells Leap's admins the first time every required item is there.
 async function saveForSupplier(supplierId, value) {
   const client = await db.getPool().connect();
   let firstComplete = false;
+  let licenseNews = null;      // patch-license-expiry: a verified supplier gave a new license date: the admins check it (and unfreeze, if it was frozen for it)
   try {
     await client.query('BEGIN');
     // What changed since Leap checked it is unchecked again (a new license photo has to be checked again, and so on).
     const before = await load(supplierId, client);
     const b = before.v || {};
     const same = (x, y) => String(x === null || x === undefined ? '' : x) === String(y === null || y === undefined ? '' : y);
+    // patch-license-expiry: a date already passed is refused (unless it is the one saved before: the supplier is only changing something else)
+    const beforeExp = b.license_expires_on ? license.isoDay(b.license_expires_on) : null;
+    if (value.licenseExpiresOn && value.licenseExpiresOn < license.today() && value.licenseExpiresOn !== beforeExp) throw new VerificationError('This license has already expired: upload the new license and enter its expiry date');
+    const licenseDateChanged = !same(beforeExp, value.licenseExpiresOn) || Boolean(b.license_no_expiry) !== Boolean(value.licenseNoExpiry);
+    if (licenseDateChanged && before.sup && before.sup.verification_status === 'verified' && (value.licenseNoExpiry || value.licenseExpiresOn)) {
+      const frozenForLicense = Boolean(before.sup.frozen_at && !before.sup.frozen_by && b.license_frozen_for);
+      licenseNews = { name: before.sup.name, frozenForLicense, expiresOn: value.licenseExpiresOn, noExpiry: value.licenseNoExpiry };
+    }
     const changed = {
-      license: !same(privateFiles.key(b.license_photo_url), privateFiles.key(value.licensePhotoUrl)),      // patch-security-fixes-2: the same file, however it is written
+      license: !same(privateFiles.key(b.license_photo_url), privateFiles.key(value.licensePhotoUrl)) || licenseDateChanged,      // patch-security-fixes-2: the same file, however it is written; patch-license-expiry: a new date is checked again too
       creditCode: !same(b.credit_code, value.creditCode),
       outsidePhotos: before.photos.outside.join('|') !== value.photos.outside.join('|'),
       insidePhotos: before.photos.inside.join('|') !== value.photos.inside.join('|'),
@@ -180,13 +209,14 @@ async function saveForSupplier(supplierId, value) {
     value = { ...value, licensePhotoUrl: privateFiles.makePrivate(value.licensePhotoUrl) };      // patch-security-fixes-2: out of the public folder
     await client.query(
       `INSERT INTO supplier_verification (supplier_id, premises_type, license_photo_url, credit_code, legal_rep_name, address_text, latitude, longitude,
-         contact_name, contact_role, contact_phone, year_founded, staff_count, warehouse_size_m2, main_brands, main_categories, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, now())
+         contact_name, contact_role, contact_phone, year_founded, staff_count, warehouse_size_m2, main_brands, main_categories, license_expires_on, license_no_expiry, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now())
        ON CONFLICT (supplier_id) DO UPDATE SET premises_type = $2, license_photo_url = $3, credit_code = $4, legal_rep_name = $5, address_text = $6,
          latitude = $7, longitude = $8, contact_name = $9, contact_role = $10, contact_phone = $11, year_founded = $12, staff_count = $13,
-         warehouse_size_m2 = $14, main_brands = $15, main_categories = $16, updated_at = now()`,
+         warehouse_size_m2 = $14, main_brands = $15, main_categories = $16, license_expires_on = $17, license_no_expiry = $18, updated_at = now()`,
       [supplierId, value.premisesType, value.licensePhotoUrl, value.creditCode, value.legalRepName, value.addressText, value.latitude, value.longitude,
-        value.contactName, value.contactRole, value.contactPhone, value.yearFounded, value.staffCount, value.warehouseSizeM2, value.mainBrands, value.mainCategories]
+        value.contactName, value.contactRole, value.contactPhone, value.yearFounded, value.staffCount, value.warehouseSizeM2, value.mainBrands, value.mainCategories,
+        value.licenseExpiresOn || null, Boolean(value.licenseNoExpiry)]
     );
     await client.query('DELETE FROM supplier_verification_photos WHERE supplier_id = $1', [supplierId]);
     for (const kind of PHOTO_KINDS) {
@@ -217,17 +247,28 @@ async function saveForSupplier(supplierId, value) {
       }
     } catch (e) { console.error('[supplierVerification] could not tell the admins:', e.message); }
   }
+  if (licenseNews) {      // patch-license-expiry: never unfrozen by itself: an admin checks the new license first
+    const until = licenseNews.noExpiry ? 'no expiry date' : `expires ${licenseNews.expiresOn}`;
+    const untilAr = licenseNews.noExpiry ? 'بدون تاريخ انتهاء' : `تنتهي في ${licenseNews.expiresOn}`;
+    if (licenseNews.frozenForLicense) {
+      await license.tellAdmins(supplierId, `${licenseNews.name} uploaded a new business license`, `${licenseNews.name} was frozen because its license expired. The new license (${until}) is waiting for you: check it in Suppliers and unfreeze the store.`,
+        `رفع ${licenseNews.name} رخصة تجارية جديدة`, `تم تجميد ${licenseNews.name} لانتهاء رخصته. الرخصة الجديدة (${untilAr}) بانتظارك: راجعها في صفحة الموردين وألغِ تجميد المتجر.`);
+    } else {
+      await license.tellAdmins(supplierId, `${licenseNews.name} updated its business license`, `${licenseNews.name} gave a new business license date (${until}). Check the license in Suppliers.`,
+        `حدّث ${licenseNews.name} رخصته التجارية`, `أدخل ${licenseNews.name} تاريخاً جديداً للرخصة التجارية (${untilAr}). راجع الرخصة في صفحة الموردين.`);
+    }
+  }
   return getForSupplier(supplierId);
 }
 
 // The admin's view: everything, with the checklist, the notes and the trust level.
 async function getForAdmin(supplierId) {
-  const { v, photos } = await load(supplierId);
+  const { v, photos, sup } = await load(supplierId);
   const { rows: checks } = await db.query(
     `SELECT c.item, c.checked_at, u.email AS checked_by_email FROM supplier_verification_checks c LEFT JOIN users u ON u.id::text = c.checked_by WHERE c.supplier_id = $1`, [supplierId]);
   const checked = checks.map((c) => c.item);
   return {
-    ...toDto(v, photos),
+    ...toDto(v, photos, sup),
     checks: Object.fromEntries(CHECK_ITEMS.map((i) => { const c = checks.find((x) => x.item === i); return [i, c ? { checkedAt: c.checked_at, checkedBy: c.checked_by_email || null } : null]; })),
     trust: trustOf(checked, v ? v.premises_type : null),
     adminNotes: v ? v.admin_notes : null,
@@ -254,6 +295,7 @@ async function saveNotes(supplierId, notes, adminId) {
 async function summaries(onlySupplierId = null) {      // patch-supplier-signup: one supplier (its application banner), or all
   const { rows } = await db.query(
     `SELECT s.id, v.premises_type, v.license_photo_url, v.credit_code, v.latitude, v.address_text,
+       s.frozen_at, v.license_expires_on, v.license_no_expiry, v.license_frozen_for,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'outside') AS outside_n,
        (SELECT COUNT(*)::int FROM supplier_verification_photos p WHERE p.supplier_id = s.id AND p.kind = 'inside') AS inside_n,
        ARRAY(SELECT c.item FROM supplier_verification_checks c WHERE c.supplier_id = s.id) AS checked
@@ -262,7 +304,8 @@ async function summaries(onlySupplierId = null) {      // patch-supplier-signup:
   const out = new Map();
   for (const r of rows) {
     const s = sentItems(r, { outside: new Array(r.outside_n).fill(1), inside: new Array(r.inside_n).fill(1) });
-    out.set(r.id, { sent: s.sent, required: s.required, missing: s.missing, trust: trustOf(r.checked || [], r.premises_type) });
+    out.set(r.id, { sent: s.sent, required: s.required, missing: s.missing, trust: trustOf(r.checked || [], r.premises_type),
+      license: r.license_expires_on || r.license_no_expiry ? license.licenseState(r, r) : { ...license.licenseState(null), status: r.license_photo_url ? 'no_date' : 'none' } });      // patch-license-expiry: no_date = a license photo without its expiry date (suppliers from before)
   }
   return out;
 }
