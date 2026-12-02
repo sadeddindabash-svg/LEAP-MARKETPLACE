@@ -4232,6 +4232,116 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
   );
 }
 
+// patch-admin-product-video: the supplier's video on the admin product page. Play it (slowly, in a loop, at 4 moments); its length against the
+// maximum, its picture size and file size; Download, Replace (then Save), Remove; four ticks to remind whoever checks it (not saved).
+function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, sectionTitle, onSessionExpired }) {
+  const ref = useRef(null);
+  const [meta, setMeta] = useState(null);      // { duration, w, h }
+  const [bytes, setBytes] = useState(null);
+  const [rate, setRate] = useState(1);
+  const [loop, setLoop] = useState(false);
+  const [ticks, setTicks] = useState({});
+  const [up, setUp] = useState(null);      // the upload %, while uploading
+  const [err, setErr] = useState(null);
+  const [sure, setSure] = useState(false);
+  const src = url ? (/^https?:/.test(url) ? url : `${API_BASE_URL}${url}`) : null;
+  useEffect(() => {
+    setMeta(null); setBytes(null); setSure(false); setTicks({});
+    if (!src) return;
+    fetch(src, { method: "HEAD" }).then((r) => { const n = Number(r.headers.get("content-length")); if (n > 0) setBytes(n); }).catch(() => {});
+  }, [src]);
+  useEffect(() => { if (ref.current) ref.current.playbackRate = rate; }, [rate, src]);
+  const ext = url ? (url.split(".").pop().split("?")[0] || "mp4").toLowerCase() : "";
+  const at = (t) => { const v = ref.current; if (!v) return; v.pause(); v.currentTime = t; };
+  const download = async () => {
+    setErr(null);
+    try {
+      const r = await fetch(src);
+      if (!r.ok) throw new Error(`Failed to download the video (${r.status})`);
+      const o = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a"); a.href = o; a.download = `${name || "product"}-video.${ext || "mp4"}`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(o), 1000);
+    } catch (e) { setErr(e.message); }
+  };
+  const upload = (e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    setErr(null); setUp(0);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/uploads/product-video`);
+    xhr.setRequestHeader("Authorization", `Bearer ${getStoredToken()}`);
+    xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setUp(Math.min(99, Math.round((ev.loaded * 100) / ev.total))); };
+    xhr.onload = () => {
+      let d = null; try { d = JSON.parse(xhr.responseText); } catch (x) { d = null; }
+      setUp(null);
+      if (xhr.status === 401) { if (onSessionExpired) onSessionExpired(); return; }
+      if (xhr.status >= 200 && xhr.status < 300 && d && d.url) onChange(d.url); else setErr((d && d.error) || `Upload failed (${xhr.status})`);
+    };
+    xhr.onerror = () => { setUp(null); setErr("The connection dropped: try again."); };
+    const fd = new FormData(); fd.append("video", file); xhr.send(fd);
+  };
+  const btn = { ...body, height: 30, padding: "0 11px", borderRadius: 8, border: `1px solid ${C.lineStrong || C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 };
+  const pickBtn = (label) => (
+    <label style={{ ...btn, background: up !== null ? "#fff" : C.signal, borderColor: up !== null ? (C.lineStrong || C.line) : (C.signalDark || C.signal), color: up !== null ? C.muted : C.onSignal, cursor: up !== null ? "default" : "pointer" }}>
+      {up !== null ? `Uploading ${up}%` : label}
+      <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={upload} disabled={up !== null} style={{ display: "none" }} />
+    </label>
+  );
+  const fact = (label, value, tone) => (
+    <div style={{ background: C.canvas, borderRadius: 10, padding: "8px 10px", minWidth: 0 }}>
+      <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted }}>{label}</div>
+      <div style={{ ...body, fontSize: 13.5, fontWeight: 800, color: tone || C.ink }}>{value}</div>
+    </div>
+  );
+  const tooLong = meta && meta.duration > maxSeconds + 0.05;
+  const CHECKS = ["Shows the real part", "Same part as the photos", "No phone, logo or watermark", "Sharp, not shaky"];
+  return (
+    <div style={panel} data-testid="admin-video-box">
+      {sectionTitle(url ? "Video" : "Video (none)", url ? (
+        <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+          <button type="button" onClick={download} style={btn}>⤓ Download</button>
+          {pickBtn("↻ Replace")}
+          {sure
+            ? <><button type="button" data-testid="video-remove-yes" onClick={() => { setSure(false); onChange(null); }} style={{ ...btn, background: C.red, borderColor: C.red, color: "#fff" }}>Remove it</button><button type="button" onClick={() => setSure(false)} style={btn}>Keep</button></>
+            : <button type="button" data-testid="video-remove" onClick={() => setSure(true)} style={{ ...btn, color: C.red }}>✕ Remove</button>}
+        </span>
+      ) : null)}
+      {!url ? (
+        <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: "26px 12px", border: `1.5px dashed ${C.lineStrong || C.line}`, borderRadius: 12 }}>
+          No video.{required && <span style={{ color: C.red, fontWeight: 700 }}> Video is mandatory: ask the supplier, or upload one.</span>}
+          <div style={{ marginTop: 10 }}>{pickBtn("+ Upload video")}</div>
+        </div>
+      ) : (
+        <>
+          <video ref={ref} key={src} src={src} controls playsInline loop={loop} preload="metadata" data-testid="admin-video"
+            onLoadedMetadata={(e) => { const v = e.currentTarget; v.playbackRate = rate; setMeta({ duration: v.duration, w: v.videoWidth, h: v.videoHeight }); }}
+            style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 12, display: "block" }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 10, ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>
+            Check it slowly:
+            {[0.25, 0.5, 1].map((r) => <button key={r} type="button" onClick={() => setRate(r)} style={{ ...btn, height: 26, padding: "0 8px", fontSize: 11, background: rate === r ? C.navy : "#fff", color: rate === r ? "#fff" : C.ink, borderColor: rate === r ? C.navy : (C.lineStrong || C.line) }}>{r}×</button>)}
+            <button type="button" onClick={() => setLoop((l) => !l)} style={{ ...btn, height: 26, padding: "0 8px", fontSize: 11, background: loop ? C.navy : "#fff", color: loop ? "#fff" : C.ink, borderColor: loop ? C.navy : (C.lineStrong || C.line) }}>🔁 Loop</button>
+            {meta && meta.duration > 0 && <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
+              {[0, 1 / 3, 2 / 3, 1].map((f) => { const t = Math.max(0, Math.min(meta.duration - 0.05, meta.duration * f)); return <button key={f} type="button" onClick={() => at(t)} title="Jump here" style={{ ...btn, height: 26, padding: "0 8px", fontSize: 11 }}>{t.toFixed(1)} s</button>; })}
+            </span>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 8, marginTop: 12 }}>
+            {fact("Length", meta ? `${meta.duration.toFixed(1)} s ${tooLong ? "⚠" : "✓"}` : "…", meta ? (tooLong ? (C.amberInk || C.amber) : (C.gaugeInk || C.gauge)) : null)}
+            {fact("Max allowed", `${maxSeconds} s`)}
+            {fact("Picture", meta && meta.w ? `${meta.w}×${meta.h}` : "…")}
+            {fact("File", `${bytes ? `${(bytes / 1048576).toFixed(1)} MB · ` : ""}${ext}`)}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
+            <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>Leap's check:</span>
+            {CHECKS.map((c) => <button key={c} type="button" onClick={() => setTicks((t) => ({ ...t, [c]: !t[c] }))} style={{ ...body, fontSize: 11.5, fontWeight: 700, borderRadius: 999, padding: "3px 10px", cursor: "pointer", border: `1px solid ${ticks[c] ? "#9BD8BE" : C.line}`, background: ticks[c] ? (C.gaugeBg || "#E3F4EC") : "#fff", color: ticks[c] ? (C.gaugeInk || C.gauge) : C.ink }}>{ticks[c] ? "✓ " : ""}{c}</button>)}
+          </div>
+          <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 8 }}>The ticks are a reminder for the person checking; they are not saved. After Replace or Remove, press Save.</div>
+        </>
+      )}
+      {err && <div role="alert" style={{ ...body, fontSize: 12, fontWeight: 700, color: C.red, marginTop: 8 }}>{err}</div>}
+    </div>
+  );
+}
+
 function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const [product, setProduct] = useState(null);
   const [loadState, setLoadState] = useState("loading");
@@ -4250,7 +4360,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   // The minimum name lengths set in All Products > Product requirements (English, Arabic): the reviewed names follow them.
   const [nameMins, setNameMins] = useState({ en: 15, ar: 15 });
   useEffect(() => {
-    fetchProductRequirements().then((r) => setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 })).catch(() => {});
+    fetchProductRequirements().then((r) => { setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 }); setVideoReq({ required: r.videoRequired !== false, max: Number(r.maxVideoDurationSeconds) || 8 }); }).catch(() => {});      // patch-admin-product-video: + the video rules
   }, []);
   const [stockQuantity, setStockQuantity] = useState("");
   const [lowStockThreshold, setLowStockThreshold] = useState("");
@@ -4259,6 +4369,8 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const [widthCm, setWidthCm] = useState("");
   const [heightCm, setHeightCm] = useState("");
   const [images, setImages] = useState([]);
+  const [videoUrl, setVideoUrl] = useState(null);      // patch-admin-product-video
+  const [videoReq, setVideoReq] = useState({ required: true, max: 8 });
   const [fitment, setFitment] = useState([]);
 
   const [categories, setCategories] = useState([]);
@@ -4301,6 +4413,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
         setWidthCm(detail.widthCm != null ? String(detail.widthCm) : "");
         setHeightCm(detail.heightCm != null ? String(detail.heightCm) : "");
         setImages(detail.images || []);
+        setVideoUrl(detail.videoUrl || null);      // patch-admin-product-video
         setFitment(detail.fitment || []);
         setCategories(cats);
         setBrands(brandList);
@@ -4480,6 +4593,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
         widthCm: widthCm === "" ? null : Number(widthCm),
         heightCm: heightCm === "" ? null : Number(heightCm),
         images,
+        videoUrl: videoUrl || "",      // patch-admin-product-video: "" = no video
         fitment: fitment.map((f) => ({ generationId: f.generationId, year: f.year, engineId: f.engineId, transmissionId: f.transmissionId, versionIds: f.versionIds || [] })),      // [] = every version
       };
       if (nameEn !== (product.name || "")) payload.nameEn = nameEn;
@@ -4501,7 +4615,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
 
   // patch-admin-product-redesign: the save bar appears only when something changed since the product was loaded (or last saved);
   // the gallery shows one big photo and the others as thumbnails.
-  const editSnapshot = JSON.stringify({ nameEn, nameAr, descriptionEn, descriptionAr, category, part, oemNumber, stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm, images, fitment });
+  const editSnapshot = JSON.stringify({ nameEn, nameAr, descriptionEn, descriptionAr, category, part, oemNumber, stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm, images, videoUrl, fitment });
   const [savedSnapshot, setSavedSnapshot] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   // patch-admin-photo-menu: the "..." menu of one photo (its index), or null
@@ -4685,6 +4799,8 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
               </>
             )}
           </div>
+
+          <AdminVideoBox url={videoUrl} onChange={setVideoUrl} required={videoReq.required} maxSeconds={videoReq.max} name={nameEn} panel={panel} sectionTitle={sectionTitle} onSessionExpired={onSessionExpired} />      {/* patch-admin-product-video */}
 
           <div style={panel} data-testid="names-card">
             {/* patch-admin-product-names: one card per language (English, Arabic) with its own status, a length bar for the name (the minimum marked),

@@ -1184,7 +1184,8 @@ router.get('/admin/products', requireAuth, requireRole('admin'), requirePageAcce
       `SELECT p.id, p.name, p.status, p.category, p.part, p.oem_number, p.price, p.currency_code, p.stock_quantity, p.supplier_id,
               ${eff('weight_kg')} AS weight_kg, ${eff('length_cm')} AS length_cm, ${eff('width_cm')} AS width_cm, ${eff('height_cm')} AS height_cm,
               s.name AS supplier_name, pf.brand_name, pf.fitment_year,
-              (SELECT url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS first_image
+              (SELECT url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS first_image,
+              (COALESCE(p.video_url, '') <> '') AS has_video      -- patch-admin-product-video
        ${baseFrom}
        ${where}
        ORDER BY ${orderColumn} ${sortDir} NULLS LAST, p.name ASC
@@ -1225,6 +1226,7 @@ router.get('/admin/products', requireAuth, requireRole('admin'), requirePageAcce
         volumeCm3: (r.length_cm != null && r.width_cm != null && r.height_cm != null) ? Number(r.length_cm) * Number(r.width_cm) * Number(r.height_cm) : null,
         brand: r.brand_name, year: r.fitment_year,
         firstImage: r.first_image,
+        hasVideo: Boolean(r.has_video),      // patch-admin-product-video
       })),
       total: Number(countRows[0].total),
       page,
@@ -1320,6 +1322,10 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
       stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm,
       images, videoUrl, fitment, attributes,
     } = req.body || {};
+    // patch-admin-product-video: videoUrl "" or null = remove the video; otherwise one uploaded here
+    if (videoUrl !== undefined && videoUrl !== null && videoUrl !== '' && (typeof videoUrl !== 'string' || videoUrl.length > 500 || !(/^\/uploads\/[A-Za-z0-9._-]+$/.test(videoUrl) || /^https:\/\/\S+$/.test(videoUrl)))) {
+      return res.status(400).json({ error: 'videoUrl must be a video uploaded here' });
+    }
 
     if (position !== undefined && position !== null && !ALLOWED_POSITIONS.includes(position)) {
       return res.status(400).json({ error: `position must be one of: ${ALLOWED_POSITIONS.join(', ')}` });
@@ -1453,10 +1459,11 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
         category ?? null, part ?? null, derivedPosition, oemNumber ?? null,
         stockQuantity ?? null, lowStockThreshold ?? null,
         weightKg ?? null, lengthCm ?? null, widthCm ?? null, heightCm ?? null,
-        videoUrl ?? null,
+        videoUrl || null,
         req.params.id,
       ]
     );
+    if (rows.length > 0 && (videoUrl === '' || videoUrl === null)) await client.query('UPDATE products SET video_url = NULL WHERE id = $1', [req.params.id]);      // patch-admin-product-video
     if (rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Product not found' });

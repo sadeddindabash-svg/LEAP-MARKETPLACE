@@ -39,6 +39,8 @@ export default function NavyProductCard({ p, apiBase = "", showStatus = true, ca
       <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas || "#F4F6F8", borderRadius: 10, margin: "10px 10px 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {img ? <img src={img} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <span aria-hidden="true" style={{ fontSize: 30, opacity: 0.35 }}>📦</span>}
         {showStatus && <span style={{ position: "absolute", left: 10, bottom: 8 }}>{pill(st[0], st[1], st[2])}</span>}
+        {/* patch-admin-product-video: whether the supplier sent a video */}
+        {p.hasVideo !== undefined && <span data-testid="card-video" style={{ ...body, position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap", background: p.hasVideo ? "#E3F4EC" : "#FAE6E4", color: p.hasVideo ? "#13714B" : "#A82E25" }}>{p.hasVideo ? "▶ video" : "no video"}</span>}
         {p.oemNumber && <span style={{ ...mono, position: "absolute", right: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
       </div>
       {onToggle && (
