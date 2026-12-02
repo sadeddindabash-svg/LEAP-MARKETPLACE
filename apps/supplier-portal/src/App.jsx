@@ -3996,6 +3996,33 @@ function SupplierNotificationsPage({ onRefreshBadge }) {
   );
 }
 
+// patch-supplier-messages-chat: texts, avatar and time labels for the phone-style Messages page
+const MSG_CHAT_TEXT = {
+  zh: { conversations: "对话", team: "Leap 平台团队", teamSub: "Leap 团队会用中文回复您", you: "我", noneYet: "还没有对话", returnsNote: "退货的消息在每个退货案例中。", today: "今天", yesterday: "昨天", sent: "已发送", send: "发送" },
+  en: { conversations: "Conversations", team: "Leap platform team", teamSub: "The Leap team replies here in your language", you: "You", noneYet: "Start a conversation", returnsNote: "Messages about a return are inside each return case.", today: "Today", yesterday: "Yesterday", sent: "Sent", send: "Send" },
+  tr: { conversations: "Sohbetler", team: "Leap platform ekibi", teamSub: "Leap ekibi size burada kendi dilinizde yanıt verir", you: "Siz", noneYet: "Bir sohbet başlatın", returnsNote: "İadelerle ilgili mesajlar her iade dosyasının içindedir.", today: "Bugün", yesterday: "Dün", sent: "Gönderildi", send: "Gönder" },
+  ar: { conversations: "المحادثات", team: "فريق منصة Leap", teamSub: "يرد عليك فريق Leap هنا بلغتك", you: "أنت", noneYet: "ابدأ محادثة", returnsNote: "رسائل المرتجعات موجودة داخل كل حالة إرجاع.", today: "اليوم", yesterday: "أمس", sent: "تم الإرسال", send: "إرسال" },
+};
+function MsgAvatar() {
+  return (
+    <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: "50%", flexShrink: 0, background: C.signal, color: C.onSignal, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 16, border: "2px solid #fff" }}>L</span>
+  );
+}
+const msgDate = (v) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; };
+function msgTime(v, lang) {
+  const d = msgDate(v);
+  return d ? d.toLocaleTimeString(localeOf(lang), { hour: "2-digit", minute: "2-digit" }) : "";
+}
+function msgDay(v, lang, mc) {
+  const d = msgDate(v);
+  if (!d) return null;
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(new Date()) - start(d)) / 86400000);
+  if (diff === 0) return mc.today;
+  if (diff === 1) return mc.yesterday;
+  return d.toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+
 function MessagesPage() {
   const { t, lang } = useLang();
   const font = useBodyFont();
@@ -4010,6 +4037,10 @@ function MessagesPage() {
   // blindly (same principle as Moderation showing a supplier's real
   // Chinese original alongside the reviewed English translation).
   const [showOriginalFor, setShowOriginalFor] = useState({});
+  // patch-supplier-messages-chat: keep the newest message in view (only when a message is added)
+  const msgBodyRef = useRef(null);
+  const msgCount = messages ? messages.length : 0;
+  useEffect(() => { const el = msgBodyRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgCount]);
 
   // Real, silent load -- used by both the very first load and every
   // background poll below. showErrors is false for a background poll:
@@ -4052,55 +4083,100 @@ function MessagesPage() {
     }
   };
 
+  // patch-supplier-messages-chat: a phone-style chat (460px) with the conversations list beside it
+  const mc = MSG_CHAT_TEXT[lang] || MSG_CHAT_TEXT.en;
+  const list = messages || [];
+  const last = list.length ? list[list.length - 1] : null;
+  const lastText = last ? (last.senderRole === "supplier" ? last.originalText : (last.translatedText || last.originalText)) : mc.noneYet;
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <TopBar title={t.messages.title} subtitle={t.messages.subtitle} />
-      <div style={{ flex: 1, padding: 24, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        {errorMessage && <div style={{ ...font, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{t.messages.couldNotLoad}{errorMessage}</div>}
-        {messages === null && !errorMessage && <div style={{ ...font, fontSize: 13, color: C.muted }}>{t.messages.loading}</div>}
-        {messages !== null && messages.length === 0 && <div style={{ ...font, fontSize: 13, color: C.muted }}>{t.messages.noMessagesYet}</div>}
-        {messages !== null && messages.map((m) => {
-          const isMe = m.senderRole === "supplier";
-          // The supplier's OWN messages show their own real original
-          // (Chinese) text by default -- no need to translate your own
-          // words back to yourself. The admin's messages show the real
-          // translation (Chinese) by default, since that's what the
-          // supplier actually needs to read.
-          const defaultText = isMe ? m.originalText : (m.translatedText || m.originalText);
-          const showingOriginal = showOriginalFor[m.id] || false;
-          const displayText = (!isMe && showingOriginal) ? m.originalText : defaultText;
-          const canToggle = !isMe && m.translationStatus === "success";
-          return (
-            <div key={m.id} style={{ alignSelf: isMe ? "flex-end" : "flex-start", maxWidth: "70%" }}>
-              <div style={{ ...font, fontSize: 13, padding: "10px 14px", borderRadius: 12, lineHeight: 1.5, background: msgColor(isMe ? "supplier" : "admin").bg, color: msgColor(isMe ? "supplier" : "admin").fg, border: "none" }}>
-                {displayText}
+      <div data-msg-chat style={{ flex: 1, minHeight: 0, padding: 24, display: "flex", gap: 18, alignItems: "stretch", flexWrap: "wrap", alignContent: "flex-start" }}>
+        <div data-msg-list style={{ ...font, width: 300, flexShrink: 0, background: C.card, border: `1px solid ${C.line}`, borderRadius: 18, overflow: "hidden", alignSelf: "flex-start" }}>
+          <div style={{ padding: "14px 16px", fontSize: 14, fontWeight: 800, color: C.navy, borderBottom: `1px solid ${C.line}` }}>{mc.conversations}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#EEF3F7", borderInlineStart: `4px solid ${C.signal}` }}>
+            <MsgAvatar />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{mc.team}</span>
+                {last && <span style={{ fontSize: 11, color: C.muted, flexShrink: 0 }}>{msgTime(last.createdAt, lang)}</span>}
               </div>
-              {!isMe && m.translationStatus === "unavailable" && (
-                <div style={{ ...font, fontSize: 10.5, color: C.muted, marginTop: 3 }}>{t.messages.translationUnavailable}</div>
-              )}
-              {canToggle && (
-                <button
-                  onClick={() => setShowOriginalFor((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
-                  style={{ ...font, fontSize: 10.5, color: C.torque, background: "none", border: "none", cursor: "pointer", padding: 0, marginTop: 3 }}
-                >
-                  {showingOriginal ? t.messages.showTranslation : t.messages.showOriginal}
-                </button>
-              )}
+              <div dir="auto" style={{ fontSize: 12, color: C.muted, textAlign: "start", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{last ? `${last.senderRole === "supplier" ? mc.you : "Leap"}: ${lastText}` : lastText}</div>
             </div>
-          );
-        })}
-      </div>
-      <div style={{ display: "flex", gap: 8, padding: 16, borderTop: `1px solid ${C.line}`, background: C.card }}>
-        <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && send()} placeholder={t.messages.inputPlaceholder}
-          style={{ ...font, flex: 1, border: `1px solid ${C.line}`, borderRadius: 20, padding: "10px 16px", fontSize: 13, outline: "none" }} />
-        <button onClick={send} disabled={isSending} style={{ width: 40, height: 40, borderRadius: "50%", background: isSending ? "#D1D5DB" : C.signal, border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: isSending ? "default" : "pointer" }}>
-          <Send size={15} color={C.onSignal} />
-        </button>
+          </div>
+          <div style={{ padding: "12px 16px", fontSize: 11.5, color: C.muted, lineHeight: 1.5, borderTop: `1px dashed ${C.line}` }}>{mc.returnsNote}</div>
+        </div>
+
+        <div data-msg-phone style={{ ...font, width: 460, maxWidth: "100%", height: "calc(100vh - 170px)", minHeight: 420, display: "flex", flexDirection: "column", borderRadius: 22, overflow: "hidden", border: `1px solid ${C.line}`, boxShadow: "0 10px 30px rgba(11,49,70,0.12)", background: "#EEF2F5" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
+            <MsgAvatar />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800 }}>{mc.team}</div>
+              <div style={{ fontSize: 11.5, color: C.onNavyMuted }}>{mc.teamSub}</div>
+            </div>
+          </div>
+
+          <div ref={msgBodyRef} style={{ flex: 1, overflowY: "auto", padding: "14px 14px 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+            {errorMessage && <div style={{ fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{t.messages.couldNotLoad}{errorMessage}</div>}
+            {messages === null && !errorMessage && <div style={{ fontSize: 13, color: C.muted, textAlign: "center", marginTop: 20 }}>{t.messages.loading}</div>}
+            {messages !== null && messages.length === 0 && <div style={{ fontSize: 13, color: C.muted, textAlign: "center", marginTop: 20 }}>{t.messages.noMessagesYet}</div>}
+            {list.map((m, i) => {
+              const isMe = m.senderRole === "supplier";
+              // The supplier's own messages show their own original text; the team's show the translation (original on demand).
+              const defaultText = isMe ? m.originalText : (m.translatedText || m.originalText);
+              const showingOriginal = showOriginalFor[m.id] || false;
+              const displayText = (!isMe && showingOriginal) ? m.originalText : defaultText;
+              const canToggle = !isMe && m.translationStatus === "success";
+              const day = msgDay(m.createdAt, lang, mc);
+              const prevDay = i > 0 ? msgDay(list[i - 1].createdAt, lang, mc) : null;
+              return (
+                <React.Fragment key={m.id}>
+                  {day && day !== prevDay && (
+                    <div style={{ alignSelf: "center", fontSize: 11, fontWeight: 700, color: C.muted, background: "rgba(255,255,255,0.8)", borderRadius: 10, padding: "3px 10px", margin: "6px 0" }}>{day}</div>
+                  )}
+                  <div style={{ alignSelf: isMe ? "flex-end" : "flex-start", maxWidth: "78%" }}>
+                    <div style={{ fontSize: 13, padding: "8px 12px 6px", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word",
+                      background: isMe ? C.navy : "#fff", color: isMe ? "#fff" : C.ink,
+                      borderRadius: 16, [isMe ? "borderEndEndRadius" : "borderEndStartRadius"]: 4,
+                      boxShadow: isMe ? "none" : "0 1px 2px rgba(11,49,70,0.08)" }}>
+                      <span dir="auto" style={{ display: "block" }}>{displayText}</span>
+                      <div style={{ fontSize: 10, marginTop: 2, textAlign: "end", color: isMe ? C.onNavyMuted : C.muted, display: "flex", gap: 4, justifyContent: "flex-end", alignItems: "center" }}>
+                        <span>{msgTime(m.createdAt, lang)}</span>
+                        {isMe && <span aria-label={mc.sent} title={mc.sent} style={{ color: C.signal, fontWeight: 800 }}>✓</span>}
+                      </div>
+                    </div>
+                    {!isMe && m.translationStatus === "unavailable" && (
+                      <div style={{ fontSize: 10.5, color: C.muted, marginTop: 3 }}>{t.messages.translationUnavailable}</div>
+                    )}
+                    {canToggle && (
+                      <button
+                        onClick={() => setShowOriginalFor((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
+                        style={{ ...font, fontSize: 10.5, color: C.torque, background: "none", border: "none", cursor: "pointer", padding: 0, marginTop: 3 }}
+                      >
+                        {showingOriginal ? t.messages.showTranslation : t.messages.showOriginal}
+                      </button>
+                    )}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: "10px 12px", background: "#fff", borderTop: `1px solid ${C.line}` }}>
+            <textarea value={input} rows={1} onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+              placeholder={t.messages.inputPlaceholder}
+              style={{ ...font, flex: 1, resize: "none", maxHeight: 110, border: `1px solid ${C.line}`, borderRadius: 20, padding: "10px 16px", fontSize: 13, outline: "none", background: "#F6F8FA", lineHeight: 1.4 }} />
+            <button onClick={send} disabled={isSending || !input.trim()} aria-label={mc.send} title={mc.send}
+              style={{ width: 40, height: 40, flexShrink: 0, borderRadius: "50%", background: (isSending || !input.trim()) ? "#D1D5DB" : C.signal, border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: (isSending || !input.trim()) ? "default" : "pointer" }}>
+              <span style={{ display: "inline-flex", transform: isRtl(lang) ? "scaleX(-1)" : "none" }}><Send size={15} color={C.onSignal} /></span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
-
 // patch-finance-navy: the Finance page's boxes and title bars in the portal's navy
 const FIN_NAVY_CSS = "[data-finance-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;border-bottom:1px solid #D9E3EB!important}";
 function FinanceKpi({ navy = false, label, value, sub, icon: Icon, tone = null }) {
