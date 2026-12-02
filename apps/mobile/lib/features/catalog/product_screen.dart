@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';      // patch-app-product-video
 import '../../core/theme.dart';
 import '../../core/app_strings.dart';
 import '../../core/api_error_text.dart';
@@ -590,7 +591,7 @@ class _ProductSliverBar extends StatelessWidget {
                     alignment: Alignment.topCenter,
                     child: Padding(
                       padding: EdgeInsets.only(top: top),
-                      child: KeyedSubtree(key: photoKey, child: _HeroGallery(images: product.images, isConfirmedFit: isConfirmedFit, hideExtras: t > 0.15)),
+                      child: KeyedSubtree(key: photoKey, child: _HeroGallery(images: product.images, isConfirmedFit: isConfirmedFit, hideExtras: t > 0.15, videoUrl: product.videoUrl, videoMuted: product.videoMuted)),
                     ),
                   ),
                 ),
@@ -676,11 +677,17 @@ class _ProductSliverBar extends StatelessWidget {
 }
 
 /// The photos under the product page's top bar: full width, swipe between them, the dots and "2 / 5", and the "confirmed fit" badge.
+/// patch-app-product-video: the supplier's video is the LAST page (after the photos; the first photo stays first): its dot is a small ▶ and the
+/// counter says "5 / 5 ▶". It loads only when the buyer reaches it, then plays by itself, looping; a tap pauses or plays. Swiping away or
+/// scrolling the page up stops it. videoMuted (the product's "Buyers see it muted", on by default): no sound and no sound button; otherwise it
+/// starts muted and a speaker button turns the sound on.
 class _HeroGallery extends StatefulWidget {
   final List<String> images;
   final bool isConfirmedFit;
   final bool hideExtras;      // scrolling: the badge, the counter and the dots step aside
-  const _HeroGallery({required this.images, required this.isConfirmedFit, this.hideExtras = false});
+  final String? videoUrl;
+  final bool videoMuted;
+  const _HeroGallery({required this.images, required this.isConfirmedFit, this.hideExtras = false, this.videoUrl, this.videoMuted = true});
 
   @override
   State<_HeroGallery> createState() => _HeroGalleryState();
@@ -692,9 +699,12 @@ class _HeroGalleryState extends State<_HeroGallery> {
   @override
   Widget build(BuildContext context) {
     final palette = LeapPalette.of(context);
-    final n = widget.images.length;
+    final photos = widget.images.length;
+    final hasVideo = (widget.videoUrl ?? '').isNotEmpty;
+    final n = photos + (hasVideo ? 1 : 0);
+    final onVideo = hasVideo && _index == photos;
     return Container(
-      color: Colors.white,
+      color: onVideo ? Colors.black : Colors.white,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -704,13 +714,15 @@ class _HeroGalleryState extends State<_HeroGallery> {
             PageView.builder(
               itemCount: n,
               onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => CachedNetworkImage(
-                fadeInDuration: const Duration(milliseconds: 300),
-                imageUrl: ApiClient.resolveMediaUrl(widget.images[i]),
-                fit: BoxFit.contain,
-                placeholder: (context, url) => Container(color: Colors.white),
-                errorWidget: (context, url, error) => Center(child: Icon(Icons.broken_image_outlined, size: 40, color: palette.muted)),
-              ),
+              itemBuilder: (context, i) => i >= photos
+                  ? _HeroVideo(url: ApiClient.resolveMediaUrl(widget.videoUrl!), muted: widget.videoMuted, active: _index == photos && !widget.hideExtras)
+                  : CachedNetworkImage(
+                      fadeInDuration: const Duration(milliseconds: 300),
+                      imageUrl: ApiClient.resolveMediaUrl(widget.images[i]),
+                      fit: BoxFit.contain,
+                      placeholder: (context, url) => Container(color: Colors.white),
+                      errorWidget: (context, url, error) => Center(child: Icon(Icons.broken_image_outlined, size: 40, color: palette.muted)),
+                    ),
             ),
           AnimatedOpacity(
             opacity: widget.hideExtras ? 0 : 1,
@@ -718,7 +730,7 @@ class _HeroGalleryState extends State<_HeroGallery> {
             child: IgnorePointer(
               child: Stack(
                 children: [
-                  if (widget.isConfirmedFit)
+                  if (widget.isConfirmedFit && !onVideo)
                     PositionedDirectional(
                       start: 14,
                       bottom: 30,
@@ -742,7 +754,7 @@ class _HeroGalleryState extends State<_HeroGallery> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(color: const Color(0xB807202F), borderRadius: BorderRadius.circular(8)),
-                        child: Text('${_index + 1} / $n', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                        child: Text('${_index + 1} / $n${onVideo ? ' ▶' : ''}', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
                       ),
                     ),
                   if (n > 1)
@@ -754,13 +766,18 @@ class _HeroGalleryState extends State<_HeroGallery> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(
                           n,
-                          (i) => AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: i == _index ? 20 : 6,
-                            height: 5,
-                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: i == _index ? palette.signal : palette.line),
-                          ),
+                          (i) => i >= photos
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                                  child: Icon(Icons.play_arrow_rounded, size: 12, color: i == _index ? palette.signal : palette.line),
+                                )
+                              : AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                                  width: i == _index ? 20 : 6,
+                                  height: 5,
+                                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), color: i == _index ? palette.signal : palette.line),
+                                ),
                         ),
                       ),
                     ),
@@ -770,6 +787,127 @@ class _HeroGalleryState extends State<_HeroGallery> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// patch-app-product-video: the product's video inside the photos. Made only when the buyer first reaches it (not when the screen opens);
+/// plays while [active], looping; a tap pauses or plays. [muted]: no sound at all and no sound button.
+class _HeroVideo extends StatefulWidget {
+  final String url;
+  final bool muted;
+  final bool active;
+  const _HeroVideo({required this.url, required this.muted, required this.active});
+
+  @override
+  State<_HeroVideo> createState() => _HeroVideoState();
+}
+
+class _HeroVideoState extends State<_HeroVideo> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+  bool _soundOn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_HeroVideo old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final c = _controller;
+    if (c == null) {
+      if (!widget.active || _failed) return;
+      // mixWithOthers: a silent product video never stops the buyer's own music
+      final created = VideoPlayerController.networkUrl(Uri.parse(widget.url), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      _controller = created;
+      created.initialize().then((_) async {
+        if (!mounted || _controller != created) return;
+        await created.setLooping(true);
+        await created.setVolume(0);
+        if (widget.active) await created.play();
+        if (mounted) setState(() {});
+      }).catchError((Object _) {
+        if (mounted) setState(() => _failed = true);
+      });
+      return;
+    }
+    if (!c.value.isInitialized) return;
+    if (widget.active && !c.value.isPlaying) c.play();
+    if (!widget.active && c.value.isPlaying) c.pause();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _controller;
+    if (_failed) return const Center(child: Icon(Icons.videocam_off_outlined, size: 40, color: Colors.white54));
+    if (c == null || !c.value.isInitialized) return const Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white70)));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (c.value.isPlaying) {
+              c.pause();
+            } else {
+              c.play();
+            }
+          },
+          child: Center(child: AspectRatio(aspectRatio: c.value.aspectRatio <= 0 ? 16 / 9 : c.value.aspectRatio, child: VideoPlayer(c))),
+        ),
+        // paused: a big gold play button in the middle
+        ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: c,
+          builder: (context, v, _) => v.isPlaying
+              ? const SizedBox.shrink()
+              : IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: const BoxDecoration(color: Color(0xF2F9B317), shape: BoxShape.circle),
+                      child: const Icon(Icons.play_arrow_rounded, size: 34, color: Color(0xFF1C1300)),
+                    ),
+                  ),
+                ),
+        ),
+        PositionedDirectional(
+          end: 12,
+          top: 70,
+          child: widget.muted
+              ? IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(8)),
+                    child: const Icon(Icons.volume_off_rounded, size: 16, color: Colors.white),
+                  ),
+                )
+              : Material(
+                  color: const Color(0x8C000000),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    icon: Icon(_soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 18, color: Colors.white),
+                    onPressed: () {
+                      setState(() => _soundOn = !_soundOn);
+                      c.setVolume(_soundOn ? 1 : 0);
+                    },
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

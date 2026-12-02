@@ -77,6 +77,9 @@ class Product {
   // attributes (Color, Camera, Position, etc.), shown in Technical
   // Specifications.
   final List<ProductAttribute> attributes;
+  // patch-app-product-video: the supplier's video (shown after the photos) and whether buyers see it muted ("Buyers see it muted", on by default)
+  final String? videoUrl;
+  final bool videoMuted;
 
   const Product({
     required this.id,
@@ -116,6 +119,8 @@ class Product {
     this.fitGroupCount,
     this.fitVehicleCount,
     this.attributes = const [],
+    this.videoUrl,
+    this.videoMuted = true,
   });
 
   bool fitsVehicle(String vehicleId) => fitsVehicleIds.contains(vehicleId);
@@ -161,6 +166,8 @@ class Product {
                 ?.map((a) => ProductAttribute.fromJson(a as Map<String, dynamic>))
                 .toList() ??
             const [],
+        videoUrl: (json['videoUrl'] as String?)?.trim().isEmpty ?? true ? null : (json['videoUrl'] as String).trim(),
+        videoMuted: json['videoMuted'] as bool? ?? true,
       );
 
   // Real, confirmed replacement for the previous relative "in X days"
