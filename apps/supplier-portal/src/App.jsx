@@ -1050,6 +1050,20 @@ const NAVY_FORM_CSS = "[data-navy-form] div[style*=\"border-radius: 12px\"][styl
   + "[data-navy-hero] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-navy-hero] [style*=\"color: rgb(99, 107, 120)\"]{color:#C9D6E0!important}"
   + "[data-testid=weight-size-square] [data-testid=part-from]{background:#F9B317!important;color:#0B3146!important}[data-testid=weight-size-square]>[data-testid]{background:linear-gradient(135deg,#07202F,#0B3146 55%,#1F5574)!important}";      // patch-addform-layout: the gold "From the part" pill
 
+// patch-photo-progress-pie: an upload that reports its progress (fetch cannot): onPct(0..99) while sending; resolves with the server's answer
+function xhrUpload(url, field, file, onPct, onXhr) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest(); if (onXhr) onXhr(xhr);
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Authorization", `Bearer ${getStoredToken()}`);
+    xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onPct(Math.min(99, Math.round((ev.loaded * 100) / ev.total))); };
+    xhr.onload = () => { let data = null; try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; } if (xhr.status >= 200 && xhr.status < 300 && data) resolve(data); else reject(new Error((data && data.error) || `Upload failed (${xhr.status})`)); };
+    xhr.onerror = () => reject(new Error("network"));
+    xhr.onabort = () => reject(Object.assign(new Error("cancelled"), { cancelled: true }));
+    const fd = new FormData(); fd.append(field, file); xhr.send(fd);
+  });
+}
+
 function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = false }) {
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
@@ -1080,6 +1094,10 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   // Photos
   const [photos, setPhotos] = useState([]); // [{ url, width, height }]
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [pUps, setPUps] = useState([]);      // patch-photo-progress-pie: photos uploading: [{ id, file, preview, pct, stage: up|err, error }]
+  const [freshPhotos, setFreshPhotos] = useState(() => new Set());      // just uploaded: a short "✓"
+  const photoXhrs = React.useRef({});
+  const photoBusy = pUps.some((u) => u.stage === "up");
 
   // Confirmed with the person: exactly one real product video, admin-
   // configurable max duration -- checked client-side first (fast
@@ -1149,20 +1167,35 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   }, [category]);
 
 
-  const handlePhotoSelect = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = ""; // allow re-selecting the same file later
-    setIsUploadingPhoto(true);
-    setError(null);
-    for (const file of files) {
-      try {
-        const result = await uploadProductImage(getStoredToken(), file);
+  // patch-photo-progress-pie: each photo shows at once (dimmed) with a pie and its % inside while it uploads; several upload together; a failed one turns red with Retry
+  const sendPhoto = (id, file) => {
+    setPUps((list) => list.map((u) => (u.id === id ? { ...u, stage: "up", pct: 0, error: null } : u)));
+    xhrUpload(`${API_BASE_URL}/uploads/product-image`, "image", file, (pct) => setPUps((list) => list.map((u) => (u.id === id ? { ...u, pct } : u))), (x) => { photoXhrs.current[id] = x; })
+      .then((result) => {
+        setPUps((list) => { const u = list.find((x) => x.id === id); if (u) URL.revokeObjectURL(u.preview); return list.filter((x) => x.id !== id); });
         setPhotos((prev) => [...prev, result]);
-      } catch (err) {
-        setError(err.message);
-      }
-    }
-    setIsUploadingPhoto(false);
+        setFreshPhotos((f) => new Set([...f, result.url]));
+        setTimeout(() => setFreshPhotos((f) => { const n = new Set(f); n.delete(result.url); return n; }), 1800);
+      })
+      .catch((err) => {
+        if (err.cancelled) return;
+        const msg = err.message === "network" ? say4("网络连接中断，请重试。", "The connection dropped: try again.", "Bağlantı koptu: tekrar deneyin.", "انقطع الاتصال: حاول مرة أخرى.") : err.message;
+        setPUps((list) => list.map((u) => (u.id === id ? { ...u, stage: "err", error: msg } : u)));
+      })
+      .finally(() => { delete photoXhrs.current[id]; });
+  };
+  const dropPhotoUp = (id) => {
+    const x = photoXhrs.current[id]; if (x) x.abort();
+    setPUps((list) => { const u = list.find((y) => y.id === id); if (u) URL.revokeObjectURL(u.preview); return list.filter((y) => y.id !== id); });
+  };
+  const handlePhotoSelect = (e) => {
+    const room = Math.max(0, requirements.minPhotos - photos.length - pUps.length);
+    const files = Array.from(e.target.files || []).slice(0, room);
+    e.target.value = ""; // allow re-selecting the same file later
+    setError(null);
+    const added = files.map((file) => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file, preview: URL.createObjectURL(file), pct: 0, stage: "up", error: null }));
+    setPUps((list) => [...list, ...added]);
+    added.forEach((u) => sendPhoto(u.id, u.file));
   };
 
   const removePhoto = (url) => setPhotos((prev) => prev.filter((p) => p.url !== url));
@@ -1226,6 +1259,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
     if (requirements.photosRequired && photos.length !== requirements.minPhotos) missing.push(tx(lang, tt`${requirements.minPhotos} 张照片`, tt`exactly ${requirements.minPhotos} photos`));
     if (requirements.videoRequired && !video) missing.push(tx(lang, "商品视频", "product video"));
     if (stock === "" || stockBad) missing.push(say4("库存数量（1 到 100）", "stock quantity (1 to 100)", "stok miktarı (1–100)", "كمية المخزون (1 إلى 100)"));      // patch-stock-video-progress
+    if (photoBusy) { setSaveSuccess(false); setError(say4("请等待照片上传完成。", "Wait for the photos to finish uploading.", "Fotoğrafların yüklenmesinin bitmesini bekleyin.", "انتظر حتى ينتهي رفع الصور.")); return; }      // patch-photo-progress-pie
     if (isUploadingVideo) { setSaveSuccess(false); setError(say4("请等待视频上传完成。", "Wait for the video to finish uploading.", "Videonun yüklenmesinin bitmesini bekleyin.", "انتظر حتى ينتهي رفع الفيديو.")); return; }
     // Weight and size: set by Leap (the admin), never asked of the supplier.
 
@@ -1366,33 +1400,52 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
             <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(tt`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, tt`${requirements.minPhotos}${trText(lang, requirements.photosRequired ? ", required" : ", optional")}, min 800px`)} />
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              {Array.from({ length: requirements.minPhotos }, (_, i) => i).map((i) => {
-                const p = photos[i];
-                if (p) {
-                  return (
-                    <div key={p.url} style={{ position: "relative", width: 72, height: 72 }}>
-                      <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
-                      <button
-                        onClick={() => removePhoto(p.url)}
-                        style={{ position: "absolute", top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  );
-                }
+              {/* patch-photo-progress-pie: the photos uploaded, then the ones uploading (a pie with its % inside), then the empty places */}
+              {photos.map((p) => (
+                <div key={p.url} style={{ position: "relative", width: 72, height: 72 }}>
+                  <img src={`${API_BASE_URL}${p.url}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
+                  <button
+                    onClick={() => removePhoto(p.url)}
+                    style={{ position: "absolute", top: -6, insetInlineEnd: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                  >
+                    <X size={12} />
+                  </button>
+                  {freshPhotos.has(p.url) && <span data-testid="photo-fresh" style={{ position: "absolute", insetInlineStart: 4, bottom: 4, fontSize: 9.5, fontWeight: 800, background: C.gaugeBg, color: C.gaugeInk, borderRadius: 5, padding: "0 5px" }}>✓</span>}
+              </div>
+              ))}
+              {pUps.map((u) => {
+                const bad = u.stage === "err";
                 return (
-                  <label key={i} style={{
-                    width: 72, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
-                    flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted,
-                  }}>
-                    {isUploadingPhoto ? <span style={{ fontSize: 11 }}>...</span> : <ImagePlus size={20} />}
-                    <span style={{ fontSize: 10 }}>{cascadeLabel("添加", "Add")}</span>
-                    <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={handlePhotoSelect} disabled={isUploadingPhoto} />
-                  </label>
+                  <div key={u.id} data-testid="photo-uploading" title={u.error || u.file.name} style={{ position: "relative", width: 72, height: 72, borderRadius: 8, overflow: "hidden", border: `1px solid ${bad ? C.red : C.line}` }}>
+                    <img src={u.preview} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                    <div style={{ position: "absolute", inset: 0, background: bad ? "rgba(120,20,12,0.55)" : "rgba(7,32,47,0.45)", display: "grid", placeItems: "center" }}>
+                      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={u.pct} style={{ width: 44, height: 44, borderRadius: "50%", background: bad ? C.red : `conic-gradient(${C.signal} ${u.pct}%, rgba(255,255,255,0.28) 0)`, display: "grid", placeItems: "center", boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}>
+                        <b style={{ width: 31, height: 31, borderRadius: "50%", background: "rgba(7,32,47,0.85)", color: "#fff", fontSize: 10, fontWeight: 800, display: "grid", placeItems: "center" }}>{bad ? "!" : `${u.pct}%`}</b>
+                      </div>
+                    </div>
+                    {bad && <button type="button" data-testid="photo-retry" onClick={() => sendPhoto(u.id, u.file)} style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", border: "none", borderRadius: 6, padding: "1px 7px", background: "#fff", color: C.ink, fontSize: 10, fontWeight: 800, cursor: "pointer" }}>{say4("重试", "Retry", "Tekrar", "إعادة")}</button>}
+                    <button type="button" aria-label={say4("移除", "Remove", "Kaldır", "إزالة")} onClick={() => dropPhotoUp(u.id)} style={{ position: "absolute", top: 3, insetInlineEnd: 3, width: 18, height: 18, borderRadius: "50%", border: "none", background: "rgba(0,0,0,0.55)", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}><X size={11} /></button>
+                  </div>
                 );
               })}
+              {Array.from({ length: Math.max(0, requirements.minPhotos - photos.length - pUps.length) }, (_, i) => i).map((i) => (
+                <label key={i} style={{
+                  width: 72, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
+                  flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted,
+                }}>
+                  <ImagePlus size={20} />
+                  <span style={{ fontSize: 10 }}>{cascadeLabel("添加", "Add")}</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={handlePhotoSelect} multiple />
+                </label>
+              ))}
             </div>
+            {pUps.length > 0 && (
+              <div data-testid="photo-count" style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginTop: 8 }}>
+                {say4(`已上传 ${photos.length} / ${requirements.minPhotos}`, `${photos.length} of ${requirements.minPhotos} uploaded`, `${photos.length} / ${requirements.minPhotos} yüklendi`, `تم رفع ${photos.length} من ${requirements.minPhotos}`)}
+                {photoBusy ? ` · ${say4("上传中…", "uploading…", "yükleniyor…", "جارٍ الرفع…")}` : ""}
+                {pUps.some((u) => u.stage === "err") && <span style={{ display: "block", color: C.redInk, marginTop: 2 }}>{pUps.find((u) => u.stage === "err").error}</span>}
+              </div>
+            )}
           </div>
 
           {/* ---- Product Video ---- */}
