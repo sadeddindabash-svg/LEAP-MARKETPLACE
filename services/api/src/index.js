@@ -153,6 +153,14 @@ app.use('/uploads/p', require('./modules/shared/privateFiles').router);      // 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
   maxAge: '365d',
   immutable: true,
+  // patch-video-download-now: ?download=1 (and &name=...) sends the file as a download, so the browser starts saving it at once with its own progress bar
+  setHeaders: (res, filePath) => {
+    const q = (res.req && res.req.query) || {};
+    if (q.download !== '1') return;
+    const ext = path.extname(filePath).toLowerCase().replace(/[^.a-z0-9]/g, '');
+    const base = String(q.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'file';
+    res.setHeader('Content-Disposition', `attachment; filename="${base}${base.toLowerCase().endsWith(ext) ? '' : ext}"`);
+  },
 }));
 
 app.get('/health', async (req, res) => {

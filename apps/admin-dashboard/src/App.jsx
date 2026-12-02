@@ -4387,6 +4387,13 @@ function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, secti
   const at = (t) => { const v = ref.current; if (!v) return; v.pause(); v.currentTime = t; };
   const download = async () => {
     setErr(null);
+    // patch-video-download-now: a file of Leap's (/uploads/...): the server sends it as a download, so the browser starts saving it at once (its own progress bar)
+    if (url && url.startsWith("/uploads/")) {
+      const a = document.createElement("a");
+      a.href = `${src}${src.includes("?") ? "&" : "?"}download=1&name=${encodeURIComponent(`${name || "product"}-video`)}`;
+      a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
     try {
       const r = await fetch(src);
       if (!r.ok) throw new Error(`Failed to download the video (${r.status})`);
