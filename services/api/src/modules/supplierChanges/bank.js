@@ -108,6 +108,7 @@ async function requestChange(supplierId, userId, body) {
   notify.tellSupplier(supplierId, 'bank_requested', { newBank: value.bankName, newAcct: masked(value.accountNumber), oldAcct: `${current.bankName} ${masked(current.accountNumber)}` });
   const { rows: s } = await db.query('SELECT name FROM suppliers WHERE id = $1', [supplierId]);
   const name = s[0] ? s[0].name : 'A supplier';
+  notify.emailAdmins(supplierId, `${name} asked to change its bank account`, `A new payout account (${value.bankName} ${masked(value.accountNumber)}) is waiting for your approval. Payouts keep going to the current account (${current.bankName} ${masked(current.accountNumber)}) until you decide.`);      // patch-admin-changes-waiting
   notify.tellAdmins(supplierId, `${name} asked to change its payout account`, `${name} asked to change its payout account to ${value.bankName} ${masked(value.accountNumber)}. Payouts keep going to ${current.bankName} ${masked(current.accountNumber)} until you approve it in Suppliers.`,
     `طلب ${name} تغيير حساب الدفع`, `طلب ${name} تغيير حساب الدفع إلى ${value.bankName} ${masked(value.accountNumber)}. تستمر المدفوعات إلى الحساب الحالي حتى توافق من صفحة الموردين.`);
   return { ...(await getForSupplier(supplierId)), requestId: Number(up[0].id) };

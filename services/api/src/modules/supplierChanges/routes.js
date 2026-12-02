@@ -4,6 +4,7 @@
 //   POST   /supplier-changes/:id/reject       { reason }  not accepted (the supplier reads the reason)                       admin · Suppliers
 //   GET    /supplier-changes/export.xlsx      every supplier's data: Suppliers, Documents, Bank changes (accounts: last 4)   admin · Suppliers
 //   DELETE /supplier-changes/me/:kind         the supplier cancels its waiting change (verification | bank)                 supplier
+//   GET    /supplier-changes/waiting          every change waiting for approval (accounts: last 4)                          admin · Suppliers or Payouts
 const express = require('express');
 const db = require('../../../db/pool');
 const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
@@ -33,6 +34,27 @@ router.get('/supplier/:id', ...admin, async (req, res, next) => {
   try {
     const { rows } = await db.query("SELECT * FROM supplier_change_requests WHERE supplier_id = $1 AND kind = 'verification' ORDER BY created_at DESC LIMIT 100", [req.params.id]);
     res.json({ verification: rows.map(verification.requestDto), bank: await bank.adminView(req.params.id) });
+  } catch (err) { next(err); }
+});
+
+// patch-admin-changes-waiting: every change waiting for approval, for the Suppliers page, the Overview and Finance > Payouts
+// (admins with Suppliers or Payouts access). Account numbers: the last 4 digits only.
+const last4Of = (n) => String(n || '').replace(/\s+/g, '').slice(-4);
+router.get('/waiting', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const { hasPageAccess } = require('../auth/middleware');
+    if (!(await hasPageAccess(req.user.sub, 'suppliers')) && !(await hasPageAccess(req.user.sub, 'payouts'))) return res.status(403).json({ error: "You don't have access to this page." });
+    const { rows } = await db.query(
+      `SELECT r.id, r.supplier_id, s.name AS supplier_name, r.kind, r.changed, r.created_at, r.requested, r.previous
+         FROM supplier_change_requests r JOIN suppliers s ON s.id = r.supplier_id
+        WHERE r.status = 'pending' ORDER BY r.created_at`);
+    const { itemList } = require('./notify');
+    const account = (v) => (v && v.accountNumber ? { bankName: v.bankName || '', last4: last4Of(v.accountNumber), accountType: v.accountType || null } : null);
+    const items = rows.map((r) => ({
+      id: Number(r.id), supplierId: r.supplier_id, supplierName: r.supplier_name, kind: r.kind, createdAt: r.created_at,
+      ...(r.kind === 'bank' ? { newAccount: account(r.requested), currentAccount: account(r.previous) } : { changed: r.changed || [], items: itemList(r.changed, 'en') }),
+    }));
+    res.json({ items, counts: { all: items.length, bank: items.filter((i) => i.kind === 'bank').length, verification: items.filter((i) => i.kind !== 'bank').length } });
   } catch (err) { next(err); }
 });
 

@@ -14,6 +14,7 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import ShippingCostsPanel from "./ShippingCostsPanel";
+import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
 import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
 import HomeTextSection from "./HomeTextSection";
@@ -321,10 +322,12 @@ function NotificationBell({ nav }) {
   const [isOpen, setIsOpen] = useState(false);
   const counts = nav?.pendingCounts || { pendingSuppliers: 0, openDisputes: 0, pendingModeration: 0, openTickets: 0, shippingCostsWaiting: 0 };
   const flaggedCount = nav?.flaggedCount || 0;
-  const total = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0);
+  const total = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0) + (nav?.navCounts?.supplierChanges || 0);      // patch-admin-changes-waiting
 
   const items = [
     { count: counts.pendingSuppliers, label: "Suppliers pending review", page: "suppliers" },
+    { count: nav?.navCounts?.supplierBankChanges || 0, label: "Bank account changes to approve", page: "suppliers", key: "bankChanges", focus: "bank" },      // patch-admin-changes-waiting
+    { count: Math.max(0, (nav?.navCounts?.supplierChanges || 0) - (nav?.navCounts?.supplierBankChanges || 0)), label: "Document changes to approve", page: "suppliers", key: "docChanges", focus: "changes" },
     { count: counts.openDisputes, label: "Open returns/disputes", page: "returns" },
     { count: counts.pendingModeration, label: "Products pending moderation", page: "moderation" },
     { count: counts.openTickets, label: "Open support tickets", page: "tickets" },
@@ -352,8 +355,8 @@ function NotificationBell({ nav }) {
           {items.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 14 }}>Nothing needs your attention right now.</div>}
           {items.map((item) => (
             <div
-              key={item.page}
-              onClick={() => nav?.onNavigateToPage(item.page)}
+              key={item.key || item.page}
+              onClick={() => { if (item.focus) setSuppliersFocus(item.focus); nav?.onNavigateToPage(item.page); }}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", cursor: "pointer", borderBottom: `1px solid ${C.line}` }}
             >
               <span style={{ ...body, fontSize: 12.5, color: C.ink }}>{item.label}</span>
@@ -600,6 +603,9 @@ function OverviewPage({ onSessionExpired }) {
     { page: "flagged", count: nav?.flaggedCount || 0, tone: "bad", title: "Flagged shipments", sub: "A hub found a problem" },
     { page: "moderation", count: data.pendingModeration, tone: "warn", title: "Products to moderate", sub: "New listings from suppliers" },
     { page: "suppliers", count: data.pendingSuppliers, tone: "info", title: "Suppliers to verify", sub: "Documents uploaded" },
+    // patch-admin-changes-waiting: a supplier's new bank account or documents waiting for approval (opens Suppliers on that list)
+    { page: "suppliers", key: "bankChanges", focus: "bank", count: nav?.navCounts?.supplierBankChanges || 0, tone: "bad", title: "Bank account changes to approve", sub: "Payouts keep going to the old account until you decide" },
+    { page: "suppliers", key: "docChanges", focus: "changes", count: Math.max(0, (nav?.navCounts?.supplierChanges || 0) - (nav?.navCounts?.supplierBankChanges || 0)), tone: "warn", title: "Document changes to approve", sub: "License, address, photos…" },
     { page: "tickets", count: data.openTickets, tone: "warn", title: "Support tickets", sub: "Buyers waiting for an answer" },
     { page: "shippingCosts", count: data.shippingCostsWaiting || 0, tone: "warn", title: "Shipping costs to approve", sub: "Hubs sent new costs" },
   ].filter((w) => w.count > 0 && canOpen(w.page));
@@ -882,7 +888,7 @@ function OverviewPage({ onSessionExpired }) {
             <div style={{ padding: "4px 20px 8px" }}>
               {waiting.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, padding: "20px 0", textAlign: "center" }}>Nothing needs your attention right now.</div>}
               {waiting.map((w, i) => (
-                <button key={w.page} type="button" onClick={() => nav?.onNavigateToPage(w.page)}
+                <button key={w.key || w.page} type="button" onClick={() => { if (w.focus) setSuppliersFocus(w.focus); nav?.onNavigateToPage(w.page); }}
                   style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "9px 0", border: "none", borderBottom: i === waiting.length - 1 ? "none" : `1px solid ${C.line}`, background: "transparent", cursor: "pointer", textAlign: "left" }}>
                   <span aria-hidden="true" style={{ minWidth: 34, height: 26, padding: "0 8px", boxSizing: "border-box", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 12.5, fontWeight: 700, background: TONE[w.tone].bg, color: TONE[w.tone].fg }}>{`${w.count}`}&#8203;</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
@@ -2755,6 +2761,14 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [showGaps, setShowGaps] = useState(false);      // patch-supplier-gaps: the Coverage gaps view
   const [showDevices, setShowDevices] = useState(false);      // patch-supplier-devices: the Devices view
   const [exportError, setExportError] = useState(null);
+  // patch-admin-changes-waiting: the document and bank account changes waiting for approval (yellow line, filters, card chips)
+  const [waitingChanges, setWaitingChanges] = useState([]);
+  const loadWaiting = () => fetchWaitingChanges().then(setIfChanged(setWaitingChanges)).catch(() => {});
+  useEffect(() => { loadWaiting(); const f = takeSuppliersFocus(); if (f) setSupplierFilter(f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoRefresh(loadWaiting);
+  const changeOf = changesBySupplier(waitingChanges);
+  const changeCount = Object.keys(changeOf).length;
+  const bankCount = Object.values(changeOf).filter((x) => x.bank).length;
 
   const load = () => {
     setLoadState("loading");
@@ -2799,7 +2813,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const pending = suppliers.filter((s) => isWaiting(s) && (supplierFilter !== "more_info" || s.verificationStatus === "more_info"))
     .sort((a, b) => (a.verificationStatus === "more_info") - (b.verificationStatus === "more_info") || docsComplete(b) - docsComplete(a) || new Date(a.createdAt) - new Date(b.createdAt));
   // the table: everyone already decided (pending suppliers have their own cards above it), narrowed by the chosen pill
-  const listed = sortSuppliers(suppliers.filter((s) => (supplierFilter === "all" ? !isWaiting(s) : supplierFilter === "frozen" ? Boolean(s.frozenAt) : s.verificationStatus === supplierFilter))
+  const listed = sortSuppliers(suppliers.filter((s) => (supplierFilter === "all" ? !isWaiting(s) : supplierFilter === "frozen" ? Boolean(s.frozenAt) : supplierFilter === "changes" ? Boolean(changeOf[s.id]) : supplierFilter === "bank" ? Boolean(changeOf[s.id] && changeOf[s.id].bank) : s.verificationStatus === supplierFilter))
     .filter((s) => !supCountry || countryKey(s.country) === supCountry), supSort);      // patch-supplier-freeze
   const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   const check = (ok, yes, no) => <Badge label={ok ? yes : no} color={ok ? C.gauge : C.amber} bg={ok ? C.gaugeBg : C.amberBg} />;
@@ -2849,6 +2863,8 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
             ["verified", "Verified", verifiedCount, false],
             ["rejected", "Rejected", rejectedCount, false],
             ["frozen", "❄ Frozen", frozenCount, false],      // patch-supplier-freeze
+            ["changes", "✎ Changes to approve", changeCount, changeCount > 0],      // patch-admin-changes-waiting
+            ["bank", "🏦 Bank only", bankCount, bankCount > 0],
           ].map(([id, label, n, red]) => {
             const active = supplierFilter === id;
             return (
@@ -2897,6 +2913,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
         </div>
       </div>
       <div data-sup-content="" style={{ padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: 18 }}>
+        {loadState === "ready" && waitingChanges.length > 0 && supplierFilter !== "changes" && supplierFilter !== "bank" && <WaitingChangesBanner list={waitingChanges} onShow={() => setSupplierFilter("changes")} />}      {/* patch-admin-changes-waiting */}
         {/* patch-supplier-gaps: the Coverage gaps view replaces the supplier list while it is open */}
         {showGaps && <style>{"[data-sup-content] > :not([data-testid=coverage-gaps]) { display: none !important; }"}</style>}
         {showGaps && <CoverageGaps onClose={() => setShowGaps(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
@@ -2920,7 +2937,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
             {listedShown.length === 0 && <div style={{ ...body, textAlign: "center", color: C.muted, fontSize: 13, padding: 32, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{supQ ? `No supplier matches “${supplierQuery}”.` : "No suppliers here."}</div>}
             <style>{SUPPLIER_GRID_CSS}</style>
             <div className="leap-sup-grid" data-testid="suppliers-grid">
-              {listedShown.map((s) => <SupplierCard key={s.id} s={s} onOpen={() => onOpenSupplier(s.id)} onAction={(kind) => setSupAction({ kind, s })} />)}      {/* patch-supplier-freeze */}
+              {listedShown.map((s) => <SupplierCard key={s.id} s={changeOf[s.id] ? { ...s, waitingChange: changeOf[s.id] } : s} onOpen={() => { if (changeOf[s.id]) revealWaitingChange(changeOf[s.id].bank ? "bank" : "verification"); onOpenSupplier(s.id); }} onAction={(kind) => setSupAction({ kind, s })} />)}      {/* patch-supplier-freeze */}
             </div>
           </section>
         )}
@@ -10252,6 +10269,7 @@ function PayoutsPage({ onSessionExpired }) {
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [payingSupplierId, setPayingSupplierId] = useState(null);
+  const payoutsNav = useContext(NavigationContext);      // patch-admin-changes-waiting: "Review the change" opens the supplier
 
   const load = () => {
     setLoadState("loading");
@@ -10367,6 +10385,7 @@ function PayoutsPage({ onSessionExpired }) {
 
         {loadState === "ready" && (
           <>
+            <PayoutChangesWarning owed={owed} onOpenSupplier={(id) => payoutsNav?.onOpenSupplier(id)} />      {/* patch-admin-changes-waiting */}
             <Card
               title="Amount owed"
               style={{ marginBottom: 16 }}
@@ -12798,6 +12817,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
       onNavigateToPage: (p) => { setPage(p); setOpenOrder(null); setOpenTicket(null); setOpenCase(null); setOpenSupplier(null); setMessageSupplier(null); },
       pendingCounts,
       flaggedCount,
+      navCounts,      // patch-admin-changes-waiting: the side-menu counts (supplier changes waiting) for the Overview and the bell
     }}>
     <div style={{ display: "flex", height: "100%", minHeight: 700, background: MENU.bg, ...body }}>
       <style>{FONT_IMPORT}</style>

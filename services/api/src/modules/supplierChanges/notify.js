@@ -83,4 +83,21 @@ async function tellAdmins(supplierId, title, body, titleAr, bodyAr) {
   } catch (err) { console.error('[supplierChanges] could not tell the admins (non-fatal):', err.message); }
 }
 
-module.exports = { tellSupplier, tellAdmins, itemList, ITEM_NAMES };
+// patch-admin-changes-waiting: a new bank account asked for is also emailed to the admins who can open Suppliers (safety). Best effort.
+async function emailAdmins(supplierId, subject, text) {
+  try {
+    const { hasPageAccess } = require('../auth/middleware');
+    const { wrapEmailBody } = require('../email/templates');
+    const { sendTransactionalEmail } = require('../email/client');
+    const url = process.env.ADMIN_PORTAL_URL || null;
+    const html = wrapEmailBody({ heading: esc(subject), bodyHtml: `${esc(text)}${url ? '' : '<br><br>Open the admin portal &rsaquo; Suppliers to approve or reject it.'}`, ctaUrl: url, ctaLabel: 'Open the admin portal' });
+    const { rows: admins } = await db.query("SELECT id, email FROM users WHERE role = 'admin' AND disabled_at IS NULL AND email IS NOT NULL");
+    for (const u of admins) {
+      if (!(await hasPageAccess(u.id, 'suppliers'))) continue;
+      try { await sendTransactionalEmail({ to: u.email, subject, html, text: `${subject}\n\n${text}\n\nOpen the admin portal > Suppliers to approve or reject it.`, fallbackLogLabel: 'admin-bank-change' }); }
+      catch (e) { console.error('[supplierChanges] admin email failed (non-fatal):', e.message); }
+    }
+  } catch (err) { console.error('[supplierChanges] could not email the admins (non-fatal):', err.message); }
+}
+
+module.exports = { tellSupplier, tellAdmins, emailAdmins, itemList, ITEM_NAMES };

@@ -38,6 +38,9 @@ async function countsFor(db) {
     flagged: await one(`SELECT COUNT(*) AS n FROM hub_shipments WHERE resolved_at IS NULL AND status IN ('flagged', 'returned_to_supplier', 'discarded_at_hub')`),
     tickets: await one(`SELECT COUNT(*) AS n FROM support_tickets WHERE status != 'resolved'`),
     shippingCosts: await one(`SELECT COUNT(*) AS n FROM hub_parcel_costs WHERE state IN ('needs_photo', 'waiting')`).catch(() => 0),
+    // patch-admin-changes-waiting: supplier changes waiting for approval (documents and bank account; migration 174)
+    supplierChanges: await one(`SELECT COUNT(*) AS n FROM supplier_change_requests WHERE status = 'pending'`).catch(() => 0),
+    supplierBankChanges: await one(`SELECT COUNT(*) AS n FROM supplier_change_requests WHERE status = 'pending' AND kind = 'bank'`).catch(() => 0),
   };
 }
 

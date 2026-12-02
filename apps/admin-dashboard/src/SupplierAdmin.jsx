@@ -6,6 +6,7 @@ import { Badge } from "./components/ui";
 import { TrustBadge } from "./SupplierVerificationCard";
 import { CountryFlag } from "./Flag";
 import { isoForCountry } from "./countryIso";
+import { WaitingChips } from "./changesWaiting";      // patch-admin-changes-waiting
 import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 
 async function call(method, path, payload) {
@@ -154,11 +155,12 @@ export function SupplierCard({ s, onOpen, onAction }) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ ...body, fontSize: 14.5, fontWeight: 800, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</div>
           <div style={{ ...body, fontSize: 12, color: soft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.country && <><CountryFlag country={s.country} />{" "}</>}{[s.country, s.contactEmail || "no contact email"].filter(Boolean).join(" · ")}</div>
-          {s.verification && ((s.verification.trust && s.verification.trust.level !== "none") || (s.verification.license && s.verification.license.status !== "none") || s.verification.pendingChanges > 0) && (      /* patch-license-expiry: the license chip beside the trust badge */
+          {s.verification && ((s.verification.trust && s.verification.trust.level !== "none") || (s.verification.license && s.verification.license.status !== "none") || s.verification.pendingChanges > 0 || s.waitingChange) && (      /* patch-license-expiry: the license chip beside the trust badge */
             <div style={{ marginTop: 5, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               {s.verification.trust && s.verification.trust.level !== "none" && <TrustBadge trust={s.verification.trust} small />}
               <LicenseChip L={s.verification.license} />
-              {s.verification.pendingChanges > 0 && <span data-testid="changes-chip" title="Documents or payout account change waiting for your approval (open the supplier)" style={{ ...body, display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 800, color: "#8A5A00", background: "#FFF1D6", border: "1px solid #F0D9A8", borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>✎ {s.verification.pendingChanges} change{s.verification.pendingChanges === 1 ? "" : "s"} to approve</span>}      {/* patch-supplier-lock */}
+              {s.waitingChange && <WaitingChips w={s.waitingChange} />}      {/* patch-admin-changes-waiting: what is waiting and for how long */}
+              {!s.waitingChange && s.verification.pendingChanges > 0 && <span data-testid="changes-chip" title="Documents or payout account change waiting for your approval (open the supplier)" style={{ ...body, display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 800, color: "#8A5A00", background: "#FFF1D6", border: "1px solid #F0D9A8", borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>✎ {s.verification.pendingChanges} change{s.verification.pendingChanges === 1 ? "" : "s"} to approve</span>}      {/* patch-supplier-lock */}
             </div>
           )}
         </div>
