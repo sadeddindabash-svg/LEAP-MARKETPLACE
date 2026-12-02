@@ -2573,7 +2573,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "add", label: t.products.addProduct },
     { id: "bulk", label: t.products.bulkUpload },
     { id: "drafts", label: tx(lang, "我的草稿（未发布）", "My Drafts (Not published)") },
-    { id: "export", label: t.products.export },
+    { id: "export", label: selectedIds.size > 0 ? `${t.products.export} (${selectedIds.size})` : t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
     { id: "bulkEdit", label: selectedIds.size > 0 ? `${t.products.bulkPriceUpdate} (${selectedIds.size})` : t.products.bulkPriceUpdate },
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
@@ -2612,6 +2612,8 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
     const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
+    const say4 = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));      // patch-products-select-tabs
+    const pickedList = products.filter((p) => selectedIds.has(p.id));
     const exportButton = (list, label, testId) => (
       <button data-testid={testId} disabled={!ready || list.length === 0 || isExporting} onClick={() => runExport(list)} style={toolbarButtonStyle(!ready || list.length === 0 || isExporting, font)}>
         <Download size={13} /> {isExporting ? (tx(lang, "导出中…", "Exporting…")) : label}
@@ -2625,14 +2627,26 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
             <div style={{ padding: 20 }}>
               <div style={{ ...font, fontSize: 15, fontWeight: 700, color: C.ink }}>{tx(lang, "导出商品（Excel）", "Export products (Excel)")}</div>
               <div style={{ ...font, fontSize: 12.5, color: C.muted, margin: "4px 0 16px" }}>{tx(lang, "包含每个字段：第 1 张表是商品及其首张照片，第 2 张表是适配车型。", "Every field: sheet 1 the products with their first photo, sheet 2 the cars they fit.")}</div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                {/* patch-products-select-tabs: export the products ticked below */}
+                {pickedList.length > 0 ? exportButton(pickedList, say4(`导出所选商品 (${pickedList.length})`, `Export selected (${pickedList.length})`, `Seçilenleri dışa aktar (${pickedList.length})`, `تصدير المحدد (${pickedList.length})`), "products-export-selected")
+                  : <span data-testid="products-export-hint" style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.muted, padding: "0 4px" }}>{say4("在下方勾选要导出的商品", "Tick products below to export them", "Dışa aktarmak için aşağıdan ürün seçin", "حدّد المنتجات أدناه لتصديرها")}</span>}
                 {exportButton(products, tx(lang, tt`导出全部商品 (${products.length})`, tt`Export all products (${products.length})`), "products-export")}
                 {exportButton(lowStockProducts, tx(lang, tt`导出库存预警商品 (${lowStockProducts.length})`, tt`Export low-stock products (${lowStockProducts.length})`), "products-export-low")}
               </div>
               {errorMessage && <div role="alert" style={{ ...font, fontSize: 12, color: C.red, marginTop: 12 }}>{errorMessage}</div>}
             </div>
           </Card>
+          {/* patch-products-select-tabs: the products, with their filters, to tick the ones to export */}
+          {loadState === "ready" && (
+            <div style={{ marginTop: 16 }}>
+              <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={products} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
+                selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL} selectable
+                reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)} />
+            </div>
+          )}
         </div>
+        {editingProduct && <EditProductModal product={editingProduct} onClose={() => setEditingProduct(null)} onSaved={() => { setEditingProduct(null); load(); }} />}
       </div>
     );
   }
@@ -2654,6 +2668,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
           <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
             reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)}
+            selectable={tab === "bulkEdit"}      /* patch-products-select-tabs: cards are ticked only in Bulk edit (and Export) */
             bulkAction={tab === "bulkEdit" ? (
               <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") }}>
                 <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>

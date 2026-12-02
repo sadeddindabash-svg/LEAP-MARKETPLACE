@@ -12,7 +12,7 @@ import { tx, tt, withLangs, localeOf } from "./i18n";
 const TEXT = withLangs({
   en: {
     search: "Search by name or OEM number…", sort: "Sort", status: "Status", stock: "Stock", category: "Category", part: "Part", car: "Car brand", price: "Price ¥",
-    min: "min", max: "max", all: "All", clear: "Clear filters",
+    min: "min", max: "max", all: "All", clear: "Clear filters", clearPicked: "Clear",      // patch-products-select-tabs
     statuses: { all: "All", active: "Live", translating: "In review", rejected: "Rejected", inactive: "Hidden" },
     stocks: { all: "All", in: "In stock", low: "Low", out: "Out" },
     sorts: { newest: "Newest first", oldest: "Oldest first", name: "Name", priceUp: "Price: low to high", priceDown: "Price: high to low", stockUp: "Stock: low to high" },
@@ -21,7 +21,7 @@ const TEXT = withLangs({
   },
   zh: {
     search: "按名称或 OEM 编号搜索…", sort: "排序", status: "状态", stock: "库存", category: "类别", part: "配件", car: "车型品牌", price: "价格 ¥",
-    min: "最低", max: "最高", all: "全部", clear: "清除筛选",
+    min: "最低", max: "最高", all: "全部", clear: "清除筛选", clearPicked: "清除",
     statuses: { all: "全部", active: "上架中", translating: "审核中", rejected: "已拒绝", inactive: "已下架" },
     stocks: { all: "全部", in: "有货", low: "偏低", out: "缺货" },
     sorts: { newest: "最新优先", oldest: "最早优先", name: "名称", priceUp: "价格：从低到高", priceDown: "价格：从高到低", stockUp: "库存：从少到多" },
@@ -86,7 +86,7 @@ function Pick({ label, value, onChange, options, font, allText }) {
   );
 }
 
-export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null }) {      // patch-bulk-edit-in-filters: bulkAction
+export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null, selectable = false }) {      // patch-products-select-tabs: ticking only where it leads to an action (Export, Bulk edit)      // patch-bulk-edit-in-filters: bulkAction
   const L = fixMoneyDeep(TEXT[lang]);      // patch-supplier-currency: the price filter in the supplier's currency
   const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
@@ -186,12 +186,15 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
 
       <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: C.muted }}>
         <span data-testid="products-showing">{L.showing(shown.length, products.length)}</span>
-        {shown.length > 0 && (
+        {selectable && shown.length > 0 && (
           <label style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: C.ink, cursor: "pointer" }}>
             <input type="checkbox" checked={allShownPicked}
               onChange={(e) => setSelectedIds((prev) => { const next = new Set(prev); shown.forEach((p) => (e.target.checked ? next.add(p.id) : next.delete(p.id))); return next; })} />
             {L.selectShown}
           </label>
+        )}
+        {selectable && selectedIds.size > 0 && (
+          <button type="button" data-testid="products-clear-picked" onClick={() => setSelectedIds(new Set())} style={{ ...font, border: `1px solid ${C.lineStrong}`, background: "#fff", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer" }}>{L.clearPicked}</button>
         )}
       </div>
 
@@ -202,21 +205,21 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
         {shown.map((p) => {
           const st = statusOf(p);
           const look = STATUS_LOOK[st] || [C.muted, "#EEF0F3"];
-          const picked = selectedIds.has(p.id);
+          const picked = selectable && selectedIds.has(p.id);
           const fits = fitsSummary(p.fitment);
           const sk = stockOf(p);
           const img = p.images && p.images[0];
           return (
-            <div key={p.id} data-testid="supplier-product-card" style={{ position: "relative", display: "flex", flexDirection: "column", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#C9D6E0", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.navyDeep}`, boxShadow: picked ? `0 0 0 2px ${C.signal}, 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)` : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" }}>      {/* patch-product-cards-navy: the Overview boxes' navy */}
+            <div key={p.id} data-testid="supplier-product-card" onClick={selectable ? () => toggle(p.id) : undefined} style={{ cursor: selectable ? "pointer" : undefined, position: "relative", display: "flex", flexDirection: "column", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#C9D6E0", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.navyDeep}`, boxShadow: picked ? `0 0 0 2px ${C.signal}, 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)` : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" }}>      {/* patch-product-cards-navy: the Overview boxes' navy */}
               <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas, borderRadius: 10, margin: "10px 10px 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {img ? <img src={img.startsWith("http") ? img : `${apiBase}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={28} color={C.muted} />}
                 <span style={{ position: "absolute", insetInlineStart: 10, bottom: 8 }}>{pill(L.statuses[st] || st, look[0], look[1])}</span>
                 {p.oemNumber && <span style={{ ...mono, position: "absolute", insetInlineEnd: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
               </div>
-              <label title={nameOf(p)} style={{ position: "absolute", insetInlineStart: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
+              {selectable && <label title={nameOf(p)} onClick={(e) => e.stopPropagation()} style={{ position: "absolute", insetInlineStart: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>
                 <input type="checkbox" aria-label={nameOf(p)} checked={picked} onChange={() => toggle(p.id)} style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", margin: 0, cursor: "pointer" }} />
                 {picked && <Check size={14} color={C.onSignal} strokeWidth={3} />}
-              </label>
+              </label>}
               <div style={{ ...font, padding: "10px 12px", flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: "#fff", lineHeight: 1.3, overflowWrap: "anywhere" }}>{nameOf(p)}</div>
                 <div style={{ fontSize: 11.5, color: C.onNavyMuted, marginTop: 4, lineHeight: 1.4 }}>{catName(p.category)}{partName(p) ? ` / ${partName(p)}` : ""}</div>
@@ -228,7 +231,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
               <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>
                 <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{SYMBOLS[p.currencyCode] || "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
                 <span>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
-                <button type="button" onClick={() => onEdit(p)} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(p); }} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
               </div>
             </div>
           );
