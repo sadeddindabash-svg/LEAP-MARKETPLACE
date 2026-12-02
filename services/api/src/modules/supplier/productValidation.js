@@ -109,17 +109,27 @@ function validateCompleteFields({ category, part, position, weightKg, lengthCm, 
       if (value <= 0) return { valid: false, error: `${field} must be a positive number` };
     }
   }
-  const photoCount = Array.isArray(images) ? images.length : 0;
-  if (requirements.photos_required && photoCount !== requirements.min_photos) {
-    return { valid: false, error: `Exactly ${requirements.min_photos} product photos are required (got ${photoCount})` };
-  }
-  if (!requirements.photos_required && photoCount > requirements.min_photos) {
-    return { valid: false, error: `At most ${requirements.min_photos} product photos are allowed (got ${photoCount})` };
-  }
+  const photoError = photoCountError(Array.isArray(images) ? images.length : 0, requirements);
+  if (photoError) return { valid: false, error: photoError };
   if (requirements.video_required && !videoUrl) {
     return { valid: false, error: 'A product video is required' };
   }
   return { valid: true };
 }
 
-module.exports = { ALLOWED_POSITIONS, validateFitment, tryMatchCategoryAndPart, tryMatchPosition, tryMatchDimensions, validateCompleteFields };
+// patch-photos-up-to-4: the admin's "photos" setting (product_requirements.min_photos) is the MINIMUM when photos are required; a supplier can
+// add up to MAX_SUPPLIER_PHOTOS (or the admin's number when it is higher). Not required: 0 up to that most.
+const MAX_SUPPLIER_PHOTOS = 4;
+function photoLimits(requirements) {
+  const r = requirements || {};
+  const min = r.photos_required ? Math.max(0, Number(r.min_photos) || 0) : 0;
+  return { min, max: Math.max(MAX_SUPPLIER_PHOTOS, Number(r.min_photos) || 0) };
+}
+function photoCountError(count, requirements) {
+  const { min, max } = photoLimits(requirements);
+  if (count < min) return `At least ${min} product photo${min === 1 ? ' is' : 's are'} required (got ${count})`;
+  if (count > max) return `At most ${max} product photos are allowed (got ${count})`;
+  return null;
+}
+
+module.exports = { ALLOWED_POSITIONS, validateFitment, tryMatchCategoryAndPart, tryMatchPosition, tryMatchDimensions, validateCompleteFields, photoLimits, photoCountError, MAX_SUPPLIER_PHOTOS };

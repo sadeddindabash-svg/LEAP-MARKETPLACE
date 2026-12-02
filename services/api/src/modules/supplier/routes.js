@@ -6,7 +6,7 @@ const { loadProductCars } = require('../orderVehicles/productCars');
 const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
 const { createNotification } = require('../notifications/helpers');
 const { logAdminAction } = require('../audit/helpers');
-const { validateFitment, tryMatchCategoryAndPart, tryMatchPosition, tryMatchDimensions, validateCompleteFields } = require('./productValidation');
+const { validateFitment, tryMatchCategoryAndPart, tryMatchPosition, tryMatchDimensions, validateCompleteFields, photoLimits, photoCountError } = require('./productValidation');      // patch-photos-up-to-4
 const { matchName, loadCatalog, positionFromPartName } = require('./bulkMatch');
 const { withEffectiveShipping, getPartShipping } = require('../shared/partShipping');
 const { getSupplierAnalytics } = require('../supplierAnalytics/queries');
@@ -863,12 +863,8 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
   const { rows: reqRows } = await db.query('SELECT * FROM product_requirements WHERE id = 1');
   const requirements = reqRows[0] || { min_photos: 4, photos_required: true, video_required: true };
   const photoCount = Array.isArray(images) ? images.length : 0;
-  if (requirements.photos_required && photoCount !== requirements.min_photos) {
-    return res.status(400).json({ error: `Exactly ${requirements.min_photos} product photos are required (got ${photoCount}). Upload via POST /uploads/product-image first.` });
-  }
-  if (!requirements.photos_required && photoCount > requirements.min_photos) {
-    return res.status(400).json({ error: `At most ${requirements.min_photos} product photos are allowed (got ${photoCount}).` });
-  }
+  const photoError = photoCountError(photoCount, requirements);      // patch-photos-up-to-4: at least the setting, up to 4
+  if (photoError) return res.status(400).json({ error: `${photoError}. Upload via POST /uploads/product-image first.` });
   if (requirements.video_required && !videoUrl) {
     return res.status(400).json({ error: 'A product video is required. Upload via POST /uploads/product-video first.' });
   }
@@ -1072,8 +1068,8 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       }
       // The row's photos and video (uploaded by the portal first, as for one product): at most the number Settings asks for.
       const images = Array.isArray(item.images) ? item.images.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim()) : [];
-      if (images.length > requirements.min_photos) {
-        results.push({ index: i, success: false, error: `At most ${requirements.min_photos} product photos (got ${images.length})` });
+      if (images.length > photoLimits(requirements).max) {      // patch-photos-up-to-4
+        results.push({ index: i, success: false, error: `At most ${photoLimits(requirements).max} product photos (got ${images.length})` });
         continue;
       }
       const videoUrl = typeof item.videoUrl === 'string' && item.videoUrl.trim() ? item.videoUrl.trim() : null;
@@ -1093,7 +1089,7 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       if (status === 'draft') {
         if (!category) missing.push('category');
         if (!part) missing.push('part');
-        if (requirements.photos_required ? images.length !== requirements.min_photos : false) missing.push('photos');
+        if (images.length < photoLimits(requirements).min) missing.push('photos');      // patch-photos-up-to-4
         if (requirements.video_required && !videoUrl) missing.push('video');
       }
 
@@ -1179,7 +1175,7 @@ router.get('/me/products/drafts', requireAuth, requireRole('supplier'), async (r
       if (!row.category) missing.push('category');
       if (!row.part) missing.push('part');
       // position: not required any more
-      if (requirements.photos_required && Number(row.photo_count) !== requirements.min_photos) missing.push('photos');
+      if (Number(row.photo_count) < photoLimits(requirements).min) missing.push('photos');      // patch-photos-up-to-4
       if (requirements.video_required && !row.video_url) missing.push('video');
       return { ...dto, missing };
     }));

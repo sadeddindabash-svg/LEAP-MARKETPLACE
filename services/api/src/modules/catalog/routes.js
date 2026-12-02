@@ -1661,6 +1661,7 @@ function toProductRequirementsDto(row) {
   return {
     minPhotos: row.min_photos,
     photosRequired: row.photos_required,
+    maxPhotos: Math.max(4, Number(row.min_photos) || 0),      // patch-photos-up-to-4: a supplier can add up to this many
     videoRequired: row.video_required,
     maxVideoDurationSeconds: row.max_video_duration_seconds,
     // the minimum product name length by language (migration 117; all characters count)

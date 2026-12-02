@@ -4163,7 +4163,7 @@ function ProductRequirementsSettings({ onSessionExpired }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
           {reqCard(<ImagePlus size={19} color={C.amberInk} />, "Photos", "What the supplier must upload", [
             ["Photos mandatory", box(photosRequired, setPhotosRequired, "Photos mandatory")],
-            ["Photos required (at least)", <input type="number" min="1" aria-label="Photos required" style={numberInputStyle} value={minPhotos} onChange={(e) => setMinPhotos(e.target.value)} />],
+            ["Photos required (at least · suppliers can add up to 4)"      /* // patch-photos-up-to-4 */, <input type="number" min="1" aria-label="Photos required" style={numberInputStyle} value={minPhotos} onChange={(e) => setMinPhotos(e.target.value)} />],
           ])}
           {reqCard(<Send size={18} color={C.amberInk} />, "Video", "A short video of the real part", [
             ["Video mandatory", box(videoRequired, setVideoRequired, "Video mandatory")],

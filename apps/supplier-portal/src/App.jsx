@@ -1065,6 +1065,16 @@ function xhrUpload(url, field, file, onPct, onXhr) {
   });
 }
 
+// patch-photos-up-to-4: the admin's "photos" setting is the MINIMUM (when required); a supplier can add up to 4 (or the admin's number if higher)
+const photoMin = (r) => (r && r.photosRequired ? Math.max(0, Number(r.minPhotos) || 0) : 0);
+const photoMax = (r) => Math.max(Number(r && r.maxPhotos) || 0, 4, Number(r && r.minPhotos) || 0);
+function photoRuleText(lang, r) {
+  const min = photoMin(r); const max = photoMax(r);
+  if (lang === "tr") return min ? `${min} zorunlu, en fazla ${max}` : `isteğe bağlı, en fazla ${max}`;
+  if (lang === "ar") return min ? `${min} مطلوبة، حتى ${max}` : `اختيارية، حتى ${max}`;
+  return tx(lang, min ? `至少 ${min} 张，最多 ${max} 张` : `选填，最多 ${max} 张`, min ? `${min} required, up to ${max}` : `optional, up to ${max}`);
+}
+
 function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = false }) {
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
@@ -1190,7 +1200,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
     setPUps((list) => { const u = list.find((y) => y.id === id); if (u) URL.revokeObjectURL(u.preview); return list.filter((y) => y.id !== id); });
   };
   const handlePhotoSelect = (e) => {
-    const room = Math.max(0, requirements.minPhotos - photos.length - pUps.length);
+    const room = Math.max(0, photoMax(requirements) - photos.length - pUps.length);
     const files = Array.from(e.target.files || []).slice(0, room);
     e.target.value = ""; // allow re-selecting the same file later
     setError(null);
@@ -1257,7 +1267,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
     if (!selectedGenerationId) missing.push(tx(lang, "品牌、车型和年份", "brand, model and year"));
     else if (!selectedYear) missing.push(tx(lang, "年份", "year"));
     if (versionChoice.mode === "some" && versionChoice.ids.length === 0) missing.push(tx(lang, "至少一个车型版本（或选择全部版本）", "at least one version (or choose All versions)"));
-    if (requirements.photosRequired && photos.length !== requirements.minPhotos) missing.push(tx(lang, tt`${requirements.minPhotos} 张照片`, tt`exactly ${requirements.minPhotos} photos`));
+    if (photos.length < photoMin(requirements)) missing.push(say4(`至少 ${photoMin(requirements)} 张照片`, `at least ${photoMin(requirements)} photos`, `en az ${photoMin(requirements)} fotoğraf`, `${photoMin(requirements)} صور على الأقل`));
     if (requirements.videoRequired && !video) missing.push(tx(lang, "商品视频", "product video"));
     if (stock === "" || stockBad) missing.push(say4("库存数量（1 到 100）", "stock quantity (1 to 100)", "stok miktarı (1–100)", "كمية المخزون (1 إلى 100)"));      // patch-stock-video-progress
     if (photoBusy) { setSaveSuccess(false); setError(say4("请等待照片上传完成。", "Wait for the photos to finish uploading.", "Fotoğrafların yüklenmesinin bitmesini bekleyin.", "انتظر حتى ينتهي رفع الصور.")); return; }      // patch-photo-progress-pie
@@ -1399,7 +1409,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={cascadeLabel(tt`${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}，最短边 800 像素`, tt`${requirements.minPhotos}${trText(lang, requirements.photosRequired ? ", required" : ", optional")}, min 800px`)} />
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={`${photoRuleText(lang, requirements)}${say4("，最短边 800 像素", ", min 800px", ", en az 800 px", "، 800 بكسل على الأقل")}`} />
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {/* patch-photo-progress-pie: the photos uploaded, then the ones uploading (a pie with its % inside), then the empty places */}
               {photos.map((p) => (
@@ -1429,20 +1439,33 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                   </div>
                 );
               })}
-              {Array.from({ length: Math.max(0, requirements.minPhotos - photos.length - pUps.length) }, (_, i) => i).map((i) => (
-                <label key={i} style={{
-                  width: 72, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
-                  flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted,
+              {Array.from({ length: Math.max(0, photoMax(requirements) - photos.length - pUps.length) }, (_, i) => i).map((i) => {
+                const needed = photos.length + pUps.length + i < photoMin(requirements);      // patch-photos-up-to-4: required places are red, the others optional
+                return (
+                <label key={i} data-testid={needed ? "photo-slot-required" : "photo-slot-optional"} style={{
+                  width: 72, height: 72, borderRadius: 8, border: `1.5px dashed ${needed ? "#E8A9A2" : C.line}`, background: needed ? "#FFF8F7" : "transparent", display: "flex",
+                  flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, cursor: "pointer", color: C.muted,
                 }}>
-                  <ImagePlus size={20} />
+                  <ImagePlus size={18} />
                   <span style={{ fontSize: 10 }}>{cascadeLabel("添加", "Add")}</span>
+                  <span style={{ fontSize: 9, fontWeight: 800, color: needed ? C.red : C.muted }}>{needed ? say4("必填", "Required", "Zorunlu", "مطلوبة") : say4("选填", "Optional", "İsteğe bağlı", "اختيارية")}</span>
                   <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={handlePhotoSelect} multiple />
                 </label>
-              ))}
+                );
+              })}
             </div>
-            {pUps.length > 0 && (
+            {(pUps.length > 0 || photos.length > 0 || photoMin(requirements) > 0) && (
               <div data-testid="photo-count" style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginTop: 8 }}>
-                {say4(`已上传 ${photos.length} / ${requirements.minPhotos}`, `${photos.length} of ${requirements.minPhotos} uploaded`, `${photos.length} / ${requirements.minPhotos} yüklendi`, `تم رفع ${photos.length} من ${requirements.minPhotos}`)}
+                {(() => {      // patch-photos-up-to-4: "2 of 4 · ✓ required photos added · you can add 2 more"
+                  const n = photos.length; const min = photoMin(requirements); const max = photoMax(requirements); const need = Math.max(0, min - n);
+                  return <>
+                    {say4(`${n} / ${max} 张`, `${n} of ${max}`, `${n} / ${max}`, `${n} من ${max}`)}
+                    {min > 0 && (need > 0
+                      ? <span style={{ color: C.red }}> · {say4(`还需 ${need} 张`, `${need} more required`, `${need} tane daha gerekli`, `مطلوب ${need} أخرى`)}</span>
+                      : <span style={{ color: C.gaugeInk || C.gauge }}> · ✓ {say4("必填照片已添加", "required photos added", "zorunlu fotoğraflar eklendi", "تمت إضافة الصور المطلوبة")}</span>)}
+                    {n < max ? ` · ${say4(`还可添加 ${max - n} 张`, `you can add ${max - n} more`, `${max - n} tane daha ekleyebilirsiniz`, `يمكنك إضافة ${max - n} أخرى`)}` : ` · ${say4("已达上限", "maximum reached", "en fazla sayıya ulaşıldı", "تم بلوغ الحد الأقصى")}`}
+                  </>;
+                })()}
                 {photoBusy ? ` · ${say4("上传中…", "uploading…", "yükleniyor…", "جارٍ الرفع…")}` : ""}
                 {pUps.some((u) => u.stage === "err") && <span style={{ display: "block", color: C.redInk, marginTop: 2 }}>{pUps.find((u) => u.stage === "err").error}</span>}
               </div>
@@ -1772,7 +1795,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn);
   const partsOf = (categoryId) => (catalog.find((c) => c.id === categoryId) || { parts: [] }).parts;
   const partInfo = (r) => partsOf(r.category).find((p) => p.nameEn === r.part) || null;
-  const photosOk = (r) => (requirements.photosRequired ? r.images.length === requirements.minPhotos : true);
+  const photosOk = (r) => r.images.length >= photoMin(requirements) && r.images.length <= photoMax(requirements);      // patch-photos-up-to-4
   const videoOk = (r) => !requirements.videoRequired || Boolean(r.video);
   // What the row will become: the server decides in the end (weight and size are set by Leap, never asked of the supplier).
   const rowState = (r) => {
@@ -1831,7 +1854,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
         updateRow(i, { video: result });
       } else {
         const result = await uploadProductImage(getStoredToken(), file);
-        updateRow(i, (r) => ({ images: r.images.length < requirements.minPhotos ? [...r.images, result.url] : r.images }));
+        updateRow(i, (r) => ({ images: r.images.length < photoMax(requirements) ? [...r.images, result.url] : r.images }));
       }
     } catch (err) {
       updateRow(i, { rowError: `${file.name}: ${err.message}` });
@@ -2029,7 +2052,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 <thead><tr>
                   <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th>
                   <Th>{L('分类', 'Category')}</Th><Th>{L('部件类型', 'Part class')}</Th>
-                  <Th>{L(tt`照片（${requirements.minPhotos}${requirements.photosRequired ? '，必填' : '，选填'}）`, tt`Photos (${requirements.minPhotos}, ${requirements.photosRequired ? 'required' : 'optional'})`)}</Th>
+                  <Th>{L('照片', 'Photos')} ({photoRuleText(lang, requirements)})</Th>
                   <Th>{L(tt`视频（${requirements.videoRequired ? '必填' : '选填'}）`, tt`Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
                   <Th></Th>
                 </tr></thead>
@@ -2057,7 +2080,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         </Td>
                         <Td>
                           <div style={{ display: 'flex', gap: 5 }}>
-                            {Array.from({ length: requirements.minPhotos }, (_, k) => k).map((k) => (r.images[k] ? (
+                            {Array.from({ length: photoMax(requirements) }, (_, k) => k).map((k) => (r.images[k] ? (
                               <div key={k} style={{ position: 'relative', width: 38, height: 38, flex: 'none' }}>
                                 <img src={`${API_BASE_URL}${r.images[k]}`} alt="" style={{ width: 38, height: 38, objectFit: 'cover', borderRadius: 6, border: `1px solid ${C.line}` }} />
                                 <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
@@ -2301,12 +2324,12 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
         <div>
           <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink, marginBottom: 8 }}>
             {cascadeLabel(
-              tt`商品照片（${requirements.minPhotos} 张${requirements.photosRequired ? "，必填" : "，选填"}）`,
-              tt`Product photos (${requirements.minPhotos}${requirements.photosRequired ? ", required" : ", optional"})`
-            )}
+              "商品照片",
+              "Product photos"
+            )} ({photoRuleText(lang, requirements)})
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {Array.from({ length: requirements.minPhotos }, (_, i) => i).map((i) => {
+            {Array.from({ length: photoMax(requirements) }, (_, i) => i).map((i) => {
               const p = photos[i];
               if (p) {
                 return (
