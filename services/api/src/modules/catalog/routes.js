@@ -814,6 +814,15 @@ router.get('/products/:id/reviews', async (req, res, next) => {
 // Kept in this file rather than a separate module since it operates
 // entirely on the products table this module already owns.
 
+// patch-moderation-text-sync: the product's English and Arabic names and descriptions are ONE copy, shared by Moderation and the admin product page.
+// textVersion = a fingerprint of the four: a save from Moderation made over an older copy is refused (409) instead of overwriting it.
+const textVersionOf = (r) => require('crypto').createHash('sha1').update(JSON.stringify([r.name || '', r.name_ar || '', r.description || '', r.description_ar || ''])).digest('hex').slice(0, 16);
+async function textChanged(client, id, textVersion) {
+  if (!textVersion) return false;
+  const { rows } = await client.query('SELECT name, name_ar, description, description_ar FROM products WHERE id = $1', [id]);
+  return rows.length > 0 && textVersionOf(rows[0]) !== String(textVersion);
+}
+
 // GET /catalog/moderation-queue — products with status='translating',
 // i.e. awaiting review before going live to buyers. Flags are computed
 // live from real data rather than stored/fabricated:
@@ -830,6 +839,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
     const { rows } = await db.query(`
       SELECT
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
+        p.name_ar, p.description, p.description_ar,      -- patch-moderation-text-sync: what is saved now
         s.name AS supplier_name,
         s.created_at AS supplier_created_at,
         (SELECT COUNT(*) FROM product_fitment_entries pfe WHERE pfe.product_id = p.id) AS fitment_count
@@ -849,6 +859,8 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         name: r.name,
         nameZh: r.name_zh,
         descriptionZh: r.description_zh,
+        nameEn: r.name || null, nameAr: r.name_ar || null, descriptionEn: r.description || null, descriptionAr: r.description_ar || null,      // patch-moderation-text-sync
+        textVersion: textVersionOf(r),
         category: r.category,
         part: r.part,
         position: r.position,
@@ -867,6 +879,32 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
   }
 });
 
+// patch-moderation-text-sync: PATCH /catalog/products/:id/moderation-text { nameEn?, nameAr?, descriptionEn?, descriptionAr?, textVersion }
+// Moderation's "Save, approve later": keeps the translation done so far (the product page shows it at once); the product stays waiting for review.
+router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
+  try {
+    const { nameEn, nameAr, descriptionEn, descriptionAr, textVersion } = req.body || {};
+    const val = (v, max) => { if (v === undefined) return undefined; if (v !== null && typeof v !== 'string') return false; const t = String(v || '').trim(); return t.length > max ? false : t; };
+    const f = { name: val(nameEn, 200), name_ar: val(nameAr, 200), description: val(descriptionEn, 2000), description_ar: val(descriptionAr, 2000) };
+    if (Object.values(f).some((v) => v === false)) return res.status(400).json({ error: 'A name or description is too long or not text' });
+    if (await textChanged(db, req.params.id, textVersion)) return res.status(409).json({ error: 'These names or descriptions were changed on the product page a moment ago: reload them first.', code: 'text_changed' });
+    const sets = []; const params = [];
+    for (const [col, v] of Object.entries(f)) {
+      if (v === undefined) continue;
+      if (col === 'name' && v === '') continue;      // the product always keeps a name
+      params.push(v === '' ? null : v); sets.push(`${col} = $${params.length}`);
+    }
+    if (!sets.length) return res.status(400).json({ error: 'Nothing to save' });
+    params.push(req.params.id);
+    const { rows } = await db.query(`UPDATE products SET ${sets.join(', ')} WHERE id = $${params.length} AND deleted_at IS NULL RETURNING name, name_ar, description, description_ar`, params);
+    if (!rows.length) return res.status(404).json({ error: 'Product not found' });
+    await logAdminAction(req, 'product_text_saved', 'product', req.params.id, { from: 'moderation' });
+    res.json({ nameEn: rows[0].name, nameAr: rows[0].name_ar, descriptionEn: rows[0].description, descriptionAr: rows[0].description_ar, textVersion: textVersionOf(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // PATCH /catalog/products/:id/moderate  { action: 'approve' | 'reject', nameEn?, descriptionEn?, nameAr?, descriptionAr? }
 // Approving REQUIRES BOTH nameEn and nameAr — the whole point of this
 // queue is that a supplier's Chinese submission needs real
@@ -877,7 +915,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
 router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
-    const { action, nameEn, descriptionEn, nameAr, descriptionAr, rejectionReasons, rejectionNote, videoMuted } = req.body || {};      // patch-buyer-video-muted: + videoMuted      // attributes: no longer used
+    const { action, nameEn, descriptionEn, nameAr, descriptionAr, rejectionReasons, rejectionNote, videoMuted, textVersion } = req.body || {};      // patch-buyer-video-muted: + videoMuted      // attributes: no longer used
     if (!['approve', 'reject'].includes(action)) {
       return res.status(400).json({ error: "action must be 'approve' or 'reject'" });
     }
@@ -931,6 +969,9 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     }
     const newStatus = action === 'approve' ? 'active' : 'inactive';
     const derivedPosition = undefined;      // moderation keeps the product's position (attributes are no longer used)
+    if (action === 'approve' && await textChanged(db, req.params.id, textVersion)) {      // patch-moderation-text-sync
+      return res.status(409).json({ error: 'These names or descriptions were changed on the product page a moment ago: reload them first.', code: 'text_changed' });
+    }
 
     await client.query('BEGIN');
     const { rows } = await client.query(

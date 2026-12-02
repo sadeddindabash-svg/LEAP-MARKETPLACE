@@ -3052,6 +3052,8 @@ function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoReq
 
 function ModerationPage({ onSessionExpired }) {
   const [mediaReq, setMediaReq] = useState({ minPhotos: 4, videoRequired: true, max: 8 });      // patch-moderation-media-zoom
+  const [textVersion, setTextVersion] = useState(null);      // patch-moderation-text-sync: the copy of the names and descriptions being reviewed
+  const [textNote, setTextNote] = useState(null);      // { conflict, text }
   const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -3098,10 +3100,44 @@ function ModerationPage({ onSessionExpired }) {
 
   const openReview = (m) => {
     setReviewingId(m.id);
-    setNameEn(m.nameZh || "");
-    setDescriptionEn(m.descriptionZh || "");
-    setNameAr("");
-    setDescriptionAr("");
+    // patch-moderation-text-sync: what is saved now (also on the product page); only an empty one starts from the supplier's original
+    setNameEn(m.nameEn && m.nameEn !== m.nameZh ? m.nameEn : (m.nameZh || ""));
+    setDescriptionEn(m.descriptionEn || m.descriptionZh || "");
+    setNameAr(m.nameAr || "");
+    setDescriptionAr(m.descriptionAr || "");
+    setTextVersion(m.textVersion || null); setTextNote(null);
+  };
+  // patch-moderation-text-sync: "Save, approve later"
+  const saveTextOnly = async (productId) => {
+    setActioningId(productId); setErrorMessage(null); setTextNote(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/catalog/products/${productId}/moderation-text`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` },
+        body: JSON.stringify({ nameEn, nameAr, descriptionEn, descriptionAr, textVersion }) });
+      if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      const d = await res.json().catch(() => ({}));
+      if (res.status === 409) { setTextNote({ conflict: true, text: d.error }); return; }
+      if (!res.ok) throw new Error(d.error || `Request failed (${res.status})`);
+      setTextVersion(d.textVersion || null);
+      setQueue((q) => q.map((x) => (x.id === productId ? { ...x, nameEn: d.nameEn, nameAr: d.nameAr, descriptionEn: d.descriptionEn, descriptionAr: d.descriptionAr, textVersion: d.textVersion } : x)));
+      setTextNote({ conflict: false, text: "✓ Saved: the product page shows it too. It still waits for approval." });
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+      setErrorMessage(err.message);
+    } finally {
+      setActioningId(null);
+    }
+  };
+  // the copy changed elsewhere: load the saved one again (what was typed here is dropped)
+  const reloadText = async (productId) => {
+    try {
+      const list = await fetchModerationQueue(getStoredToken());
+      setQueue(list);
+      const m = list.find((x) => x.id === productId);
+      if (m) openReview(m);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+      setErrorMessage(err.message);
+    }
   };
   const cancelReview = () => {
     setReviewingId(null); setNameEn(""); setDescriptionEn(""); setNameAr(""); setDescriptionAr("");
@@ -3124,8 +3160,9 @@ function ModerationPage({ onSessionExpired }) {
       const item = queue.find((q) => q.id === productId);
       const videoMuted = mutedFor[productId] ?? (item ? item.videoMuted !== false : true);
       const res = await fetch(`${API_BASE_URL}/catalog/products/${productId}/moderate`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` },
-        body: JSON.stringify({ action: "approve", nameEn: nameEn.trim(), descriptionEn: descriptionEn.trim() || undefined, nameAr: nameAr.trim(), descriptionAr: descriptionAr.trim() || undefined, videoMuted }) });
+        body: JSON.stringify({ action: "approve", nameEn: nameEn.trim(), descriptionEn: descriptionEn.trim() || undefined, nameAr: nameAr.trim(), descriptionAr: descriptionAr.trim() || undefined, videoMuted, textVersion }) });      // patch-moderation-text-sync: + textVersion
       if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      if (res.status === 409) { const d = await res.json().catch(() => ({})); setTextNote({ conflict: true, text: d.error }); return; }      // patch-moderation-text-sync
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || `Request failed (${res.status})`); }
       cancelReview();
       load();
@@ -3399,8 +3436,16 @@ function ModerationPage({ onSessionExpired }) {
                         <span style={{ ...body, fontSize: 10.5, color: descriptionAr.length > 0 && (descriptionAr.length < 100 || descriptionAr.length > 150) ? C.red : C.muted }}>{descriptionAr.length}/150 (min 100)</span>
                       </div>
                     </div>
+                    {textNote && (      /* patch-moderation-text-sync */
+                      <div role={textNote.conflict ? "alert" : "status"} data-testid="moderation-text-note" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: textNote.conflict ? "#FBF0DC" : "#E3F4EC", color: textNote.conflict ? "#8A5A12" : "#13714B" }}>
+                        <span>{textNote.text}</span>
+                        {textNote.conflict && <button type="button" onClick={() => reloadText(m.id)} style={{ ...body, marginLeft: "auto", padding: "5px 12px", borderRadius: 7, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Reload them</button>}
+                      </div>
+                    )}
                     <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
                       <button onClick={cancelReview} style={{ ...body, padding: "9px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
+                      <button type="button" data-testid="moderation-save-text" disabled={actioningId === m.id} onClick={() => saveTextOnly(m.id)}      /* patch-moderation-text-sync */
+                        style={{ ...body, padding: "9px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id ? "default" : "pointer" }}>Save, approve later</button>
                       <button
                         disabled={actioningId === m.id}
                         onClick={() => confirmApproval(m.id)}
