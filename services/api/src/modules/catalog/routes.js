@@ -575,6 +575,7 @@ router.get('/products/:id', async (req, res, next) => {
     res.json({
       ...dto,
       fitsVehicleIds: fitmentResult.rows.map((r) => r.vehicle_id),
+      videoMuted: rows[0].video_muted !== false,      // patch-buyer-video-muted: the storefront plays the video with no sound
       partPhotoUrl: await loadPartPhoto(rows[0]),      // the part class's photo (shown beside the part chip)
       ...(await loadBuyerFit(db, req.params.id)),      // the cars it fits (names, how many, and a key of each) for the "fits your car?" message
     });
@@ -828,7 +829,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
   try {
     const { rows } = await db.query(`
       SELECT
-        p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url,
+        p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
         s.name AS supplier_name,
         s.created_at AS supplier_created_at,
         (SELECT COUNT(*) FROM product_fitment_entries pfe WHERE pfe.product_id = p.id) AS fitment_count
@@ -854,6 +855,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         oemNumber: r.oem_number,
         images: images.map((i) => i.url),
         videoUrl: r.video_url,
+        videoMuted: r.video_muted !== false,      // patch-buyer-video-muted
         supplierName: r.supplier_name,
         submittedAt: r.created_at,
         flags,
@@ -875,7 +877,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
 router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
-    const { action, nameEn, descriptionEn, nameAr, descriptionAr, rejectionReasons, rejectionNote } = req.body || {};      // attributes: no longer used
+    const { action, nameEn, descriptionEn, nameAr, descriptionAr, rejectionReasons, rejectionNote, videoMuted } = req.body || {};      // patch-buyer-video-muted: + videoMuted      // attributes: no longer used
     if (!['approve', 'reject'].includes(action)) {
       return res.status(400).json({ error: "action must be 'approve' or 'reject'" });
     }
@@ -952,6 +954,7 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     }
     if (action === 'reject') await saveRejection(client, req.params.id, rejection.reasons, rejection.note);
     else await clearRejection(client, req.params.id);
+    if (typeof videoMuted === 'boolean') await client.query('UPDATE products SET video_muted = $1 WHERE id = $2', [videoMuted, req.params.id]);      // patch-buyer-video-muted
     await client.query('COMMIT');
     await logAdminAction(req, action === 'approve' ? 'product_approved' : 'product_rejected', 'product', req.params.id, { name: rows[0].name, ...(rejection ? { reasons: rejection.reasons } : {}) });
     if (action === 'reject') await notifySupplierOfRejection(req.params.id, rejection.reasons, rejection.note);
@@ -1292,6 +1295,7 @@ router.get('/admin/products/:id', requireAuth, requireRole('admin'), requirePage
       },
       images: images.map((i) => i.url),
       videoUrl: row.video_url,
+      videoMuted: row.video_muted !== false,      // patch-buyer-video-muted
       volumetricDivisor: await getDivisorSettings().then((s) => Number(s.volumetricDivisor) || 5000).catch(() => 5000),      // patch-admin-product-weight: L x W x H / this = the size weight
       status: row.status,                                                    // patch-admin-product-redesign: Live / Hidden / Waiting badge
       supplierName: supplierName,
@@ -1320,7 +1324,7 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
     const {
       nameEn, nameAr, descriptionEn, descriptionAr, category, part, position, oemNumber,
       stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm,
-      images, videoUrl, fitment, attributes,
+      images, videoUrl, fitment, attributes, videoMuted,
     } = req.body || {};
     // patch-admin-product-video: videoUrl "" or null = remove the video; otherwise one uploaded here
     if (videoUrl !== undefined && videoUrl !== null && videoUrl !== '' && (typeof videoUrl !== 'string' || videoUrl.length > 500 || !(/^\/uploads\/[A-Za-z0-9._-]+$/.test(videoUrl) || /^https:\/\/\S+$/.test(videoUrl)))) {
@@ -1463,7 +1467,8 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
         req.params.id,
       ]
     );
-    if (rows.length > 0 && (videoUrl === '' || videoUrl === null)) await client.query('UPDATE products SET video_url = NULL WHERE id = $1', [req.params.id]);      // patch-admin-product-video
+    if (rows.length > 0 && (videoUrl === '' || videoUrl === null)) await client.query('UPDATE products SET video_url = NULL WHERE id = $1', [req.params.id]);
+    if (rows.length > 0 && typeof videoMuted === 'boolean') await client.query('UPDATE products SET video_muted = $1 WHERE id = $2', [videoMuted, req.params.id]);      // patch-buyer-video-muted      // patch-admin-product-video
     if (rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Product not found' });

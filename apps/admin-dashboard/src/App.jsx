@@ -3052,6 +3052,7 @@ function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoReq
 
 function ModerationPage({ onSessionExpired }) {
   const [mediaReq, setMediaReq] = useState({ minPhotos: 4, videoRequired: true, max: 8 });      // patch-moderation-media-zoom
+  const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -3119,10 +3120,13 @@ function ModerationPage({ onSessionExpired }) {
     }
     setActioningId(productId);
     try {
-      await moderateProduct(getStoredToken(), productId, "approve", {
-        nameEn: nameEn.trim(), descriptionEn: descriptionEn.trim() || undefined,
-        nameAr: nameAr.trim(), descriptionAr: descriptionAr.trim() || undefined,
-      });
+      // patch-buyer-video-muted: the approval also saves the "Buyers see it muted" tick
+      const item = queue.find((q) => q.id === productId);
+      const videoMuted = mutedFor[productId] ?? (item ? item.videoMuted !== false : true);
+      const res = await fetch(`${API_BASE_URL}/catalog/products/${productId}/moderate`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` },
+        body: JSON.stringify({ action: "approve", nameEn: nameEn.trim(), descriptionEn: descriptionEn.trim() || undefined, nameAr: nameAr.trim(), descriptionAr: descriptionAr.trim() || undefined, videoMuted }) });
+      if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || `Request failed (${res.status})`); }
       cancelReview();
       load();
     } catch (err) {
@@ -3345,6 +3349,7 @@ function ModerationPage({ onSessionExpired }) {
                 <div style={{ padding: "0 16px 16px" }}>
                   <div style={{ background: C.canvas, borderRadius: 10, padding: 16 }}>
                     <ModerationMedia images={m.images || []} videoUrl={m.videoUrl || null} minPhotos={mediaReq.minPhotos} videoRequired={mediaReq.videoRequired} maxSeconds={mediaReq.max} />      {/* patch-moderation-media-zoom */}
+                    {m.videoUrl && <div style={{ maxWidth: 460, marginBottom: 12, marginTop: -8 }}><VideoMutedTick on={mutedFor[m.id] ?? (m.videoMuted !== false)} onChange={(v) => setMutedFor((x) => ({ ...x, [m.id]: v }))} note="On by default. Saved with Approve. Untick only if the sound helps the buyer." /></div>}      {/* patch-buyer-video-muted */}
                     {m.descriptionZh && (
                       <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 12 }}>
                         <strong>Original (supplier's language):</strong> {m.descriptionZh}
@@ -4308,7 +4313,15 @@ function ProductListPage({ onSelect, onSessionExpired, view = "live" }) {      /
 
 // patch-admin-product-video: the supplier's video on the admin product page. Play it (slowly, in a loop, at 4 moments); its length against the
 // maximum, its picture size and file size; Download, Replace (then Save), Remove; four ticks to remind whoever checks it (not saved).
-function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, sectionTitle, onSessionExpired }) {
+// patch-buyer-video-muted: the tick that decides whether buyers see the video muted (on by default)
+const VideoMutedTick = ({ on, onChange, note }) => (
+  <label data-testid="video-muted-tick" style={{ ...body, display: "flex", alignItems: "flex-start", gap: 10, border: `1px solid ${on ? "#9BD8BE" : C.line}`, borderRadius: 12, padding: "9px 12px", background: on ? "#E3F4EC" : "#fff", cursor: "pointer", marginTop: 12 }}>
+    <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1, accentColor: "#1E9D6B", flex: "none" }} />
+    <span><b style={{ display: "block", fontSize: 13.5, color: C.ink }}>🔇 Buyers see it muted</b><span style={{ fontSize: 12, color: C.muted }}>{note}</span></span>
+  </label>
+);
+
+function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, sectionTitle, onSessionExpired, buyersMuted = true, onBuyersMuted = null }) {
   const ref = useRef(null);
   const [meta, setMeta] = useState(null);      // { duration, w, h }
   const [bytes, setBytes] = useState(null);
@@ -4409,6 +4422,7 @@ function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, secti
             {CHECKS.map((c) => <button key={c} type="button" onClick={() => setTicks((t) => ({ ...t, [c]: !t[c] }))} style={{ ...body, fontSize: 11.5, fontWeight: 700, borderRadius: 999, padding: "3px 10px", cursor: "pointer", border: `1px solid ${ticks[c] ? "#9BD8BE" : C.line}`, background: ticks[c] ? (C.gaugeBg || "#E3F4EC") : "#fff", color: ticks[c] ? (C.gaugeInk || C.gauge) : C.ink }}>{ticks[c] ? "✓ " : ""}{c}</button>)}
           </div>
           <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 8 }}>The ticks are a reminder for the person checking; they are not saved. After Replace or Remove, press Save.</div>
+          {onBuyersMuted && <VideoMutedTick on={buyersMuted} onChange={onBuyersMuted} note="On: the buyer's video has no sound. Untick only if the sound helps the buyer. Then press Save." />}      {/* patch-buyer-video-muted */}
         </>
       )}
       {err && <div role="alert" style={{ ...body, fontSize: 12, fontWeight: 700, color: C.red, marginTop: 8 }}>{err}</div>}
@@ -4444,6 +4458,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const [heightCm, setHeightCm] = useState("");
   const [images, setImages] = useState([]);
   const [videoUrl, setVideoUrl] = useState(null);      // patch-admin-product-video
+  const [videoMuted, setVideoMuted] = useState(true);      // patch-buyer-video-muted
   const [videoReq, setVideoReq] = useState({ required: true, max: 8 });
   const [fitment, setFitment] = useState([]);
 
@@ -4488,6 +4503,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
         setHeightCm(detail.heightCm != null ? String(detail.heightCm) : "");
         setImages(detail.images || []);
         setVideoUrl(detail.videoUrl || null);      // patch-admin-product-video
+        setVideoMuted(detail.videoMuted !== false);      // patch-buyer-video-muted
         setFitment(detail.fitment || []);
         setCategories(cats);
         setBrands(brandList);
@@ -4668,6 +4684,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
         heightCm: heightCm === "" ? null : Number(heightCm),
         images,
         videoUrl: videoUrl || "",      // patch-admin-product-video: "" = no video
+        videoMuted,      // patch-buyer-video-muted
         fitment: fitment.map((f) => ({ generationId: f.generationId, year: f.year, engineId: f.engineId, transmissionId: f.transmissionId, versionIds: f.versionIds || [] })),      // [] = every version
       };
       if (nameEn !== (product.name || "")) payload.nameEn = nameEn;
@@ -4689,7 +4706,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
 
   // patch-admin-product-redesign: the save bar appears only when something changed since the product was loaded (or last saved);
   // the gallery shows one big photo and the others as thumbnails.
-  const editSnapshot = JSON.stringify({ nameEn, nameAr, descriptionEn, descriptionAr, category, part, oemNumber, stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm, images, videoUrl, fitment });
+  const editSnapshot = JSON.stringify({ nameEn, nameAr, descriptionEn, descriptionAr, category, part, oemNumber, stockQuantity, lowStockThreshold, weightKg, lengthCm, widthCm, heightCm, images, videoUrl, videoMuted, fitment });
   const [savedSnapshot, setSavedSnapshot] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   // patch-admin-photo-menu: the "..." menu of one photo (its index), or null
@@ -4874,7 +4891,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
             )}
           </div>
 
-          <AdminVideoBox url={videoUrl} onChange={setVideoUrl} required={videoReq.required} maxSeconds={videoReq.max} name={nameEn} panel={panel} sectionTitle={sectionTitle} onSessionExpired={onSessionExpired} />      {/* patch-admin-product-video */}
+          <AdminVideoBox url={videoUrl} onChange={setVideoUrl} required={videoReq.required} maxSeconds={videoReq.max} name={nameEn} panel={panel} sectionTitle={sectionTitle} onSessionExpired={onSessionExpired} buyersMuted={videoMuted} onBuyersMuted={setVideoMuted} />      {/* patch-admin-product-video; patch-buyer-video-muted */}
 
           <div style={panel} data-testid="names-card">
             {/* patch-admin-product-names: one card per language (English, Arabic) with its own status, a length bar for the name (the minimum marked),
