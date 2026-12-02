@@ -2567,14 +2567,16 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const visibleProducts = stockFilter === "lowStock" ? lowStockProducts : products;
   const ready = loadState === "ready";
   // the tabs, left to right
+  const sayTab = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));      // patch-tab-names-brand-logos
   const productTabs = [
     { id: "all", label: ready ? `${t.products.filterAll} (${products.length})` : t.products.filterAll },
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },
-    { id: "add", label: t.products.addProduct },
-    { id: "bulk", label: t.products.bulkUpload },
-    { id: "drafts", label: tx(lang, "我的草稿（未发布）", "My Drafts (Not published)") },
-    { id: "export", label: selectedIds.size > 0 ? `${t.products.export} (${selectedIds.size})` : t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
-    { id: "bulkEdit", label: selectedIds.size > 0 ? `${t.products.bulkPriceUpdate} (${selectedIds.size})` : t.products.bulkPriceUpdate },
+    // patch-tab-names-brand-logos: clearer tab names, in every language
+    { id: "add", label: sayTab("添加单个商品", "Add single product", "Tek ürün ekle", "إضافة منتج واحد") },
+    { id: "bulk", label: sayTab("批量添加商品", "Add bulk products", "Toplu ürün ekle", "إضافة منتجات بالجملة") },
+    { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
+    { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
+    { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
     tabsAside={(tab === "all" || tab === "lowStock") ? (

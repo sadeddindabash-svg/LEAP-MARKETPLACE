@@ -211,6 +211,21 @@ function KindPill({ lang, m, small = false }) {
   return <span style={{ display: "inline-flex", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: pad, background: bg, color: fg, whiteSpace: "nowrap" }}>{text}</span>;
 }
 
+// patch-tab-names-brand-logos: the Main brands as logo squares, the same as in the Overview box
+function MainBrandLogos({ data }) {
+  return (
+    <>
+      {data.mainBrands.map((name) => {
+        const br = data.brands.find((x) => String(x.name).trim().toLowerCase() === String(name).trim().toLowerCase());
+        return br && br.photoUrl
+          // patch-brand-logo-square: a 44 x 44 white square with the logo at 90%; no logo = the first two letters in a see-through square
+          ? <span key={name} title={name} data-testid="main-brand-logo" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(br.photoUrl)} alt={name} style={{ width: "90%", height: "90%", objectFit: "contain" }} /></span>
+          : <span key={name} title={name} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(name).trim().slice(0, 2).toUpperCase()}</span>;
+      })}
+    </>
+  );
+}
+
 export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const { lang } = useLang();
   const font = useBodyFont();
@@ -273,8 +288,8 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
         {t.models === 0 ? say(lang, "您的品牌目前没有空缺：每个车型都有供应商。", "No gaps in your brands right now: every model has suppliers.", "Markalarınızda şu an boşluk yok: her modelin tedarikçisi var.", "لا توجد فجوات في ماركاتك الآن: لكل موديل موردون.")
           : say(lang, `您的品牌中有 ${t.models} 个车型需要更多配件`, `${t.models} models in your brands need more parts on Leap`, `Markalarınızda ${t.models} model için Leap'te daha fazla parça gerekiyor`, `${t.models} موديلاً في ماركاتك تحتاج قطعاً أكثر على Leap`)}
       </div>
-      <div style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 4 }}>
-        {say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}{data.mainBrands.join(", ")}
+      <div style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-tab-names-brand-logos */}
+        <span>{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><MainBrandLogos data={data} />
         {data.unmatched.length > 0 && <span> · {say(lang, `未在 Leap 车型库中找到：${data.unmatched.join("、")}`, `not in Leap's vehicle list: ${data.unmatched.join(", ")}`, `Leap araç listesinde yok: ${data.unmatched.join(", ")}`, `غير موجودة في قائمة سيارات Leap: ${data.unmatched.join("، ")}`)}</span>}
       </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
