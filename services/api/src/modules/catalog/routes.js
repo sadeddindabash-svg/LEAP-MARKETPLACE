@@ -575,6 +575,7 @@ router.get('/products/:id', async (req, res, next) => {
     res.json({
       ...dto,
       fitsVehicleIds: fitmentResult.rows.map((r) => r.vehicle_id),
+      videoUrl: rows[0].video_url || null,      // patch-storefront-video: the supplier's video (the storefront shows it after the photos)
       videoMuted: rows[0].video_muted !== false,      // patch-buyer-video-muted: the storefront plays the video with no sound
       partPhotoUrl: await loadPartPhoto(rows[0]),      // the part class's photo (shown beside the part chip)
       ...(await loadBuyerFit(db, req.params.id)),      // the cars it fits (names, how many, and a key of each) for the "fits your car?" message

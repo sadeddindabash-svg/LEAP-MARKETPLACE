@@ -88,7 +88,8 @@ export default async function ProductPage({ params }: PageProps) {
           The left column is "contents" there, so its two parts take their own places; on a tablet and a computer it is the column beside the name, as before. */}
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
         <div className="max-md:contents">
-          <div className="max-md:order-1"><ProductGallery images={product.images.map(resolveImageUrl)} alt={product.name} /></div>
+          <div className="max-md:order-1"><ProductGallery images={product.images.map(resolveImageUrl)} alt={product.name}
+            video={(() => { const v = product as { videoUrl?: string | null; videoMuted?: boolean }; return v.videoUrl ? { url: resolveImageUrl(v.videoUrl), muted: v.videoMuted !== false } : null; })()} />      {/* patch-storefront-video: the video after the photos */}</div>
           <div className="max-md:order-3"><ProductDetails product={product} lang={lang} /></div>
           {/* "Same part, other suppliers" and the reviews sit in the photo column, under Technical Specifications, the same width: the name column beside
               them stays pinned until the reviews end (confirmed with the person via mockup). On a phone they come after the details, as before. */}
