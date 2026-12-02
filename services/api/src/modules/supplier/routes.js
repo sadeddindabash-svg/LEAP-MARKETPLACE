@@ -810,6 +810,10 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required field(s): ${missing.join(', ')}` });
   }
+  // patch-stock-video-progress: a new product has 1 to 100 in stock
+  if (!Number.isInteger(Number(stockQuantity)) || Number(stockQuantity) < 1 || Number(stockQuantity) > 100) {
+    return res.status(400).json({ error: 'stockQuantity must be a whole number from 1 to 100' });
+  }
   // the name's minimum depends on its language (English / Chinese / Arabic), as the admin set it (migration 117)
   const { rows: nameRuleRows } = await db.query('SELECT * FROM product_requirements WHERE id = 1');
   const nameLengthError = validateSupplierName(nameZh, 'nameZh', supplierNameMinimums(nameRuleRows[0]));
@@ -1387,8 +1391,8 @@ router.patch('/me/products/bulk-update', requireAuth, requireRole('supplier'), a
     if (priceAdjustment !== undefined && (!priceAdjustment || !['percent', 'flat'].includes(priceAdjustment.type) || typeof priceAdjustment.value !== 'number' || Number.isNaN(priceAdjustment.value))) {
       return res.status(400).json({ error: "priceAdjustment must be { type: 'percent' or 'flat', value: a number }" });
     }
-    if (stockQuantity !== undefined && (!Number.isInteger(stockQuantity) || stockQuantity < 0)) {
-      return res.status(400).json({ error: 'stockQuantity must be a whole number of 0 or more' });
+    if (stockQuantity !== undefined && (!Number.isInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 100)) {      // patch-stock-video-progress: 0 to 100
+      return res.status(400).json({ error: 'stockQuantity must be a whole number from 0 to 100' });
     }
     if (lowStockThreshold !== undefined && (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0)) {
       return res.status(400).json({ error: 'lowStockThreshold must be a whole number of 0 or more' });
@@ -1425,6 +1429,14 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
     const { price, stockQuantity, lowStockThreshold, category, part } = req.body || {};
     if (price === undefined && stockQuantity === undefined && lowStockThreshold === undefined && category === undefined && part === undefined) {
       return res.status(400).json({ error: 'Provide at least one of: price, stockQuantity, lowStockThreshold, category and part' });
+    }
+    // patch-stock-video-progress: stock 0 to 100 (0 = out of stock); a stock above 100 saved before may be sent back unchanged
+    if (stockQuantity !== undefined) {
+      if (!Number.isInteger(stockQuantity) || stockQuantity < 0) return res.status(400).json({ error: 'stockQuantity must be a whole number from 0 to 100' });
+      if (stockQuantity > 100) {
+        const { rows: cur } = await db.query('SELECT stock_quantity FROM products WHERE id = $1 AND supplier_id = $2', [req.params.id, req.user.supplierId]);
+        if (!cur.length || cur[0].stock_quantity !== stockQuantity) return res.status(400).json({ error: 'stockQuantity must be a whole number from 0 to 100' });
+      }
     }
     if (lowStockThreshold !== undefined && (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0)) {
       return res.status(400).json({ error: 'lowStockThreshold must be a whole number of 0 or more' });

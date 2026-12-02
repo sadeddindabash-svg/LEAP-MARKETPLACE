@@ -1068,6 +1068,8 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   const [oemNumber, setOemNumber] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
+  const stockN = Number(stock);      // patch-stock-video-progress: stock 1 to 100
+  const stockBad = stock !== "" && (!Number.isInteger(stockN) || stockN < 1 || stockN > 100);
   const [weightKg, setWeightKg] = useState("");
   const [lengthCm, setLengthCm] = useState("");
   const [widthCm, setWidthCm] = useState("");
@@ -1086,6 +1088,16 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   // bypassed).
   const [video, setVideo] = useState(null); // { url, durationSeconds } | null
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [vUp, setVUp] = useState(null);      // patch-stock-video-progress: the video upload under way: { stage: check|up|proc|err, loaded, total, speed, name, error }
+  const vFile = React.useRef(null);
+  const vXhr = React.useRef(null);
+  const say4 = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));
+  useEffect(() => {
+    if (!isUploadingVideo) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isUploadingVideo]);
   const [requirements, setRequirements] = useState({ minPhotos: 4, photosRequired: true, videoRequired: true, maxVideoDurationSeconds: 8 });
 
   useEffect(() => {
@@ -1155,33 +1167,50 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
   const removePhoto = (url) => setPhotos((prev) => prev.filter((p) => p.url !== url));
 
-  const handleVideoSelect = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setError(null);
-    try {
-      const durationSeconds = await getVideoDurationClientSide(file);
-      if (durationSeconds > requirements.maxVideoDurationSeconds) {
-        setError(cascadeLabel(
-          tt`视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
-          tt`Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
-        ));
+  // patch-stock-video-progress: the video is sent with its progress shown: check (its length) -> up (percent, MB, speed, time left; Cancel) -> proc (Leap saves it);
+  // err = stopped, the file is kept for "Try again". While it uploads, the browser asks before the page is closed.
+  const sendVideo = (file) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest(); vXhr.current = xhr;
+    const t0 = Date.now();
+    xhr.open("POST", `${API_BASE_URL}/uploads/product-video`);
+    xhr.setRequestHeader("Authorization", `Bearer ${getStoredToken()}`);
+    xhr.upload.onprogress = (ev) => { if (!ev.lengthComputable) return; const secs = Math.max(0.25, (Date.now() - t0) / 1000); setVUp((u) => u && { ...u, stage: ev.loaded >= ev.total ? "proc" : "up", loaded: ev.loaded, total: ev.total, speed: ev.loaded / secs }); };
+    xhr.upload.onload = () => setVUp((u) => u && { ...u, stage: "proc", loaded: u.total });
+    xhr.onload = () => { let data = null; try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; } if (xhr.status >= 200 && xhr.status < 300 && data) resolve(data); else reject(new Error((data && data.error) || `Upload failed (${xhr.status})`)); };
+    xhr.onerror = () => reject(new Error(say4("网络连接中断。文件已保留：请重试。", "The connection dropped. Your file is kept: try again.", "Bağlantı koptu. Dosyanız duruyor: tekrar deneyin.", "انقطع الاتصال. ملفك محفوظ: حاول مرة أخرى.")));
+    xhr.onabort = () => reject(Object.assign(new Error("cancelled"), { cancelled: true }));
+    const fd = new FormData(); fd.append("video", file); xhr.send(fd);
+  });
+  const startVideo = async (file) => {
+    setError(null); vFile.current = file;
+    setVUp({ stage: "check", loaded: 0, total: file.size, speed: 0, name: file.name, error: null });
+      try {
+        const durationSeconds = await getVideoDurationClientSide(file);
+        if (durationSeconds > requirements.maxVideoDurationSeconds) {
+          setError(cascadeLabel(
+            tt`视频过长（${durationSeconds.toFixed(1)} 秒）。最长不能超过 ${requirements.maxVideoDurationSeconds} 秒。`,
+            tt`Video is too long (${durationSeconds.toFixed(1)}s). Must be ${requirements.maxVideoDurationSeconds}s or less.`
+          ));
+          setVUp(null); return;
+        }
+      } catch (e2) {
+        setVUp(null); setError(e2.message);
         return;
       }
-    } catch (e2) {
-      setError(e2.message);
-      return;
-    }
     setIsUploadingVideo(true);
+    setVUp((u) => u && { ...u, stage: "up" });
     try {
-      const result = await uploadProductVideo(getStoredToken(), file);
-      setVideo(result);
+      const result = await sendVideo(file);
+      setVideo(result); setVUp(null); vFile.current = null;
     } catch (err) {
-      setError(err.message);
+      if (err.cancelled) { setVUp(null); vFile.current = null; }
+      else setVUp((u) => ({ ...(u || { name: file.name, total: file.size, loaded: 0, speed: 0 }), stage: "err", error: err.message }));
     }
+    vXhr.current = null;
     setIsUploadingVideo(false);
   };
+  const handleVideoSelect = (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) startVideo(file); };
+  const cancelVideo = () => { if (vXhr.current) vXhr.current.abort(); };
 
   const removeVideo = () => setVideo(null);
 
@@ -1196,6 +1225,8 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
     if (versionChoice.mode === "some" && versionChoice.ids.length === 0) missing.push(tx(lang, "至少一个车型版本（或选择全部版本）", "at least one version (or choose All versions)"));
     if (requirements.photosRequired && photos.length !== requirements.minPhotos) missing.push(tx(lang, tt`${requirements.minPhotos} 张照片`, tt`exactly ${requirements.minPhotos} photos`));
     if (requirements.videoRequired && !video) missing.push(tx(lang, "商品视频", "product video"));
+    if (stock === "" || stockBad) missing.push(say4("库存数量（1 到 100）", "stock quantity (1 to 100)", "stok miktarı (1–100)", "كمية المخزون (1 إلى 100)"));      // patch-stock-video-progress
+    if (isUploadingVideo) { setSaveSuccess(false); setError(say4("请等待视频上传完成。", "Wait for the video to finish uploading.", "Videonun yüklenmesinin bitmesini bekleyin.", "انتظر حتى ينتهي رفع الفيديو.")); return; }
     // Weight and size: set by Leap (the admin), never asked of the supplier.
 
     if (missing.length > 0) {
@@ -1306,7 +1337,14 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                 <input type="number" step="0.01" style={inputStyle} placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value)} />
               </Field>
               <Field label={cascadeLabel("库存数量", "Stock quantity")}>
-                <input type="number" style={inputStyle} placeholder="0" value={stock} onChange={(e) => setStock(e.target.value)} />
+                <div data-testid="stock-field">      {/* patch-stock-video-progress: 1 to 100, with - / + */}
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <button type="button" aria-label="-1" onClick={() => setStock((v) => String(Math.max(1, (parseInt(v, 10) || 1) - 1)))} style={{ width: 34, height: 38, flex: "none", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 16, fontWeight: 800, color: C.ink, cursor: "pointer" }}>−</button>
+                    <input type="number" min="1" max="100" step="1" style={{ ...inputStyle, textAlign: "center", ...(stockBad ? { borderColor: C.red, background: "#FFF8F7" } : {}) }} placeholder="1–100" value={stock} onChange={(e) => setStock(e.target.value)} aria-invalid={stockBad || undefined} />
+                    <button type="button" aria-label="+1" onClick={() => setStock((v) => String(Math.min(100, (parseInt(v, 10) || 0) + 1)))} style={{ width: 34, height: 38, flex: "none", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 16, fontWeight: 800, color: C.ink, cursor: "pointer" }}>+</button>
+                  </div>
+                  <div data-testid="stock-hint" style={{ ...font, fontSize: 11.5, marginTop: 4, fontWeight: 600, color: stockBad ? C.redInk : C.muted }}>{stockBad ? (stockN > 100 ? say4("每个商品最多 100 件", "At most 100 per product", "Ürün başına en fazla 100", "100 كحد أقصى لكل منتج") : say4("至少 1 件（没有库存的商品不能上架）", "At least 1 (a product with no stock can't be listed)", "En az 1 (stoğu olmayan ürün listelenemez)", "1 على الأقل (لا يمكن عرض منتج بلا مخزون)")) : say4("1 到 100", "1 to 100", "1 ile 100 arası", "من 1 إلى 100")}</div>
+                </div>
               </Field>
           </div>
           <div data-testid="weight-size-square" style={{ width: 320, maxWidth: "100%", display: "flex", flexDirection: "column" }}>      {/* patch-addform-layout: as tall as the 6 fields */}
@@ -1370,6 +1408,47 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
                   <X size={12} />
                 </button>
               </div>
+            ) : vUp ? (
+              /* patch-stock-video-progress: the upload, step by step */
+              (() => {
+                const mb = (n) => (Number(n || 0) / 1048576).toFixed(1);
+                const err = vUp.stage === "err";
+                const pct = vUp.stage === "proc" ? 100 : vUp.total ? Math.min(100, Math.round((vUp.loaded * 100) / vUp.total)) : 0;
+                const R = 19; const LEN = 2 * Math.PI * R;
+                const left = vUp.speed > 0 ? Math.max(1, Math.round((vUp.total - vUp.loaded) / vUp.speed)) : null;
+                const line = vUp.stage === "check" ? say4("正在检查视频时长…", "Checking the video length…", "Video süresi kontrol ediliyor…", "جارٍ التحقق من مدة الفيديو…")
+                  : vUp.stage === "proc" ? say4("已上传，正在保存…", "Uploaded. Almost done…", "Yüklendi. Neredeyse bitti…", "تم الرفع. على وشك الانتهاء…")
+                  : err ? vUp.error
+                  : `${mb(vUp.loaded)} / ${mb(vUp.total)} MB · ${mb(vUp.speed)} MB/s${left ? ` · ${say4(`约 ${left} 秒`, `about ${left} s left`, `yaklaşık ${left} sn kaldı`, `حوالي ${left} ث متبقية`)}` : ""}`;
+                const steps = [["check", say4("检查时长", "Checking length", "Süre kontrolü", "التحقق من المدة")], ["up", say4("上传中", "Uploading", "Yükleniyor", "جارٍ الرفع")], ["proc", say4("保存中", "Processing", "İşleniyor", "جارٍ المعالجة")]];
+                const at = ["check", "up", "proc"].indexOf(err ? "up" : vUp.stage);
+                return (
+                  <div data-testid="video-progress" style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+                    <style>{".leap-vup-proc{background:repeating-linear-gradient(45deg,#F9B317 0 10px,#FFD36B 10px 20px)!important;background-size:28px 28px!important;animation:leapVupMv 1s linear infinite}@keyframes leapVupMv{to{background-position:28px 0}}@media (prefers-reduced-motion:reduce){.leap-vup-proc{animation:none}}"}</style>
+                    <div style={{ position: "relative", width: 128, height: 72, borderRadius: 8, background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navySoft})`, display: "grid", placeItems: "center", flex: "none" }}>
+                      <svg width="44" height="44" viewBox="0 0 44 44" style={{ position: "absolute" }} aria-hidden="true"><circle cx="22" cy="22" r={R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="4" /><circle cx="22" cy="22" r={R} fill="none" stroke={err ? C.red : C.signal} strokeWidth="4" strokeLinecap="round" strokeDasharray={LEN} strokeDashoffset={LEN * (1 - pct / 100)} transform="rotate(-90 22 22)" style={{ transition: "stroke-dashoffset .2s" }} /></svg>
+                      <b style={{ position: "relative", color: "#fff", fontSize: 11.5 }}>{vUp.stage === "check" ? "…" : err ? "!" : `${pct}%`}</b>
+                    </div>
+                    <div style={{ ...font, flex: "1 1 200px", minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={vUp.name}>{vUp.name}</div>
+                      <div style={{ fontSize: 11.5, color: C.muted }}>{mb(vUp.total)} MB</div>
+                      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ height: 8, borderRadius: 99, background: C.canvas, overflow: "hidden", margin: "8px 0 6px" }}>
+                        <i className={vUp.stage === "proc" ? "leap-vup-proc" : undefined} style={{ display: "block", height: "100%", width: `${pct}%`, borderRadius: 99, background: err ? C.red : `linear-gradient(90deg, ${C.signal}, #FFD36B)`, transition: "width .2s" }} />
+                      </div>
+                      <div data-testid="video-progress-line" role={err ? "alert" : "status"} style={{ fontSize: 12, fontWeight: 700, color: err ? C.redInk : C.ink }}>{line}</div>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 8 }}>
+                        {steps.map(([id, txt], k) => <span key={id} style={{ fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: k < at ? C.gaugeBg : k === at ? (err ? C.redBg : C.amberBg) : C.canvas, color: k < at ? C.gaugeInk : k === at ? (err ? C.redInk : C.amberInk) : C.muted }}>{k < at ? "✓ " : ""}{txt}</span>)}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                        {vUp.stage === "up" && <button type="button" data-testid="video-cancel" onClick={cancelVideo} style={{ ...font, height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>{say4("取消", "Cancel", "İptal", "إلغاء")}</button>}
+                        {err && <button type="button" data-testid="video-retry" onClick={() => vFile.current && startVideo(vFile.current)} style={{ ...font, height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer", display: "inline-flex", alignItems: "center", background: C.signal, borderColor: C.signal, color: C.onSignal }}>{say4("重试", "Try again", "Tekrar dene", "حاول مرة أخرى")}</button>}
+                        {err && <label style={{ ...font, height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>{say4("选择其他文件", "Pick another file", "Başka dosya seç", "اختر ملفاً آخر")}<input type="file" accept="video/mp4,video/webm,video/quicktime" style={{ display: "none" }} onChange={handleVideoSelect} /></label>}
+                        {err && <button type="button" onClick={() => { setVUp(null); vFile.current = null; }} style={{ ...font, height: 30, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.lineStrong}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>{say4("移除", "Remove", "Kaldır", "إزالة")}</button>}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
             ) : (
               <label style={{
                 width: 128, height: 72, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex",
@@ -2750,7 +2829,7 @@ function EditProductModal({ product, onClose, onSaved }) {
     const stockNum = parseInt(stockQuantity, 10);
     const thresholdNum = parseInt(lowStockThreshold, 10);
     if (!Number.isFinite(priceNum) || priceNum <= 0) { setError(L("请输入有效价格", "Enter a valid price.")); return; }
-    if (!Number.isInteger(stockNum) || stockNum < 0) { setError(L("请输入有效库存数量", "Enter a valid stock quantity.")); return; }
+    if (!Number.isInteger(stockNum) || stockNum < 0 || (stockNum > 100 && stockNum !== product.stockQuantity)) { setError(lang === "tr" ? "Stok miktarı: 0 ile 100 arası (0 = stokta yok)." : lang === "ar" ? "كمية المخزون: من 0 إلى 100 (0 = غير متوفر)." : L("库存数量：0 到 100（0 = 缺货）。", "Stock quantity: 0 to 100 (0 = out of stock).")); return; }      // patch-stock-video-progress
     if (!Number.isInteger(thresholdNum) || thresholdNum < 0) { setError(L("请输入有效的库存预警阈值", "Enter a valid low-stock threshold.")); return; }
     const classificationChanged = category !== (product.category || "") || part !== (product.part || "");
     if (classificationChanged && (!category || !part)) { setError(L("请选择分类和部件类型", "Choose the category and the classification.")); return; }
@@ -2800,7 +2879,7 @@ function EditProductModal({ product, onClose, onSaved }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div>
             <label style={label} htmlFor="edit-stock">{L("库存数量", "Stock quantity")}</label>
-            <input id="edit-stock" type="number" step="1" min="0" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} style={input} />
+            <input id="edit-stock" type="number" step="1" min="0" max="100" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} style={input} />
           </div>
           <div>
             <label style={label} htmlFor="edit-threshold">{L("库存预警阈值", "Low-stock threshold")}</label>
@@ -2839,7 +2918,7 @@ function BulkPriceModal({ selectedCount, productIds, onClose, onApplied, onSessi
     const stockNum = parseInt(stock, 10);
     const thresholdNum = parseInt(threshold, 10);
     if (changePrice && !Number.isFinite(num)) { setError(L("请输入有效数字", "Enter a valid number.")); return; }
-    if (changeStock && (!Number.isInteger(stockNum) || stockNum < 0)) { setError(L("请输入有效库存数量", "Enter a valid stock quantity.")); return; }
+    if (changeStock && (!Number.isInteger(stockNum) || stockNum < 0 || stockNum > 100)) { setError(L("库存数量：0 到 100（0 = 缺货）。", "Stock quantity: 0 to 100 (0 = out of stock).")); return; }      // patch-stock-video-progress
     if (changeThreshold && (!Number.isInteger(thresholdNum) || thresholdNum < 0)) { setError(L("请输入有效的库存预警阈值", "Enter a valid low-stock threshold.")); return; }
     setIsApplying(true);
     setError(null);
@@ -2890,7 +2969,7 @@ function BulkPriceModal({ selectedCount, productIds, onClose, onApplied, onSessi
 
         <div style={section(changeStock)}>
           <label style={tick}><input type="checkbox" checked={changeStock} onChange={(e) => setChangeStock(e.target.checked)} /> {L("库存数量", "Stock quantity")}</label>
-          {changeStock && <input aria-label={L("新的库存数量", "New stock quantity")} placeholder={L("所有选中的商品都设为此数量", "Every selected product is set to this number")} type="number" step="1" min="0" value={stock} onChange={(e) => setStock(e.target.value)} style={input} />}
+          {changeStock && <input aria-label={L("新的库存数量", "New stock quantity")} placeholder={L("所有选中的商品都设为此数量", "Every selected product is set to this number")} type="number" step="1" min="0" max="100" value={stock} onChange={(e) => setStock(e.target.value)} style={input} />}
         </div>
 
         <div style={section(changeThreshold)}>
