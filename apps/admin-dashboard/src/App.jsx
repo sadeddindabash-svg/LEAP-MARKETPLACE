@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, createContext, useContext } from "react";
+import { createPortal } from "react-dom";      // patch-moderation-media-zoom
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import ExcelJS from "exceljs";
 import MarketsPage from "./MarketsPage";      // patch-countries-currencies
@@ -2971,7 +2972,86 @@ function RejectReasonPanel({ count = 1, busy = false, onCancel, onConfirm }) {
   );
 }
 
+// patch-moderation-media-zoom: in Moderation, every photo and the video as 96 px tiles. Pointing at one opens a big square preview beside it
+// (the video plays there, muted, looping); a click opens it full screen, with arrows (and the keys) through all of them. A line says whether
+// the photos and the video are all there; a missing mandatory video is a red tile.
+function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoRequired = true, maxSeconds = 8 }) {
+  const full = (u) => (/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+  const items = [...images.map((u, i) => ({ kind: "photo", src: full(u), label: `Photo ${i + 1}` })), ...(videoUrl ? [{ kind: "video", src: full(videoUrl), label: "Video" }] : [])];
+  const [hover, setHover] = useState(null);      // { i, x, y }
+  const [open, setOpen] = useState(null);      // index shown full screen
+  const [dur, setDur] = useState(null);
+  const ZW = 440;
+  useEffect(() => {
+    if (open === null) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(null);
+      if (e.key === "ArrowRight") setOpen((o) => (o + 1) % items.length);
+      if (e.key === "ArrowLeft") setOpen((o) => (o - 1 + items.length) % items.length);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, items.length]);
+  const enter = (i, e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    let x = r.right + 14; if (x + ZW > window.innerWidth - 8) x = Math.max(8, r.left - ZW - 14);
+    const y = Math.min(Math.max(8, r.top - 160), window.innerHeight - ZW - 10);
+    setHover({ i, x, y });
+  };
+  const okPhotos = images.length >= minPhotos;
+  const longVideo = dur != null && dur > maxSeconds + 0.05;
+  const chip = (ok, text) => <span style={{ ...body, fontSize: 11.5, fontWeight: 700, borderRadius: 999, padding: "2px 9px", border: `1px solid ${ok ? "#9BD8BE" : "#F0B8B2"}`, background: ok ? "#E3F4EC" : "#FAE6E4", color: ok ? "#13714B" : "#A82E25" }}>{ok ? "✓ " : "⚠ "}{text}</span>;
+  const tile = { position: "relative", width: 96, height: 96, borderRadius: 10, overflow: "hidden", border: "2px solid #fff", boxShadow: "0 1px 3px rgba(0,0,0,0.15)", cursor: "zoom-in", flex: "none", padding: 0, background: "#DDE5EB" };
+  const h = hover && items[hover.i];
+  const o = open !== null && items[open];
+  const navBtn = { width: 44, height: 44, borderRadius: "50%", border: "none", background: "#fff", fontSize: 18, fontWeight: 800, cursor: "pointer", flex: "none" };
+  return (
+    <div data-testid="moderation-media" style={{ marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {items.map((it, i) => (
+          <button key={it.src} type="button" data-testid={it.kind === "video" ? "media-video" : "media-photo"} aria-label={`${it.label}: zoom`}
+            onMouseEnter={(e) => enter(i, e)} onMouseLeave={() => setHover(null)} onClick={() => { setHover(null); setOpen(i); }}
+            style={tile}>
+            {it.kind === "photo"
+              ? <img src={it.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+              : <video src={it.src} muted playsInline preload="metadata" onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", background: "#000" }} />}
+            <span style={{ ...body, position: "absolute", left: 5, top: 5, fontSize: 10, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.7)", borderRadius: 6, padding: "0 5px" }}>{it.kind === "video" ? "▶" : i + 1}</span>
+            {it.kind === "video" && <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}><span style={{ width: 34, height: 34, borderRadius: "50%", background: "rgba(249,179,23,0.95)", display: "grid", placeItems: "center", fontSize: 13, color: "#1a1200" }}>▶</span></span>}
+            {it.kind === "video" && dur != null && <span style={{ ...body, position: "absolute", right: 5, bottom: 5, fontSize: 10, fontWeight: 800, color: "#fff", background: "rgba(0,0,0,0.6)", borderRadius: 6, padding: "0 5px" }}>{dur.toFixed(1)} s</span>}
+          </button>
+        ))}
+        {!videoUrl && videoRequired && <div data-testid="media-no-video" style={{ ...body, width: 96, height: 96, borderRadius: 10, border: `1.5px dashed ${C.red}`, background: "#FFF5F4", display: "grid", placeItems: "center", textAlign: "center", fontSize: 11, fontWeight: 700, color: "#A82E25" }}>No video<br />(mandatory)</div>}
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+        {chip(okPhotos, `${images.length} photo${images.length === 1 ? "" : "s"} (${minPhotos} needed)`)}
+        {videoUrl ? chip(!longVideo, dur != null ? `video ${dur.toFixed(1)} s (max ${maxSeconds} s)` : "video") : chip(!videoRequired, videoRequired ? "no video (mandatory)" : "no video")}
+        <span style={{ ...body, fontSize: 11.5, color: C.muted, fontWeight: 600 }}>Point to zoom · click for full screen</span>
+      </div>
+      {h && createPortal(
+        <div data-testid="media-zoom" style={{ position: "fixed", zIndex: 1000, left: hover.x, top: hover.y, width: ZW, height: ZW, borderRadius: 14, background: "#fff", boxShadow: "0 18px 50px rgba(7,32,47,0.35)", padding: 8, pointerEvents: "none", boxSizing: "border-box" }}>
+          {h.kind === "photo"
+            ? <img src={h.src} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: 10, background: C.canvas, display: "block" }} />
+            : <video src={h.src} autoPlay muted loop playsInline style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: 10, background: "#000", display: "block" }} />}
+          <span style={{ ...body, position: "absolute", left: 16, bottom: 16, fontSize: 11.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.75)", borderRadius: 8, padding: "3px 9px" }}>{h.label}{h.kind === "video" ? " · 🔇" : ""}</span>
+        </div>, document.body)}
+      {o && createPortal(
+        <div data-testid="media-full" role="dialog" aria-modal="true" onClick={() => setOpen(null)} style={{ position: "fixed", inset: 0, zIndex: 1001, background: "rgba(7,20,30,0.88)", display: "flex", alignItems: "center", justifyContent: "center", gap: 14, padding: 20 }}>
+          {items.length > 1 && <button type="button" aria-label="Previous" onClick={(e) => { e.stopPropagation(); setOpen((x) => (x - 1 + items.length) % items.length); }} style={navBtn}>←</button>}
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "min(80vw, 80vh, 760px)", aspectRatio: "1 / 1", borderRadius: 14, overflow: "hidden", background: o.kind === "video" ? "#000" : "#fff" }}>
+            {o.kind === "photo"
+              ? <img src={o.src} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+              : <video key={o.src} src={o.src} autoPlay muted loop controls playsInline style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />}
+          </div>
+          {items.length > 1 && <button type="button" aria-label="Next" onClick={(e) => { e.stopPropagation(); setOpen((x) => (x + 1) % items.length); }} style={navBtn}>→</button>}
+          <button type="button" aria-label="Close" onClick={() => setOpen(null)} style={{ ...navBtn, position: "absolute", top: 20, right: 20 }}>✕</button>
+          <div style={{ ...body, position: "absolute", bottom: 22, left: "50%", transform: "translateX(-50%)", color: "#fff", fontSize: 13, fontWeight: 800 }}>{open + 1} of {items.length} · {o.label}</div>
+        </div>, document.body)}
+    </div>
+  );
+}
+
 function ModerationPage({ onSessionExpired }) {
+  const [mediaReq, setMediaReq] = useState({ minPhotos: 4, videoRequired: true, max: 8 });      // patch-moderation-media-zoom
   const [queue, setQueue] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -2987,7 +3067,7 @@ function ModerationPage({ onSessionExpired }) {
   // The minimum name lengths set in All Products > Product requirements (English, Arabic): the reviewed names follow them.
   const [nameMins, setNameMins] = useState({ en: 15, ar: 15 });
   useEffect(() => {
-    fetchProductRequirements().then((r) => setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 })).catch(() => {});
+    fetchProductRequirements().then((r) => { setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 }); setMediaReq({ minPhotos: Number(r.minPhotos) || 4, videoRequired: r.videoRequired !== false, max: Number(r.maxVideoDurationSeconds) || 8 }); }).catch(() => {});      // patch-moderation-media-zoom
   }, []);
 
   // Real bulk actions (new). Bulk reject is simple (no review needed,
@@ -3264,13 +3344,7 @@ function ModerationPage({ onSessionExpired }) {
               {isReviewing && (
                 <div style={{ padding: "0 16px 16px" }}>
                   <div style={{ background: C.canvas, borderRadius: 10, padding: 16 }}>
-                    {m.images && m.images.length > 0 && (
-                      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                        {m.images.map((url, i) => (
-                          <img key={i} src={`${API_BASE_URL}${url}`} alt="" style={{ width: 64, height: 64, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.line}` }} />
-                        ))}
-                      </div>
-                    )}
+                    <ModerationMedia images={m.images || []} videoUrl={m.videoUrl || null} minPhotos={mediaReq.minPhotos} videoRequired={mediaReq.videoRequired} maxSeconds={mediaReq.max} />      {/* patch-moderation-media-zoom */}
                     {m.descriptionZh && (
                       <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 12 }}>
                         <strong>Original (supplier's language):</strong> {m.descriptionZh}
