@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const { imageSize } = require('image-size');
 const { getVideoDurationInSeconds } = require('get-video-duration');
+const { shrinkVideo, hasFfmpeg } = require('./shrinkVideo');      // patch-video-compress
 // Photos are made smaller when they arrive (patch-photo-shrink): the longest side at most 1600 px, WebP, turned the right way up, and
 // the hidden details removed (camera, date, GPS location). About ten times less storage, and pages load much faster on phones.
 // Needs the "sharp" package (npm install sharp in services/api); without it photos are kept as uploaded, as before.
@@ -171,18 +172,35 @@ router.post('/product-video', requireAuth, requireRole('supplier', 'admin'), (re
       fs.unlinkSync(tempPath);
     }
 
-    const filename = `${crypto.randomBytes(16).toString('hex')}${ext}`;
+    // patch-video-compress: the video is made web-sized (720p, starts playing at once): a 37 MB phone clip becomes about 2 MB.
+    // If that fails (or makes it bigger), it is kept as uploaded, as before.
+    let outBuffer = req.file.buffer; let outExt = ext; let outMime = req.file.mimetype;
+    if (hasFfmpeg()) {
+      const id = crypto.randomBytes(12).toString('hex');
+      const inP = path.join(os.tmpdir(), `${id}-in${ext}`); const outP = path.join(os.tmpdir(), `${id}-out.mp4`);
+      try {
+        fs.writeFileSync(inP, req.file.buffer);
+        await shrinkVideo(inP, outP);
+        const small = fs.readFileSync(outP);
+        if (small.length > 0 && small.length < req.file.buffer.length) { outBuffer = small; outExt = '.mp4'; outMime = 'video/mp4'; }
+      } catch (e) {
+        console.warn('[uploads] video kept as uploaded (could not make it smaller):', e.message);
+      } finally {
+        for (const p of [inP, outP]) { try { fs.unlinkSync(p); } catch (x) { /* gone */ } }
+      }
+    }
+    const filename = `${crypto.randomBytes(16).toString('hex')}${outExt}`;
 
     if (isCloudStorageConfigured()) {
       try {
-        const url = await uploadToCloud(req.file.buffer, filename, req.file.mimetype);
+        const url = await uploadToCloud(outBuffer, filename, outMime);
         return res.status(201).json({ url, durationSeconds, storage: 'cloud' });
       } catch (cloudErr) {
         console.error('Cloud storage upload failed, falling back to local disk:', cloudErr.message);
       }
     }
 
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), req.file.buffer);
+    fs.writeFileSync(path.join(UPLOAD_DIR, filename), outBuffer);      // patch-video-compress: the web-sized video
     res.status(201).json({ url: `/uploads/${filename}`, durationSeconds, storage: 'local' });
   });
 });
