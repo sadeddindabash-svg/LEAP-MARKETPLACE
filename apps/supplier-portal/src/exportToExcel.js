@@ -1,4 +1,5 @@
-import ExcelJS from "exceljs";
+// patch-supplier-split-files: Excel (exceljs, about 1 MB) is downloaded only when an Excel file is made or read, not when the portal opens
+const loadExcelJS = () => import("exceljs").then((m) => m.default || m);
 
 /**
  * Real .xlsx export utility (confirmed scope: real Excel format, not
@@ -18,6 +19,7 @@ import ExcelJS from "exceljs";
  * URL.createObjectURL or a real file-save dialog.
  */
 export async function buildWorkbook({ columns, rows, sheetName = "Sheet1" }) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sheetName);
   sheet.columns = columns.map((c) => ({ header: c.header, key: c.key, width: c.width || 20 }));

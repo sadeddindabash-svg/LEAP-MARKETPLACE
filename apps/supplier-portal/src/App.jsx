@@ -25,7 +25,8 @@ import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-sign
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
 import { SupplierSearch, AccountMenu } from "./TopBarTools";      // patch-supplier-search-logo
 import { DirectInspectionCard } from "./DirectInspection";      // patch-direct-inspection
-import ExcelJS from "exceljs";
+// patch-supplier-split-files: Excel (exceljs, about 1 MB) is downloaded only when an Excel file is made or read, not when the portal opens
+const loadExcelJS = () => import("exceljs").then((m) => m.default || m);
 import { QRCodeSVG } from "qrcode.react";
 import {
   getStoredToken, saveToken, clearToken, getCurrentUser, SessionExpiredError,
@@ -1574,6 +1575,7 @@ async function photoThumbnail(url) {      // a small JPEG of the photo (Excel ca
 }
 async function exportProductsWorkbook({ products, fitment, lang, categoryText, partText, statusText }) {
   const L = (zh, en) => tx(lang, zh, en);
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const head = (sheet) => {
     const row = sheet.getRow(1);
@@ -1654,6 +1656,7 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
 }
 
 async function downloadBulkTemplate() {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Products');
   // patch-lang-currency-fixes: the price column names the supplier's own currency (the reader matches any header with "price" in it)
@@ -1684,6 +1687,7 @@ function normalizeHeader(h) {
 }
 
 async function parseBulkUploadFile(file) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const buffer = await file.arrayBuffer();
   await workbook.xlsx.load(buffer);
