@@ -1,6 +1,14 @@
 // Turkish: the English text (as it is in the code, with {0}, {1}… where the values go) → its translation.
 // A text that is not here is shown in English. Please have a native speaker check these.
 export default {
+  // patch-main-categories
+  "Search categories": "Kategori ara",
+  "20 categories picked": "20 kategori seçildi",
+  "Pick up to 20 part categories you sell. The list is Leap's categories.": "Sattığınız en fazla 20 parça kategorisini seçin. Liste Leap'in kategorileridir.",
+  "You've picked 20 categories, the most allowed. Remove one to add another.": "İzin verilen en fazla 20 kategoriyi seçtiniz. Başka birini eklemek için birini kaldırın.",
+  "No category found": "Kategori bulunamadı",
+  "Main categories: at most 20. Remove the extra ones.": "Ana kategoriler: en fazla 20. Fazla olanları kaldırın.",
+  "products": "ürün",
   " -- the rest will be marked unavailable": " -- geri kalanlar mevcut değil olarak işaretlenecek",
   " · next on {0}": " · sonraki: {0}",
   " · {0} late": " · {0} gecikmiş",

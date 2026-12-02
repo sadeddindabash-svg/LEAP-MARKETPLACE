@@ -1116,7 +1116,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   useEffect(() => {
     fetchCategories().then((c) => {
       setCategories(c);
-      if (c.length > 0) setCategory(c[0].id);
+      if (c.length > 0) setCategory(prefill?.categoryId && c.some((x) => x.id === prefill.categoryId) ? prefill.categoryId : c[0].id);      // patch-main-categories
     }).catch((e) => setError(e.message));
   }, []);
 
@@ -2609,7 +2609,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     }
   };
 
-  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId } : undefined} /></div></div>;
+  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
@@ -4531,7 +4531,7 @@ function PortalShell() {
   const [searchGo, setSearchGo] = useState({ n: 0, productId: null, caseId: null });
   // patch-supplier-gaps: Opportunities > "Add parts for this model" opens Products > Add with the brand and model chosen; the dashboard box opens Opportunities
   const [addGo, setAddGo] = useState({ n: 0, brandId: null, modelId: null });
-  const addPartsFor = ({ brandId, modelId }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId })); setOpenOrder(null); setPage("products"); };
+  const addPartsFor = ({ brandId, modelId, categoryId = null }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId, categoryId })); setOpenOrder(null); setPage("products"); };      // patch-main-categories: + the category missing
   useEffect(() => { const on = (e) => { if (e.detail) goFromBanner(e.detail); }; window.addEventListener("leap:go", on); return () => window.removeEventListener("leap:go", on); });
   // patch-looking-for-navy: the dashboard box's "+ Add parts" opens Products > Add with the car chosen
   useEffect(() => { const on = (e) => { if (e.detail && e.detail.modelId) addPartsFor(e.detail); }; window.addEventListener("leap:add-parts", on); return () => window.removeEventListener("leap:add-parts", on); });

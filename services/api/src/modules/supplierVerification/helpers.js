@@ -76,6 +76,16 @@ function brandList(s) {
   return out.length ? out.join(', ') : null;
 }
 
+// patch-main-categories: Main categories (picked from Leap's categories in the supplier portal): at most 20, written as "A, B, C"
+const MAX_CATEGORIES = 20;
+function categoryList(s) {
+  if (!s) return null;
+  const out = [];
+  for (const x of s.split(/[,，、;；]/).map((y) => y.trim()).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === x.toLowerCase())) out.push(x.slice(0, 60));
+  if (out.length > MAX_CATEGORIES) throw new VerificationError(`Main categories: at most ${MAX_CATEGORIES}`);
+  return out.length ? out.join(', ') : null;
+}
+
 // The supplier's form -> the values to save. Throws VerificationError with a message the supplier can act on.
 function validate(body) {
   const b = body || {};
@@ -116,7 +126,7 @@ function validate(body) {
     staffCount: whole(b.staffCount, 1, 100000, 'The number of staff'),
     warehouseSizeM2: whole(b.warehouseSizeM2, 1, 10000000, 'The size (m²)'),
     mainBrands: brandList(text(b.mainBrands, 400)),      // patch-main-brands: at most 10
-    mainCategories: text(b.mainCategories, 400),
+    mainCategories: categoryList(text(b.mainCategories, 1300)),      // patch-main-categories: at most 20
     ...licenseDates(b),      // patch-license-expiry
     photos,
   };

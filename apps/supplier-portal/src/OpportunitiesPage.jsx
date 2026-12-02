@@ -159,6 +159,11 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
                 : <span key={name} title={name} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(name).trim().slice(0, 2).toUpperCase()}</span>;
             })}
           </div>
+          {data.ownCategories && (
+            <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
+              <span>{say(lang, "您的主营类目：", "Your main categories:", "Ana kategorileriniz:", "فئاتك الرئيسية:")}</span><MainCategoryPhotos data={data} lang={lang} />
+            </div>
+          )}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {/* patch-drop-change-brands: no "Change brands" button in the dashboard box */}
@@ -206,12 +211,24 @@ function KindPill({ lang, m, small = false }) {
   const pad = small ? "1px 8px" : "2px 9px";
   if (m.hiring) return <span style={{ display: "inline-flex", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: pad, background: C.signal, color: C.onSignal, whiteSpace: "nowrap" }}>★ {say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف")}</span>;
   const [text, bg, fg] = m.kind === "none" ? [say(lang, "暂无供应商", "No supplier yet", "Henüz tedarikçi yok", "لا يوجد مورد بعد"), C.redBg, C.redInk]
-    : m.kind === "few" ? [say(lang, `配件很少 · ${m.parts}`, `Few parts · ${m.parts}`, `Az parça · ${m.parts}`, `قطع قليلة · ${m.parts}`), C.amberBg, C.amberInk]
+    : m.kind === "few" ? [say(lang, `配件很少 · ${m.myParts == null ? m.parts : m.myParts}`, `Few parts · ${m.myParts == null ? m.parts : m.myParts}`, `Az parça · ${m.myParts == null ? m.parts : m.myParts}`, `قطع قليلة · ${m.myParts == null ? m.parts : m.myParts}`), C.amberBg, C.amberInk]      // patch-main-categories: the parts in the supplier's categories
     : [say(lang, "缺少类别", "Missing categories", "Eksik kategoriler", "فئات ناقصة"), C.torqueBg, C.torqueInk];
   return <span style={{ display: "inline-flex", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: pad, background: bg, color: fg, whiteSpace: "nowrap" }}>{text}</span>;
 }
 
 // patch-tab-names-brand-logos: the Main brands as logo squares, the same as in the Overview box
+// patch-main-categories: the supplier's Main categories as photo squares (Leap's categories, with their photos); no photo = the first two letters
+function MainCategoryPhotos({ data, lang }) {
+  if (!data.ownCategories || !(data.categories || []).length) return null;
+  return (
+    <>
+      {data.categories.map((c) => c.photoUrl
+        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "90%", height: "90%", objectFit: "contain" }} /></span>
+        : <span key={c.id} title={catName(lang, c)} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
+    </>
+  );
+}
+
 function MainBrandLogos({ data }) {
   return (
     <>
@@ -292,6 +309,11 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
         <span>{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><MainBrandLogos data={data} />
         {data.unmatched.length > 0 && <span> · {say(lang, `未在 Leap 车型库中找到：${data.unmatched.join("、")}`, `not in Leap's vehicle list: ${data.unmatched.join(", ")}`, `Leap araç listesinde yok: ${data.unmatched.join(", ")}`, `غير موجودة في قائمة سيارات Leap: ${data.unmatched.join("، ")}`)}</span>}
       </div>
+      {data.ownCategories && (
+        <div style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
+          <span>{say(lang, "您的主营类目：", "Your main categories: ", "Ana kategorileriniz: ", "فئاتك الرئيسية: ")}</span><MainCategoryPhotos data={data} lang={lang} />
+        </div>
+      )}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
         {[[t.none, say(lang, "暂无供应商", "no supplier", "tedarikçi yok", "بلا مورد")], [t.few + t.cat, say(lang, "配件少或缺类别", "few parts or categories", "az parça / kategori", "قطع أو فئات قليلة")], [t.buyers.toLocaleString(), say(lang, "位买家拥有这些车", "buyers with these cars", "bu araçlara sahip alıcı", "مشترٍ يملكون هذه السيارات")], [t.hiring, say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف")]].map(([n, l]) => (
           <div key={l} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 10, padding: "7px 12px" }}>
@@ -379,7 +401,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                   {m.demand.emptySearches > 0 && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#FFB4AC" }}>🔍 {say(lang, `${m.demand.emptySearches} 次搜索没有结果（30 天）`, `${m.demand.emptySearches} searches found nothing (30 days)`, `${m.demand.emptySearches} arama sonuç vermedi (30 gün)`, `${m.demand.emptySearches} عملية بحث بلا نتائج (30 يوماً)`)}</div>}
                   <div style={{ height: 5, borderRadius: 99, background: "rgba(255,255,255,0.12)", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} /></div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-                    <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
+                    <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id, categoryId: data.ownCategories && m.missing && m.missing[0] ? m.missing[0] : null })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
                     {m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#8FE0BE", alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
                       : <button type="button" onClick={() => { setOpenLead(m.id); setLeadText(""); setLeadError(null); }} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{say(lang, "我能供应", "I can supply this", "Bunu tedarik edebilirim", "أستطيع توفيره")}</button>}
                   </div>

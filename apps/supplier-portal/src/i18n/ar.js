@@ -1,6 +1,14 @@
 // Arabic: the English text (as it is in the code, with {0}, {1}… where the values go) → its translation.
 // A text that is not here is shown in English. Please have a native speaker check these.
 export default {
+  // patch-main-categories
+  "Search categories": "ابحث عن الفئات",
+  "20 categories picked": "تم اختيار 20 فئة",
+  "Pick up to 20 part categories you sell. The list is Leap's categories.": "اختر حتى 20 فئة من القطع التي تبيعها. القائمة هي فئات Leap.",
+  "You've picked 20 categories, the most allowed. Remove one to add another.": "اخترت 20 فئة، وهو الحد الأقصى. احذف واحدة لإضافة أخرى.",
+  "No category found": "لم يتم العثور على فئة",
+  "Main categories: at most 20. Remove the extra ones.": "الفئات الرئيسية: 20 كحد أقصى. احذف الزائدة.",
+  "products": "منتج",
   " -- the rest will be marked unavailable": " -- سيتم وضع علامة «غير متوفر» على الباقي",
   " · next on {0}": " · التالي في {0}",
   " · {0} late": " · {0} متأخر",

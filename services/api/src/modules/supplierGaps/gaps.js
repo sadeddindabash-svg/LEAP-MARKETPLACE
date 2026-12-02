@@ -15,12 +15,27 @@ class GapsError extends Error { constructor(message, statusCode = 400) { super(m
 
 async function coreCategories() {
   const { rows } = await db.query(
-    `SELECT c.id, c.name_en, c.name_ar, c.name_zh, c.name_tr, COUNT(p.id)::int AS n
+    `SELECT c.id, c.name_en, c.name_ar, c.name_zh, c.name_tr, c.photo_url, COUNT(p.id)::int AS n
      FROM products p JOIN product_categories c ON c.id = p.category
      WHERE p.status = 'active' AND p.deleted_at IS NULL GROUP BY c.id ORDER BY n DESC, c.sort_order LIMIT ${CORE_N}`);
   if (rows.length) return rows;
-  const { rows: any } = await db.query(`SELECT id, name_en, name_ar, name_zh, name_tr, 0 AS n FROM product_categories ORDER BY sort_order, id LIMIT ${CORE_N}`);
+  const { rows: any } = await db.query(`SELECT id, name_en, name_ar, name_zh, name_tr, photo_url, 0 AS n FROM product_categories ORDER BY sort_order, id LIMIT ${CORE_N}`);
   return any;
+}
+
+// patch-main-categories: the supplier's Main categories (Settings > Verification documents > Business details) -> Leap's categories (by id or name, in any language).
+// When it has some, its gaps are measured in ITS categories (not the catalogue's 6 biggest).
+async function supplierCategories(supplierId) {
+  const { rows } = await db.query('SELECT main_categories FROM supplier_verification WHERE supplier_id = $1', [supplierId]);
+  const names = String((rows[0] && rows[0].main_categories) || '').split(/[,，、;；]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!names.length) return [];
+  const { rows: cats } = await db.query('SELECT id, name_en, name_ar, name_zh, name_tr, photo_url FROM product_categories ORDER BY sort_order, id');
+  const out = [];
+  for (const n of names) {
+    const c = cats.find((x) => [x.id, x.name_en, x.name_ar, x.name_zh, x.name_tr].some((y) => y && String(y).trim().toLowerCase() === n));
+    if (c && !out.includes(c)) out.push(c);
+  }
+  return out;
 }
 
 // Every model of the given brands (null = all), with its numbers. supplierId: also "mine" (its own live parts) and whether it already told Leap.
@@ -60,18 +75,20 @@ async function modelRows(brandIds = null, supplierId = null) {
   return rows;
 }
 
-function shape(r, core) {
+function shape(r, core, own = false) {
   const cats = r.cats || {};
   const coreCounts = core.map((c) => ({ id: c.id, n: Number(cats[c.id]) || 0 }));
   const missing = coreCounts.filter((c) => c.n === 0).map((c) => c.id);
-  const kind = r.parts === 0 ? 'none' : r.parts < FEW_PARTS ? 'few' : missing.length >= 2 ? 'cat' : 'ok';
+  // patch-main-categories: own = the supplier's Main categories: "few" counts the parts in them, and one of them with nothing is a gap
+  const myParts = own ? coreCounts.reduce((s, c) => s + c.n, 0) : null;
+  const kind = r.parts === 0 ? 'none' : (own ? myParts : r.parts) < FEW_PARTS ? 'few' : missing.length >= (own ? 1 : 2) ? 'cat' : 'ok';
   const years = r.y0 ? `${r.y0}${r.open_end ? '+' : r.y1 && r.y1 !== r.y0 ? `–${r.y1}` : ''}` : '';
   const demand = { garage: r.garage || 0, searches: r.searches || 0, quotes: r.quotes || 0, emptySearches: r.empty_searches || 0 };      // patch-supplier-gaps-2: + searches that found nothing
   return {
     id: r.id, name: r.name, nameAr: r.name_ar || null, nameZh: r.name_zh || null, years,
     photoUrl: r.model_photo || null,      // patch-gap-car-photos
     brand: { id: r.brand_id, name: r.brand_name, nameAr: r.brand_name_ar || null, nameZh: r.brand_name_zh || null, photoUrl: r.brand_photo || null },
-    parts: r.parts, suppliers: r.suppliers, mine: r.mine || 0, kind,
+    parts: r.parts, myParts, suppliers: r.suppliers, mine: r.mine || 0, kind,      // patch-main-categories: myParts = parts in the supplier's categories (null: not measured that way)
     categories: coreCounts, missing,
     demand, demandScore: demand.garage + demand.searches * 2 + demand.quotes * 5,
     // patch-supplier-gaps-2: the bonus is offered while nobody has won it; won = { supplierId, supplierName, endsAt }
@@ -81,7 +98,7 @@ function shape(r, core) {
   };
 }
 const byInterest = (a, b) => (b.hiring ? PRIORITY_RANK[b.hiring.priority] : 0) - (a.hiring ? PRIORITY_RANK[a.hiring.priority] : 0) || b.demandScore - a.demandScore || a.name.localeCompare(b.name);
-const catDto = (c) => ({ id: c.id, nameEn: c.name_en, nameAr: c.name_ar || null, nameZh: c.name_zh || null, nameTr: c.name_tr || null });
+const catDto = (c) => ({ id: c.id, nameEn: c.name_en, nameAr: c.name_ar || null, nameZh: c.name_zh || null, nameTr: c.name_tr || null, photoUrl: c.photo_url || null });      // patch-main-categories: + photoUrl
 
 // The supplier's Main brands (Settings > Verification documents > Business details) -> Vehicle data brands (by name, in any language)
 async function supplierBrands(supplierId) {
@@ -101,15 +118,17 @@ async function supplierBrands(supplierId) {
 // For the supplier: the gaps (and Leap's hiring marks) in its Main brands, most wanted first
 async function forSupplier(supplierId) {
   const mb = await supplierBrands(supplierId);
-  const core = await coreCategories();
+  const myCats = await supplierCategories(supplierId);      // patch-main-categories
+  const own = myCats.length > 0;
+  const core = own ? myCats : await coreCategories();
   // patch-supplier-gaps-2: the weekly email setting, and the bonuses this supplier won (any model, also outside its gaps now)
   const { rows: srow } = await db.query('SELECT gap_emails_off FROM suppliers WHERE id = $1', [supplierId]);
   const weeklyEmail = !(srow[0] && srow[0].gap_emails_off);
   const { rows: wonRows } = await db.query(`SELECT fb.model_id, fb.ends_at, m.name, b.name AS brand FROM supplier_first_bonus fb JOIN vehicle_models m ON m.id = fb.model_id JOIN vehicle_brands b ON b.id = m.brand_id
     WHERE fb.supplier_id = $1 AND fb.ends_at > now() ORDER BY fb.ends_at`, [supplierId]);
   const bonusesWon = wonRows.map((w) => ({ modelId: w.model_id, label: `${w.brand} ${w.name}`, endsAt: w.ends_at }));
-  if (!mb.brandIds.length) return { mainBrands: mb.names, unmatched: mb.unmatched, brands: [], categories: core.map(catDto), weeklyEmail, bonusesWon, totals: { models: 0, none: 0, few: 0, cat: 0, hiring: 0, buyers: 0 } };
-  const models = (await modelRows(mb.brandIds, supplierId)).map((r) => shape(r, core)).filter((m) => m.kind !== 'ok' || m.hiring);
+  if (!mb.brandIds.length) return { mainBrands: mb.names, unmatched: mb.unmatched, brands: [], categories: core.map(catDto), ownCategories: own, weeklyEmail, bonusesWon, totals: { models: 0, none: 0, few: 0, cat: 0, hiring: 0, buyers: 0 } };
+  const models = (await modelRows(mb.brandIds, supplierId)).map((r) => shape(r, core, own)).filter((m) => m.kind !== 'ok' || m.hiring);
   // what a supplier sees: no other supplier's numbers (only whether there are none / few)
   const pub = models.sort(byInterest).map(({ suppliers, demandScore, ...m }) => ({ ...m, bonusWon: m.bonusWon && m.bonusWon.supplierId === supplierId ? { endsAt: m.bonusWon.endsAt, active: m.bonusWon.active } : null }));      // sorted while the demand score is still there; patch-supplier-gaps-2: only its own bonus
   const brands = [];
@@ -120,7 +139,7 @@ async function forSupplier(supplierId) {
   }
   brands.sort((a, b) => mb.brandIds.indexOf(a.id) - mb.brandIds.indexOf(b.id));
   return {
-    mainBrands: mb.names, unmatched: mb.unmatched, categories: core.map(catDto), brands, weeklyEmail, bonusesWon,
+    mainBrands: mb.names, unmatched: mb.unmatched, categories: core.map(catDto), ownCategories: own, brands, weeklyEmail, bonusesWon,      // patch-main-categories: ownCategories = categories are the supplier's own
     totals: { models: pub.length, none: pub.filter((m) => m.kind === 'none').length, few: pub.filter((m) => m.kind === 'few').length, cat: pub.filter((m) => m.kind === 'cat').length,
       hiring: pub.filter((m) => m.hiring).length, buyers: pub.reduce((s, m) => s + m.demand.garage, 0) },
   };
