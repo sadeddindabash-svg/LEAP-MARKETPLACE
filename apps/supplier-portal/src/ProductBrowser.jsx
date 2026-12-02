@@ -86,7 +86,7 @@ function Pick({ label, value, onChange, options, font, allText }) {
   );
 }
 
-export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null, selectable = false }) {      // patch-products-select-tabs: ticking only where it leads to an action (Export, Bulk edit)      // patch-bulk-edit-in-filters: bulkAction
+export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null, selectable = false, belowFilters = null }) {      // patch-filters-first: belowFilters = a box shown under the filter box      // patch-products-select-tabs: ticking only where it leads to an action (Export, Bulk edit)      // patch-bulk-edit-in-filters: bulkAction
   const L = fixMoneyDeep(TEXT[lang]);      // patch-supplier-currency: the price filter in the supplier's currency
   const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
@@ -183,6 +183,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           </span>
         </div>
       </div>
+      {belowFilters && <div data-testid="products-below-filters" style={{ marginBottom: 12 }}>{belowFilters}</div>}      {/* patch-filters-first: the filter box is always the first box */}
 
       <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: C.muted }}>
         <span data-testid="products-showing">{L.showing(shown.length, products.length)}</span>
