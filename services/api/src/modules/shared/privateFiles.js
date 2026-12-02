@@ -65,7 +65,12 @@ function savePrivate(name, bytes) {
 /** What to send to someone allowed to see it: "private:x" -> a signed link for LINK_HOURS; anything else unchanged. */
 function viewUrl(value) {
   if (typeof value !== 'string') return value;
-  const m = /^private:([A-Za-z0-9._-]+)$/.exec(value);
+  let m = /^private:([A-Za-z0-9._-]+)$/.exec(value);
+  // patch-alipay-code-link: a bare file name (an Alipay payment code saved without "private:") is a private file too, when it is one
+  // in the private folder: it gets a signed link like the others. Anything else stays as it is.
+  if (!m && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/.test(value) && /\.[A-Za-z0-9]{2,5}$/.test(value)) {
+    try { if (fs.statSync(path.join(PRIVATE_DIR, value)).isFile()) m = [value, value]; } catch { /* not a private file */ }
+  }
   if (!m) return value;
   const expires = String(Math.floor(Date.now() / 1000) + LINK_HOURS * 3600);
   return `/uploads/p/${m[1]}?e=${expires}&s=${sign(m[1], expires)}`;

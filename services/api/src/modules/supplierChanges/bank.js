@@ -72,7 +72,16 @@ async function getForSupplier(supplierId) {
 }
 
 // patch-china-payouts: the columns of the payout account, in order, from a value
-const cols = (v) => [v.bankName, v.accountNumber, v.accountHolderName, v.accountType || null, v.branchName || null, v.bankCode || null, v.alipayAccount || null, v.alipayName || null, v.alipayQrUrl ? qrKey(v.alipayQrUrl) : null];
+// patch-alipay-code-link: the payment code is saved as "private:<file>" (qrKey only compares two values; saving its bare name broke the link)
+const qrStore = (u) => {
+  if (!u) return null;
+  if (/^private:/.test(u)) return u;
+  const back = privateFiles.fromLink(u);
+  if (back) return back;
+  const k = privateFiles.key(u);
+  return k && /^\/uploads\/p\//.test(String(privateFiles.viewUrl(k))) ? `private:${k}` : u;      // a file in the private folder
+};
+const cols = (v) => [v.bankName, v.accountNumber, v.accountHolderName, v.accountType || null, v.branchName || null, v.bankCode || null, v.alipayAccount || null, v.alipayName || null, v.alipayQrUrl ? qrStore(v.alipayQrUrl) : null];
 const UPSERT = `INSERT INTO supplier_payout_methods (supplier_id, bank_name, account_number, account_holder_name, account_type, branch_name, bank_code, alipay_account, alipay_name, alipay_qr_url, updated_at)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
   ON CONFLICT (supplier_id) DO UPDATE SET bank_name = $2, account_number = $3, account_holder_name = $4, account_type = $5, branch_name = $6, bank_code = $7,
