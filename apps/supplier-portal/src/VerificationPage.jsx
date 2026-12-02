@@ -461,15 +461,18 @@ export default function VerificationPage() {
             </div>
           </div>
 
-          {/* the contact person (patch-verification-layout: fills the column, so it ends on the same line as Address and location) */}
-          <div style={{ ...card, flex: 1 }}>
-            {head(Phone, t.contactTitle, true)}      {/* patch-verify-contact-required */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-              {field("contactName", t.contactName, "")}
-              {field("contactRole", t.contactRole, "")}
-              {field("contactPhone", t.contactPhone, "+86 138 0000 0000", { inputMode: "tel" })}
+          {/* patch-verify-swap-boxes: the business details in the left column (where the contact person was); it fills the column, so it ends on the same line as Address and location */}
+          <div data-testid="business-details" style={{ ...card, flex: 1 }}>
+            {head(Building2, t.businessTitle, true)}      {/* patch-verify-contact-required */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12 }}>
+                {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
+                {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
+                {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
+              </div>
+              <CategoryPicker value={form.mainCategories} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainCategories: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-categories */}
+              <BrandPicker value={form.mainBrands} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainBrands: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-brands */}
             </div>
-            <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
           </div>
 
         </div>
@@ -492,7 +495,7 @@ export default function VerificationPage() {
           </div>
 
           {/* the location */}
-          <div style={{ ...card, flex: 1 }}>
+          <div style={{ ...card, flex: 1, display: "flex", flexDirection: "column" }}>      {/* patch-verify-swap-boxes: the map fills the box */}
             {head(MapPin, t.locationTitle, true)}
             <label style={{ display: "block", marginBottom: 12 }}>
               <span style={label}>{t.address}</span>
@@ -512,28 +515,26 @@ export default function VerificationPage() {
             {linkNote && <div style={{ ...font, fontSize: 12, fontWeight: 700, color: linkNote === t.pinSet ? C.gaugeInk : C.amberInk, marginTop: 8 }}>{linkNote}</div>}
             {hasPin && (
               <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
-                style={{ width: "100%", height: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />
+                style={{ width: "100%", flex: "1 1 220px", minHeight: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />      /* patch-verify-swap-boxes: fills the rest of the box */
+            )}
+            {!hasPin && (
+              <div data-testid="map-empty" style={{ ...font, flex: "1 1 220px", minHeight: 220, marginTop: 12, borderRadius: 12, border: `1.5px dashed ${C.lineStrong}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 16, fontSize: 12.5, fontWeight: 600, color: C.muted }}>
+                <span><MapPin size={22} color={C.muted} style={{ display: "block", margin: "0 auto 6px" }} />{lang === "tr" ? "Haritada görmek için konumunuzu kullanın veya bir harita bağlantısı yapıştırın." : lang === "ar" ? "استخدم موقعي أو الصق رابط خريطة لرؤية موقعك على الخريطة." : tx(lang, "点击“使用我的位置”或粘贴地图链接，即可在地图上看到您的位置。", "Use my location or paste a map link to see your place on the map.")}</span>
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* the business details (patch-verification-layout: the width of both columns; the numbers and categories on the left, the brands on the right) */}
-      <div data-testid="business-details" style={card}>
-        {head(Building2, t.businessTitle, true)}      {/* patch-verify-contact-required */}
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12 }}>
-              {field("yearFounded", t.yearFounded, "2012", { inputMode: "numeric" })}
-              {field("staffCount", t.staffCount, "25", { inputMode: "numeric" })}
-              {field("warehouseSizeM2", t.size, "800", { inputMode: "numeric" })}
-            </div>
-            <CategoryPicker value={form.mainCategories} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainCategories: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-categories */}
-          </div>
-          <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-            <BrandPicker value={form.mainBrands} onChange={(v) => { setSavedAt(null); setForm((f) => ({ ...f, mainBrands: v })); }} lang={lang} t={t} font={font} />      {/* patch-main-brands */}
-          </div>
+      {/* patch-verify-swap-boxes: the contact person, the width of both columns (where the business details were) */}
+      <div data-testid="contact-person" style={card}>
+        {head(Phone, t.contactTitle, true)}      {/* patch-verify-contact-required */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+          {field("contactName", t.contactName, "")}
+          {field("contactRole", t.contactRole, "")}
+          {field("contactPhone", t.contactPhone, "+86 138 0000 0000", { inputMode: "tel" })}
         </div>
+        <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
       </div>
 
       {/* save */}
