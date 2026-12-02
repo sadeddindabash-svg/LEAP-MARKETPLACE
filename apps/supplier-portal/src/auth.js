@@ -282,8 +282,10 @@ export function fetchMyPayoutMethod(token) {
   return authedGet("/supplier/me/payout-method", token);
 }
 
-export function updateMyPayoutMethod(token, { bankName, accountNumber, accountHolderName }) {
-  return authedMutate("PUT", "/supplier/me/payout-method", token, { bankName, accountNumber, accountHolderName });
+// patch-payout-fields-sent: every field is sent -- the Chinese bank details (company / personal account, branch, bank code) and the
+// Alipay too. Before, only the first three were sent, so the server always answered "Choose the account type: company or personal."
+export function updateMyPayoutMethod(token, { bankName, accountNumber, accountHolderName, ...more } = {}) {
+  return authedMutate("PUT", "/supplier/me/payout-method", token, { bankName, accountNumber, accountHolderName, ...more });
 }
 
 // patch-supplier-currency: the portal language the supplier chose (Leap's messages are translated into it)
