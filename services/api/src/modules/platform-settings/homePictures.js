@@ -1,6 +1,7 @@
 // The four pictures beside "Parts", "Brands", "Models" and "Countries" on the storefront's home page. One JSON value in the generic platform_settings store (like the announcements):
 //   { "parts": "/uploads/..jpg" | null, "brands": ..., "models": ..., "countries": ... }
-// Anyone may READ them (the website needs them); only an admin may change them. A picture must be EXACTLY 600 x 600 px (the admin screen crops and resizes it so), a real JPEG/PNG/WebP, not over 10 MB.
+// Anyone may READ them (the website needs them); only an admin may change them. A picture must be EXACTLY 960 x 300 px (the admin screen crops and resizes it so), a real JPEG/PNG/WebP, not over 10 MB.
+// patch-home-pictures-wide: the tiles are wide (about 3.2 : 1), so the picture is that shape (it used to be a 600 x 600 square, mostly cut off on the tile). Pictures saved before keep working.
 const express = require('express');
 const multer = require('multer');
 const db = require('../../../db/pool');
@@ -12,7 +13,9 @@ const { MAX_FILE_SIZE_BYTES, ALLOWED_MIME_TYPES, inspectImage, saveImage, remove
 
 const SLOTS = ['parts', 'brands', 'models', 'countries'];
 const SETTING_KEY = 'storefront_home_pictures';
-const PICTURE_PX = 600;
+const PICTURE_PX = 600;      // the old square size (kept for whoever still reads it)
+const PICTURE_W = 960;
+const PICTURE_H = 300;      // patch-home-pictures-wide
 const router = express.Router();
 
 const upload = multer({
@@ -58,7 +61,7 @@ const knownSlot = (req, res, next) => (SLOTS.includes(req.params.slot) ? next() 
 router.get('/', async (req, res, next) => {
   try {
     res.set('Cache-Control', 'public, max-age=30');
-    res.json({ pictures: await readPictures(), size: PICTURE_PX });
+    res.json({ pictures: await readPictures(), size: PICTURE_PX, width: PICTURE_W, height: PICTURE_H });
   } catch (err) { next(err); }
 });
 
@@ -68,9 +71,9 @@ router.put('/:slot', requireAuth, requireRole('admin'), knownSlot, (req, res, ne
     if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'The picture is larger than 10 MB' : err.message });
     if (!req.file) return res.status(400).json({ error: 'No picture provided (expected field name "image")' });
     try {
-      const checked = inspectImage(req.file.buffer, PICTURE_PX);
+      const checked = inspectImage(req.file.buffer, Math.min(PICTURE_W, PICTURE_H));
       if (!checked.ok) return res.status(400).json({ error: checked.error });
-      if (checked.width !== PICTURE_PX || checked.height !== PICTURE_PX) return res.status(400).json({ error: `The picture must be exactly ${PICTURE_PX} x ${PICTURE_PX} px (it is ${checked.width} x ${checked.height}). The admin screen crops and resizes it for you.` });
+      if (checked.width !== PICTURE_W || checked.height !== PICTURE_H) return res.status(400).json({ error: `The picture must be exactly ${PICTURE_W} x ${PICTURE_H} px (it is ${checked.width} x ${checked.height}). The admin screen crops and resizes it for you.` });
       const before = (await readPictures())[req.params.slot];
       const saved = await saveImage(req.file.buffer, checked.mime);
       const pictures = await writeSlot(req.params.slot, saved.url);
@@ -95,4 +98,6 @@ router.delete('/:slot', requireAuth, requireRole('admin'), knownSlot, async (req
 module.exports = router;
 module.exports.SLOTS = SLOTS;
 module.exports.PICTURE_PX = PICTURE_PX;
+module.exports.PICTURE_W = PICTURE_W;
+module.exports.PICTURE_H = PICTURE_H;
 module.exports.parseStored = parseStored;
