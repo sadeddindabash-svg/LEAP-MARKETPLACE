@@ -18,6 +18,20 @@ const FLAGS: Record<FlagCode, ReactElement> = {
   IN: (<><rect width="30" height="20" fill="#fff" /><rect width="30" height="6.67" fill="#f93" /><rect y="13.33" width="30" height="6.67" fill="#138808" /><circle cx="15" cy="10" r="2.3" fill="none" stroke="#000080" strokeWidth="0.6" /><circle cx="15" cy="10" r="0.5" fill="#000080" /></>),
   US: (<><rect width="30" height="20" fill="#fff" />{[0, 2, 4, 6, 8, 10, 12].map((i) => <rect key={i} y={(i * 20) / 13} width="30" height={20 / 13} fill="#b22234" />)}<rect width="12" height="10.77" fill="#3c3b6e" />{[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].map((c) => <circle key={`${r}${c}`} cx={1.4 + c * 2.3} cy={1.5 + r * 2.4} r="0.5" fill="#fff" />))}</>),
   GB: (<><rect width="30" height="20" fill="#012169" /><path d="M0 0L30 20M30 0L0 20" stroke="#fff" strokeWidth="3.4" /><path d="M0 0L30 20M30 0L0 20" stroke="#c8102e" strokeWidth="1.2" /><path d="M15 0V20M0 10H30" stroke="#fff" strokeWidth="5.6" /><path d="M15 0V20M0 10H30" stroke="#c8102e" strokeWidth="3.2" /></>),
+  // patch-ships-from-arabic-flag: more flags, each a simple shape in its official colours
+  SA: (<><rect width="30" height="20" fill="#006c35" /><path d="M8 7.2q1.2-1.4 2.4 0t2.4 0 2.4 0 2.4 0 2.4 0 2.4 0" fill="none" stroke="#fff" strokeWidth="1.1" /><path d="M8.5 13h12.5l1.5-.9" fill="none" stroke="#fff" strokeWidth="1" /><rect x="9.6" y="12.3" width="0.8" height="1.6" fill="#fff" /></>),
+  KW: (<><rect width="30" height="20" fill="#fff" /><rect width="30" height="6.67" fill="#007a3d" /><rect y="13.33" width="30" height="6.67" fill="#ce1126" /><path d="M0 0L7.5 6.67V13.33L0 20Z" fill="#000" /></>),
+  QA: (<><rect width="30" height="20" fill="#8a1538" /><path d="M0 0H8.5L11 1.11L8.5 2.22L11 3.33L8.5 4.44L11 5.56L8.5 6.67L11 7.78L8.5 8.89L11 10L8.5 11.11L11 12.22L8.5 13.33L11 14.44L8.5 15.56L11 16.67L8.5 17.78L11 18.89L8.5 20H0Z" fill="#fff" /></>),
+  BH: (<><rect width="30" height="20" fill="#ce1126" /><path d="M0 0H7.5L10.5 2L7.5 4L10.5 6L7.5 8L10.5 10L7.5 12L10.5 14L7.5 16L10.5 18L7.5 20H0Z" fill="#fff" /></>),
+  OM: (<><rect width="30" height="20" fill="#db161b" /><rect x="7.5" width="22.5" height="6.67" fill="#fff" /><rect x="7.5" y="13.33" width="22.5" height="6.67" fill="#008000" /></>),
+  JO: (<><rect width="30" height="20" fill="#fff" /><rect width="30" height="6.67" fill="#000" /><rect y="13.33" width="30" height="6.67" fill="#007a3d" /><path d="M0 0L15 10L0 20Z" fill="#ce1126" /><circle cx="5" cy="10" r="1.3" fill="#fff" /></>),
+  EG: (<><rect width="30" height="20" fill="#fff" /><rect width="30" height="6.67" fill="#ce1126" /><rect y="13.33" width="30" height="6.67" fill="#000" /><rect x="13.6" y="7.6" width="2.8" height="4.8" rx="0.6" fill="#c09300" /></>),
+  KR: (<><rect width="30" height="20" fill="#fff" /><circle cx="15" cy="10" r="5" fill="#0047a0" /><path d="M10 10a5 5 0 0 1 10 0a2.5 2.5 0 0 1-5 0a2.5 2.5 0 0 0-5 0Z" fill="#cd2e3a" /><g stroke="#000" strokeWidth="1"><path d="M4 4l2.5-1.8M4.6 4.9l2.5-1.8M5.2 5.8l2.5-1.8" /><path d="M22.3 14l2.5 1.8M22.9 13.1l2.5 1.8M23.5 12.2l2.5 1.8" /><path d="M4 16l2.5 1.8M4.6 15.1l2.5 1.8M5.2 14.2l2.5 1.8" /><path d="M22.3 6l2.5-1.8M22.9 6.9l2.5-1.8M23.5 7.8l2.5-1.8" /></g></>),
+  ES: (<><rect width="30" height="20" fill="#aa151b" /><rect y="5" width="30" height="10" fill="#f1bf00" /></>),
+  NL: (<><rect width="30" height="20" fill="#fff" /><rect width="30" height="6.67" fill="#ae1c28" /><rect y="13.33" width="30" height="6.67" fill="#21468b" /></>),
+  BE: (<><rect width="30" height="20" fill="#fdda24" /><rect width="10" height="20" fill="#000" /><rect x="20" width="10" height="20" fill="#ef3340" /></>),
+  PL: (<><rect width="30" height="20" fill="#fff" /><rect y="10" width="30" height="10" fill="#dc143c" /></>),
+  SE: (<><rect width="30" height="20" fill="#006aa7" /><rect x="9" width="3.5" height="20" fill="#fecc00" /><rect y="8.25" width="30" height="3.5" fill="#fecc00" /></>),
 };
 
 export default function CountryFlag({ code }: { code: FlagCode }) {

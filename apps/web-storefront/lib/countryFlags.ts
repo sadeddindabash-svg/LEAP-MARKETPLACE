@@ -1,5 +1,6 @@
 /** The flags the site can draw faithfully (components/CountryFlag.tsx). Any other country keeps the globe. */
-export type FlagCode = "CN" | "JP" | "DE" | "FR" | "IT" | "AE" | "TR" | "VN" | "TH" | "IN" | "US" | "GB";
+export type FlagCode = "CN" | "JP" | "DE" | "FR" | "IT" | "AE" | "TR" | "VN" | "TH" | "IN" | "US" | "GB"
+  | "SA" | "KW" | "QA" | "BH" | "OM" | "JO" | "EG" | "KR" | "ES" | "NL" | "BE" | "PL" | "SE";      // patch-ships-from-arabic-flag: + the Gulf, Jordan, Egypt, Korea and more of Europe
 
 // A country is recognised by its name in English or Arabic as the supplier's profile has it ("China", "China Warehouse", "الصين"), or by its two-letter code ("CN"). Whole words only ("India" never matches "Indiana").
 const NAMES: Array<[FlagCode, RegExp]> = [
@@ -15,6 +16,20 @@ const NAMES: Array<[FlagCode, RegExp]> = [
   ["IN", /\bindia\b|الهند/i],
   ["US", /\bunited states\b|\busa\b|\bu\.s\.a?\b|الولايات المتحدة|أمريكا|امريكا/i],
   ["GB", /\bunited kingdom\b|\bgreat britain\b|\bengland\b|المملكة المتحدة|بريطانيا/i],
+  // patch-ships-from-arabic-flag
+  ["SA", /\bsaudi arabia\b|\bksa\b|\bsaudi\b|السعودية/i],
+  ["KW", /\bkuwait\b|الكويت/i],
+  ["QA", /\bqatar\b|قطر/i],
+  ["BH", /\bbahrain\b|البحرين/i],
+  ["OM", /\boman\b|عمان|عُمان/i],
+  ["JO", /\bjordan\b|الأردن|الاردن/i],
+  ["EG", /\begypt\b|مصر/i],
+  ["KR", /\bsouth korea\b|\bkorea\b|كوريا/i],
+  ["ES", /\bspain\b|إسبانيا|اسبانيا/i],
+  ["NL", /\bnetherlands\b|\bholland\b|هولندا/i],
+  ["BE", /\bbelgium\b|بلجيكا/i],
+  ["PL", /\bpoland\b|بولندا/i],
+  ["SE", /\bsweden\b|السويد/i],
 ];
 const CODES = new Set<string>(NAMES.map(([c]) => c));
 

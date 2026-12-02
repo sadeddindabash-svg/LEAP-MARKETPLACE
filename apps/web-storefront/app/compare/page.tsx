@@ -3,12 +3,13 @@ import SafeImage from "@/components/SafeImage";
 import Link from "@/components/LocLink";
 import { Price } from "@/components/Price";
 import { fetchProductById, resolveImageUrl, type ProductDetail } from "@/lib/api";
-import { pickName, t, type Lang } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { COMPARE_MAX_PHONE, compareHref, parseIds } from "@/lib/compare";
 import { CompareAddButton, CompareTopActions } from "@/components/CompareActions";
 import { WishlistTabs } from "@/components/WishlistTabs";
 import { getLang } from "@/lib/lang";
 import { deliveryDateLabel } from "@/lib/delivery";
+import { countryNameFor } from "@/lib/countryNames";      // patch-ships-from-arabic-flag
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: t(await getLang(), "compare_title") };
@@ -34,7 +35,7 @@ function rows(lang: Lang, found: ProductDetail[]): Array<[string, (p: ProductDet
     [t(lang, "oem_number"), (p) => (p.oemNumber ? <span className="font-plate">{p.oemNumber}</span> : dash)],
     [t(lang, "row_weight"), (p) => (p.weightKg != null ? `${p.weightKg.toFixed(1)} ${t(lang, "kg")}` : dash)],
     [t(lang, "row_verified"), (p) => (p.isVerifiedSeller ? t(lang, "yes") : dash)],
-    [t(lang, "row_ships_from"), (p) => (p.shipsFromCountry ? pickName(lang, p.shipsFromCountry, p.shipsFromCountryAr) : dash)],
+    [t(lang, "row_ships_from"), (p) => (p.shipsFromCountry ? countryNameFor(lang, p.shipsFromCountry, p.shipsFromCountryAr) : dash)],
   ];
 }
 
