@@ -56,7 +56,8 @@ import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { DeviceNudge, DeviceTip, useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: better on a computer
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
-import { Target } from "lucide-react";      // the striped 4×4 in supplier -> hub label
+import { Target } from "lucide-react";
+import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
 
 /* ============================================================
@@ -4354,6 +4355,15 @@ function ReturnAddressCard({ showTitle = true, embedded = false }) {      // pat
       <div data-testid="return-address-footer" style={{ borderTop: `1px solid ${C.line}` }}>
         <div style={{ ...font, display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", fontSize: 15, fontWeight: 700 }}>
           <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: C.signal }} />{r.title}
+          {/* patch-return-address-sign: a faulty item (package) goes back to the supplier's warehouse; turns around in Arabic; the arrow is still when motion is off */}
+          <style>{"@keyframes leapRaDash{to{background-position:20px 0}}.leap-ra-arrow{animation:leapRaDash 1s linear infinite}@media (prefers-reduced-motion:reduce){.leap-ra-arrow{animation:none}}[dir=rtl] .leap-ra-sign{transform:scaleX(-1)}[dir=rtl] .leap-ra-sign svg{transform:scaleX(-1)}"}</style>
+          <span aria-hidden="true" className="leap-ra-sign" data-testid="return-address-sign" style={{ display: "inline-flex", alignItems: "center", gap: 6, marginInlineStart: 6 }}>
+            <span style={{ width: 32, height: 32, borderRadius: 9, display: "grid", placeItems: "center", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)" }}><RaPackageIcon size={18} color="#fff" /></span>
+            <span className="leap-ra-arrow" style={{ position: "relative", width: 46, height: 2, background: `repeating-linear-gradient(90deg, ${C.signal} 0 6px, transparent 6px 10px)`, backgroundSize: "20px 2px" }}>
+              <span style={{ position: "absolute", right: -2, top: -4, width: 0, height: 0, borderTop: "5px solid transparent", borderBottom: "5px solid transparent", borderLeft: `7px solid ${C.signal}` }} />
+            </span>
+            <span style={{ width: 32, height: 32, borderRadius: 9, display: "grid", placeItems: "center", background: C.signal, border: `1px solid ${C.signal}` }}><RaWarehouseIcon size={18} color={C.onSignal} /></span>
+          </span>
         </div>
         {body}
       </div>
