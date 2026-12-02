@@ -9,7 +9,7 @@ import { API_BASE_URL, SessionExpiredError, getStoredToken, fetchSupplierVerific
 // checklist: every item checked = Verified shop / warehouse. Approve does not depend on it (confirmed with the person).
 const src = (url) => (url.startsWith("http") ? url : `${API_BASE_URL}${url}`);
 const PREMISES = { shop: "Shop", warehouse: "Warehouse", both: "Shop and warehouse" };
-const MISSING = { license: "license photo", creditCode: "credit code", outsidePhotos: "outside photo", insidePhotos: "inside photo", location: "location" };
+const MISSING = { license: "license photo", creditCode: "credit code", outsidePhotos: "outside photo", insidePhotos: "inside photo", location: "location", contact: "contact person", business: "business details" };      // patch-verify-contact-required
 const when = (at) => (at ? new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 
 export function TrustBadge({ trust, small = false }) {

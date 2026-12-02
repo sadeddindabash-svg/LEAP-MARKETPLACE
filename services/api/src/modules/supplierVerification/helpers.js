@@ -16,7 +16,7 @@ const PHOTO_KINDS = ['outside', 'inside'];
 const MAX_PHOTOS_PER_KIND = 6;
 const PREMISES = ['shop', 'warehouse', 'both'];
 const CHECK_ITEMS = ['license', 'creditCode', 'outsidePhotos', 'insidePhotos', 'location', 'contact', 'business'];
-const REQUIRED = ['license', 'creditCode', 'outsidePhotos', 'insidePhotos', 'location'];
+const REQUIRED = ['license', 'creditCode', 'outsidePhotos', 'insidePhotos', 'location', 'contact', 'business'];      // patch-verify-contact-required: + the contact person and the business details
 
 class VerificationError extends Error { constructor(message) { super(message); this.statusCode = 400; } }
 
@@ -130,6 +130,10 @@ function sentItems(v, photos) {
     outsidePhotos: photos.outside.length > 0,
     insidePhotos: photos.inside.length > 0,
     location: Boolean(v && ((v.latitude !== null && v.latitude !== undefined) || v.address_text)),
+    // patch-verify-contact-required: every field of the contact person and of the business details
+    contact: Boolean(v && [v.contact_name, v.contact_role, v.contact_phone].every((x) => x != null && String(x).trim() !== '')),
+    business: Boolean(v && [v.year_founded, v.staff_count, v.warehouse_size_m2, v.main_categories].every((x) => x != null && String(x).trim() !== '')
+      && String(v.main_brands || '').split(/[,，、]/).some((x) => x.trim())),
   };
   return { has, sent: REQUIRED.filter((k) => has[k]).length, required: REQUIRED.length, missing: REQUIRED.filter((k) => !has[k]) };
 }

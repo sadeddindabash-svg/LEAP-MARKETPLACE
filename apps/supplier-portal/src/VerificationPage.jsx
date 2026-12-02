@@ -122,7 +122,7 @@ function BrandPicker({ value, onChange, lang, t, font }) {
   return (
     <div ref={wrap} data-testid="brand-picker" style={{ position: "relative", minWidth: 0 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-        <span style={{ ...font, display: "block", fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 5 }}>{t.brands}</span>
+        <span style={{ ...font, display: "block", fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 5 }}>{t.brands}<span style={{ color: C.red, marginInlineStart: 3 }}>*</span></span>
         <span data-testid="brand-count" style={{ ...font, fontSize: 11.5, fontWeight: 700, color: picked.length > MAX_BRANDS ? C.redInk : full ? C.amberInk : C.muted }}>{picked.length} / {MAX_BRANDS}</span>
       </div>
       <div onClick={() => setOpen(true)} style={{ ...font, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", minHeight: 40, boxSizing: "border-box", border: `1px solid ${picked.length > MAX_BRANDS ? C.red : open ? C.navy : C.lineStrong}`, borderRadius: 10, padding: "5px 8px", background: "#fff", cursor: "text" }}>
@@ -233,7 +233,11 @@ export default function VerificationPage() {
   };
 
   // what is there, from the form as it is now (the server says the same after Save)
-  const has = { license: Boolean(form.licensePhotoUrl), creditCode: Boolean(String(form.creditCode).trim()), outsidePhotos: form.photos.outside.length > 0, insidePhotos: form.photos.inside.length > 0, location: Boolean((form.latitude !== "" && form.longitude !== "") || String(form.addressText).trim()) };
+  const filled = (k) => String(form[k] == null ? "" : form[k]).trim() !== "";      // patch-verify-contact-required
+  const has = { license: Boolean(form.licensePhotoUrl), creditCode: Boolean(String(form.creditCode).trim()), outsidePhotos: form.photos.outside.length > 0, insidePhotos: form.photos.inside.length > 0, location: Boolean((form.latitude !== "" && form.longitude !== "") || String(form.addressText).trim()),
+    // patch-verify-contact-required: the contact person and the business details are required too (every field)
+    contact: ["contactName", "contactRole", "contactPhone"].every(filled),
+    business: ["yearFounded", "staffCount", "warehouseSizeM2", "mainCategories"].every(filled) && splitBrands(form.mainBrands).length > 0 };
   const keys = Object.keys(has);
   const sentN = keys.filter((k) => has[k]).length;
   const check = codeCheck(form.creditCode);
@@ -250,10 +254,12 @@ export default function VerificationPage() {
       <span style={{ ...font, fontSize: 11, fontWeight: 800, color: req ? C.amberInk : C.muted, background: req ? C.amberBg : "#EEF0F3", borderRadius: 999, padding: "2px 9px" }}>{req ? t.required : t.optional}</span>
     </div>
   );
+  // patch-verify-contact-required: the contact person and business fields are required: a red * and an amber border while empty
+  const REQ_FIELDS = ["contactName", "contactRole", "contactPhone", "yearFounded", "staffCount", "warehouseSizeM2", "mainCategories"];
   const field = (k, lab, ph, extra = {}) => (
     <label style={{ display: "block", minWidth: 0 }}>
-      <span style={label}>{lab}</span>
-      <input value={form[k]} onChange={set(k)} placeholder={ph} aria-label={lab} style={input} {...extra} />
+      <span style={label}>{lab}{REQ_FIELDS.includes(k) && <span style={{ color: C.red, marginInlineStart: 3 }}>*</span>}</span>
+      <input value={form[k]} onChange={set(k)} placeholder={ph} aria-label={lab} aria-required={REQ_FIELDS.includes(k) || undefined} style={REQ_FIELDS.includes(k) && !String(form[k] == null ? "" : form[k]).trim() ? { ...input, borderColor: C.amber } : input} {...extra} />
     </label>
   );
   const photoTile = (url, onRemove, big = false) => (
@@ -307,7 +313,7 @@ export default function VerificationPage() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "12px 18px" }}>
           {keys.map((k) => (
             <span key={k} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: has[k] ? C.gaugeInk : C.amberInk, background: has[k] ? C.gaugeBg : C.amberBg, borderRadius: 999, padding: "4px 11px" }}>
-              {has[k] ? <Check size={12} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.amber }} />}{t.items[k]}
+              {has[k] ? <Check size={12} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.amber }} />}{({ ...t.items, contact: t.contactTitle, business: t.businessTitle })[k]}
             </span>
           ))}
         </div>
@@ -386,7 +392,7 @@ export default function VerificationPage() {
 
           {/* the contact person (patch-verification-layout: fills the column, so it ends on the same line as Address and location) */}
           <div style={{ ...card, flex: 1 }}>
-            {head(Phone, t.contactTitle, false)}
+            {head(Phone, t.contactTitle, true)}      {/* patch-verify-contact-required */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
               {field("contactName", t.contactName, "")}
               {field("contactRole", t.contactRole, "")}
@@ -443,7 +449,7 @@ export default function VerificationPage() {
 
       {/* the business details (patch-verification-layout: the width of both columns; the numbers and categories on the left, the brands on the right) */}
       <div data-testid="business-details" style={card}>
-        {head(Building2, t.businessTitle, false)}
+        {head(Building2, t.businessTitle, true)}      {/* patch-verify-contact-required */}
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
           <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12 }}>
