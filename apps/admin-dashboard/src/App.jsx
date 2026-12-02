@@ -4313,8 +4313,8 @@ function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, secti
         </div>
       ) : (
         <>
-          <video ref={ref} key={src} src={src} controls playsInline loop={loop} preload="metadata" data-testid="admin-video"
-            onLoadedMetadata={(e) => { const v = e.currentTarget; v.playbackRate = rate; setMeta({ duration: v.duration, w: v.videoWidth, h: v.videoHeight }); }}
+          <video ref={ref} key={src} src={src} controls playsInline muted loop={loop} preload="metadata" data-testid="admin-video"      /* patch-admin-video-muted: no sound in the admin portal (the speaker button can turn it on) */
+            onLoadedMetadata={(e) => { const v = e.currentTarget; v.muted = true; v.defaultMuted = true; v.playbackRate = rate; setMeta({ duration: v.duration, w: v.videoWidth, h: v.videoHeight }); }}
             style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 12, display: "block" }} />
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 10, ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>
             Check it slowly:
