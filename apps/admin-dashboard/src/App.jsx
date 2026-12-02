@@ -12621,6 +12621,8 @@ const entryId = (entry) => (entry.type === "group" ? entry.group.id : entry.page
 // The page: a light panel filling the space beside the menu (the chosen item flows into it), and everything in the page, the title too,
 // in one rounded container inside the panel, with space around it.
 const PANEL = { bg: C.canvas, inset: 0, boxRadius: 0 };
+// patch-admin-badge-pulse: a red ring that grows and fades around the number (off for people who ask for less motion)
+const BADGE_PULSE_CSS = "@keyframes leapBadgePulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.75)}70%{box-shadow:0 0 0 8px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}.leap-badge-pulse{animation:leapBadgePulse 1.6s ease-out infinite}@media (prefers-reduced-motion: reduce){.leap-badge-pulse{animation:none}}";
 const MENU_CSS = `
 .leap-menu-item:hover:not([aria-current="page"]) { background: rgba(255, 255, 255, 0.22) !important; }
 .leap-menu-item:focus-visible { outline: 2px solid ${C.signal}; outline-offset: -2px; }
@@ -12824,6 +12826,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
       <style>{`tbody tr:hover { background: ${C.surfaceHigh}; }`}</style>
       <style>{PAGE_CSS}</style>
       <style>{MENU_CSS}</style>
+      <style>{BADGE_PULSE_CSS}</style>
       {/* the menu stays in view while a long page scrolls, so the name and Log out at its bottom are always there */}
       <nav aria-label="Main menu" style={{ width: menuCollapsed ? MENU.collapsed : MENU.expanded, transition: "width 160ms ease", background: MENU.bg, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 0, height: "100vh", minHeight: 600, alignSelf: "flex-start", zIndex: 5 }}>
         <div style={menuCollapsed ? { display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "16px 0 10px" } : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "16px 12px 10px 18px" }}>
@@ -12882,11 +12885,11 @@ function AdminDashboardShell({ currentUser, onLogout }) {
                 {active && !menuSlides && <span aria-hidden="true" className="leap-menu-curve bottom" />}
                 <span style={{ display: "inline-flex", color: active ? MENU.activeIcon : "inherit", position: "relative" }}>
                   <Icon size={18} />
-                  {menuCollapsed && count > 0 && <span style={{ position: "absolute", top: -7, right: -10, minWidth: 16, height: 16, borderRadius: 999, background: badge.red ? C.red : MENU.badge, color: badge.red ? "#fff" : MENU.badgeText, fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", boxSizing: "border-box" }}>{count}</span>}
+                  {menuCollapsed && count > 0 && <span className={badge.pulse ? "leap-badge-pulse" : undefined} style={{ position: "absolute", top: -7, right: -10, minWidth: 16, height: 16, borderRadius: 999, background: badge.red ? C.red : MENU.badge, color: badge.red ? "#fff" : MENU.badgeText, fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", boxSizing: "border-box" }}>{count}</span>}
                 </span>
                 {!menuCollapsed && <span style={{ ...body, fontSize: 13, fontWeight: active ? 700 : 500, flex: 1, whiteSpace: "nowrap" }}>{n.label}</span>}
                 {!menuCollapsed && count > 0 && (
-                  <span title={badge.tip} aria-label={badge.tip} style={{ ...body, fontSize: 10.5, fontWeight: 800, color: badge.red ? "#fff" : MENU.badgeText, background: badge.red ? C.red : MENU.badge, borderRadius: 10, padding: "1px 7px", minWidth: 18, textAlign: "center" }}>
+                  <span title={badge.tip} aria-label={badge.tip} className={badge.pulse ? "leap-badge-pulse" : undefined} style={{ ...body, fontSize: 10.5, fontWeight: 800, color: badge.red ? "#fff" : MENU.badgeText, background: badge.red ? C.red : MENU.badge, borderRadius: 10, padding: "1px 7px", minWidth: 18, textAlign: "center" }}>
                     {count}
                   </span>
                 )}

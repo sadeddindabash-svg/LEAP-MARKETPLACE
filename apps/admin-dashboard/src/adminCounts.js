@@ -27,13 +27,15 @@ export function pageBadge(counts, pageId, { flaggedCount = 0 } = {}) {
   else if (pageId === "flagged") { n = c.flagged ?? flaggedCount; tip = `${n} flagged ${n === 1 ? "shipment" : "shipments"} still open`; }
   else if (pageId === "tickets") { n = c.tickets || 0; tip = `${n} open ${n === 1 ? "ticket" : "tickets"}`; }
   else if (pageId === "shippingCosts") { n = c.shippingCosts || 0; tip = `${n} ${n === 1 ? "parcel's" : "parcels'"} shipping cost waiting for your approval`; }
-  return n > 0 ? { count: n, red: RED.has(pageId) || (pageId === "returns" && (c.returnsOverdue || 0) > 0) || (pageId === "suppliers" && (c.supplierBankChanges || 0) > 0), tip } : { count: 0, red: false, tip: "" };
+  // patch-admin-badge-pulse: the number pulses while a new bank account waits for approval (it holds up payouts)
+  const pulse = pageId === "suppliers" && (c.supplierBankChanges || 0) > 0;
+  return n > 0 ? { count: n, pulse, red: RED.has(pageId) || (pageId === "returns" && (c.returnsOverdue || 0) > 0) || (pageId === "suppliers" && (c.supplierBankChanges || 0) > 0), tip } : { count: 0, red: false, tip: "" };
 }
 
 /** A side-menu entry: one page, or a group (the total of its pages this admin may open). */
 export function menuBadge(counts, pageIds, extra) {
   const parts = pageIds.map((id) => pageBadge(counts, id, extra)).filter((b) => b.count > 0);
-  return { count: parts.reduce((s, b) => s + b.count, 0), red: parts.some((b) => b.red), tip: parts.map((b) => b.tip).join(" · ") };
+  return { count: parts.reduce((s, b) => s + b.count, 0), red: parts.some((b) => b.red), pulse: parts.some((b) => b.pulse), tip: parts.map((b) => b.tip).join(" · ") };
 }
 
 /** For a tab inside a group: { count, tone } as the page tabs take them (nothing when 0). */
