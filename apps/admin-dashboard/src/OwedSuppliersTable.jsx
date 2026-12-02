@@ -76,7 +76,7 @@ export default function OwedSuppliersTable({ owed, payoutMethods, payingSupplier
                     onClick={() => onRecord(o.supplierId)}
                     title={!method ? "This supplier has no payout method on file yet" : !(payNow > 0) ? "Nothing to pay this time" : undefined}
                     style={{ ...body, padding: "7px 14px", borderRadius: 8, border: "none", background: cannotPay ? "#D1D5DB" : C.gauge, color: "#fff", fontSize: 12, fontWeight: 700, cursor: cannotPay ? "default" : "pointer" }}
-                  >{payingSupplierId === o.supplierId ? "Recording…" : "Record payout"}</button>
+                  >{payingSupplierId === o.supplierId ? "Recording…" : (o.currencyCode || "CNY") === "CNY" ? "Pay…" : "Record payout"}{/* patch-admin-pay-panel */}</button>
                 </Td>
               </tr>
               {open === o.supplierId && (

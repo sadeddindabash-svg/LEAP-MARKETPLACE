@@ -42,6 +42,7 @@ import SupplierDevices from "./SupplierDevices";      // patch-supplier-devices:
 import ChinaPayouts from "./ChinaPayouts";      // patch-china-payouts: Payouts > China transfers (bank / Alipay)
 import CoverageGaps from "./CoverageGaps";      // patch-supplier-gaps: Suppliers > Coverage gaps (Leap is hiring)      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
 import OwedSuppliersTable from "./OwedSuppliersTable";
+import PayPanel from "./PayPanel";      // patch-admin-pay-panel: Pay… (bank or Alipay, reference or receipt)
 import DeliveryProofCard from "./DeliveryProofCard";
 import DeliveryProofPanel from "./DeliveryProofPanel";      // patch-order-hub-passport
 import { PhotoCheckSection, DirectPartPanel, usePhotoCheckCount } from "./PhotoCheck";      // patch-direct-inspection
@@ -10269,6 +10270,8 @@ function PayoutsPage({ onSessionExpired }) {
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [payingSupplierId, setPayingSupplierId] = useState(null);
+  const [payPanel, setPayPanel] = useState(null);      // patch-admin-pay-panel: the supplier being paid through the panel
+  const [paidNote, setPaidNote] = useState(null);
   const payoutsNav = useContext(NavigationContext);      // patch-admin-changes-waiting: "Review the change" opens the supplier
 
   const load = () => {
@@ -10302,6 +10305,9 @@ function PayoutsPage({ onSessionExpired }) {
   useAutoRefresh(() => Promise.all([fetchPayoutsOwed(getStoredToken()), fetchPayoutHistory(getStoredToken())]).then(([owedData, historyData]) => { setIfChanged(setOwed)(owedData); setIfChanged(setHistory)(historyData); }), { enabled: loadState === "ready" });
 
   const handleRecordPayout = async (supplierId) => {
+    // patch-admin-pay-panel: a supplier paid in yuan is paid through the panel (bank or Alipay, with the reference or the receipt)
+    const owedRow = owed.find((x) => x.supplierId === supplierId);
+    if (owedRow && (owedRow.currencyCode || "CNY") === "CNY") { setPaidNote(null); setPayPanel(supplierId); return; }
     setPayingSupplierId(supplierId);
     setErrorMessage(null);
     try {
@@ -10426,7 +10432,12 @@ function PayoutsPage({ onSessionExpired }) {
                 <div style={{ padding: 24, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Nothing is currently owed to any supplier.</div>
               ) : (
                 // migration 122: each supplier's payment terms, owed now, to recover, pay this time, not due yet; "Details" lists the orders
-                <OwedSuppliersTable owed={owed} payoutMethods={payoutMethods} payingSupplierId={payingSupplierId} onRecord={handleRecordPayout} onSessionExpired={onSessionExpired} />
+                <>
+                  {paidNote && <div data-testid="pay-done" style={{ ...body, margin: "0 0 10px", background: C.gaugeBg, color: C.gaugeInk, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, fontWeight: 700 }}>✓ {paidNote}</div>}
+                  <OwedSuppliersTable owed={owed} payoutMethods={payoutMethods} payingSupplierId={payingSupplierId} onRecord={handleRecordPayout} onSessionExpired={onSessionExpired} />
+                  {payPanel && <PayPanel supplierId={payPanel} onClose={() => setPayPanel(null)} onSessionExpired={onSessionExpired}
+                    onPaid={(r) => { setPayPanel(null); setPaidNote(`${r.supplierName}: ¥${Number(r.amount).toFixed(2)} marked as paid by ${r.method === "alipay" ? "Alipay" : "bank transfer"}. The supplier was told.`); load(); }} />}
+                </>
               )}
             </Card>
 

@@ -68,6 +68,18 @@ router.post('/batches/:id/items/:itemId/skip', ...admin, async (req, res, next) 
     res.json(b);
   } catch (err) { fail(res, next, err); }
 });
+// patch-admin-pay-panel: Payouts > Amount owed > "Pay…" (one supplier, one admin, straight away; like "Record payout")
+//   GET  /china-payouts/pay-one/:supplierId   what is owed now, the full bank account and the Alipay (payment code link)   admin · Payouts
+//   POST /china-payouts/pay-one/:supplierId   { method, reference?, receiptUrl?, expectedAmount }: records the payout      admin · Payouts
+router.get('/pay-one/:supplierId', ...admin, async (req, res, next) => { try { res.json(await batches.payOneView(String(req.params.supplierId))); } catch (err) { fail(res, next, err); } });
+router.post('/pay-one/:supplierId', ...admin, async (req, res, next) => {
+  try {
+    const out = await batches.payOne(String(req.params.supplierId), req.body, who(req));
+    await logAdminAction(req, 'china_payout_paid_one', 'supplier', String(req.params.supplierId), { payoutId: out.payoutId, batchId: out.batchId, amount: out.amount, method: out.method, reference: (req.body && req.body.reference) || null, receipt: Boolean(req.body && req.body.receiptUrl) });
+    res.status(201).json(out);
+  } catch (err) { fail(res, next, err); }
+});
+
 router.get('/me/receipts', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try { res.json(await batches.receiptsForSupplier(req.user.supplierId)); } catch (err) { fail(res, next, err); }
 });

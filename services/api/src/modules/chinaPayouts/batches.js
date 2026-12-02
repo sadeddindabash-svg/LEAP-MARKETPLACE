@@ -296,4 +296,91 @@ async function receiptsForSupplier(supplierId) {
     to: r.method === 'bank' ? `${(r.account || {}).bankName || ''} •••• ${last4((r.account || {}).accountNumber)}` : `${maskAlipay((r.account || {}).alipayAccount)}` }));
 }
 
-module.exports = { BatchError, candidates, prepare, approve, cancel, markPaid, skip, getBatch, listBatches, bankFile, receiptsForSupplier, openItemFor, owedNow, ALIPAY_PERSONAL_LIMIT };
+// patch-admin-pay-panel: Payouts > Amount owed > "Pay…": one supplier paid in yuan, by one admin, straight away (the same as "Record payout",
+// with how it was paid, the reference and/or the receipt). Saved as a one-line batch already paid, so the supplier's Finance shows it with
+// the China transfers, and a supplier in an unfinished batch cannot be paid twice.
+async function payOneView(supplierId) {
+  const { rows } = await db.query(
+    `SELECT s.id, s.name, s.currency_code, v.legal_rep_name, NULL::text AS legal_name,
+            pm.bank_name, pm.account_number, pm.account_holder_name, pm.account_type, pm.branch_name, pm.bank_code, pm.alipay_account, pm.alipay_name, pm.alipay_qr_url,
+            (SELECT 1 FROM supplier_change_requests r WHERE r.supplier_id = s.id AND r.kind = 'bank' AND r.status = 'pending' LIMIT 1) AS pending
+     FROM suppliers s LEFT JOIN supplier_verification v ON v.supplier_id = s.id LEFT JOIN supplier_payout_methods pm ON pm.supplier_id = s.id WHERE s.id = $1`, [supplierId]);
+  const s = rows[0];
+  if (!s) throw new BatchError('Supplier not found', 404);
+  if (s.currency_code !== 'CNY') throw new BatchError(`${s.name} is not paid in yuan: use "Record payout".`);
+  const pm = s.bank_name || s.alipay_account ? s : null;
+  const c = checksFor(s, pm, Boolean(s.pending));
+  const o = await owedNow(db, s.id);
+  const open = await openItemFor(s.id);
+  const { rows: last } = await db.query("SELECT method FROM payout_batch_items WHERE supplier_id = $1 AND status = 'paid' ORDER BY paid_at DESC NULLS LAST LIMIT 1", [s.id]);
+  return {
+    supplierId: s.id, supplierName: s.name, currency: 'CNY', pay: o.pay, owed: o.owed, toRecover: o.toRecover, orders: o.subOrderIds.length,
+    bank: c.hasBank ? { bankName: s.bank_name, branchName: s.branch_name || null, bankCode: s.bank_code || null, accountNumber: s.account_number, holder: s.account_holder_name, accountType: s.account_type || null } : null,
+    alipay: c.hasAlipay ? { account: s.alipay_account, name: s.alipay_name, qrUrl: s.alipay_qr_url ? privateFiles.viewUrl(s.alipay_qr_url) : null } : null,
+    checks: c.checks.filter((x) => x.level !== 'info'), inBatch: open ? open.batch_id : null, lastMethod: last[0] ? last[0].method : null,
+    suggested: c.hasBank && (!c.hasAlipay || o.pay > ALIPAY_PERSONAL_LIMIT) ? 'bank' : c.hasAlipay ? 'alipay' : c.hasBank ? 'bank' : null,
+  };
+}
+
+/** { method: 'bank' | 'alipay', reference?, receiptUrl?, expectedAmount }: the reference or the receipt (or both) is needed. */
+async function payOne(supplierId, body, admin) {
+  const method = body && body.method;
+  if (method !== 'bank' && method !== 'alipay') throw new BatchError('Choose how it was paid: bank or alipay.');
+  const reference = typeof (body && body.reference) === 'string' ? body.reference.trim() : '';
+  if (reference && !/^[0-9A-Za-z\-_/.]{4,64}$/.test(reference)) throw new BatchError('The reference is 4 to 64 letters and digits.');
+  const receipt = receiptUrlOf(body && body.receiptUrl);
+  if (!reference && !receipt) throw new BatchError('Add the payment reference or the receipt.');
+  const expected = Number(body && body.expectedAmount);
+  const client = await db.getPool().connect();
+  let item; let payoutId; let batchId;
+  try {
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE payout_batch_items IN SHARE ROW EXCLUSIVE MODE');      // never two payments of the same orders at once
+    const { rows: s } = await client.query('SELECT s.id, s.name, s.currency_code, pm.* FROM suppliers s LEFT JOIN supplier_payout_methods pm ON pm.supplier_id = s.id WHERE s.id = $1', [supplierId]);
+    if (!s[0]) throw new BatchError('Supplier not found', 404);
+    const sup = s[0];
+    if (sup.currency_code !== 'CNY') throw new BatchError(`${sup.name} is not paid in yuan: use "Record payout".`);
+    const open = await openItemFor(sup.id, client);
+    if (open) throw new BatchError(`${sup.name} is in China transfer batch #${open.batch_id}, which is not finished: pay it there.`, 409);
+    if (method === 'bank' && !(sup.bank_name && sup.account_number)) throw new BatchError(`${sup.name} has no bank account on file.`);
+    if (method === 'alipay' && !(sup.alipay_account && sup.alipay_name)) throw new BatchError(`${sup.name} has no Alipay on file.`);
+    const o = await owedNow(client, sup.id);
+    if (!(o.pay > 0)) throw new BatchError(`Nothing to pay ${sup.name} now.`, 409);
+    if (Number.isFinite(expected) && Math.abs(expected - o.pay) > 0.005) throw new BatchError(`What is owed changed to ¥${o.pay.toFixed(2)} while this was open. Close it, check, and pay again.`, 409);
+    if (reference) {
+      const { rows: dup } = await client.query("SELECT 1 FROM payout_batch_items WHERE reference = $1 AND status = 'paid' LIMIT 1", [reference]);
+      if (dup.length) throw new BatchError('This reference was already used for another payment.', 409);
+    }
+    if (o.subOrderIds.length) {
+      const { rows: taken } = await client.query('SELECT sub_order_id FROM payout_sub_orders WHERE sub_order_id = ANY($1::int[])', [o.subOrderIds]);
+      if (taken.length) throw new BatchError('Some of these orders were already paid. Reload Payouts.', 409);
+    }
+    const { rows: b } = await client.query(
+      `INSERT INTO payout_batches (status, note, prepared_by, prepared_by_email, approved_by, approved_by_email, approved_at) VALUES ('approved', $1, $2, $3, $2, $3, now()) RETURNING id`,
+      ['Paid one supplier from Payouts > Amount owed', String(admin.id), admin.email || null]);
+    batchId = b[0].id;
+    const { rows: it } = await client.query(
+      `INSERT INTO payout_batch_items (batch_id, supplier_id, method, amount, sub_order_ids, adjustment_ids, recover, account) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [batchId, sup.id, method, o.pay.toFixed(2), o.subOrderIds, o.adjustmentIds, JSON.stringify(o.recover), JSON.stringify(accountSnapshot(sup, method))]);
+    item = it[0];
+    const label = method === 'bank' ? 'bank transfer' : 'Alipay';
+    const { rows: p } = await client.query(
+      `INSERT INTO payouts (supplier_id, amount, currency_code, notes, created_by_admin_id) VALUES ($1, $2, 'CNY', $3, $4) RETURNING *`,
+      [sup.id, o.pay.toFixed(2), `${label}${reference ? ` · ref ${reference}` : ' · receipt attached'}`, String(admin.id)]);
+    payoutId = p[0].id;
+    for (const id of o.subOrderIds) await client.query('INSERT INTO payout_sub_orders (payout_id, sub_order_id) VALUES ($1, $2)', [payoutId, id]);
+    if (o.adjustmentIds.length) await client.query('UPDATE payout_adjustments SET payout_id = $1 WHERE id = ANY($2::int[]) AND payout_id IS NULL', [payoutId, o.adjustmentIds]);
+    for (const r of o.recover) {
+      await client.query('INSERT INTO supplier_recoveries (sub_order_id, supplier_id, amount, reason, payout_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (sub_order_id) DO NOTHING',
+        [r.subOrderId, sup.id, Number(r.amount).toFixed(2), r.reason || 'lost after payout', payoutId]);
+    }
+    await client.query(`UPDATE payout_batch_items SET status = 'paid', reference = $2, receipt_url = $3, payout_id = $4, paid_at = now(), paid_by = $5, paid_by_email = $6 WHERE id = $1`,
+      [item.id, reference || null, receipt, payoutId, String(admin.id), admin.email || null]);
+    await closeIfFinished(client, batchId);
+    await client.query('COMMIT');
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
+  tellSupplier(item, payoutId).catch((err) => console.error('[china-payouts] supplier notice failed (non-fatal):', err.message));
+  return { payoutId, batchId, amount: Number(item.amount), method };
+}
+
+module.exports = { BatchError, candidates, prepare, approve, cancel, markPaid, skip, getBatch, listBatches, bankFile, receiptsForSupplier, openItemFor, owedNow, ALIPAY_PERSONAL_LIMIT, payOneView, payOne };
