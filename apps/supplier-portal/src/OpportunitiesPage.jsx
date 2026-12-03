@@ -243,6 +243,10 @@ function MainBrandLogos({ data }) {
   );
 }
 
+// patch-remove-supply-offer: "I can supply this" is gone: suppliers list parts straight away ("+ Add parts for this model") and Leap approves
+// each product in Moderation, so telling Leap first was an extra step. (The server keeps the old offers for Leap's history.)
+const SHOW_SUPPLY_OFFER = false;
+
 export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const { lang } = useLang();
   const font = useBodyFont();
@@ -402,10 +406,10 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
                   <div style={{ height: 5, borderRadius: 99, background: "rgba(255,255,255,0.12)", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} /></div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
                     <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id, categoryId: data.ownCategories && m.missing && m.missing[0] ? m.missing[0] : null })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
-                    {m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#8FE0BE", alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
+                    {!SHOW_SUPPLY_OFFER ? null : m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#8FE0BE", alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
                       : <button type="button" onClick={() => { setOpenLead(m.id); setLeadText(""); setLeadError(null); }} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{say(lang, "我能供应", "I can supply this", "Bunu tedarik edebilirim", "أستطيع توفيره")}</button>}
                   </div>
-                  {openLead === m.id && (
+                  {SHOW_SUPPLY_OFFER && openLead === m.id && (
                     <div style={{ position: "relative", borderTop: "1px dashed rgba(255,255,255,0.2)", paddingTop: 8 }}>
                       <textarea value={leadText} onChange={(e) => setLeadText(e.target.value)} rows={2} maxLength={500} placeholder={say(lang, "选填：您有什么配件（例如：刹车片，库存 300）", "Optional: what you have (e.g. brake pads, 300 in stock)", "İsteğe bağlı: elinizde ne var (ör. fren balatası, 300 stok)", "اختياري: ما لديك (مثلاً: فحمات فرامل، 300 في المخزون)")}
                         style={{ ...font, width: "100%", boxSizing: "border-box", border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.08)", color: "#fff", borderRadius: 8, padding: "7px 9px", fontSize: 13 }} />
