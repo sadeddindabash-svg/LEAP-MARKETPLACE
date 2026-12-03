@@ -19,6 +19,7 @@ const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Dat
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
 import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";
 import { ReturnRulesCard, BuyerLimitsCard } from "./ReturnLimits";      // patch-return-limits
+import { SupplierCountryTag } from "./CountryFlag";      // patch-two-country-orders
 import TranslatedMessage from "./TranslatedMessage";      // patch-returns-translate
 import SupplierChatPanel from "./SupplierChatPanel";      // patch-admin-messages-chat      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
@@ -2432,6 +2433,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 8, background: C.navy, color: C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
                   <span style={{ ...body, fontSize: 14.5, fontWeight: 800, color: C.ink }}>{so.supplierName || so.supplierId}</span>
+                  <SupplierCountryTag country={so.supplierCountry} />{/* // patch-two-country-orders */}
                   {so.hubShipment ? <Badge label={hm.label} color={hm.color} bg={hm.bg} /> : <Badge label={so.status === "cancelled" ? "Cancelled" : so.awaitingHub ? "Waiting for you to assign" : "Waiting for the supplier"} color={so.status === "cancelled" ? C.red : C.amber} bg={so.status === "cancelled" ? C.redBg : C.amberBg} />}
                   <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     {so.trackingNumber && <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ ...body, fontSize: 11, fontWeight: 700, color: C.muted }}>Supplier → hub</span><PlateChip small>{so.trackingNumber}</PlateChip></span>}

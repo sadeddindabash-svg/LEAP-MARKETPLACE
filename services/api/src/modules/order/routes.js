@@ -334,6 +334,13 @@ router.post('/', optionalAuth, async (req, res, next) => {
     const shippingFee = computeShipping({ settings: await readFreeShipping(client), itemsUsd: subtotal, discountUsd, freeShippingPromo }).chargedUsd;
     const total = Number((goodsTotal + shippingFee).toFixed(2));
 
+    // patch-two-country-orders: "wait and ship together" only when every supplier is in the same country (two countries = two parcels)
+    let waitTogether = Boolean(waitForAllShipments);
+    if (waitTogether) {
+      const supplierIds = [...new Set(items.map((i) => productById[i.productId].supplier_id))];
+      const { rows: countryRows } = await client.query("SELECT DISTINCT lower(trim(COALESCE(country, ''))) AS c FROM suppliers WHERE id = ANY($1::text[])", [supplierIds]);
+      if (supplierIds.length < 2 || countryRows.length !== 1 || !countryRows[0].c) waitTogether = false;
+    }
     const orderId = await nextOrderId(client);
     // the currency the buyer saw prices in, and today's rate for it (migration 123): the receipt shows the amounts in it, at this rate
     const shownCurrency = typeof displayCurrency === 'string' && /^[A-Z]{3}$/.test(displayCurrency) && displayCurrency !== 'USD' ? displayCurrency : null;
@@ -341,7 +348,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
     const shownRate = rateRows.length > 0 && Number(rateRows[0].rate) > 0 ? Number(rateRows[0].rate) : null;
     await client.query(
       `INSERT INTO orders (id, buyer_id, guest_email, status, total, currency_code, promo_code, discount_amount, wait_for_all_shipments, idempotency_key, shipping_fee, display_currency, display_rate) VALUES ($1, $2, $3, 'to_ship', $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [orderId, userId || null, normalizeEmail(guestEmail) || null, total, currencyCode, appliedPromoCode, discountUsd, Boolean(waitForAllShipments), idempotencyKey || null, shippingFee, shownRate ? shownCurrency : null, shownRate]
+      [orderId, userId || null, normalizeEmail(guestEmail) || null, total, currencyCode, appliedPromoCode, discountUsd, waitTogether, idempotencyKey || null, shippingFee, shownRate ? shownCurrency : null, shownRate]
     );
     if (appliedPromoCode) {
       await recordRedemption(appliedPromoCode, userId || null, orderId, client);
@@ -582,6 +589,24 @@ router.post('/', optionalAuth, async (req, res, next) => {
 // deliberately BEFORE the generic /:id route below -- Express
 // matches routes in real registration order, and /:id would
 // otherwise wrongly swallow "me" as if it were a real order ID.
+// GET /order/ship-together?productIds=a,b,c   patch-two-country-orders: can these parts wait and ship together? Only when every supplier is in one
+// country (parts from two countries never travel in one parcel). Gives the suppliers' countries (English and Arabic), no supplier names.
+router.get('/ship-together', async (req, res, next) => {
+  try {
+    const ids = String(req.query.productIds || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
+    if (ids.length === 0) return res.json({ suppliers: 0, countries: [], allowed: false });
+    const { rows } = await db.query(
+      `SELECT COUNT(DISTINCT p.supplier_id)::int AS suppliers,
+              COALESCE(json_agg(DISTINCT jsonb_build_object('en', COALESCE(NULLIF(trim(s.country), ''), '?'), 'ar', s.country_ar)) , '[]') AS countries
+       FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::text[])`, [ids]);
+    const countries = rows[0].countries || [];
+    const keys = new Set(countries.map((c) => String(c.en).toLowerCase()));
+    res.json({ suppliers: rows[0].suppliers, countries, allowed: rows[0].suppliers > 1 && keys.size === 1 && !keys.has('?') });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/me/annual-summary', requireAuth, async (req, res, next) => {
   try {
     const year = req.query.year ? Number(req.query.year) : new Date().getFullYear();
@@ -619,7 +644,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
 
     const answerWindowHours = isAdmin ? await adminAnswerWindowHours() : null;      // admin countdown: the supplier's time to answer (Orders > Rules)
     const { rows: subOrders } = await db.query(
-      `SELECT so.id, so.supplier_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, s.name AS supplier_name,
+      `SELECT so.id, so.supplier_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, s.name AS supplier_name, s.country AS supplier_country,      -- patch-two-country-orders
               so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.resend_count, so.awaiting_hub, so.direct_ship,
               so.no_answer_closed_at, so.cancelled_at, so.cancelled_by, so.cancel_reason, so.refund_needed_amount, so.refund_status, so.refund_issued_at
        FROM supplier_sub_orders so
@@ -701,6 +726,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
         subOrderId: so.id,
         supplierId: isAdmin ? so.supplier_id : null,
         supplierName: isAdmin ? so.supplier_name : supplierLabelMap.get(so.supplier_id),
+        supplierCountry: isAdmin ? so.supplier_country || null : null,      // patch-two-country-orders: the flag beside the supplier (admin)
         status: so.status,
         // Admin keeps the supplier's number here (and gets the hub's separately); everyone else -- buyers, guests -- gets the
         // hub's number, empty until the hub has shipped it. The supplier's domestic number is never shown to a buyer.
@@ -770,7 +796,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       shippingFee: Number(order.shipping_fee || 0),
       promoCode: order.promo_code,
       currencyCode: order.currency_code,
-      waitForAllShipments: order.wait_for_all_shipments,
+      waitForAllShipments: Boolean(order.wait_for_all_shipments) && new Set(subOrders.map((s) => String(s.supplier_country || '').trim().toLowerCase())).size <= 1,      // patch-two-country-orders: never "together" across countries
       placedAt: order.placed_at,
       address,
       addressEnglish, // the same address in English letters, for the inspection hub (migration 094); source 'auto' = not yet confirmed by anyone

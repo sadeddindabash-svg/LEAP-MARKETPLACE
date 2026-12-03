@@ -507,6 +507,13 @@ export async function placeOrder(
 export interface PaymentMethod { id: string; nameEn: string; nameAr: string; photoUrl: string | null }
 
 /** The payment methods active for a country (its English name or its code). An unknown country simply has none. */
+// patch-two-country-orders: can these parts wait and ship together (only when all the suppliers are in one country)? null = unknown
+export interface ShipTogether { suppliers: number; countries: { en: string; ar: string | null }[]; allowed: boolean }
+export async function fetchShipTogether(productIds: string[]): Promise<ShipTogether | null> {
+  if (productIds.length === 0) return null;
+  return apiGet<ShipTogether>(`/order/ship-together?productIds=${encodeURIComponent([...productIds].sort().join(","))}`);
+}
+
 export async function fetchPaymentMethodsForCountry(country: string): Promise<PaymentMethod[]> {
   const data = await apiGet<PaymentMethod[]>(`/payment-methods/for-country/${encodeURIComponent(country)}`);
   return data ?? [];

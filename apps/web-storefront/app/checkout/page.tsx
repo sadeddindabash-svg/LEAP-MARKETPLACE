@@ -13,7 +13,7 @@ import { ShippingRow } from "@/components/FreeShipping";
 import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
 import { useLocRouter } from "@/components/useLocRouter";
 import {
-  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, placeOrder, resolveImageUrl, type PaymentMethod, type SavedAddress,
+  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress,
 } from "@/lib/api";
 import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, type AddressFields } from "@/lib/address";
 import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockItems } from "@/lib/cart";
@@ -44,6 +44,16 @@ export default function CheckoutPage() {
   const [chosenPayment, setChosenPayment] = useState<string | null>(null);
   const [methodsFor, setMethodsFor] = useState<{ country: string; methods: PaymentMethod[] } | null>(null);
   const [waitAll, setWaitAll] = useState(false);
+  // patch-two-country-orders: "wait and ship together" only when every supplier is in one country
+  const [together, setTogether] = useState<{ key: string; info: ShipTogether | null } | null>(null);
+  const togetherKey = (cart?.items ?? []).map((i) => i.productId).sort().join(",");
+  useEffect(() => {
+    if (!togetherKey) return;
+    let current = true;
+    fetchShipTogether(togetherKey.split(",")).then((info) => { if (current) setTogether({ key: togetherKey, info }); }).catch(() => { if (current) setTogether({ key: togetherKey, info: null }); });
+    return () => { current = false; };
+  }, [togetherKey]);
+  const shipInfo = together?.key === togetherKey ? together.info : null;
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
@@ -143,7 +153,7 @@ export default function CheckoutPage() {
         who,
         savedPick ? { addressId: savedPick.id } : { address: address! },
         cart.appliedPromoCode ?? undefined,
-        { waitForAllShipments: waitAll && several, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode },
+        { waitForAllShipments: waitAll && several && shipInfo?.allowed !== false, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode },
       );
       // a new address typed by a signed-in buyer is kept for next time (best effort: the order is already placed)
       const token = getAuthToken();
@@ -226,7 +236,14 @@ export default function CheckoutPage() {
             )}
           </section>
 
-          {several && (
+          {several && shipInfo?.allowed === false && (
+            <p data-testid="separate-parcels" className={`${card} text-sm text-ink`}>{/* // patch-two-country-orders */}
+              📦 {lang === "ar"
+                ? `قطعك تأتي من ${shipInfo.countries.length} دول (${shipInfo.countries.map((c) => c.ar || c.en).join("، ")})، لذلك تصل في طرود منفصلة.`
+                : `Your parts come from ${shipInfo.countries.length} countries (${shipInfo.countries.map((c) => c.en).join(", ")}), so they arrive in separate parcels.`}
+            </p>
+          )}
+          {several && shipInfo?.allowed !== false && (
             <label className={`${card} flex cursor-pointer items-start gap-3`}>
               <input type="checkbox" role="switch" className="mt-1 size-5 accent-[#0b3146]" checked={waitAll} onChange={(e) => setWaitAll(e.target.checked)} />
               <span><strong className="block">{t("wait_for_all_shipments_title")}</strong><span className="text-sm text-muted">{t("wait_for_all_shipments_subtitle")}</span></span>
