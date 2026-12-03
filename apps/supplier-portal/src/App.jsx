@@ -1574,7 +1574,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 const BULK_TEMPLATE_HEADERS = ['OE Number / OE编号', 'Item Name / 商品名称', 'Price (RMB) / 价格（人民币）'];
 // patch-bulk-photo-columns: the template's "Photo 1 / 照片1" and "Photo 2 / 照片2" columns. A picture in the cell (floating over it, or placed
 // inside it by Excel or WPS) or a link (https://...) is uploaded and added to that row when the file is read.
-const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1', 'Photo 2 / 照片2'];
+const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1 (800x800) px', 'Photo 2 / 照片2 (800x800) px'];      // patch-bulk-template-exact
 const isBulkPhotoHeader = (h) => /photo|picture|image|照片|图片/.test(h);
 const BULK_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
 const bulkExtOf = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'png'; };
@@ -1788,29 +1788,36 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
   URL.revokeObjectURL(url);
 }
 
-async function downloadBulkTemplate() {
+// patch-bulk-template-exact: the template exactly as Leap's own file "Leap_Add_Bulk_Products_Template.xlsx": navy header 36.6 high, every
+// row 78.6 high (room for a picture), all cells centred and wrapped, the same column widths, the "How to 使用说明" sheet. The file is named
+// in Chinese when the portal is in Chinese, otherwise in English.
+async function downloadBulkTemplate(lang) {
   const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('Products');
+  const sheet = workbook.addWorksheet('Products', { views: [{ state: 'frozen', ySplit: 1, topLeftCell: 'A2', activeCell: 'A2' }], properties: { defaultRowHeight: 78.6 } });
   // patch-lang-currency-fixes: the price column names the supplier's own currency (the reader matches any header with "price" in it)
   const cur = moneyCurrency();
   const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
-  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_PHOTO_HEADERS]);      // patch-bulk-photo-columns: + Photo 1, Photo 2
+  const centre = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  sheet.columns = [22.44140625, 29.44140625, 15.5546875, 19.33203125, 19.33203125].map((width) => ({ width, style: { alignment: centre } }));
+  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_PHOTO_HEADERS]);
   const header = sheet.getRow(1);
-  header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  header.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }; });
-  sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200]);
-  sheet.columns = [{ width: 20 }, { width: 36 }, { width: 14 }, { width: 16 }, { width: 16 }];
-  sheet.views = [{ state: 'frozen', ySplit: 1 }];
-  for (let r = 2; r <= 201; r++) sheet.getRow(r).height = 64;      // patch-bulk-photo-columns: room for a picture in each row
-  // patch-bulk-photo-columns: how to put the photos in (Chinese and English)
+  header.height = 36.6;
+  header.eachCell((cell) => {
+    cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+    cell.alignment = centre;
+  });
+  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200]);
+  sample.eachCell((cell) => { cell.alignment = centre; });
+  for (let r = 2; r <= 201; r++) sheet.getRow(r).height = 78.6;      // room for a picture in each row
   const help = workbook.addWorksheet('How to 使用说明');
   [
     ['照片 / Photos'],
     ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 800 像素（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 800 px (JPG, PNG or WebP).'],
-    ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格（图片左上角所在的行即为该商品）。', '2. Excel: Insert › Pictures › Place over cells, then drag it onto the row\'s Photo cell (the row where its top-left corner sits).'],
+    ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格（图片左上角所在的行即为该商品）。', "2. Excel: Insert › Pictures › Place over cells, then drag it onto the row's Photo cell (the row where its top-left corner sits)."],
     ['3. WPS：插入 › 图片。也可以使用「嵌入单元格」的图片。', '3. WPS: Insert › Picture. A picture embedded in the cell ("Place in cell" / 嵌入单元格) also works.'],
-    ['4. 也可以填写图片的网址（https://…）。', '4. Or type the photo\'s web address (https://…).'],
+    ['4. 也可以填写图片的网址（https://…）。', "4. Or type the photo's web address (https://…)."],
     ['5. 照片列可以留空，之后在页面上逐行添加照片和视频。', '5. Leave the photo cells empty to add photos and the video on the page, row by row.'],
   ].forEach((line) => help.addRow(line));
   help.getRow(1).font = { bold: true };
@@ -1820,7 +1827,7 @@ async function downloadBulkTemplate() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'leap_bulk_upload_template.xlsx';
+  a.download = lang === 'zh' ? 'Leap_批量添加商品模板.xlsx' : 'Leap_Add_Bulk_Products_Template.xlsx';
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -2182,7 +2189,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列', 'Excel template: 3 columns')}</div>
                 <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). The category and part class are found from the item name.')}</div>
               </div>
-              <button onClick={downloadBulkTemplate} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              <button onClick={() => downloadBulkTemplate(lang)} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 <Download size={13} /> {b.download}
               </button>
             </div>
