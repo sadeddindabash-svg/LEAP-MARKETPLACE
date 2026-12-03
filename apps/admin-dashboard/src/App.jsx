@@ -14,6 +14,8 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import ShippingCostsPanel from "./ShippingCostsPanel";
+// patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
+const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
 import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
@@ -323,12 +325,13 @@ function NotificationBell({ nav }) {
   const [isOpen, setIsOpen] = useState(false);
   const counts = nav?.pendingCounts || { pendingSuppliers: 0, openDisputes: 0, pendingModeration: 0, openTickets: 0, shippingCostsWaiting: 0 };
   const flaggedCount = nav?.flaggedCount || 0;
-  const total = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0) + (nav?.navCounts?.supplierChanges || 0);      // patch-admin-changes-waiting
+  const total = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0) + (nav?.navCounts?.supplierChanges || 0) + (nav?.navCounts?.supplierLeads || 0);      // patch-admin-changes-waiting · patch-admin-supply-offers
 
   const items = [
     { count: counts.pendingSuppliers, label: "Suppliers pending review", page: "suppliers" },
     { count: nav?.navCounts?.supplierBankChanges || 0, label: "Bank account changes to approve", page: "suppliers", key: "bankChanges", focus: "bank" },      // patch-admin-changes-waiting
     { count: Math.max(0, (nav?.navCounts?.supplierChanges || 0) - (nav?.navCounts?.supplierBankChanges || 0)), label: "Document changes to approve", page: "suppliers", key: "docChanges", focus: "changes" },
+    { count: nav?.navCounts?.supplierLeads || 0, label: "Offers to supply a car model", page: "suppliers", key: "supplierLeads", focus: "leads" },      // patch-admin-supply-offers
     { count: counts.openDisputes, label: "Open returns/disputes", page: "returns" },
     { count: counts.pendingModeration, label: "Products pending moderation", page: "moderation" },
     { count: counts.openTickets, label: "Open support tickets", page: "tickets" },
@@ -607,11 +610,13 @@ function OverviewPage({ onSessionExpired }) {
     // patch-admin-changes-waiting: a supplier's new bank account or documents waiting for approval (opens Suppliers on that list)
     { page: "suppliers", key: "bankChanges", focus: "bank", count: nav?.navCounts?.supplierBankChanges || 0, tone: "bad", title: "Bank account changes to approve", sub: "Payouts keep going to the old account until you decide" },
     { page: "suppliers", key: "docChanges", focus: "changes", count: Math.max(0, (nav?.navCounts?.supplierChanges || 0) - (nav?.navCounts?.supplierBankChanges || 0)), tone: "warn", title: "Document changes to approve", sub: "License, address, photos…" },
+    // patch-admin-supply-offers: suppliers who say they can fill a gap (opens Suppliers > Coverage gaps > Leads)
+    { page: "suppliers", key: "supplierLeads", focus: "leads", count: nav?.navCounts?.supplierLeads || 0, tone: "good", title: "Offers to supply a car model", sub: `Suppliers say they can fill a gap${nav?.navCounts?.supplierLeadsOldestAt ? ` · oldest ${offerAge(nav.navCounts.supplierLeadsOldestAt)}` : ""}` },
     { page: "tickets", count: data.openTickets, tone: "warn", title: "Support tickets", sub: "Buyers waiting for an answer" },
     { page: "shippingCosts", count: data.shippingCostsWaiting || 0, tone: "warn", title: "Shipping costs to approve", sub: "Hubs sent new costs" },
   ].filter((w) => w.count > 0 && canOpen(w.page));
   const waitingTotal = waiting.reduce((s, w) => s + w.count, 0);
-  const TONE = { bad: { bg: C.redBg, fg: C.redInk }, warn: { bg: C.amberBg, fg: C.amberInk }, info: { bg: C.torqueBg, fg: C.torqueInk } };
+  const TONE = { bad: { bg: C.redBg, fg: C.redInk }, warn: { bg: C.amberBg, fg: C.amberInk }, info: { bg: C.torqueBg, fg: C.torqueInk }, good: { bg: C.gaugeBg, fg: C.gaugeInk } };      // patch-admin-supply-offers: + good
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   // patch-overview-compact: the admin's whole name as saved ("Mr. Ahmed Al-Harbi"), not only its first word
@@ -2760,12 +2765,15 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const [decision, setDecision] = useState(null);      // patch-supplier-signup: { id, status: 'more_info' | 'rejected', text } while the message is written
   const [exportingSuppliers, setExportingSuppliers] = useState(false);      // patch-supplier-lock: the 3-sheet export
   const [showGaps, setShowGaps] = useState(false);      // patch-supplier-gaps: the Coverage gaps view
+  const [gapsToLeads, setGapsToLeads] = useState(false);      // patch-admin-supply-offers: opened from "Offers to supply": go straight to the Leads
+  const supNav = useContext(NavigationContext);
+  const offerCount = (supNav && supNav.navCounts && supNav.navCounts.supplierLeads) || 0;
   const [showDevices, setShowDevices] = useState(false);      // patch-supplier-devices: the Devices view
   const [exportError, setExportError] = useState(null);
   // patch-admin-changes-waiting: the document and bank account changes waiting for approval (yellow line, filters, card chips)
   const [waitingChanges, setWaitingChanges] = useState([]);
   const loadWaiting = () => fetchWaitingChanges().then(setIfChanged(setWaitingChanges)).catch(() => {});
-  useEffect(() => { loadWaiting(); const f = takeSuppliersFocus(); if (f) setSupplierFilter(f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadWaiting(); const f = takeSuppliersFocus(); if (f === "leads") { setGapsToLeads(true); setShowGaps(true); } else if (f) setSupplierFilter(f); }, []); // eslint-disable-line react-hooks/exhaustive-deps      // patch-admin-supply-offers: leads
   useAutoRefresh(loadWaiting);
   const changeOf = changesBySupplier(waitingChanges);
   const changeCount = Object.keys(changeOf).length;
@@ -2879,7 +2887,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-testid="open-supplier-devices" onClick={() => { setShowDevices((v) => !v); setShowGaps(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showDevices ? C.signal : "rgba(255,255,255,0.25)"}`, background: showDevices ? C.signal : "rgba(255,255,255,0.1)", color: showDevices ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>📱 Devices</button>      {/* patch-supplier-devices */}
-          <button type="button" data-testid="open-coverage-gaps" onClick={() => { setShowGaps((v) => !v); setShowDevices(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showGaps ? C.signal : "rgba(255,255,255,0.25)"}`, background: showGaps ? C.signal : "rgba(255,255,255,0.1)", color: showGaps ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>🔍 Coverage gaps</button>      {/* patch-supplier-gaps */}
+          <button type="button" data-testid="open-coverage-gaps" onClick={() => { setShowGaps((v) => !v); setShowDevices(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showGaps ? C.signal : "rgba(255,255,255,0.25)"}`, background: showGaps ? C.signal : "rgba(255,255,255,0.1)", color: showGaps ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>🔍 Coverage gaps{offerCount > 0 && <span data-testid="coverage-gaps-offers" title="Open “I can supply this” offers" style={{ marginLeft: 8, background: showGaps ? C.navy : C.signal, color: showGaps ? "#fff" : C.onSignal, borderRadius: 9, padding: "1px 7px", fontSize: 11 }}>{offerCount} {offerCount === 1 ? "offer" : "offers"}</span>}</button>      {/* patch-supplier-gaps · patch-admin-supply-offers */}
           <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", fontSize: 12.5, fontWeight: 800, color: "#fff", cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
           <SupplierSortControls dark suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 34, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 250 }}>
@@ -2917,7 +2925,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
         {loadState === "ready" && waitingChanges.length > 0 && supplierFilter !== "changes" && supplierFilter !== "bank" && <WaitingChangesBanner list={waitingChanges} onShow={() => setSupplierFilter("changes")} />}      {/* patch-admin-changes-waiting */}
         {/* patch-supplier-gaps: the Coverage gaps view replaces the supplier list while it is open */}
         {showGaps && <style>{"[data-sup-content] > :not([data-testid=coverage-gaps]) { display: none !important; }"}</style>}
-        {showGaps && <CoverageGaps onClose={() => setShowGaps(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
+        {showGaps && <CoverageGaps focusLeads={gapsToLeads} onClose={() => { setShowGaps(false); setGapsToLeads(false); }} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} onLeadsChanged={() => supNav && supNav.refreshCounts && supNav.refreshCounts()} />}
         {/* patch-supplier-devices: the Devices view replaces the supplier list while it is open */}
         {showDevices && <style>{"[data-sup-content] > :not([data-testid=supplier-devices]) { display: none !important; }"}</style>}
         {showDevices && <SupplierDevices onClose={() => setShowDevices(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
@@ -12831,6 +12839,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
       pendingCounts,
       flaggedCount,
       navCounts,      // patch-admin-changes-waiting: the side-menu counts (supplier changes waiting) for the Overview and the bell
+      refreshCounts: () => fetchAdminCounts(getStoredToken()).then((c) => setNavCounts(c)).catch(() => {}),      // patch-admin-supply-offers: after Mark handled
     }}>
     <div style={{ display: "flex", height: "100%", minHeight: 700, background: MENU.bg, ...body }}>
       <style>{FONT_IMPORT}</style>

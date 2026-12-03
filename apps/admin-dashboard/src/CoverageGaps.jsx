@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";      // patch-admin-supply-offers: + useRef
 import { C, body, disp, mono } from "./theme";
 import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 
@@ -27,7 +27,12 @@ const when = (at) => (at ? new Date(at).toLocaleString("en-GB", { day: "numeric"
 const th = { ...body, textAlign: "left", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, padding: "8px 10px", background: "#F7F8FA", whiteSpace: "nowrap", position: "sticky", top: 0 };
 const td = { ...body, fontSize: 13, padding: "7px 10px", borderTop: `1px solid ${C.line}`, verticalAlign: "middle" };
 
-export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired }) {
+// patch-admin-supply-offers: how long an offer has waited
+const leadAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+
+export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired, focusLeads = false, onLeadsChanged }) {
+  const [leadView, setLeadView] = useState("open");      // patch-admin-supply-offers: open | all
+  const leadsRef = useRef(null);
   const [data, setData] = useState(null);
   const [leads, setLeads] = useState(null);
   const [error, setError] = useState(null);
@@ -53,7 +58,9 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
     setSaving(true); setError(null);
     try { await api("PUT", `/hiring/${encodeURIComponent(sel.id)}`, { ...form, bonusDays: Number(form.bonusDays) }); setSel(null); load(); } catch (e) { fail(e); } finally { setSaving(false); }
   };
-  const handled = async (id) => { try { await api("POST", `/leads/${id}/handled`, {}); load(); } catch (e) { fail(e); } };
+  const handled = async (id) => { try { await api("POST", `/leads/${id}/handled`, {}); load(); if (onLeadsChanged) onLeadsChanged(); } catch (e) { fail(e); } };
+  // patch-admin-supply-offers: opened from "Offers to supply": scroll to the Leads once they are loaded
+  useEffect(() => { if (focusLeads && leads && leadsRef.current) leadsRef.current.scrollIntoView({ behavior: "smooth", block: "start" }); }, [focusLeads, Boolean(leads)]); // eslint-disable-line react-hooks/exhaustive-deps
   const heat = (n) => <span style={{ ...mono, display: "inline-block", minWidth: 30, textAlign: "center", borderRadius: 6, padding: "1px 6px", fontSize: 12, fontWeight: 700, background: n === 0 ? C.redBg : n < 5 ? C.amberBg : C.gaugeBg, color: n === 0 ? C.redInk : n < 5 ? C.amberInk : C.gaugeInk }}>{n}</span>;
   const openLeads = leads ? leads.filter((l) => !l.handledAt) : [];
   const counts = data ? { none: data.models.filter((m) => m.kind === "none").length, few: data.models.filter((m) => m.kind === "few").length, cat: data.models.filter((m) => m.kind === "cat").length, hiring: data.models.filter((m) => m.hiring).length } : null;
@@ -149,15 +156,22 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
             )}
           </div>
 
-          <div style={panel} data-testid="supply-leads">
+          <div ref={leadsRef} style={{ ...panel, ...(focusLeads ? { boxShadow: `0 0 0 2px ${C.signal}, 0 4px 12px rgba(11,49,70,0.08)` } : {}) }} data-testid="supply-leads">
             {head("Leads", "“I can supply this”", leads ? `${openLeads.length} open` : null)}
-            {!leads ? <div style={{ ...body, padding: 16, color: C.muted }}>Loading…</div> : leads.length === 0 ? <div style={{ ...body, padding: 16, fontSize: 13, color: C.muted }}>No supplier has offered yet.</div> : (
+            {leads && leads.length > 0 && (      /* patch-admin-supply-offers: Open (default) / All */
+              <div style={{ display: "flex", gap: 6, padding: "10px 14px", borderBottom: `1px solid ${C.line}` }}>
+                {[["open", `Open (${openLeads.length})`], ["all", `All (${leads.length})`]].map(([id, label]) => (
+                  <button key={id} type="button" data-testid={`leads-${id}`} aria-pressed={leadView === id} onClick={() => setLeadView(id)} style={{ ...body, height: 28, padding: "0 11px", borderRadius: 999, border: `1px solid ${leadView === id ? C.navy : C.line}`, background: leadView === id ? C.navy : "#fff", color: leadView === id ? "#fff" : C.ink, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{label}</button>
+                ))}
+              </div>
+            )}
+            {!leads ? <div style={{ ...body, padding: 16, color: C.muted }}>Loading…</div> : leads.length === 0 ? <div style={{ ...body, padding: 16, fontSize: 13, color: C.muted }}>No supplier has offered yet.</div> : leadView === "open" && openLeads.length === 0 ? <div style={{ ...body, padding: 16, fontSize: 13, color: C.muted }}>No open offers. <button type="button" onClick={() => setLeadView("all")} style={{ ...body, border: "none", background: "none", padding: 0, color: C.torque, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>See all</button></div> : (
               <div>
-                {leads.slice(0, 40).map((l) => (
+                {(leadView === "open" ? openLeads : leads).slice(0, 40).map((l) => (
                   <div key={l.id} style={{ ...body, display: "flex", gap: 10, padding: "10px 14px", borderTop: `1px solid ${C.line}`, fontSize: 12.5, opacity: l.handledAt ? 0.7 : 1 }}>
                     <span style={{ width: 8, height: 8, borderRadius: "50%", marginTop: 6, flexShrink: 0, background: l.handledAt ? "#C9CED6" : C.signal }} />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <b>{l.supplierName}</b> · {l.model}
+                      <b>{l.supplierName}</b> · {l.model}{!l.handledAt && <span data-testid="lead-age" title={`Sent ${when(l.createdAt)}`} style={{ marginLeft: 6, fontSize: 11, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 6, padding: "1px 6px" }}>{leadAge(l.createdAt)}</span>}
                       <div style={{ color: C.muted }}>{l.message ? `“${l.message}”` : "no message"} · {when(l.updatedAt)}{l.listedParts ? ` · ${l.listedParts} part${l.listedParts === 1 ? "" : "s"} listed since` : ""}</div>
                       {l.handledAt ? <div style={{ color: C.gaugeInk, fontWeight: 700, marginTop: 2 }}>handled {when(l.handledAt)}{l.handledBy ? ` · ${l.handledBy}` : ""}</div> : (
                         <div style={{ display: "flex", gap: 6, marginTop: 6 }}>

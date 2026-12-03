@@ -41,6 +41,9 @@ async function countsFor(db) {
     // patch-admin-changes-waiting: supplier changes waiting for approval (documents and bank account; migration 174)
     supplierChanges: await one(`SELECT COUNT(*) AS n FROM supplier_change_requests WHERE status = 'pending'`).catch(() => 0),
     supplierBankChanges: await one(`SELECT COUNT(*) AS n FROM supplier_change_requests WHERE status = 'pending' AND kind = 'bank'`).catch(() => 0),
+    // patch-admin-supply-offers: the suppliers' open "I can supply this" offers (Suppliers > Coverage gaps > Leads; migration 175), and the oldest one
+    supplierLeads: await one(`SELECT COUNT(*) AS n FROM supplier_supply_leads WHERE handled_at IS NULL`).catch(() => 0),
+    supplierLeadsOldestAt: await db.query('SELECT MIN(created_at) AS at FROM supplier_supply_leads WHERE handled_at IS NULL').then((r) => r.rows[0].at).catch(() => null),
   };
 }
 
