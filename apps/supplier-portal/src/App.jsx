@@ -1572,6 +1572,116 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 }
 
 const BULK_TEMPLATE_HEADERS = ['OE Number / OE编号', 'Item Name / 商品名称', 'Price (RMB) / 价格（人民币）'];
+// patch-bulk-photo-columns: the template's "Photo 1 / 照片1" and "Photo 2 / 照片2" columns. A picture in the cell (floating over it, or placed
+// inside it by Excel or WPS) or a link (https://...) is uploaded and added to that row when the file is read.
+const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1', 'Photo 2 / 照片2'];
+const isBulkPhotoHeader = (h) => /photo|picture|image|照片|图片/.test(h);
+const BULK_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
+const bulkExtOf = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'png'; };
+
+// The files inside an .xlsx (a zip) that `wanted(name)` asks for: name -> bytes. Pictures placed INSIDE a cell are not read by ExcelJS, so
+// they are found here. Quiet: anything it cannot read is simply left out.
+async function readXlsxParts(arrayBuffer, wanted) {
+  const out = new Map();
+  try {
+    const u8 = new Uint8Array(arrayBuffer); const dv = new DataView(arrayBuffer); const dec = new TextDecoder();
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return out;
+    const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true); const size = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true); const xl = dv.getUint16(p + 30, true); const cl = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true); const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+      p += 46 + nl + xl + cl;
+      if (!wanted(name)) continue;
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const data = u8.subarray(start, start + size);
+      if (method === 0) out.set(name, data);
+      else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        out.set(name, new Uint8Array(await new Response(stream).arrayBuffer()));
+      }
+    }
+  } catch (err) { /* not readable: no in-cell pictures */ }
+  return out;
+}
+const xmlText = (bytes) => (bytes ? new TextDecoder().decode(bytes) : '');
+const relsOf = (xml) => {
+  const map = {};
+  for (const m of xml.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[1]); const target = /\bTarget="([^"]+)"/.exec(m[1]);
+    if (id && target) map[id[1]] = target[1];
+  }
+  return map;
+};
+const resolvePart = (base, target) => {      // "xl/richData" + "../media/image1.png" -> "xl/media/image1.png"
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = base.split('/').filter(Boolean);
+  for (const seg of target.split('/')) { if (seg === '..') parts.pop(); else if (seg !== '.') parts.push(seg); }
+  return parts.join('/');
+};
+const colOfRef = (ref) => { const m = /^([A-Z]+)(\d+)$/.exec(ref); if (!m) return null; let c = 0; for (const ch of m[1]) c = c * 26 + (ch.charCodeAt(0) - 64); return { row: Number(m[2]), col: c }; };
+
+/** The first sheet's pictures: inside cells (byCell "row:col", WPS byWpsId) and floating over cells (floating: [{ row, col, pic }], 1-based). */
+async function bulkSheetPictures(arrayBuffer) {
+  const parts = await readXlsxParts(arrayBuffer, (n) => /^xl\/(cellimages\.xml|_rels\/cellimages\.xml\.rels|metadata\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|richData\/.*\.xml|richData\/_rels\/.*\.rels|worksheets\/sheet\d+\.xml|worksheets\/_rels\/sheet\d+\.xml\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|media\/.+)$/.test(n));
+  const byCell = new Map(); const byWpsId = new Map(); const floating = [];
+  const media = (path) => (parts.has(path) ? { data: parts.get(path), ext: bulkExtOf(path) } : null);
+  // WPS: =DISPIMG("ID_...",1) and xl/cellimages.xml
+  const ci = xmlText(parts.get('xl/cellimages.xml'));
+  if (ci) {
+    const rels = relsOf(xmlText(parts.get('xl/_rels/cellimages.xml.rels')));
+    for (const m of ci.matchAll(/<(?:\w+:)?cellImage\b[\s\S]*?<\/(?:\w+:)?cellImage>/g)) {
+      const id = /\bname="([^"]+)"/.exec(m[0]); const emb = /r:embed="([^"]+)"/.exec(m[0]);
+      const pic = id && emb && rels[emb[1]] ? media(resolvePart('xl', rels[emb[1]])) : null;
+      if (pic) byWpsId.set(id[1], pic);
+    }
+  }
+  const wb = xmlText(parts.get('xl/workbook.xml')); const wbRels = relsOf(xmlText(parts.get('xl/_rels/workbook.xml.rels')));
+  const firstSheet = /<sheet\b[^>]*r:id="([^"]+)"/.exec(wb);
+  const sheetPath = firstSheet && wbRels[firstSheet[1]] ? resolvePart('xl', wbRels[firstSheet[1]]) : 'xl/worksheets/sheet1.xml';
+  // Floating pictures (Insert > Pictures, over the cells): the sheet's drawing, each anchored from a cell (0-based col / row in the XML)
+  const sheetDir = sheetPath.replace(/\/[^/]+$/, ''); const sheetFile = sheetPath.replace(/^.*\//, '');
+  const sheetRels = relsOf(xmlText(parts.get(`${sheetDir}/_rels/${sheetFile}.rels`)));
+  for (const target of Object.values(sheetRels)) {
+    if (!/drawings\//.test(target)) continue;
+    const drawingPath = resolvePart(sheetDir, target);
+    const dDir = drawingPath.replace(/\/[^/]+$/, ''); const dFile = drawingPath.replace(/^.*\//, '');
+    const dRels = relsOf(xmlText(parts.get(`${dDir}/_rels/${dFile}.rels`)));
+    for (const a of xmlText(parts.get(drawingPath)).matchAll(/<(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)>/g)) {
+      const from = /<(?:\w+:)?from>([\s\S]*?)<\/(?:\w+:)?from>/.exec(a[0]);
+      const col = from && /<(?:\w+:)?col>(\d+)</.exec(from[1]); const row = from && /<(?:\w+:)?row>(\d+)</.exec(from[1]);
+      const emb = /r:embed="([^"]+)"/.exec(a[0]);
+      const pic = emb && dRels[emb[1]] ? media(resolvePart(dDir, dRels[emb[1]])) : null;
+      if (pic && col && row) floating.push({ row: Number(row[1]) + 1, col: Number(col[1]) + 1, pic });
+    }
+  }
+  // Excel "Place in cell": a cell with vm="N" -> metadata.xml -> richData -> the picture
+  const meta = xmlText(parts.get('xl/metadata.xml'));
+  if (meta && parts.has('xl/richData/rdrichvalue.xml')) {
+    const valueBks = [...(/<valueMetadata\b[\s\S]*?<\/valueMetadata>/.exec(meta) || [''])[0].matchAll(/<bk>[\s\S]*?<\/bk>/g)].map((b) => { const rc = /<rc\b[^>]*\bv="(\d+)"/.exec(b[0]); return rc ? Number(rc[1]) : null; });
+    const futureBks = [...(/<futureMetadata\b[^>]*name="XLRICHVALUE"[\s\S]*?<\/futureMetadata>/.exec(meta) || [''])[0].matchAll(/<bk>[\s\S]*?<\/bk>/g)].map((b) => { const r = /<\w*:?rvb\b[^>]*\bi="(\d+)"/.exec(b[0]); return r ? Number(r[1]) : null; });
+    const rvs = [...xmlText(parts.get('xl/richData/rdrichvalue.xml')).matchAll(/<rv\b[^>]*>([\s\S]*?)<\/rv>/g)].map((r) => { const v = /<v[^>]*>([^<]*)<\/v>/.exec(r[1]); return v ? Number(v[1]) : null; });
+    const relIds = [...xmlText(parts.get('xl/richData/richValueRel.xml')).matchAll(/<rel\b[^>]*r:id="([^"]+)"/g)].map((r) => r[1]);
+    const rvRels = relsOf(xmlText(parts.get('xl/richData/_rels/richValueRel.xml.rels')));
+    for (const c of xmlText(parts.get(sheetPath)).matchAll(/<c\b([^>]*)>/g)) {
+      const ref = /\br="([A-Z]+\d+)"/.exec(c[1]); const vm = /\bvm="(\d+)"/.exec(c[1]);
+      if (!ref || !vm) continue;
+      const fut = valueBks[Number(vm[1]) - 1]; const rvIndex = fut === null || fut === undefined ? null : futureBks[fut];
+      const relIndex = rvIndex === null || rvIndex === undefined ? null : rvs[rvIndex];
+      const rid = relIndex === null || relIndex === undefined ? null : relIds[relIndex];
+      const pic = rid && rvRels[rid] ? media(resolvePart('xl/richData', rvRels[rid])) : null;
+      const at = colOfRef(ref[1]);
+      if (pic && at) byCell.set(`${at.row}:${at.col}`, pic);
+    }
+  }
+  floating.sort((x, y) => x.row - y.row || x.col - y.col);
+  return { byCell, byWpsId, floating };
+}
+const bulkPhotoFile = (pic, n) => new File([pic.data], `Photo ${n}.${pic.ext}`, { type: BULK_IMAGE_TYPES[pic.ext] || 'image/png' });
+
 
 // The bulk upload template: THREE columns only (OE Number, Item Name, Price in RMB). The category and part class are found from the
 // item name; the vehicle (and its versions) is chosen once for the whole file; photos and video are added row by row after the
@@ -1685,13 +1795,26 @@ async function downloadBulkTemplate() {
   // patch-lang-currency-fixes: the price column names the supplier's own currency (the reader matches any header with "price" in it)
   const cur = moneyCurrency();
   const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
-  sheet.addRow(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS);
+  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_PHOTO_HEADERS]);      // patch-bulk-photo-columns: + Photo 1, Photo 2
   const header = sheet.getRow(1);
   header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   header.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }; });
   sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200]);
-  sheet.columns = [{ width: 20 }, { width: 36 }, { width: 14 }];
+  sheet.columns = [{ width: 20 }, { width: 36 }, { width: 14 }, { width: 16 }, { width: 16 }];
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  for (let r = 2; r <= 201; r++) sheet.getRow(r).height = 64;      // patch-bulk-photo-columns: room for a picture in each row
+  // patch-bulk-photo-columns: how to put the photos in (Chinese and English)
+  const help = workbook.addWorksheet('How to 使用说明');
+  [
+    ['照片 / Photos'],
+    ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 800 像素（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 800 px (JPG, PNG or WebP).'],
+    ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格（图片左上角所在的行即为该商品）。', '2. Excel: Insert › Pictures › Place over cells, then drag it onto the row\'s Photo cell (the row where its top-left corner sits).'],
+    ['3. WPS：插入 › 图片。也可以使用「嵌入单元格」的图片。', '3. WPS: Insert › Picture. A picture embedded in the cell ("Place in cell" / 嵌入单元格) also works.'],
+    ['4. 也可以填写图片的网址（https://…）。', '4. Or type the photo\'s web address (https://…).'],
+    ['5. 照片列可以留空，之后在页面上逐行添加照片和视频。', '5. Leave the photo cells empty to add photos and the video on the page, row by row.'],
+  ].forEach((line) => help.addRow(line));
+  help.getRow(1).font = { bold: true };
+  help.columns = [{ width: 80 }, { width: 90 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
@@ -1721,6 +1844,7 @@ async function parseBulkUploadFile(file) {
   const columnIndex = {};
   headerRow.eachCell((cell, colNumber) => {
     const h = normalizeHeader(cell.value);
+    if (isBulkPhotoHeader(h)) { (columnIndex.photos = columnIndex.photos || []).push(colNumber); return; }      // patch-bulk-photo-columns
     if (h.includes('oe') || h.includes('oem')) columnIndex.oemNumber = colNumber;
     else if (h.includes('item name') || h.includes('name') || h.includes('名称')) columnIndex.itemName = colNumber;
     else if (h.includes('price') || h.includes('价格')) columnIndex.price = colNumber;
@@ -1732,6 +1856,28 @@ async function parseBulkUploadFile(file) {
     else if (h.includes('width')) columnIndex.widthCm = colNumber;
     else if (h.includes('height')) columnIndex.heightCm = colNumber;
   });
+
+  // patch-bulk-photo-columns: the pictures of the photo columns (floating, in the cell, WPS) and links, per row, in column order
+  const photoCols = (columnIndex.photos || []).sort((x, y) => x - y);
+  const pics = photoCols.length ? await bulkSheetPictures(buffer) : null;
+  const rowPhotos = (row, rowNumber) => {
+    if (!pics) return [];
+    const out = []; const used = new Set();
+    for (const c of photoCols) {
+      const v = row.getCell(c).value;
+      const inCell = pics.byCell.get(`${rowNumber}:${c}`);
+      const wps = v && typeof v === 'object' && typeof v.formula === 'string' ? /DISPIMG\("([^"]+)"/.exec(v.formula) : null;
+      const text = v && typeof v === 'object' ? String(v.hyperlink || v.text || (Array.isArray(v.richText) ? v.richText.map((t) => t.text).join('') : '') || '') : String(v == null ? '' : v);
+      const link = /https?:\/\/[^\s"'<>]+/i.exec(text);
+      const fl = pics.floating.find((f) => f.row === rowNumber && f.col === c && !used.has(f));
+      if (inCell) out.push({ pic: inCell });
+      else if (wps && pics.byWpsId.get(wps[1])) out.push({ pic: pics.byWpsId.get(wps[1]) });
+      else if (fl) { used.add(fl); out.push({ pic: fl.pic }); }
+      else if (link) out.push({ url: link[0] });
+    }
+    for (const f of pics.floating) if (f.row === rowNumber && f.col >= photoCols[0] && !used.has(f)) { used.add(f); out.push({ pic: f.pic }); }      // more pictures starting in this row
+    return out;
+  };
 
   const items = [];
   sheet.eachRow((row, rowNumber) => {
@@ -1751,6 +1897,7 @@ async function parseBulkUploadFile(file) {
       lengthCm: get('lengthCm') != null ? Number(get('lengthCm')) : undefined,
       widthCm: get('widthCm') != null ? Number(get('widthCm')) : undefined,
       heightCm: get('heightCm') != null ? Number(get('heightCm')) : undefined,
+      photos: rowPhotos(row, rowNumber),      // patch-bulk-photo-columns
     });
   });
   return items;
@@ -1782,6 +1929,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const [rows, setRows] = useState([]);          // { oemNumber, itemName, price, category, part, match, images: [url], video: {url}|null, busy, rowError }
   const [catalog, setCatalog] = useState([]);    // [{ id, nameEn, nameZh, parts: [{ nameEn, nameZh, hasShipping }] }]
   const [unplaced, setUnplaced] = useState([]);  // file names that matched no row
+  const [xlsPhotos, setXlsPhotos] = useState(null);      // patch-bulk-photo-columns: { total, done, failed, running } for the photos taken from the file
   const [results, setResults] = useState(null);
   const [requirements, setRequirements] = useState({ minPhotos: 4, photosRequired: true, videoRequired: true, maxVideoDurationSeconds: 8 });
   const [versionChoice, setVersionChoice] = useState({ mode: 'all', ids: [] });
@@ -1836,6 +1984,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       }));
       setUnplaced([]);
       setStep('preview');
+      importSheetPhotos(items, (i) => { const k = String(items[i].oemNumber ?? '').trim().toUpperCase(); return Boolean(k) && firstRowOf.get(k) !== i; });      // patch-bulk-photo-columns
     } catch (err) {
       setError(L('无法读取此文件，请确认它是有效的 .xlsx 文件。', "Couldn't read this file — make sure it's a valid .xlsx file."));
     } finally {
@@ -1856,11 +2005,42 @@ function BulkUploadPanel({ onCancel, onImported }) {
         const result = await uploadProductImage(getStoredToken(), file);
         updateRow(i, (r) => ({ images: r.images.length < photoMax(requirements) ? [...r.images, result.url] : r.images }));
       }
+      return true;
     } catch (err) {
       updateRow(i, { rowError: `${file.name}: ${err.message}` });
+      return false;
     } finally {
       updateRow(i, (r) => ({ busy: r.busy - 1 }));
     }
+  };
+  // patch-bulk-photo-columns: the photos found in the file are uploaded one at a time and added to their rows (a repeated OE number's are skipped)
+  const importSheetPhotos = async (items, isRepeat) => {
+    const jobs = [];
+    items.forEach((it, i) => { if (!isRepeat(i)) (it.photos || []).forEach((p, k) => jobs.push({ i, p, n: k + 1 })); });
+    if (!jobs.length) { setXlsPhotos(null); return; }
+    let done = 0; let failed = 0;
+    const show = (running) => setXlsPhotos({ total: jobs.length, done, failed, running });
+    show(true);
+    for (const j of jobs) {
+      let file = j.p.pic ? bulkPhotoFile(j.p.pic, j.n) : null;
+      if (!file && j.p.url) {
+        try {
+          const res = await fetch(j.p.url);
+          if (!res.ok) throw new Error(String(res.status));
+          const blob = await res.blob();
+          if (!/^image\//.test(blob.type)) throw new Error('not a picture');
+          file = new File([blob], `Photo ${j.n}.${bulkExtOf(`x.${(blob.type.split('/')[1] || 'jpg')}`)}`, { type: blob.type });
+        } catch (err) {
+          failed += 1;
+          updateRow(j.i, { rowError: L(tt`照片${j.n}（链接）无法下载：请把图片本身放进单元格`, tt`Photo ${j.n} (link) could not be downloaded: put the picture itself in the cell`) });
+          show(true);
+          continue;
+        }
+      }
+      if (await uploadToRow(j.i, file, 'image')) done += 1; else failed += 1;
+      show(true);
+    }
+    show(false);
   };
   const handleRowFiles = async (i, e, kind) => {
     const files = Array.from(e.target.files || []);
@@ -2019,6 +2199,14 @@ function BulkUploadPanel({ onCancel, onImported }) {
         {step === 'preview' && (
           <div style={box}>
             <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
+            {xlsPhotos && (      /* patch-bulk-photo-columns */
+              <div data-testid="bulk-xls-photos" style={{ ...font, display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
+                background: xlsPhotos.running ? '#EEF3F7' : xlsPhotos.failed ? '#FFF1D6' : '#DDF5EA', color: xlsPhotos.running ? C.navy : xlsPhotos.failed ? '#8A5A00' : '#0F6B47' }}>
+                {xlsPhotos.running
+                  ? L(tt`正在上传文件中的照片：${xlsPhotos.done + xlsPhotos.failed} / ${xlsPhotos.total}…`, tt`Uploading the photos from the file: ${xlsPhotos.done + xlsPhotos.failed} of ${xlsPhotos.total}…`)
+                  : `${xlsPhotos.failed ? '⚠' : '✓'} ${L(tt`已从文件添加 ${xlsPhotos.done} 张照片`, tt`${xlsPhotos.done} photos taken from the file`)}${xlsPhotos.failed ? ` · ${L(tt`${xlsPhotos.failed} 张无法使用（原因见该行）`, tt`${xlsPhotos.failed} could not be used (see the row)`)}` : ''}`}
+              </div>
+            )}
             <div data-testid="bulk-counts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               {chip(L(tt`${rows.length} 行`, tt`${rows.length} rows`), C.ink, '#EEF0F3')}
               {chip(L(tt`${counts.found || 0} 行已根据名称识别`, tt`${counts.found || 0} found from the name`), ...GREEN)}
