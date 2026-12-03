@@ -7,6 +7,7 @@
  *                     phone (optional), and the phone's location when it allows; or
  *   Couldn't deliver  the reason (not home, wrong address, refused, other), a note and an optional photo.
  * Without the buyer's code nothing can be confirmed.
+ * // patch-hub-delivery-page: redesigned to fit one phone screen (the same fields and the same steps).
  */
 const { TOKEN_PATTERN } = require('./helpers');
 
@@ -20,83 +21,116 @@ function renderProofPage(token) {
 <meta name="robots" content="noindex">
 <title>Delivery confirmation · تأكيد التسليم</title>
 <style>
-  body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Roboto, sans-serif; margin: 0; background: #f5f6f8; color: #14171c; }
-  main { max-width: 480px; margin: 0 auto; padding: 16px 14px 40px; }
-  h1 { font-size: 19px; margin: 6px 0 2px; } h1 span { display: block; font-size: 17px; color: #555; direction: rtl; }
-  .card { background: #fff; border: 1px solid #e4e6ea; border-radius: 12px; padding: 14px; margin-top: 12px; }
-  .ar { direction: rtl; color: #444; }
-  label, .lbl { display: block; font-weight: 700; font-size: 13px; margin: 14px 0 6px; } label span, .lbl span { display: block; direction: rtl; font-weight: 600; color: #555; }
-  input[type=text], input[type=tel], input[type=password], textarea { width: 100%; box-sizing: border-box; padding: 11px; border: 1px solid #ccc; border-radius: 9px; font-size: 16px; }
-  .code { font-size: 26px !important; letter-spacing: 12px; text-align: center; font-weight: 800; }
-  button { width: 100%; margin-top: 14px; padding: 14px; font-size: 16px; font-weight: 700; border: 0; border-radius: 10px; background: #1d4e89; color: #fff; }
-  button.green { background: #1e7a34; } button.red { background: #b42318; } button.ghost { background: #fff; color: #b42318; border: 2px solid #b42318; }
-  button.link { background: none; color: #1d4e89; padding: 8px; margin-top: 6px; font-weight: 600; }
+  /* patch-hub-delivery-page: the whole page fits one phone screen (no scrolling on a usual phone): a navy bar, compact cards, the extra fields folded,
+     and the main button always at the bottom of the screen */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Roboto, sans-serif; margin: 0; background: #f5f6f8; color: #14171c; font-size: 14px; }
+  main { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+  .bar { background: #0B3146; color: #fff; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .bar b { font-size: 15px; } .bar span { font-size: 13px; color: #c7d4de; direction: rtl; }
+  .wrap { flex: 1; display: flex; flex-direction: column; padding: 8px 10px 0; min-height: 0; }
+  .card { background: #fff; border: 1px solid #e4e6ea; border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+  form.card, #parcel { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .lbl { font-weight: 800; font-size: 12.5px; color: #0B3146; } .lbl span, .opt span, .chip span { direction: rtl; font-weight: 600; color: #667085; font-size: 11.5px; }
+  .lbl span { margin-left: 8px; display: inline-block; }
+  .main span { display: block; font-size: 12px; font-weight: 700; direction: rtl; }
+  input[type=text], input[type=tel], textarea { width: 100%; padding: 9px 10px; border: 1px solid #c9cfd6; border-radius: 9px; font-size: 16px; font-family: inherit; }
+  textarea { resize: none; }
+  .code { font-size: 24px !important; letter-spacing: 14px; text-align: center; font-weight: 800; padding: 6px !important; }
+  button { font-family: inherit; }
+  .main { width: 100%; padding: 14px; font-size: 16px; font-weight: 800; border: 0; border-radius: 12px; background: #F9B317; color: #0B3146; }
+  .main.red { background: #b42318; color: #fff; }
+  .foot { position: sticky; bottom: 0; background: #f5f6f8; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); margin-top: auto; display: flex; gap: 8px; align-items: center; }
+  .foot .main { flex: 1; }
+  button.link { background: none; border: 0; color: #0B3146; font-weight: 700; padding: 8px 6px; font-size: 13px; text-decoration: underline; white-space: nowrap; }
   button:disabled { opacity: .5; }
-  button.chip, button.opt { width: auto; margin-top: 0; color: #14171c; background: #fff; font-size: 14px; }
-  button.opt { width: 100%; margin-top: 8px; text-align: left; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { flex: 1 1 45%; border: 2px solid #e4e6ea; border-radius: 10px; padding: 10px; font-size: 13.5px; font-weight: 600; background: #fff; text-align: center; }
-  .chip span { display: block; direction: rtl; color: #555; font-weight: 500; font-size: 12.5px; } button.chip.on { border-color: #1d4e89; background: #eaf1fa; }
-  .opt { display: block; border: 2px solid #e4e6ea; border-radius: 10px; padding: 10px; margin-top: 8px; font-weight: 600; } .opt span { display: block; direction: rtl; color: #555; font-weight: 500; } button.opt.on { border-color: #1d4e89; background: #eaf1fa; }
-  .msg { padding: 12px; border-radius: 10px; margin-top: 12px; font-weight: 600; } .ok { background: #e6f4ea; color: #1e6b34; } .bad { background: #fde8e8; color: #a12222; } .info { background: #eef1f6; }
-  .parcel b { font-size: 16px; } .parcel div { margin-top: 3px; } .muted { color: #666; font-size: 13px; }
-  .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-  .big { text-align: center; padding: 26px 10px; } .big .tick { width: 64px; height: 64px; border-radius: 50%; background: #1e7a34; color: #fff; font-size: 34px; line-height: 64px; margin: 0 auto 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .two button { padding: 16px 8px; font-size: 15px; font-weight: 800; border-radius: 12px; border: 0; }
+  .two .yes { background: #1e7a34; color: #fff; } .two .no { background: #fff; color: #b42318; border: 2px solid #b42318; }
+  .two span { display: block; font-size: 12.5px; font-weight: 600; direction: rtl; margin-top: 2px; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip { border: 2px solid #e4e6ea; border-radius: 10px; padding: 7px 4px; font-size: 12.5px; font-weight: 700; background: #fff; text-align: center; color: #14171c; }
+  .chip span { display: block; }
+  button.chip.on, button.opt.on { border-color: #0B3146; background: #eaf1fa; }
+  #reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .opt { border: 2px solid #e4e6ea; border-radius: 10px; padding: 8px; font-weight: 700; font-size: 12.5px; background: #fff; text-align: start; color: #14171c; }
+  .opt span { display: block; }
+  .msg { padding: 8px 10px; border-radius: 10px; margin-top: 8px; font-weight: 600; font-size: 13px; } .ok { background: #e6f4ea; color: #1e6b34; } .bad { background: #fde8e8; color: #a12222; } .info { background: #eef1f6; color: #0B3146; }
+  .parcel b { font-size: 17px; } .parcel div { margin-top: 4px; } .muted { color: #667085; font-size: 12px; }
+  .parcel a { color: #0B3146; font-weight: 700; }
+  .shot { display: flex; gap: 8px; align-items: center; }
+  .shot label { flex: none; width: 86px; height: 70px; border: 2px dashed #9fb3c1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #0B3146; background: #f7f9fb; text-align: center; line-height: 1.2; }
+  .shot label span { font-weight: 600; color: #667085; font-size: 11px; direction: rtl; }
+  .shot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .thumbs { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; } .thumbs img { width: 70px; height: 70px; object-fit: cover; border-radius: 10px; flex: none; }
+  details { border-top: 1px dashed #e4e6ea; padding-top: 6px; } summary { font-weight: 700; font-size: 12.5px; color: #0B3146; cursor: pointer; }
+  details .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; } details textarea { margin-top: 6px; }
+  .big { text-align: center; padding: 28px 10px; flex: 0 0 auto; } .big .tick { width: 64px; height: 64px; border-radius: 50%; background: #1e7a34; color: #fff; font-size: 34px; line-height: 64px; margin: 0 auto 10px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Delivery confirmation<span>تأكيد التسليم</span></h1>
+  <div class="bar"><b>Delivery confirmation</b><span>تأكيد التسليم</span></div>
+  <div class="wrap">
   <div id="status" class="msg info">Loading… / جارٍ التحميل…</div>
 
   <div id="parcel" class="card parcel" hidden>
     <div id="parcelInfo"></div>
-    <div class="muted" style="margin-top:10px">Check the name and address, then: · تحقق من الاسم والعنوان، ثم:</div>
-    <button id="goDeliver" type="button" class="green">✓ Delivered · تم التسليم</button>
-    <button id="goFail" type="button" class="ghost">✕ Couldn't deliver · تعذّر التسليم</button>
+    <div class="muted">Check the name and address, then: · تحقق من الاسم والعنوان، ثم:</div>
+    <div class="two">
+      <button id="goDeliver" type="button" class="yes">✓ Delivered<span>تم التسليم</span></button>
+      <button id="goFail" type="button" class="no">✕ Couldn't deliver<span>تعذّر التسليم</span></button>
+    </div>
   </div>
 
   <form id="deliver" class="card" hidden>
-    <label for="photos">Photo of the parcel at the door or with the receiver<span>صورة الطرد عند الباب أو مع المستلم</span></label>
-    <input id="photos" type="file" accept="image/*" capture="environment" multiple>
-    <div id="thumbs" class="thumbs"></div><div id="count" class="muted"></div>
+    <div class="shot">
+      <label for="photos">📷 Photo<span>صورة الطرد</span></label>
+      <input id="photos" type="file" accept="image/*" capture="environment" multiple>
+      <div id="thumbs" class="thumbs"></div>
+    </div>
+    <div id="count" class="muted"></div>
     <div id="receivedBox">
       <div class="lbl">Received by<span>استلمه</span></div>
-      <div class="chips" id="receivedBy">
+      <div class="chips" id="receivedBy" style="margin-top:4px">
         <button type="button" class="chip" data-v="buyer">Buyer<span>المشتري</span></button>
-        <button type="button" class="chip" data-v="family">Family<span>أحد أفراد العائلة</span></button>
-        <button type="button" class="chip" data-v="reception">Guard / reception<span>الحارس / الاستقبال</span></button>
+        <button type="button" class="chip" data-v="family">Family<span>العائلة</span></button>
+        <button type="button" class="chip" data-v="reception">Reception<span>الاستقبال</span></button>
       </div>
-      <label for="code">Buyer's 4-digit code (required)<span>رمز المشتري المكوّن من 4 أرقام (إلزامي)</span></label>
-      <input id="code" class="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code">
-      <div class="muted">Ask the buyer, face to face, with the parcel in front of them. They see it in their order on the Leap app or website. · اطلب الرمز من المشتري وجهاً لوجه والطرد أمامه. يجده في طلبه على تطبيق أو موقع ليب.</div>
+      <div class="lbl" style="margin-top:8px"><label for="code">Buyer's 4-digit code</label><span>رمز المشتري (4 أرقام)</span></div>
+      <input id="code" class="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" style="margin-top:4px">
+      <div class="muted" style="margin-top:3px">Ask the buyer face to face. · اطلبه من المشتري وجهاً لوجه.</div>
     </div>
-    <label for="cname">Your name (optional)<span>اسمك (اختياري)</span></label><input id="cname" class="cname" type="text" maxlength="80" autocomplete="name">
-    <label for="cphone">Your phone (optional)<span>رقم هاتفك (اختياري)</span></label><input id="cphone" class="cphone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel">
-    <label for="note">Note (optional)<span>ملاحظة (اختياري)</span></label><textarea id="note" rows="2" maxlength="300"></textarea>
-    <div id="loc" class="muted" style="margin-top:8px"></div>
-    <button id="send" type="submit" class="green">Confirm delivery · تأكيد التسليم</button>
-    <button type="button" class="link back">← Back · رجوع</button>
+    <details>
+      <summary>Your name, phone, note (optional) · اسمك، هاتفك، ملاحظة</summary>
+      <div class="grid"><input id="cname" class="cname" type="text" maxlength="80" autocomplete="name" placeholder="Name · الاسم" aria-label="Your name"><input id="cphone" class="cphone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Phone · الهاتف" aria-label="Your phone"></div>
+      <textarea id="note" rows="2" maxlength="300" placeholder="Note · ملاحظة" aria-label="Note"></textarea>
+    </details>
+    <div id="loc" class="muted"></div>
+    <div class="foot"><button type="button" class="link back">← Back</button><button id="send" type="submit" class="main">Confirm delivery<span>تأكيد التسليم</span></button></div>
   </form>
 
   <form id="fail" class="card" hidden>
     <div class="lbl">Why couldn't you deliver?<span>لماذا تعذّر التسليم؟</span></div>
     <div id="reasons">
-      <button type="button" class="opt" data-v="not_home">Buyer not home / no answer<span>المشتري غير موجود / لا يرد</span></button>
-      <button type="button" class="opt" data-v="wrong_address">Wrong or incomplete address<span>العنوان خاطئ أو غير مكتمل</span></button>
-      <button type="button" class="opt" data-v="refused">Buyer refused the parcel<span>رفض المشتري استلام الطرد</span></button>
+      <button type="button" class="opt" data-v="not_home">Not home / no answer<span>غير موجود / لا يرد</span></button>
+      <button type="button" class="opt" data-v="wrong_address">Wrong address<span>العنوان خاطئ</span></button>
+      <button type="button" class="opt" data-v="refused">Refused the parcel<span>رفض الاستلام</span></button>
       <button type="button" class="opt" data-v="other">Other (write a note)<span>سبب آخر (اكتب ملاحظة)</span></button>
     </div>
-    <label for="failNote">Note<span>ملاحظة</span></label><textarea id="failNote" rows="2" maxlength="300"></textarea>
-    <label for="failPhoto">Photo (optional)<span>صورة (اختياري)</span></label><input id="failPhoto" type="file" accept="image/*" capture="environment">
-    <label for="fname">Your name (optional)<span>اسمك (اختياري)</span></label><input id="fname" class="cname" type="text" maxlength="80" autocomplete="name">
-    <label for="fphone">Your phone (optional)<span>رقم هاتفك (اختياري)</span></label><input id="fphone" class="cphone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel">
-    <button id="sendFail" type="submit" class="red">Send · إرسال</button>
-    <button type="button" class="link back">← Back · رجوع</button>
+    <textarea id="failNote" rows="2" maxlength="300" placeholder="Note · ملاحظة" aria-label="Note"></textarea>
+    <div class="shot"><label for="failPhoto">📷 Photo<span>اختياري</span></label><input id="failPhoto" type="file" accept="image/*" capture="environment"><div id="failThumb" class="thumbs"></div></div>
+    <details>
+      <summary>Your name and phone (optional) · اسمك وهاتفك</summary>
+      <div class="grid"><input id="fname" class="cname" type="text" maxlength="80" autocomplete="name" placeholder="Name · الاسم" aria-label="Your name"><input id="fphone" class="cphone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Phone · الهاتف" aria-label="Your phone"></div>
+    </details>
+    <div class="foot"><button type="button" class="link back">← Back</button><button id="sendFail" type="submit" class="main red">Send<span>إرسال</span></button></div>
   </form>
 
   <div id="done" class="card big" hidden><div class="tick">✓</div><div id="doneText"></div></div>
+  </div>
 </main>
 <script>
 const TOKEN = ${JSON.stringify(token)};
@@ -141,7 +175,7 @@ async function load() {
   sayKey('ready');
   const p = info.parcel || {};
   $('parcelInfo').innerHTML = '<b>' + esc(p.recipientName || '—') + '</b>'
-    + '<div>' + esc(p.phone || '') + '</div>'
+    + (p.phone ? '<div><a href="tel:' + esc(String(p.phone).replace(/[^0-9+]/g, '')) + '">📞 ' + esc(p.phone) + '</a></div>' : '')
     + '<div class="muted">' + esc([p.street, p.city].filter(Boolean).join(', ')) + '</div>'
     + '<div class="muted">Order ' + esc(p.orderId) + (p.total > 1 ? ' · parcel ' + p.index + ' of ' + p.total + ' · الطرد ' + p.index + ' من ' + p.total : '') + '</div>';
   only('parcel');
@@ -171,6 +205,10 @@ $('photos').addEventListener('change', () => {
   $('count').textContent = files.length ? files.length + ' photo(s) · صور' : '';
 });
 
+$('failPhoto').addEventListener('change', () => {
+  const f = $('failPhoto').files[0]; $('failThumb').innerHTML = '';
+  if (f) { const img = document.createElement('img'); img.src = URL.createObjectURL(f); $('failThumb').appendChild(img); }
+});
 $('deliver').addEventListener('submit', async (e) => {
   e.preventDefault();
   const files = [...$('photos').files];

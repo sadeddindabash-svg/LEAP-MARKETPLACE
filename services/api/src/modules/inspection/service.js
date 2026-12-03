@@ -21,7 +21,9 @@ function checklistFor(item) {
   const list = [];
   const part = clean(item.part); const oem = clean(item.oemNumber); const position = clean(item.position);
   const attributes = (item.attributes || []).filter((a) => clean(a.name) && clean(a.value));
-  if (part) list.push({ key: 'part', en: `Part: ${part}`, zh: `配件：${part}` });
+  // patch-hub-delivery-page: "Part:" shows the product's own name (as the supplier listed it), not its category; the tick key stays 'part' so ticks already made are kept
+  const shownPart = clean(item.name) || part;
+  if (shownPart) list.push({ key: 'part', en: `Part: ${shownPart}`, zh: `配件：${shownPart}` });
   if (oem) list.push({ key: 'oem', en: `OEM: ${oem}`, zh: `OEM：${oem}` });
   if (position && !attributes.some((a) => clean(a.name).toLowerCase() === 'position')) list.push({ key: 'position', en: `Position: ${position}`, zh: `位置：${position}` });
   for (const a of attributes) list.push({ key: `attr:${clean(a.name)}`, en: `${clean(a.name)}: ${clean(a.value)}`, zh: `${clean(a.name)}：${clean(a.value)}` });
@@ -40,7 +42,7 @@ async function itemsOf(db, subOrderId) {
   const out = [];
   for (const r of rows) {
     const { rows: attrs } = await db.query('SELECT attribute_name, attribute_value FROM product_attributes WHERE product_id = $1 ORDER BY attribute_name', [r.product_id]);
-    const item = { part: r.part, oemNumber: r.oem_number, position: r.position, attributes: attrs.map((a) => ({ name: a.attribute_name, value: a.attribute_value })) };
+    const item = { name: r.name, part: r.part, oemNumber: r.oem_number, position: r.position, attributes: attrs.map((a) => ({ name: a.attribute_name, value: a.attribute_value })) };
     const checklist = checklistFor(item);
     const keys = new Set(checklist.map((c) => c.key));
     out.push({ productId: r.product_id, name: r.name, quantity: r.quantity, receivedQuantity: r.received_quantity, checklist, checkedKeys: checkedOf(r.inspection_checks).filter((k) => keys.has(k)) });
@@ -88,7 +90,7 @@ async function saveChecks(db, { shipmentId, hubId, productId, checked }) {
 
 /** For the hub's shipment view: an order line (with inspection_checks) and its product_attributes rows -> { checklist, checkedKeys }. */
 function inspectionFields(row, attrRows) {
-  const checklist = checklistFor({ part: row.part, oemNumber: row.oem_number, position: row.position, attributes: (attrRows || []).map((a) => ({ name: a.attribute_name, value: a.attribute_value })) });
+  const checklist = checklistFor({ name: row.name, part: row.part, oemNumber: row.oem_number, position: row.position, attributes: (attrRows || []).map((a) => ({ name: a.attribute_name, value: a.attribute_value })) });
   const keys = new Set(checklist.map((c) => c.key));
   return { checklist, checkedKeys: checkedOf(row.inspection_checks).filter((k) => keys.has(k)) };
 }
