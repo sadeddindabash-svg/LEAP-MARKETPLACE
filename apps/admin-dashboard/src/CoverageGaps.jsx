@@ -30,6 +30,9 @@ const td = { ...body, fontSize: 13, padding: "7px 10px", borderTop: `1px solid $
 // patch-admin-supply-offers: how long an offer has waited
 const leadAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 
+// patch-admin-remove-leads: the "I can supply this" Leads box is removed (suppliers no longer send offers: patch-remove-supply-offer)
+const SHOW_LEADS = false;
+
 export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired, focusLeads = false, onLeadsChanged }) {
   const [leadView, setLeadView] = useState("open");      // patch-admin-supply-offers: open | all
   const leadsRef = useRef(null);
@@ -43,7 +46,7 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const fail = (e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setError(e.message); };
-  const load = () => { api("GET", "/coverage").then(setData).catch(fail); api("GET", "/leads").then(setLeads).catch(fail); };
+  const load = () => { api("GET", "/coverage").then(setData).catch(fail); if (SHOW_LEADS) api("GET", "/leads").then(setLeads).catch(fail); };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => {
@@ -156,7 +159,7 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
             )}
           </div>
 
-          <div ref={leadsRef} style={{ ...panel, ...(focusLeads ? { boxShadow: `0 0 0 2px ${C.signal}, 0 4px 12px rgba(11,49,70,0.08)` } : {}) }} data-testid="supply-leads">
+          {SHOW_LEADS && <div ref={leadsRef} style={{ ...panel, ...(focusLeads ? { boxShadow: `0 0 0 2px ${C.signal}, 0 4px 12px rgba(11,49,70,0.08)` } : {}) }} data-testid="supply-leads">
             {head("Leads", "“I can supply this”", leads ? `${openLeads.length} open` : null)}
             {leads && leads.length > 0 && (      /* patch-admin-supply-offers: Open (default) / All */
               <div style={{ display: "flex", gap: 6, padding: "10px 14px", borderBottom: `1px solid ${C.line}` }}>
@@ -184,7 +187,7 @@ export default function CoverageGaps({ onClose, onOpenSupplier, onSessionExpired
                 ))}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
     </div>
