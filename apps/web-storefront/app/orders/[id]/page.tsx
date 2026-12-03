@@ -17,6 +17,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { Price } from "@/components/Price";
 import { cancelOrder, cancelSubOrder, fetchOrderById, fetchOrderReceipt, resolveImageUrl, type OrderDetail, type OrderWho, type SupplierSubOrder } from "@/lib/api";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
+import { partialDelivery, partialLabel } from "@/lib/partialDelivery";      // patch-photo-progress
 import { supplierLabel } from "@/lib/cart";
 import { countryName } from "@/lib/countries";
 import { formatDate, isOrderCancellable, isPartiallyCancellable, isOrderFullyCancelled, isPartReturnable, isSubOrderCancellable, needsEnglishAddressCheck, reorder, reorderLines, showTrackingLink, statusLabel, subOrderStage } from "@/lib/orders";
@@ -181,7 +182,9 @@ function OrderView({ orderId }: { orderId: string }) {
           <p className="mt-0.5 text-[13px] text-[#c7d4de]">{t("order_placed_on", { date: formatDate(lang, order.placedAt) })}</p>
           {order.isGuestOrder && <p className="text-sm text-[#c7d4de]">{t("guest_order_note")}</p>}
         </div>
+        {!cancelled && partialDelivery(order) ? <span data-testid="delivered-partially" className="rounded-full bg-[#fff1d6] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#7a4e00]">{partialLabel(lang, partialDelivery(order)!)}</span> : (
         <span className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wide ${cancelled ? "bg-white text-[#a12a21]" : order.displayStatus === "delivered" ? "bg-signal text-navy" : "bg-white/15 text-white"}`}>{order.displayStatus === "delivered" && !cancelled ? "✓ " : ""}{statusLabel(lang, cancelled ? "cancelled" : order.displayStatus || order.status)}</span>
+        )}
       </div>
 
       {/* the quotations this order came from (migration 141) */}

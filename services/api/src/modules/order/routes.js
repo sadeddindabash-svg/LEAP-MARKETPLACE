@@ -791,6 +791,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       isGuestOrder: !order.buyer_id,
       status: order.status,
       displayStatus: buyerSafeDisplayStatus(await computeDisplayStatus(order.id), isAdmin),
+      ...(await partsDeliveredOf(order.id)),      // patch-photo-progress
       total: Number(order.total),
       discountAmount: Number(order.discount_amount || 0),
       shippingFee: Number(order.shipping_fee || 0),
@@ -840,6 +841,15 @@ function buyerSafeDisplayStatus(status, isAdmin) {
   return !isAdmin && status === 'dispute' ? 'to_ship' : status;
 }
 
+// patch-photo-progress: how many of the order's parts (cancelled ones left out) have been delivered, for "Delivered partially · 1 of 2".
+async function partsDeliveredOf(orderId) {
+  const { rows: [r] } = await db.query(
+    `SELECT COUNT(*) FILTER (WHERE so.status <> 'cancelled')::int AS total,
+            COUNT(*) FILTER (WHERE so.status <> 'cancelled' AND hs.status = 'delivered')::int AS delivered
+     FROM supplier_sub_orders so LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id WHERE so.order_id = $1`, [orderId]);
+  return { partsDelivered: r ? r.delivered : 0, partsTotal: r ? r.total : 0 };
+}
+
 async function computeDisplayStatus(orderId) {
   // Confirmed via a real, systematic audit: the previous version here
   // checked supplier_sub_orders.status directly, but nothing in the
@@ -873,7 +883,7 @@ async function computeDisplayStatus(orderId) {
   // can be empty right after checkout, before supplier sub-orders are
   // created) must NOT be treated as "every sub-order delivered" by an
   // Array.every() on an empty array vacuously returning true.
-  if (subOrders.length > 0 && subOrders.every((so) => so.hub_status === 'delivered')) return 'delivered';
+  { const live = subOrders.filter((so) => so.status !== 'cancelled'); if (live.length > 0 && live.every((so) => so.hub_status === 'delivered')) return 'delivered'; }      // patch-photo-progress: a cancelled part no longer stops "Delivered"
 
   // Confirmed with the person: a real flagged hub shipment (a quality
   // issue caught before it ever reached the buyer) surfaces as a real
@@ -1040,16 +1050,19 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
                 so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.awaiting_hub, so.direct_ship,
                 hs.status AS hub_status, hs.resolved_at,
                 so.tracking_number, hs.created_at AS hub_created_at, hs.updated_at AS hub_updated_at,
-                di.status AS di_status, di.submitted_at AS di_submitted_at, di.decided_at AS di_decided_at, di.rounds AS di_rounds
+                di.status AS di_status, di.submitted_at AS di_submitted_at, di.decided_at AS di_decided_at, di.rounds AS di_rounds,
+                sup.name AS supplier_name, sup.country AS supplier_country
          FROM supplier_sub_orders so
          LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
          LEFT JOIN direct_inspections di ON di.sub_order_id = so.id
+         LEFT JOIN suppliers sup ON sup.id = so.supplier_id
          WHERE so.order_id = ANY($1::text[])`,
         [orderIds]
       );
       for (const p of parts) {
         // patch-supplier-status: the supplier's latest step for the admin list's "Supplier status" column (the part that most needs attention wins)
         { const st = supplierStep(p); if (st) { const cur = statusByOrder[p.order_id]; if (!cur) statusByOrder[p.order_id] = { ...st, parts: 1 }; else { cur.parts++; if (st.rank < cur.rank) Object.assign(cur, st); } } }
+        { const st = supplierStep(p); if (st) { const e = statusByOrder[p.order_id]; (e.list || (e.list = [])).push({ kind: st.kind, name: p.supplier_name || null, country: p.supplier_country || null }); } }      // patch-photo-progress: every supplier's own step
         const e = progressByOrder[p.order_id] || (progressByOrder[p.order_id] = { steps: [], assigned: 0, active: 0, flagged: false });
         // Admin countdown: the soonest time a supplier of this order still has to answer by, and how many parts are waiting.
         if (isAwaitingAnswer({ ...p, status: p.part_status })) {
@@ -1110,6 +1123,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         guestEmail: o.guest_email,
         status: o.status,
         displayStatus: buyerSafeDisplayStatus(await computeDisplayStatus(o.id), isAdmin),
+        ...(await partsDeliveredOf(o.id)),      // patch-photo-progress
         hubStatus: isAdmin ? await computeHubStatus(o.id) : null,
         total: Number(o.total),
         currencyCode: o.currency_code,

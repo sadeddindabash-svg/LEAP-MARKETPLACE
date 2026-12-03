@@ -111,7 +111,7 @@ const STRINGS = {
     detail: {
       items: "商品清单", evidencePhotos: "凭证照片（至少 1 张）", notes: "备注（可选）",
       trackingNumber: "寄给买家的运单号", saving: "保存中…",
-      flagInstead: "改为标记质量问题", flagTitle: "标记质量问题",
+      flagInstead: "标记问题", flagTitle: "标记问题",      // patch-photo-progress: "Flag an issue"
       flagDesc: "商品错发、损坏、车型不符——请描述问题并拍照。此信息将直接发送给 Leap 平台团队。",
       whatsWrong: "问题描述", submitFlag: "提交标记", cancel: "取消",
       confirmDeliveredTitle: "确认已送达",
@@ -189,7 +189,7 @@ const STRINGS = {
     detail: {
       items: "Items", evidencePhotos: "Evidence photos (at least 1)", notes: "Notes (optional)",
       trackingNumber: "Tracking number to buyer", saving: "Saving…",
-      flagInstead: "Flag a quality issue instead", flagTitle: "Flag a quality issue",
+      flagInstead: "Flag an issue", flagTitle: "Flag an issue",
       flagDesc: "Wrong item, damage, mismatched fitment — describe what's wrong and photograph it. This goes straight to the Leap platform team.",
       whatsWrong: "What's wrong", submitFlag: "Submit flag", cancel: "Cancel",
       confirmDeliveredTitle: "Confirm delivered",

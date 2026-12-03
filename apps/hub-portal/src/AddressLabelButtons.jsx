@@ -59,10 +59,20 @@ export default function AddressLabelButtons({ shipmentId, orderId, token, onErro
     ...body, flex: 1, height: 40, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontWeight: 700, fontSize: 13,
     cursor: busy ? "default" : "pointer", background: "#fff", border: primary ? `1.5px solid ${C.signal}` : `1px solid ${C.line}`, color: primary ? C.signal : C.ink, opacity: busy ? 0.7 : 1,
   });
+  // patch-photo-progress: Print and Download as icons (the words show on hover, and for screen readers)
+  const icon = {
+    ...body, width: 44, height: 44, borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center",
+    cursor: busy ? "default" : "pointer", background: "#fff", border: `1.5px solid ${C.signal}`, color: C.signal, opacity: busy ? 0.6 : 1,
+  };
+  const spin = <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#DDE3E9" strokeWidth="3" /><circle cx="12" cy="12" r="9" fill="none" stroke="#F9B317" strokeWidth="3" strokeLinecap="round" strokeDasharray="14 60"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite" /></circle></svg>;
   return (
     <div data-testid="address-label-buttons" style={{ display: "flex", gap: 8, marginTop: 14 }}>
-      <button type="button" disabled={!!busy} onClick={() => run("print")} style={button(true)}>🖨 {busy === "print" ? x.preparing : x.print}</button>
-      <button type="button" disabled={!!busy} onClick={() => run("download")} style={button(false)}>⬇ {busy === "download" ? x.preparing : x.download}</button>
+      <button type="button" disabled={!!busy} onClick={() => run("print")} style={icon} title={x.print} aria-label={busy === "print" ? x.preparing : x.print}>
+        {busy === "print" ? spin : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>}
+      </button>
+      <button type="button" disabled={!!busy} onClick={() => run("download")} style={icon} title={x.download} aria-label={busy === "download" ? x.preparing : x.download}>
+        {busy === "download" ? spin : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></svg>}
+      </button>
     </div>
   );
 }

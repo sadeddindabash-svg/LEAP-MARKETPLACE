@@ -8,6 +8,7 @@ import { WishlistProvider } from "@/components/WishlistProvider";
 import { LangProvider } from "@/components/LangProvider";
 import AccountShell from "@/components/AccountShell";
 import BackToTop from "@/components/BackToTop";
+import PhotoProgress from "@/components/PhotoProgress";      // patch-photo-progress
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import { isRtl, t } from "@/lib/i18n";
@@ -69,6 +70,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <main id="main" className="flex-1"><AccountShell>{children}</AccountShell></main>
                   <SiteFooter lang={lang} />
                   <BackToTop />
+                  <PhotoProgress />
                 </CartProvider>
               </CurrencyProvider>
             </GarageProvider>

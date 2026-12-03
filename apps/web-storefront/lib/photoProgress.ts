@@ -1,0 +1,152 @@
+// patch-photo-progress: while a photo loads, its box shows a donut that fills with the percentage (the same donut as the video upload).
+// How: when a photo from another address (the API's /uploads, cloud storage) appears on the page, this downloads it itself so it can count the bytes,
+// paints the donut as the photo's background, then shows the downloaded photo. A photo that is already in the browser's cache shows at once.
+// When the server does not say the size, the donut turns without a number. If the download cannot be read here (a server without CORS, a
+// blocked address), the photo simply loads the normal way. Photos from this site itself, pictures being picked (blob:/data:), and photos
+// with several sizes (srcset) are left alone. A photo marked data-leap-plain="1" (or inside such an element) is never touched.
+const GAP = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const NAVY = "#0B3146", GOLD = "#F9B317", TRACK = "#DDE3E9", BG = "#EEF1F4";
+const LEN = 2 * Math.PI * 19;
+
+function donut(pct: number | null): string {
+  const known = typeof pct === "number";
+  const arc = known
+    ? `<circle cx='22' cy='22' r='19' fill='none' stroke='${GOLD}' stroke-width='4' stroke-linecap='round' stroke-dasharray='${((LEN * pct) / 100).toFixed(1)} ${LEN.toFixed(1)}' transform='rotate(-90 22 22)'/>`
+    : `<circle cx='22' cy='22' r='19' fill='none' stroke='${GOLD}' stroke-width='4' stroke-linecap='round' stroke-dasharray='28 ${LEN.toFixed(1)}'><animateTransform attributeName='transform' type='rotate' from='0 22 22' to='360 22 22' dur='0.9s' repeatCount='indefinite'/></circle>`;
+  const text = known ? `<text x='22' y='26' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-size='11' font-weight='800' fill='${NAVY}'>${pct}%</text>` : "";
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><circle cx='22' cy='22' r='19' fill='none' stroke='${TRACK}' stroke-width='4'/>${arc}${text}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+/** The turning donut without a number, as a CSS background (for photos this file does not download itself). */
+export const SPINNING_DONUT = donut(null);
+
+const SAVED = new WeakMap<HTMLImageElement, string[]>();
+function paint(img: HTMLImageElement, pct: number | null): void {
+  const s = img.style;
+  if (!SAVED.has(img)) SAVED.set(img, [s.backgroundImage, s.backgroundColor, s.backgroundRepeat, s.backgroundPosition, s.backgroundSize]);
+  s.backgroundImage = donut(pct); s.backgroundColor = BG; s.backgroundRepeat = "no-repeat"; s.backgroundPosition = "center"; s.backgroundSize = "min(44px, 70%) auto";
+}
+function unpaint(img: HTMLImageElement): void {
+  const v = SAVED.get(img);
+  if (!v) return;
+  const s = img.style;
+  s.backgroundImage = v[0]; s.backgroundColor = v[1]; s.backgroundRepeat = v[2]; s.backgroundPosition = v[3]; s.backgroundSize = v[4];
+  SAVED.delete(img);
+}
+
+const DONE = new Map<string, string>();      // photo address -> blob: address of the downloaded photo
+const SIZE = new Map<string, number>();
+type Job = { pct: number | null; imgs: Set<HTMLImageElement> };
+const JOBS = new Map<string, Job>();      // photo address -> { pct, imgs }
+const BAD_ORIGINS = new Set<string>();      // addresses that cannot be downloaded here (no CORS): load those the normal way
+const LIMIT = 80 * 1024 * 1024;
+let kept = 0;
+
+function remember(url: string, blobUrl: string, bytes: number): void {
+  DONE.set(url, blobUrl); SIZE.set(url, bytes); kept += bytes;
+  for (const [k, v] of DONE) {
+    if (kept <= LIMIT || DONE.size <= 1) break;
+    if (k === url) continue;
+    DONE.delete(k); kept -= SIZE.get(k) || 0; SIZE.delete(k);
+    if (!document.querySelector(`img[src="${v}"]`)) URL.revokeObjectURL(v);
+  }
+}
+
+function wanted(img: HTMLImageElement): string | null {
+  if (img.hasAttribute("srcset") || img.closest("[data-leap-plain='1']")) return null;
+  const raw = img.getAttribute("src");
+  if (!raw || /^(data|blob):/i.test(raw)) return null;
+  let u: URL;
+  try { u = new URL(raw, window.location.href); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.origin === window.location.origin || BAD_ORIGINS.has(u.origin)) return null;
+  if (img.dataset.leapPlainUrl === u.href) return null;
+  return u.href;
+}
+
+function show(img: HTMLImageElement, url: string, blobUrl: string | null): void {
+  const done = () => { img.removeEventListener("load", done); img.removeEventListener("error", failed); unpaint(img); };
+  const failed = () => {      // the downloaded photo would not show (a page rule against blob: photos): the normal way
+    img.removeEventListener("load", done); img.removeEventListener("error", failed);
+    if (blobUrl && img.dataset.leapFrom === url) { img.dataset.leapPlainUrl = url; img.src = url; }
+    unpaint(img);
+  };
+  img.addEventListener("load", done); img.addEventListener("error", failed);
+  if (blobUrl) img.src = blobUrl;
+  else { img.dataset.leapPlainUrl = url; img.src = url; }
+}
+
+async function download(url: string, job: Job): Promise<void> {
+  let blobUrl: string | null = null;
+  try {
+    const res = await fetch(url, { mode: "cors", credentials: "omit" });
+    if (!res.ok || !res.body) throw new Error("not readable");
+    const type = res.headers.get("content-type") || "";
+    if (type && !/^image\//i.test(type)) throw new Error("not a photo");
+    const total = Number(res.headers.get("content-length")) || 0;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = []; let got = 0; let last = -1;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      chunks.push(value); got += value.length;
+      if (total > 0) {
+        const pct = Math.min(99, Math.floor((got * 100) / total));
+        if (pct !== last) { last = pct; job.pct = pct; for (const im of job.imgs) if (im.dataset.leapFrom === url) paint(im, pct); }
+      }
+    }
+    blobUrl = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: type || "image/jpeg" }));
+    remember(url, blobUrl, got);
+  } catch (err) {
+    if (err instanceof TypeError) { try { BAD_ORIGINS.add(new URL(url).origin); } catch { /* ignore */ } }      // CORS or network: that address loads the normal way from now on
+  }
+  JOBS.delete(url);
+  for (const im of job.imgs) if (im.dataset.leapFrom === url) show(im, url, blobUrl);
+}
+
+function near(img: HTMLImageElement): boolean {
+  const r = img.getBoundingClientRect();
+  return r.bottom > -300 && r.top < window.innerHeight + 300;
+}
+
+let lazy: IntersectionObserver | null = null;
+function handle(img: HTMLImageElement, force = false): void {
+  const url = wanted(img);
+  if (!url || img.dataset.leapFrom === url) return;
+  if (img.complete && img.naturalWidth > 0) return;      // already shown (from the cache)
+  if (DONE.has(url)) { img.dataset.leapFrom = url; img.src = DONE.get(url) as string; return; }
+  if (!force && img.loading === "lazy" && !near(img)) {
+    if (lazy) lazy.observe(img);
+    return;
+  }
+  img.dataset.leapFrom = url;
+  let job = JOBS.get(url);
+  paint(img, job && typeof job.pct === "number" ? job.pct : null);
+  img.src = GAP;      // stops the browser's own download of it: this one counts the bytes
+  if (!job) { job = { pct: null, imgs: new Set<HTMLImageElement>() }; JOBS.set(url, job); job.imgs.add(img); void download(url, job); }
+  else job.imgs.add(img);
+}
+
+export function installPhotoProgress(): void {
+  const w = window as Window & { __leapPhotoProgress?: boolean };
+  if (typeof window === "undefined" || w.__leapPhotoProgress) return;
+  w.__leapPhotoProgress = true;
+  if (!("fetch" in window) || !("ReadableStream" in window) || !("MutationObserver" in window) || typeof URL.createObjectURL !== "function") return;
+  if ("IntersectionObserver" in window) {
+    lazy = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { lazy?.unobserve(e.target); handle(e.target as HTMLImageElement, true); }
+    }, { rootMargin: "300px" });
+  }
+  const scan = (node: Node) => {
+    if (!(node instanceof Element)) return;
+    if (node instanceof HTMLImageElement) handle(node);
+    else node.querySelectorAll("img").forEach((im) => handle(im));
+  };
+  new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "attributes") { if (r.target instanceof HTMLImageElement) handle(r.target); }
+      else r.addedNodes.forEach(scan);
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+  scan(document.body);
+}

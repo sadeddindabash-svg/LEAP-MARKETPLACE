@@ -1196,8 +1196,26 @@ function adminWhen(at) {
   const sameDay = d.toDateString() === new Date().toDateString();
   return sameDay ? `today ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
+// patch-photo-progress: an order with several suppliers lists each one (flag, name, its own step), nothing cut off
+const SUPPLIER_WAIT_LOOK = { waiting: ["⏱ Waiting for the answer", "amberBg", "amberInk"], hub: ["⏸ Starts after you assign", "amberBg", "amberInk"] };
+function AdminSupplierStatusList({ list, testId }) {
+  return (
+    <div data-testid={testId} data-step="list" style={{ display: "flex", flexDirection: "column", gap: 7, minWidth: 0 }}>
+      {list.map((x, i) => {
+        const look = SUPPLIER_STEP_LOOK[x.kind] || SUPPLIER_WAIT_LOOK[x.kind];
+        return (
+          <div key={i} style={{ minWidth: 0 }}>
+            <div style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: C.ink, minWidth: 0 }}><CountryFlag country={x.country} /><span style={{ overflowWrap: "anywhere" }}>{x.name || "Supplier"}</span></div>
+            {look && <span style={{ ...body, display: "inline-block", marginTop: 3, borderRadius: 7, padding: "2px 8px", fontWeight: 800, fontSize: 11.5, lineHeight: 1.35, whiteSpace: "normal", background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 function AdminSupplierStatus({ o, testId }) {
   const st = o.supplierStatus;
+  if (st && Array.isArray(st.list) && st.list.length > 1) return <AdminSupplierStatusList list={st.list} testId={testId} />;      // patch-photo-progress
   if (!st || st.kind === "waiting" || st.kind === "hub") return <AdminAnswerChip dueAt={o.answerDueAt} windowHours={o.answerWindowHours} waiting={o.answerWaiting} awaitingHub={o.awaitingHub} testId={testId} />;
   const look = SUPPLIER_STEP_LOOK[st.kind];
   if (!look) return <span style={{ color: C.muted }}>—</span>;
@@ -1218,10 +1236,10 @@ function AdminSupplierStatus({ o, testId }) {
   return (
     <div data-testid={testId} data-step={st.kind} style={{ minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-        <span style={{ ...body, display: "inline-flex", alignItems: "center", borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>
+        <span style={{ ...body, display: "inline-flex", alignItems: "center", borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "normal", lineHeight: 1.35, background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>
         {st.others > 0 && <span title={`${st.others} more supplier part${st.others === 1 ? "" : "s"} in this order`} style={{ ...body, fontSize: 11, color: C.muted, flexShrink: 0 }}>+{st.others}</span>}
       </div>
-      {detail && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{detail}</div>}
+      {detail && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3, whiteSpace: "normal", overflowWrap: "anywhere" }}>{detail}</div>}
     </div>
   );
 }
@@ -1755,7 +1773,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
                         )}
                         {!o.hubStatus && asg.of === 0 && <span style={{ color: C.muted }}>—</span>}
                       </Td>
-                      <Td style={{ overflow: "hidden" }}><AdminSupplierStatus o={o} testId={`admin-answer-chip-${o.id}`} /></Td>
+                      <Td style={{ overflow: "visible", whiteSpace: "normal" }}><AdminSupplierStatus o={o} testId={`admin-answer-chip-${o.id}`} /></Td>
                       <Td align="right" style={{ padding: "8px 8px 8px 0", textOverflow: "clip" }}><button type="button" aria-label={`Open ${o.id}`} onClick={(e) => { e.stopPropagation(); onOpenOrder(o.id); }} style={{ border: "none", background: "transparent", cursor: "pointer", padding: 4, display: "inline-flex" }}><ChevronRight size={15} color={C.muted} /></button></Td>
                     </tr>
                   );

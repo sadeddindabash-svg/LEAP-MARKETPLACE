@@ -11,6 +11,7 @@ import { useLocRouter } from "@/components/useLocRouter";
 import { fetchAnnualSpend, fetchMyOrders, type AnnualSpend, type OrderSummary } from "@/lib/api";
 import { supplierLabel } from "@/lib/cart";
 import { activeShipmentCount, buyerFacingStatus, formatDate, statusLabel } from "@/lib/orders";
+import { partialDelivery, partialLabel } from "@/lib/partialDelivery";      // patch-photo-progress
 
 const input = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
 
@@ -103,7 +104,9 @@ export default function OrdersPage() {
                             {o.faultEnding === "replaced" && o.replacementOrderIds?.length ? <span className="ms-1 font-plate normal-case" dir="ltr">→ {o.replacementOrderIds.join(", ")}</span> : null}
                           </span>
                         ) : (
+                        partialDelivery(o) ? <span data-testid="delivered-partially" className="rounded-full bg-[#fdf1d6] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#7a4e00]">{partialLabel(lang, partialDelivery(o)!)}</span> : (
                         <span className={`rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide ${shown === "delivered" ? "bg-[#e3f2ea] text-[#0f6b49]" : "bg-[#fdf1d6] text-[#7a4e00]"}`}>{statusLabel(lang, shown)}</span>
+                        )
                         )}
                       </div>
                     </Link>

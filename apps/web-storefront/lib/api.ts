@@ -663,6 +663,8 @@ export interface OrderSummary {
   id: string;
   status: string;
   displayStatus: string;
+  partsDelivered?: number;      // patch-photo-progress: "Delivered partially · 1 of 2"
+  partsTotal?: number;
   faultEnding?: "replaced" | "refunded" | "closed" | null;      // patch-orders-fault-done
   replacementOrderIds?: string[];
   total: number;
@@ -757,6 +759,8 @@ export interface OrderDetail {
   isGuestOrder: boolean;
   status: string;
   displayStatus: string;
+  partsDelivered?: number;
+  partsTotal?: number;
   total: number;
   discountAmount: number;
   /** The shipping fee charged on this order (0 when there was none); the total includes it. */
