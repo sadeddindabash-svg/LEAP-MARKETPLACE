@@ -11,7 +11,7 @@ $Log    = "/srv/leap/deploy.log"
 
 function Remote($cmd) { (ssh -i $Key -o ConnectTimeout=15 $Server $cmd) 2>&1 }
 
-$local = (git log -1 --format="%h %s").Trim()
+$local = (git log -1 --abbrev=12 --format="%h %s").Trim()
 $localHash = $local.Split(" ")[0]
 Write-Host ""
 Write-Host "Your last commit : $local" -ForegroundColor Cyan
@@ -21,7 +21,7 @@ if ($ahead -match "ahead") { Write-Host "WARNING: not pushed yet ($ahead). Run g
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 while ($true) {
   $running = Remote "pgrep -f '[d]eploy/deploy.sh' >/dev/null && echo yes || echo no"
-  $serverLine = (Remote "cd $App && git log -1 --format='%h %s'") | Select-Object -Last 1
+  $serverLine = (Remote "cd $App && git log -1 --abbrev=12 --format='%h %s'") | Select-Object -Last 1
   $serverHash = "$serverLine".Split(" ")[0]
   if ("$running".Trim() -eq "no") { break }
   if ((Get-Date) -gt $deadline) { Write-Host "Deploy still running after $WaitMinutes minutes." -ForegroundColor Yellow; break }
