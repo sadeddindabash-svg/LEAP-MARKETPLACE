@@ -17,7 +17,8 @@ import ShippingCostsPanel from "./ShippingCostsPanel";
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
-import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
+import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";
+import SupplierChatPanel from "./SupplierChatPanel";      // patch-admin-messages-chat      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
 import HomeTextSection from "./HomeTextSection";
 import HomeBannerSection from "./HomeBannerSection";
@@ -9519,6 +9520,10 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
   const [errorMessage, setErrorMessage] = useState(null);
   const [openSupplier, setOpenSupplier] = useState(initialSupplier || null); // {supplierId, supplierName}
   const [inboxQuery, setInboxQuery] = useState(""); const [inboxFilter, setInboxFilter] = useState("all");      // patch-suppliers-redesign
+  // patch-admin-messages-chat: the chat opens beside the list (no separate page); the list refreshes quietly (unread numbers)
+  const msgNav = useContext(NavigationContext);
+  const refreshInbox = () => fetchSupplierMessagesInbox(getStoredToken()).then((data) => setInbox(data)).catch(() => {});
+  useAutoRefresh(refreshInbox);
 
   const load = () => {
     setLoadState("loading");
@@ -9532,16 +9537,8 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (openSupplier) {
-    return (
-      <SupplierMessageThreadPage
-        supplierId={openSupplier.supplierId}
-        supplierName={openSupplier.supplierName}
-        onBack={() => { setOpenSupplier(null); load(); }}
-        onSessionExpired={onSessionExpired}
-      />
-    );
-  }
+  // patch-admin-messages-chat: the open conversation is shown beside the list (SupplierChatPanel), not on its own page
+  const openEntry = openSupplier ? inbox.find((x) => x.supplierId === openSupplier.supplierId) : null;
 
   // patch-suppliers-redesign: the inbox as cards (initials, name, country, unread count, who wrote last, when), with a search and All / Unread.
   const inQ = inboxQuery.trim().toLowerCase();
@@ -9558,7 +9555,8 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
   return (
     <div>
       <TopBar title="Supplier Messages" subtitle="Real bidirectional messaging with suppliers — Chinese and English, auto-translated both ways" />
-      <div style={{ padding: 24 }}>
+      <div data-testid="supplier-messages-split" style={{ padding: 24, display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>      {/* patch-admin-messages-chat: the list (360px) and the chat beside it */}
+        <div style={{ width: 360, maxWidth: "100%", flex: "none", height: "calc(100vh - 150px)", minHeight: 460, overflowY: "auto" }}>
         {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 16 }}>{errorMessage}</div>}
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
         {loadState === "ready" && inbox.length === 0 && (
@@ -9575,7 +9573,7 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
                   <button key={id} type="button" aria-pressed={inboxFilter === id} onClick={() => setInboxFilter(id)} style={{ ...body }}>{label}</button>
                 ))}
               </div>
-              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 260 }}>
+              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: "100%" }}>
                 <Search size={14} color={C.muted} />
                 <input value={inboxQuery} onChange={(e) => setInboxQuery(e.target.value)} placeholder="Search suppliers or messages…" aria-label="Search conversations" data-leap-plain="" style={{ ...body, fontSize: 12.5, border: "none", outline: "none", background: "none", width: "100%", color: C.ink }} />
               </div>
@@ -9590,7 +9588,7 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
                     data-testid="inbox-row"
                     onClick={() => setOpenSupplier({ supplierId: entry.supplierId, supplierName: entry.supplierName })}
                     role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setOpenSupplier({ supplierId: entry.supplierId, supplierName: entry.supplierName }); }}
-                    style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderTop: i ? `1px solid ${C.line}` : "none", cursor: "pointer", background: unread ? "#FFFBF0" : "#fff", boxShadow: unread ? `inset 3px 0 0 ${C.signal}` : "none" }}
+                    style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderTop: i ? `1px solid ${C.line}` : "none", cursor: "pointer", background: openSupplier && openSupplier.supplierId === entry.supplierId ? "#EEF3F7" : unread ? "#FFFBF0" : "#fff", boxShadow: openSupplier && openSupplier.supplierId === entry.supplierId ? `inset 4px 0 0 ${C.signal}` : undefined, boxShadow: unread ? `inset 3px 0 0 ${C.signal}` : "none" }}
                   >
                     <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: C.navy, color: C.signal, display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 13.5, flexShrink: 0 }}>{initialsOf(entry.supplierName)}</span>
                     <div style={{ minWidth: 0, flex: 1 }}>
@@ -9612,6 +9610,17 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
             </div>
           </>
         )}
+        </div>
+        {openSupplier ? (
+          <SupplierChatPanel key={openSupplier.supplierId} supplierId={openSupplier.supplierId} supplierName={openSupplier.supplierName}
+            country={openEntry ? openEntry.country : null} onOpenSupplier={msgNav && msgNav.onOpenSupplier ? (id) => msgNav.onOpenSupplier(id) : null}
+            onSessionExpired={onSessionExpired} onChanged={refreshInbox} />
+        ) : loadState === "ready" && inbox.length > 0 ? (
+          <div data-testid="supplier-chat-empty" style={{ ...body, width: 480, maxWidth: "100%", height: "calc(100vh - 150px)", minHeight: 460, borderRadius: 22, border: `1px dashed ${C.lineStrong}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: C.muted, fontSize: 13 }}>
+            <MessageSquare size={28} color={C.muted} />
+            Pick a conversation on the left
+          </div>
+        ) : null}
       </div>
     </div>
   );
