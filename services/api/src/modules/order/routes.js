@@ -729,6 +729,8 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       });
     }
 
+    if (!isAdmin) await require('../returns/returnLimits').decorateOrder(db, order, supplierSubOrders);      // patch-return-limits: each part's return (steps, View, Cancel) or a note about the limits
+
     // Real shipping address status (migration 030) -- null means a
     // real, honest "pending address" state, not a silently missing one.
     await ensureEnglishAddress(req.params.id); // an order from before migration 094 gets its English version the first time it is read
@@ -834,7 +836,7 @@ async function computeDisplayStatus(orderId) {
   const { rows: orderRows } = await db.query('SELECT status FROM orders WHERE id = $1', [orderId]);
   if (orderRows[0]?.status === 'to_pay') return 'to_pay';      // patch-card-payments: waiting for the card payment
   if (orderRows[0]?.status === 'cancelled' || (subOrders.length > 0 && subOrders.every((so) => so.status === 'cancelled'))) return 'cancelled';
-  const { rows: returnCases } = await db.query('SELECT id FROM return_cases WHERE order_id = $1 LIMIT 1', [orderId]);
+  const { rows: returnCases } = await db.query("SELECT id FROM return_cases WHERE order_id = $1 AND status <> 'cancelled' LIMIT 1", [orderId]);      // patch-return-limits: a cancelled return no longer makes the order "Returns"
 
   // A real return case in progress is what a buyer cares about most for
   // this order right now, regardless of the underlying shipment status

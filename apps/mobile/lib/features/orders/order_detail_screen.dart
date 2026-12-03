@@ -480,6 +480,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindi
             showCancelButton: _isPartiallyCancellable() && isSubOrderCancellable(so),
             orderId: widget.orderId,
             guestEmail: widget.guestEmail,
+            onReturnChanged: () => _load(silent: true),      // patch-return-limits
           ),
           const SizedBox(height: 8),
           // Real fix (confirmed directly): don't show "Track your
@@ -790,7 +791,8 @@ class _SupplierSubOrderCard extends StatelessWidget {
   final bool showReturnButton;
   final String? orderId;      // for "This isn't my parcel" (migration 120)
   final String? guestEmail;
-  const _SupplierSubOrderCard({required this.subOrder, required this.onRequestReturn, this.onCancelSubOrder, this.showCancelButton = false, this.showReturnButton = true, this.orderId, this.guestEmail});
+  final VoidCallback? onReturnChanged;      // patch-return-limits
+  const _SupplierSubOrderCard({required this.subOrder, required this.onRequestReturn, this.onCancelSubOrder, this.showCancelButton = false, this.showReturnButton = true, this.orderId, this.guestEmail, this.onReturnChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -893,6 +895,8 @@ class _SupplierSubOrderCard extends StatelessWidget {
               ),
               if (orderId != null) DeliveryProofSummary(proof: deliveryProof!, orderId: orderId!, guestEmail: guestEmail),
             ],
+            if (subOrder['returnCase'] is Map || subOrder['returnNotice'] is Map)      // patch-return-limits
+              _PartReturnBox(subOrder: subOrder, guestEmail: guestEmail, onChanged: onReturnChanged),
             const SizedBox(height: 8),
             if (showCancelButton && onCancelSubOrder != null)
               Align(
@@ -913,6 +917,179 @@ class _SupplierSubOrderCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// patch-return-limits: a part with a return shows its steps (Filed / Approved / Part received / Refunded / Completed), "View return" and
+// "Cancel return" (only while Leap has not decided) instead of "Request a return"; or a note about the return limits.
+class _ReturnStep {
+  final String label;
+  final bool done;
+  final bool bad;
+  const _ReturnStep(this.label, this.done, {this.bad = false});
+}
+
+class _PartReturnBox extends StatefulWidget {
+  final Map<String, dynamic> subOrder;
+  final String? guestEmail;
+  final VoidCallback? onChanged;
+  const _PartReturnBox({required this.subOrder, this.guestEmail, this.onChanged});
+
+  @override
+  State<_PartReturnBox> createState() => _PartReturnBoxState();
+}
+
+class _PartReturnBoxState extends State<_PartReturnBox> {
+  bool _busy = false;
+
+  String _day(String iso) {
+    final d = DateTime.parse(iso).toLocal();
+    return '${d.day}/${d.month}/${d.year}';
+  }
+
+  Widget _note(String text, {bool red = false}) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: red ? const Color(0xFFFDE4E1) : const Color(0xFFFFF1D6), borderRadius: BorderRadius.circular(10)),
+        child: Text(text, style: TextStyle(fontSize: 12, height: 1.4, color: red ? const Color(0xFFA12A21) : const Color(0xFF7A4E00))),
+      );
+
+  Future<void> _cancel(String caseId) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr(c, 'return_cancel_title')),
+        content: Text(tr(c, 'return_cancel_note')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr(c, 'return_cancel_keep'))),
+          TextButton(onPressed: () => Navigator.pop(c, true), style: TextButton.styleFrom(foregroundColor: Colors.red), child: Text(tr(c, 'return_cancel_yes'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ApiClient().cancelReturnCase(caseId, token: context.read<AuthState>().token, guestEmail: widget.guestEmail);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context, 'return_cancelled'))));
+      widget.onChanged?.call();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context, 'return_cancel_failed'))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rc = widget.subOrder['returnCase'] as Map<String, dynamic>?;
+    final notice = widget.subOrder['returnNotice'] as Map<String, dynamic>?;
+    if (rc == null) {
+      if (notice == null) return const SizedBox.shrink();
+      final kind = notice['kind'];
+      final choice = notice['countMode'] != 'all';
+      final String text;
+      if (kind == 'asked_too_often') {
+        text = tr(context, 'return_asked_too_often');
+      } else if (kind == 'blocked') {
+        text = tr(context, 'returns_blocked');
+      } else if (kind == 'warn') {
+        text = tr(context, choice ? 'return_warn_choice' : 'return_warn').replaceAll('{n}', '${notice['number']}');
+      } else {
+        text = tr(context, 'return_check_first').replaceAll('{n}', '${notice['counted']}');
+      }
+      return _note(text, red: kind != 'warn');
+    }
+    final caseId = rc['id'] as String;
+    final status = rc['status'] as String;
+    final rejected = status == 'rejected';
+    final decided = status == 'approved' || status == 'completed';
+    final open = status == 'awaiting' || status == 'in_progress';
+    final refundAmount = (rc['refundAmount'] as num?) ?? 0;
+    final steps = <_ReturnStep>[
+      _ReturnStep(tr(context, 'return_step_filed'), true),
+      _ReturnStep(tr(context, 'return_step_approved'), decided),
+      if (rc['sendBack'] != false) _ReturnStep(tr(context, 'return_step_received'), rc['receivedAt'] != null),
+      _ReturnStep(tr(context, 'return_step_refunded'), rc['refundedAt'] != null || (decided && refundAmount <= 0)),
+      _ReturnStep(tr(context, rejected ? 'return_step_rejected' : 'return_step_completed'), status == 'completed', bad: rejected),
+    ];
+    final muted = LeapPalette.of(context).muted;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0xFFF7F9FB), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE4E6EA))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('↩ ${tr(context, 'return_word')} $caseId', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: rejected ? const Color(0xFFFDE4E1) : status == 'completed' ? const Color(0xFFDDF5EA) : const Color(0xFFFFF1D6),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(tr(context, 'return_status_$status'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: rejected ? const Color(0xFFA12A21) : status == 'completed' ? const Color(0xFF0F6B47) : const Color(0xFF7A4E00))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < steps.length; i++)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: steps[i].bad ? const Color(0xFFA12A21) : steps[i].done ? const Color(0xFF1E9D6B) : Colors.white,
+                            border: steps[i].done || steps[i].bad ? null : Border.all(color: const Color(0xFFC9CFD6), width: 1.5),
+                          ),
+                          child: Text(steps[i].bad ? '✕' : steps[i].done ? '✓' : '${i + 1}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: steps[i].done || steps[i].bad ? Colors.white : muted)),
+                        ),
+                        if (i < steps.length - 1)
+                          Expanded(child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 4), color: steps[i + 1].done ? const Color(0xFF1E9D6B) : const Color(0xFFDFE3E8))),
+                      ]),
+                      const SizedBox(height: 4),
+                      Text(steps[i].label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: steps[i].done || steps[i].bad ? null : muted)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (rc['needsCheck'] == true && open) _note(tr(context, 'return_check_note')),
+          if (rc['cancelAgainAt'] is String) _note(tr(context, 'return_cancel_again').replaceAll('{date}', _day(rc['cancelAgainAt'] as String))),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            children: [
+              if (rc['canCancel'] == true)
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _cancel(caseId),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red)),
+                  child: Text(tr(context, 'return_cancel'), style: const TextStyle(fontSize: 12.5)),
+                ),
+              TextButton(onPressed: () => context.push('/returns'), child: Text(tr(context, 'return_view'), style: const TextStyle(fontSize: 12.5))),
+            ],
+          ),
+        ],
       ),
     );
   }

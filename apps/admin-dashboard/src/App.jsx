@@ -18,6 +18,7 @@ import ShippingCostsPanel from "./ShippingCostsPanel";
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
 import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";
+import { ReturnRulesCard, BuyerLimitsCard } from "./ReturnLimits";      // patch-return-limits
 import TranslatedMessage from "./TranslatedMessage";      // patch-returns-translate
 import SupplierChatPanel from "./SupplierChatPanel";      // patch-admin-messages-chat      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
@@ -10881,6 +10882,7 @@ const RETURN_STATUS_META = {
   approved: { label: "Approved", color: C.gauge, bg: C.gaugeBg },
   rejected: { label: "Rejected", color: C.red, bg: C.redBg },
   completed: { label: "Completed", color: C.gauge, bg: C.gaugeBg },
+  cancelled: { label: "Cancelled by the buyer", color: C.muted, bg: "#EEEFF1" },      // patch-return-limits
 };
 function getReturnStatusMeta(status) {
   return RETURN_STATUS_META[status] || { label: status || "Unknown", color: C.muted, bg: "#EEEFF1" };
@@ -10912,7 +10914,7 @@ const returnRefundOpen = (c) => ["pending", "failed"].includes(c.refundStatus) &
 const RETURN_FILTERS = {
   needs: (c) => ["awaiting", "in_progress"].includes(c.status) || returnRefundOpen(c) || c.unreadSupplier > 0 || c.unreadBuyer > 0 || c.unreadHub > 0,
   part: returnWaitingPart,
-  done: (c) => ["completed", "rejected"].includes(c.status),
+  done: (c) => ["completed", "rejected", "cancelled"].includes(c.status),      // patch-return-limits
   all: () => true,
 };
 
@@ -10939,7 +10941,8 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
   const overdue = cases.filter((c) => c.overdue);
   const q = query.trim().toLowerCase();
   const found = (c) => !q || [c.id, c.orderId, c.buyerEmail, c.guestEmail, c.supplierName, c.items].some((v) => String(v || "").toLowerCase().includes(q));
-  const shown = cases.filter(FILTERS[filter]).filter(found).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)));
+  // patch-return-limits: the Rules tab has no list
+  const shown = cases.filter(FILTERS[filter] || (() => false)).filter(found).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)));
   const count = (k) => cases.filter(FILTERS[k]).length;
   const refundOpen = cases.filter(returnRefundOpen);
   const refundSum = refundOpen.reduce((s, c) => s + Number(c.refundAmount || 0), 0);
@@ -10956,7 +10959,7 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
     { id: "refund", label: "Refunds to send", value: refundOpen.length, note: refundOpen.length ? `${returnMoney(refundSum)} in total` : "all sent", hot: refundOpen.length > 0 },
     { id: "done", label: "Done this month", value: doneMonth, note: "completed or rejected", hot: false },
   ];
-  const tabs = [["needs", "Needs you"], ["part", "Waiting for the part"], ["done", "Done"], ["all", "All"]];
+  const tabs = [["needs", "Needs you"], ["part", "Waiting for the part"], ["done", "Done"], ["all", "All"], ["rules", "⚙ Rules"]];      // patch-return-limits
   const th = (label, align = "left") => <th style={{ ...body, background: C.navy, color: "#C9D6E0", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: align, padding: "8px 12px", whiteSpace: "nowrap" }}>{label}</th>;
   const tag = (text, fg, bg, title) => <span title={title} style={{ ...body, fontSize: 10.5, fontWeight: 800, color: fg, background: bg, borderRadius: 999, padding: "2px 7px", whiteSpace: "nowrap" }}>{text}</span>;
   const ell = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -10982,18 +10985,18 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
       <div style={{ margin: "10px 20px 0", padding: "8px 10px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <div role="group" aria-label="Filter returns" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
           {tabs.map(([id, label]) => {
-            const active = filter === id; const n = count(id); const red = id === "needs" && overdue.length > 0;
+            const active = filter === id; const n = id === "rules" ? null : count(id); const red = id === "needs" && overdue.length > 0;
             return (
               <button key={id} type="button" aria-pressed={active} onClick={() => setFilter(id)}
                 style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 10px", borderRadius: 8, border: "none", cursor: "pointer", whiteSpace: "nowrap",
                   background: active ? C.signal : "transparent", color: active ? C.onSignal : "#C9D6E0", fontSize: 12.5, fontWeight: 700 }}>
                 {label}
-                <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{n}</span>
+                {n !== null && <span aria-hidden="true" style={{ ...mono, fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "1px 7px", background: red ? C.red : active ? C.navy : "rgba(255,255,255,0.12)", color: red ? "#fff" : active ? C.signal : "#fff" }}>{n}</span>}{/* // patch-return-limits */}
               </button>
             );
           })}
         </div>
-        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+        {filter !== "rules" && <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>{/* // patch-return-limits: no search or Export on the Rules tab */}
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Search case, order, buyer…" aria-label="Search returns"
             style={{ ...body, height: 32, width: 270, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, outline: "none" }} />
           <button
@@ -11023,12 +11026,13 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
           >
             <Download size={13} /> Export
           </button>
-        </span>
+        </span>}{/* // patch-return-limits */}
       </div>
       <div style={{ padding: "12px 20px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading return cases…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load return cases: {errorMessage}</div></Card>}
-        {loadState === "ready" && (
+        {loadState === "ready" && filter === "rules" && <ReturnRulesCard onSessionExpired={onSessionExpired} />}{/* // patch-return-limits */}
+        {loadState === "ready" && filter !== "rules" && (
           <Card style={{ minWidth: 0, overflow: "hidden" }}>
             <table data-testid="returns-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <colgroup><col style={{ width: 150 }} /><col style={{ width: "26%" }} /><col style={{ width: "22%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /><col style={{ width: 86 }} /><col /></colgroup>
@@ -11056,10 +11060,11 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
                       </Td>
                       <Td style={{ minWidth: 0 }}>
                         <div style={{ ...body, fontSize: 12.5, ...ell }}>{returnReasonText(c) || "—"}</div>
-                        {(who.length > 0 || c.source === "hub") && (
+                        {(who.length > 0 || c.source === "hub" || (c.needsCheck && ["awaiting", "in_progress"].includes(c.status))) && (
                           <div style={{ display: "flex", gap: 4, marginTop: 3, overflow: "hidden" }}>
                             {who.length > 0 && tag(`New message${who.length > 1 ? "s" : ""} · ${who.join(" + ")}`, C.onSignal, C.signal, `${(c.unreadHub || 0) + (c.unreadSupplier || 0) + (c.unreadBuyer || 0)} new`)}
                             {c.source === "hub" && tag("From the hub", C.torqueInk, C.torqueBg, "The hub found this problem at inspection")}
+                            {c.needsCheck && ["awaiting", "in_progress"].includes(c.status) && tag("Check the buyer first", C.onSignal, C.amberBg, "This buyer is over the return limit: Leap checks first")}{/* // patch-return-limits */}
                           </div>
                         )}
                       </Td>
@@ -11166,7 +11171,7 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
     { label: "Approved", done: ["approved", "completed"].includes(rc.status) && Boolean(rc.decidedAt), at: rc.decidedAt, off: rc.status === "rejected" },
     ...(rc.sendBack !== false ? [{ label: "Part received", done: Boolean(rc.receivedAt), at: rc.receivedAt, off: rc.status === "rejected" }] : []),
     { label: "Refunded", done: Boolean(rc.refundedAt) || (rc.decidedAt && !(rc.refundAmount > 0)), at: rc.refundedAt, off: rc.status === "rejected" },
-    { label: rc.status === "rejected" ? "Rejected" : "Completed", done: ["completed", "rejected"].includes(rc.status), at: null, bad: rc.status === "rejected" },
+    { label: rc.status === "rejected" ? "Rejected" : rc.status === "cancelled" ? "Cancelled by the buyer" : "Completed", done: ["completed", "rejected", "cancelled"].includes(rc.status), at: rc.cancelledAt || null, bad: ["rejected", "cancelled"].includes(rc.status) },      // patch-return-limits
   ];
   const btn = (tone) => ({
     ...body, height: 40, padding: "0 16px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: busy ? "default" : "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: busy ? 0.6 : 1,
@@ -11236,6 +11241,7 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
           </div>
         </div>
         <div style={{ flex: "1 1 340px", display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+          {rc.buyerLimits && <BuyerLimitsCard caseId={caseId} rc={rc} onChanged={load} onSessionExpired={onSessionExpired} />}{/* // patch-return-limits */}
           <Card title="Supplier's answer">
             <div style={{ padding: 16, ...body, fontSize: 13, lineHeight: 1.5 }}>
               {rc.supplierAnswer ? (

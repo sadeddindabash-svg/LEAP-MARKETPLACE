@@ -1065,6 +1065,16 @@ class ApiClient {
   /// whole time (built earlier this session for web-storefront's own
   /// /returns page) -- this was just never wired up on mobile. This was
   /// only ever called with a real logged-in token before.
+  /// patch-return-limits: the buyer (or the guest, by e-mail) cancels their return while Leap has not decided.
+  Future<Map<String, dynamic>> cancelReturnCase(String caseId, {String? token, String? guestEmail}) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/returns/my-cases/${Uri.encodeComponent(caseId)}/cancel'),
+      headers: _authHeaders(token),
+      body: jsonEncode({if (guestEmail != null) 'guestEmail': guestEmail}),
+    );
+    return _decodeOrThrow(response);
+  }
+
   Future<Map<String, dynamic>> fetchReturnCaseDetail(String caseId, {String? token, String? guestEmail}) async {
     final uri = Uri.parse('$baseUrl/returns/my-cases/$caseId').replace(
       queryParameters: guestEmail != null ? {'guestEmail': guestEmail} : null,

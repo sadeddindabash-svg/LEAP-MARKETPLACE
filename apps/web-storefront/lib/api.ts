@@ -715,8 +715,14 @@ export interface SupplierSubOrder {
   /** Can this part still be returned? (the server: cancelled no; not delivered yes; delivered until the delivery date plus the admin's return window). Absent from an older server. */
   returnable?: boolean;
   returnUntil?: string | null;
+  returnCase?: PartReturnCase | null;      // patch-return-limits
+  returnNotice?: PartReturnNotice | null;
   items: OrderLineItem[];
 }
+
+/** patch-return-limits: the part's return (not cancelled) on the order page, and a note about the return limits. */
+export interface PartReturnCase { id: string; status: string; createdAt: string; decidedAt: string | null; sendBack: boolean | null; receivedAt: string | null; refundAmount: number | null; refundedAt: string | null; needsCheck: boolean; canCancel: boolean; cancelAgainAt: string | null; cancelNotAllowed: boolean }
+export interface PartReturnNotice { kind: "asked_too_often" | "blocked" | "warn" | "check"; number?: number; counted?: number; countMode?: "choice" | "all"; period?: "12m" | "life" }
 
 export interface OrderAddress {
   recipientName: string;
@@ -1079,6 +1085,19 @@ export async function sendReturnCaseMessage(caseId: string, message: string, aut
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(apiMessage(body.error) || apiMessage(`Failed to send message (${res.status})`));
+  }
+}
+
+// patch-return-limits: the buyer (or the guest, by e-mail) cancels their return while Leap has not decided
+export async function cancelReturnCase(caseId: string, who: { token?: string | null; guestEmail?: string | null }): Promise<void> {
+  const res = await netFetch(`${API_BASE_URL}/returns/my-cases/${encodeURIComponent(caseId)}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(who.token ? { Authorization: `Bearer ${who.token}` } : {}) },
+    body: JSON.stringify(who.guestEmail ? { guestEmail: who.guestEmail } : {}),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(apiMessage(body.error) || apiMessage(`Failed to cancel the return (${res.status})`));
   }
 }
 

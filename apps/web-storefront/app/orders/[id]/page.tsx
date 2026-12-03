@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "@/components/LocLink";
 import EnglishAddressCard from "@/components/EnglishAddressCard";
 import ReturnRequestForm from "@/components/ReturnRequestForm";
+import PartReturn from "@/components/PartReturn";      // patch-return-limits
 import StatusTimeline from "@/components/StatusTimeline";
 import FaultOutcomeBox from "@/components/FaultOutcome";      // patch-buyer-fault-tracking
 import DeliveryCodeBox from "@/components/DeliveryCodeBox";
@@ -27,7 +28,7 @@ const danger = "inline-flex min-h-11 items-center justify-center rounded-[10px] 
 const deliveryDate = (lang: "en" | "ar", iso: string) => new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : "en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 const deliveryTime = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
-function Part({ order, so, who, canCancelPart, onCancel, busy }: { order: OrderDetail; so: SupplierSubOrder; who: OrderWho; canCancelPart: boolean; onCancel: () => void; busy: boolean }) {
+function Part({ order, so, who, canCancelPart, onCancel, busy, onReturnChanged }: { order: OrderDetail; so: SupplierSubOrder; who: OrderWho; canCancelPart: boolean; onCancel: () => void; busy: boolean; onReturnChanged: () => void }) {      // patch-return-limits
   const t = useT();
   const lang = useLang();
   const [returning, setReturning] = useState(false);
@@ -76,6 +77,7 @@ function Part({ order, so, who, canCancelPart, onCancel, busy }: { order: OrderD
           {!(delivered && deliveredAt) && proofInfo?.receivedBy && <p className="w-full text-sm">{t("received_by_line", { who: t(`received_by_${proofInfo.receivedBy}` as "received_by_buyer") })}{proofInfo.verified ? ` · ${t("received_with_code")}` : ""}</p>}
         </div>
       )}
+      <PartReturn returnCase={so.returnCase} notice={so.returnNotice} who={who} onChanged={onReturnChanged} />{/* // patch-return-limits */}
       {(canCancelPart || isPartReturnable(order, so)) && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -197,7 +199,7 @@ function OrderView({ orderId }: { orderId: string }) {
       <ul className="mb-6 grid gap-4">
         {order.supplierSubOrders.map((so) => (
           <Part key={so.subOrderId} order={order} so={so} who={who} busy={busy}
-            canCancelPart={partial && isSubOrderCancellable(so)} onCancel={() => setConfirm({ kind: "part", subOrderId: so.subOrderId })} />
+            canCancelPart={partial && isSubOrderCancellable(so)} onCancel={() => setConfirm({ kind: "part", subOrderId: so.subOrderId })} onReturnChanged={reload} />
         ))}
       </ul>
 

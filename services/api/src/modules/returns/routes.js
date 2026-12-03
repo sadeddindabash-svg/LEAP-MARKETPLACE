@@ -5,6 +5,7 @@ const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const flow = require('./returnFlow');
 const tr = require('./translateMessages');      // patch-returns-translate: each person reads the return in their own language
+const limits = require('./returnLimits');      // patch-return-limits: cancel a return, ask again, buyers who return a lot
 const conv = require('./conversations');      // the hub's report / the buyer's request open the supplier's conversation; Leap <-> hub (migration 149)      // approve with a refund, where the part goes, part received + stock back (migration 146)
 
 /**
@@ -43,6 +44,7 @@ function toCaseSummaryDto(row) {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    cancelledAt: row.cancelled_at || null, needsCheck: Boolean(row.needs_check),      // patch-return-limits
     // migration 146: the reason from the list, and what was decided (where the part goes, the refund); never the provider's error text
     ...(({ refundError, refundReference, ...rest }) => rest)(flow.decisionDto(row)),
   };
@@ -215,6 +217,14 @@ router.post('/', optionalAuth, async (req, res, next) => {
       }
     }
 
+    // patch-return-limits: asked again too often after a cancel, already returned, returns closed, or over the limit (then Leap checks first)
+    let limit;
+    try { limit = await limits.checkFiling(client, { buyerId: ownCheck.buyer_id, guestEmail: ownCheck.guest_email, subOrderId, reasonCode }); }
+    catch (e) {
+      if (!(e instanceof limits.ReturnLimitError)) throw e;
+      await client.query('ROLLBACK');
+      return res.status(e.status).json({ error: e.message, ...e.extra });
+    }
     const id = await nextCaseId(client);
     await client.query(
       `INSERT INTO return_cases (id, order_id, sub_order_id, buyer_id, guest_email, reason, reason_code) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -224,6 +234,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       `INSERT INTO return_case_buyer_messages (case_id, sender_role, message) VALUES ($1, 'buyer', $2)`,
       [id, message]
     );
+    if (limit.needsCheck) await client.query('UPDATE return_cases SET needs_check = true, buyer_return_number = $2 WHERE id = $1', [id, limit.number]);      // patch-return-limits
     await conv.copyBuyerRequest(client, { caseId: id, reason, message });      // the supplier sees this first request only (migration 149)
     // Optional evidence photos (migration 043) -- deliberately optional,
     // not required: unlike a hub inspection step (mandatory photo per
@@ -239,12 +250,13 @@ router.post('/', optionalAuth, async (req, res, next) => {
       }
     }
     await client.query('COMMIT');
-    await flow.afterFiled({ id, orderId, subOrderId, reasonCode });      // the supplier is told (never fails the request)
+    await flow.afterFiled({ id, orderId, subOrderId, reasonCode });
+    if (limit.needsCheck) await limits.afterFiledOverLimit({ caseId: id, orderId, counted: limit.stats.counted, rules: limit.rules });      // patch-return-limits      // the supplier is told (never fails the request)
     try {
       const { notifyAdmins } = require('../orderResponse/noAnswer');
       await notifyAdmins({ title: `New return ${id}`, body: `Order ${orderId}: ${reason}` }, orderId);      // and the admins, at the same moment (migration 149)
     } catch (err) { console.error('[returns] admin notification failed (non-fatal):', err.message); }
-    res.status(201).json({ id, orderId, subOrderId, reason, reasonCode, status: 'awaiting' });
+    res.status(201).json({ id, orderId, subOrderId, reason, reasonCode, status: 'awaiting', needsCheck: limit.needsCheck });      // patch-return-limits
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -436,6 +448,18 @@ router.post('/my-cases/:id/messages', optionalAuth, async (req, res, next) => {
   }
 });
 
+// POST /returns/my-cases/:id/cancel  { guestEmail? }   the buyer cancels their return while Leap has not decided (patch-return-limits)
+router.post('/my-cases/:id/cancel', optionalAuth, async (req, res, next) => {
+  try {
+    const result = await inTx((c) => limits.cancelByBuyer(c, { caseId: req.params.id, userId: req.user ? req.user.sub : null, guestEmail: req.body?.guestEmail || null }));
+    await limits.afterCancel(result);
+    res.json(toCaseSummaryDto(result.rc));
+  } catch (err) {
+    if (err instanceof limits.ReturnLimitError) return res.status(err.status).json({ error: err.message, ...err.extra });
+    next(err);
+  }
+});
+
 // ============================================================
 // Hub staff: the returned parts the buyers send to THIS hub (migration 146), and "Received". Declared before the admin /:id routes.
 // ============================================================
@@ -546,6 +570,27 @@ router.post('/hub/me/:id/received', requireAuth, requireRole('hub_staff'), async
 // /my-cases... above.
 // ============================================================
 
+// ---- patch-return-limits: Admin > Returns > Rules, and one buyer's limit (declared before /:id) ----
+const limitFail = (res, err, next) => (err instanceof limits.ReturnLimitError ? res.status(err.status).json({ error: err.message }) : next(err));
+router.get('/rules', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+  try { res.json(await limits.getRules()); } catch (err) { next(err); }
+});
+router.put('/rules', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+  try {
+    const saved = await limits.saveRules(req.body, req.user.sub);
+    try { await require('../audit/helpers').logAdminAction(req, 'return_limit_rules_saved', 'settings', 'return_limit_rules', saved); } catch (e) { console.error('[returns] audit log failed (non-fatal):', e.message); }
+    res.json(saved);
+  } catch (err) { limitFail(res, err, next); }
+});
+// POST /returns/:id/buyer-limit  { mode: 'blocked' | 'lifted' | 'normal' }   block this case's buyer, lift the limit for them, or back to the rules
+router.post('/:id/buyer-limit', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+  try {
+    const info = await limits.setBuyerFlag(req.params.id, req.body?.mode, req.user.sub);
+    try { await require('../audit/helpers').logAdminAction(req, 'return_buyer_limit_set', 'return_case', req.params.id, { mode: req.body?.mode }); } catch (e) { console.error('[returns] audit log failed (non-fatal):', e.message); }
+    res.json(info);
+  } catch (err) { limitFail(res, err, next); }
+});
+
 router.get('/', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
   try {
     const { rows } = await db.query(`${ADMIN_CASE_SQL} ORDER BY rc.updated_at DESC`, [flow.OVERDUE_HOURS]);
@@ -574,6 +619,7 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns
     await db.query('UPDATE return_cases SET admin_read_at = now() WHERE id = $1', [req.params.id]);      // the admin opened it: its messages are read (patch-returns-messages)
     res.json(await tr.forAdmin({      // patch-returns-translate: the buyer's, the supplier's and the hub's words in English
       ...toAdminCaseDto(full),
+      buyerLimits: await limits.adminInfo(db, rows[0]),      // patch-return-limits: the buyer's returns so far, Lift / Block
       partValue: await flow.partValue(db, rows[0].sub_order_id),
       hubMessages: (await db.query('SELECT sender_role, message, created_at FROM return_case_hub_messages WHERE case_id = $1 ORDER BY created_at, id', [req.params.id])).rows
         .map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),      // migration 149

@@ -40,7 +40,10 @@ async function sendDueReminders() {
 }
 
 function startScheduledReturnReminders() {
-  const tick = () => sendDueReminders().catch((err) => console.error('[returns] reminder sweep failed (non-fatal, will retry):', err.message));
+  const tick = () => {
+    sendDueReminders().catch((err) => console.error('[returns] reminder sweep failed (non-fatal, will retry):', err.message));
+    require('./returnLimits').sendDailySummary().catch((err) => console.error('[returns] daily summary failed (non-fatal):', err.message));      // patch-return-limits
+  };
   setTimeout(tick, 60 * 1000);
   setInterval(tick, 30 * 60 * 1000);      // every 30 minutes
 }
