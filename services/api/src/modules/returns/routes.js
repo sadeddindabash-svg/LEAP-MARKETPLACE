@@ -4,6 +4,7 @@ const { requireAuth, requireRole, optionalAuth, requirePageAccess } = require('.
 const { createNotification } = require('../notifications/helpers');
 const messages = require('../notifications/messages');
 const flow = require('./returnFlow');
+const tr = require('./translateMessages');      // patch-returns-translate: each person reads the return in their own language
 const conv = require('./conversations');      // the hub's report / the buyer's request open the supplier's conversation; Leap <-> hub (migration 149)      // approve with a refund, where the part goes, part received + stock back (migration 146)
 
 /**
@@ -95,7 +96,7 @@ async function inTx(fn) {
 async function tellAdminsAboutMessage(caseId, who, message) {
   try {
     const { rows } = await db.query('SELECT order_id FROM return_cases WHERE id = $1', [caseId]);
-    const short = String(message).replace(/\s+/g, ' ').trim();
+    const short = String(await tr.toEnglish(message)).replace(/\s+/g, ' ').trim();      // patch-returns-translate: in English
     const { notifyAdmins } = require('../orderResponse/noAnswer');
     await notifyAdmins({ title: `Return ${caseId}: new message from the ${({ supplier: 'supplier', buyer: 'buyer', hub: 'hub' })[who] || who}`, body: short.length > 160 ? `${short.slice(0, 157)}…` : short }, rows[0]?.order_id || null);
   } catch (err) { console.error('[returns] admin notification failed (non-fatal):', err.message); }
@@ -267,7 +268,7 @@ router.get('/supplier/me', requireAuth, requireRole('supplier'), async (req, res
        ORDER BY rc.updated_at DESC`,
       [req.user.supplierId]
     );
-    res.json(rows.map(toSupplierCaseDto));
+    res.json(await tr.forSupplierList(rows.map(toSupplierCaseDto), req.user.supplierId));      // patch-returns-translate
   } catch (err) {
     next(err);
   }
@@ -287,10 +288,10 @@ router.get('/supplier/me/:id', requireAuth, requireRole('supplier'), async (req,
       'SELECT sender_role, message, created_at FROM return_case_supplier_messages WHERE case_id = $1 ORDER BY created_at ASC',
       [req.params.id]
     );
-    res.json({
+    res.json(await tr.forSupplierCase({      // patch-returns-translate: in the supplier's portal language
       ...toSupplierCaseDto(rows[0]),
       messages: supplierMessages.map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),
-    });
+    }, req.user.supplierId));
   } catch (err) {
     next(err);
   }
@@ -400,11 +401,11 @@ router.get('/my-cases/:id', optionalAuth, async (req, res, next) => {
     );
     const { rows: photoRows } = await db.query('SELECT url FROM return_case_photos WHERE case_id = $1 ORDER BY sort_order', [req.params.id]);
     // Deliberately NOT including supplierMessages here — see header note.
-    res.json({
+    res.json(await tr.forBuyer({      // patch-returns-translate: Leap's messages in the buyer's language
       ...toCaseSummaryDto(await withReturnHub(caseRow)),
       messages: buyerMessages.map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),
       photos: photoRows.map((p) => p.url),
-    });
+    }, caseRow.id));
   } catch (err) {
     next(err);
   }
@@ -548,7 +549,7 @@ router.post('/hub/me/:id/received', requireAuth, requireRole('hub_staff'), async
 router.get('/', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
   try {
     const { rows } = await db.query(`${ADMIN_CASE_SQL} ORDER BY rc.updated_at DESC`, [flow.OVERDUE_HOURS]);
-    res.json(rows.map(toAdminCaseDto));
+    res.json(await tr.forAdminList(rows.map(toAdminCaseDto)));      // patch-returns-translate: a free-text reason in English
   } catch (err) {
     next(err);
   }
@@ -571,7 +572,7 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns
     const { rows: [full] } = await db.query(`${ADMIN_CASE_SQL} WHERE rc.id = $2`, [flow.OVERDUE_HOURS, req.params.id]);
     const faultCase = await flow.isFaultCase(db, rows[0].sub_order_id);
     await db.query('UPDATE return_cases SET admin_read_at = now() WHERE id = $1', [req.params.id]);      // the admin opened it: its messages are read (patch-returns-messages)
-    res.json({
+    res.json(await tr.forAdmin({      // patch-returns-translate: the buyer's, the supplier's and the hub's words in English
       ...toAdminCaseDto(full),
       partValue: await flow.partValue(db, rows[0].sub_order_id),
       hubMessages: (await db.query('SELECT sender_role, message, created_at FROM return_case_hub_messages WHERE case_id = $1 ORDER BY created_at, id', [req.params.id])).rows
@@ -581,7 +582,7 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns
       buyerMessages: buyerMessages.map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),
       supplierMessages: supplierMessages.map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),
       photos: photoRows.map((p) => p.url),
-    });
+    }));
   } catch (err) {
     next(err);
   }

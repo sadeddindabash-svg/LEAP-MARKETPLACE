@@ -18,6 +18,7 @@ import ShippingCostsPanel from "./ShippingCostsPanel";
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
 import { fetchAdminCounts, menuBadge, tabBadge } from "./adminCounts";
+import TranslatedMessage from "./TranslatedMessage";      // patch-returns-translate
 import SupplierChatPanel from "./SupplierChatPanel";      // patch-admin-messages-chat      // the numbers in the side menu and on the group tabs      // Financial -> Shipping costs (migration 127)
 import TierPhotosSection from "./TierPhotosSection";
 import HomeTextSection from "./HomeTextSection";
@@ -11181,7 +11182,7 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
         {messages.map((m, i) => (
           <div key={i} style={{ ...body, fontSize: 12.5, lineHeight: 1.5, padding: "9px 12px", borderRadius: 10, whiteSpace: "pre-line", maxWidth: "88%", alignSelf: m.senderRole === "admin" ? "flex-end" : "flex-start", background: msgColor(m.senderRole).bg, color: msgColor(m.senderRole).fg }}>
             <div style={{ fontWeight: 800, fontSize: 10.5, color: msgColor(m.senderRole).sub, marginBottom: 2 }}>{({ admin: "Leap (sent by us)", buyer: "Buyer (customer)", supplier: "Supplier", hub: "Hub" })[m.senderRole] || other} · {new Date(m.createdAt).toLocaleString()}</div>
-            {m.message}
+            <TranslatedMessage m={m} />      {/* patch-returns-translate: "Translated from Arabic · Show original" */}
           </div>
         ))}
         {messages.length === 0 && <div style={{ ...body, fontSize: 12, color: C.muted, textAlign: "center", padding: 12 }}>No messages yet.</div>}

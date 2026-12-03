@@ -3882,6 +3882,28 @@ const MSG_COLORS = {
 };
 const msgColor = (role) => MSG_COLORS[role] || MSG_COLORS.other;
 // Who wrote a message in the supplier's conversation (patch-returns-conversations): the hub's report and the buyer's first request open it.
+// patch-returns-translate: text the server translated into the supplier's language: "Translated from Arabic · Show original"
+const TR_WORDS = {
+  zh: { from: (l) => `译自${l}`, show: "查看原文", hide: "查看译文", langs: { ar: "阿拉伯语", en: "英语", tr: "土耳其语", zh: "中文" } },
+  en: { from: (l) => `Translated from ${l}`, show: "Show original", hide: "Show translation", langs: { ar: "Arabic", en: "English", tr: "Turkish", zh: "Chinese" } },
+  tr: { from: (l) => `${l} dilinden çevrildi`, show: "Orijinali göster", hide: "Çeviriyi göster", langs: { ar: "Arapça", en: "İngilizce", tr: "Türkçe", zh: "Çince" } },
+  ar: { from: (l) => `مترجم من ${l}`, show: "عرض الأصل", hide: "عرض الترجمة", langs: { ar: "العربية", en: "الإنجليزية", tr: "التركية", zh: "الصينية" } },
+};
+function TranslatedText({ text, original, from, lang }) {
+  const [showOriginal, setShowOriginal] = useState(false);
+  if (!original || !from) return <>{text}</>;
+  const W = TR_WORDS[lang] || TR_WORDS.en;
+  return (
+    <>
+      <span dir="auto" style={{ display: "block" }}>{showOriginal ? original : text}</span>
+      <span style={{ display: "block", marginTop: 4, fontSize: 10.5, fontWeight: 700, opacity: 0.75 }}>
+        {W.from(W.langs[from] || from)} ·{" "}
+        <button type="button" onClick={() => setShowOriginal((v) => !v)} style={{ background: "none", border: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", fontSize: 10.5, fontWeight: 800 }}>{showOriginal ? W.hide : W.show}</button>
+      </span>
+    </>
+  );
+}
+
 const SUPPLIER_THREAD_WHO = withLangs({
   zh: { hub: "质检中心", buyer: "买家（退货申请）", supplier: "您", admin: "平台", sentToHub: "已通知质检中心把商品寄回您的退货地址。", buyerSays: "买家说明",
     askedAgain: (n) => `平台第 ${n} 次请您答复：请查看对话中平台的说明后重新选择。`, leapPays: "此次退货的费用由 Leap 承担：此商品的货款照常结算。" },
@@ -4015,8 +4037,8 @@ function ReturnsPage({ startCaseId = null } = {}) {
                     <div style={label}>{x.part}</div>
                     <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.45 }}>{(c.items || []).map((i) => `${i.name} × ${i.quantity}`).join("，") || "—"}</div>
                     <div style={{ ...label, marginTop: 14 }}>{c.hubEvidence && !c.reasonCode ? (tx(lang, "原因", "Reason")) : x.reason}</div>
-                    <div style={{ ...font, fontSize: 13.5, color: C.ink }}>{c.reasonCode ? x.reasons[c.reasonCode] : c.hubEvidence ? x.hubReason : c.reason}</div>
-                    {c.buyerRequest && <><div style={{ ...label, marginTop: 14 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).buyerSays}</div><div dir="auto" style={{ ...font, fontSize: 13, color: C.ink, whiteSpace: "pre-line", background: C.amberBg, borderRadius: 10, padding: "8px 10px" }}>{c.buyerRequest}</div></>}
+                    <div style={{ ...font, fontSize: 13.5, color: C.ink }}>{c.reasonCode ? x.reasons[c.reasonCode] : c.hubEvidence ? x.hubReason : <TranslatedText text={c.reason} original={c.reasonOriginal} from={c.reasonFrom} lang={lang} />}</div>
+                    {c.buyerRequest && <><div style={{ ...label, marginTop: 14 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).buyerSays}</div><div dir="auto" style={{ ...font, fontSize: 13, color: C.ink, whiteSpace: "pre-line", background: C.amberBg, borderRadius: 10, padding: "8px 10px" }}><TranslatedText text={c.buyerRequest} original={c.buyerRequestOriginal} from={c.buyerRequestFrom} lang={lang} /></div></>}
                   </div>
                   <div>
                     {c.hubEvidence && (
@@ -4105,7 +4127,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                         {detail && detail.messages.map((m, i) => (
                           <div key={i} style={{ ...font, fontSize: 12.5, color: C.ink, whiteSpace: "pre-line", background: msgColor(m.senderRole).bg, color: msgColor(m.senderRole).fg, border: "none", borderRadius: 8, padding: "8px 10px" }}>
                             <div style={{ fontSize: 10.5, fontWeight: 800, color: msgColor(m.senderRole).sub, marginBottom: 2 }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en)[m.senderRole] || x.leap} · {new Date(m.createdAt).toLocaleString(localeOf(lang))}</div>
-                            {m.message}
+                            <TranslatedText text={m.message} original={m.originalMessage} from={m.translatedFrom} lang={lang} />
                           </div>
                         ))}
                       </div>
