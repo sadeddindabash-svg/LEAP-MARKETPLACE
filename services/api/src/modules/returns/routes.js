@@ -202,6 +202,10 @@ router.post('/', optionalAuth, async (req, res, next) => {
       return res.status(400).json({ error: 'A cancelled order cannot be returned.' });
     }
 
+    if (!deliveredAt) {      // patch-return-after-delivery: before delivery the buyer cancels the part, or writes to Leap
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This part has not been delivered yet, so it cannot be returned. You can cancel it while it has not shipped, or write to Leap.', code: 'not_delivered' });
+    }
     // Real return window (migration 024) -- confirmed: admin-
     // configurable, 3-7 real days. Only enforced once a real delivery
     // has actually happened; an undelivered sub-order has no real
