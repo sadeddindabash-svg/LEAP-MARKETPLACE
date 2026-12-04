@@ -120,7 +120,11 @@ app.use(require('./modules/shared/requestContext').middleware);      // prices i
 // time), not something specific to the garage endpoint alone -- fixed
 // globally rather than patching one route.
 app.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+  // patch-photo-cache: photos and videos under /uploads (never /uploads/p, the private signed files) keep the year-long "immutable" cache their file server
+  // sets below: this "no-store" came first and the file server never replaces a Cache-Control already set, so every photo was downloaded again on
+  // every view, by every browser and app, and Cloudflare could not keep them either.
+  const publicUpload = (req.method === 'GET' || req.method === 'HEAD') && req.path.startsWith('/uploads/') && !req.path.startsWith('/uploads/p/');
+  if (!publicUpload) res.set('Cache-Control', 'no-store');
   // Security headers on every answer: no guessing of the content type, never shown inside another site's frame, a short referrer,
   // and HTTPS only once the API is served over HTTPS.
   res.set('X-Content-Type-Options', 'nosniff');
