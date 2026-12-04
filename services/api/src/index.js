@@ -75,6 +75,7 @@ const app = express();
 const trustProxy = (process.env.TRUST_PROXY || '').trim();
 app.set('trust proxy', trustProxy === '' || trustProxy === 'false' ? false : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy);
 app.disable('x-powered-by');
+app.use(require('./middleware/cloudflareIp').realVisitorIp);      // patch-cloudflare-real-ip: behind Cloudflare, req.ip is the visitor (before every limit and log)
 // Disabled alongside the real Cache-Control fix below -- Express
 // generates a weak ETag by default on every response, which invites
 // conditional-GET caching behavior this dynamic API doesn't want.
