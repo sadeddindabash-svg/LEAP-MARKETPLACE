@@ -14,7 +14,9 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import ShippingCostsPanel from "./ShippingCostsPanel";
-import OrderShippingCostAlert from "./OrderShippingCostAlert";      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
+import OrderShippingCostAlert from "./OrderShippingCostAlert";
+import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
+import RefundsPanel from "./RefundsPanel";      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
@@ -1277,7 +1279,7 @@ function AdminAnswerBig({ subOrder }) {
 
 const ordinal = (n) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 /* renamed: timeLeft is already the discount rules' helper */ const answerTimeLeft = (iso) => { const ms = new Date(iso).getTime() - Date.now(); if (!(ms > 0)) return "time is up"; const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000); return `${h} h ${m} min left`; };
-const HISTORY_TEXT = { sent: "Sent", no_answer: "No answer", resent: "Sent again", moved_auto: "Moved automatically", moved_admin: "Moved by the admin", asked_admin: "Needs attention", cancelled_refund: "Cancelled", refunded: "Refunded", refund_failed: "Refund failed" };
+const HISTORY_TEXT = { request_confirmed: "Request confirmed", request_declined: "Request refused", sent_to_staff: "Given to staff", moved: "Moved by the admin", sent: "Sent", no_answer: "No answer", resent: "Sent again", moved_auto: "Moved automatically", moved_admin: "Moved by the admin", asked_admin: "Needs attention", cancelled_refund: "Cancelled", refunded: "Refunded", refund_failed: "Refund failed" };
 
 function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
   const [filter, setFilter] = useState("open");
@@ -1317,10 +1319,10 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
   const yuan = (n) => (n == null ? "—" : `¥ ${Number(n).toFixed(2)}`);
   return (
     <div data-testid="refused-section" style={{ marginBottom: 16 }}>
-      <Card title={{ open: "Refused by a supplier, or not answered in time: needs you", working: "Sent back to the same supplier: waiting for its answer", auto: "Done automatically by the rules", handled: "Handled by you" }[filter] || "Refused by a supplier, or not answered in time"}>
+      <Card title={{ open: "Refused by a supplier, or not answered in time: needs you", staff: "Given to a Leap staff member", working: "Sent back to the same supplier: waiting for its answer", auto: "Done automatically by the rules", handled: "Handled by you" }[filter] || "Refused by a supplier, or not answered in time"}>
         <div style={{ padding: 12 }}>
           <div data-leap-segments="" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-            {[["open", "⚠ Needs you"], ["working", "↻ Working on it"], ["auto", "✓ Done automatically"], ["handled", "Handled by you"]].map(([k, label]) => (
+            {[["open", "⚠ Needs you"], ["staff", "👤 With Leap staff"], ["working", "↻ Working on it"], ["auto", "✓ Done automatically"], ["handled", "Handled by you"]].map(([k, label]) => (
               <button key={k} type="button" aria-pressed={filter === k} data-testid={`refused-filter-${k}`} onClick={() => setFilter(k)} style={{ ...body, padding: "6px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer", border: filter === k ? `2px solid ${C.signal}` : `1px solid ${C.line}`, background: filter === k ? "#FDF1EB" : "#fff", color: k === "open" && counts && counts.open > 0 ? C.red : C.ink }}>{label}{counts ? ` (${counts[k] ?? 0})` : ""}</button>
             ))}
           </div>
@@ -1332,9 +1334,9 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
             <div key={r.subOrderId} data-testid={`refused-row-${r.subOrderId}`} style={{ border: `1px solid ${C.line}`, borderRadius: 10, marginBottom: 8 }}>
               <div onClick={() => toggle(r)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer" }}>
                 <PlateChip small>{r.orderId}</PlateChip>
-                {r.kind === "refused" ? <Badge label="Refused" color={C.red} bg={C.redBg} /> : r.kind === "refund" ? (r.refundStatus === "failed" ? <Badge label="Refund failed → needs you" color={C.red} bg={C.redBg} /> : <Badge label={r.refundIssuedAt ? (r.handledAutomatically ? "Cancelled · refunded automatically" : "Cancelled · refunded") : "Cancelled · refund needed"} color="#8a5a00" bg="#fff4e0" />) : r.waiting && r.resendCount > 0 ? <Badge label={`↻ Sent again · ${ordinal(r.resendCount + 1)} time`} color="#8a5a00" bg="#fff4e0" /> : r.handledAutomatically ? <Badge label="Moved automatically" color={C.gauge} bg="#e3f6ea" /> : <Badge label="No answer" color={C.torque} bg={C.torqueBg} />}
+                {r.kind === "request" ? <Badge label={r.request && r.request.status === "staff" ? `👤 With ${r.request.staffName || "staff"}` : "Asks Leap"} color="#7A5300" bg="#FFF6E0" /> : r.kind === "refused" ? <Badge label="Refused" color={C.red} bg={C.redBg} /> : r.kind === "refund" ? (r.refundStatus === "failed" ? <Badge label="Refund failed → needs you" color={C.red} bg={C.redBg} /> : <Badge label={r.refundIssuedAt ? (r.handledAutomatically ? "Cancelled · refunded automatically" : "Cancelled · refunded") : "Cancelled · refund needed"} color="#8a5a00" bg="#fff4e0" />) : r.waiting && r.resendCount > 0 ? <Badge label={`↻ Sent again · ${ordinal(r.resendCount + 1)} time`} color="#8a5a00" bg="#fff4e0" /> : r.handledAutomatically ? <Badge label="Moved automatically" color={C.gauge} bg="#e3f6ea" /> : <Badge label="No answer" color={C.torque} bg={C.torqueBg} />}
                 <span style={{ ...body, fontSize: 12.5, fontWeight: 600 }}>{r.supplierName}</span>
-                <span style={{ ...body, fontSize: 12.5, color: C.muted, flex: 1 }}>{r.kind === "refused" ? `${r.reasonText}${r.note ? `: ${r.note}` : ""}` : r.kind === "refund" ? `No supplier could take it. $${Number(r.refundAmountUsd).toFixed(2)} for ${r.buyerContact || "the buyer"}${r.refundReference ? ` · ref ${r.refundReference}` : ""}${r.refundStatus === "failed" && r.refundError ? ` · ${r.refundError}` : ""}` : r.waiting ? `Waiting for the supplier's answer · ${answerTimeLeft(r.respondBy)}` : r.handledAutomatically ? (r.handledNote || "Moved to another supplier") : `Not accepted or refused since ${when(r.respondBy)}. NOT cancelled.`}</span>
+                <span style={{ ...body, fontSize: 12.5, color: C.muted, flex: 1 }}>{r.kind === "request" ? `${r.reasonText}${requestText(r) ? ` · ${requestText(r)}` : ""}` : r.kind === "refused" ? `${r.reasonText}${r.note ? `: ${r.note}` : ""}${r.request && r.request.status === "staff" ? ` · 👤 with ${r.request.staffName || "staff"}` : ""}` : r.kind === "refund" ? `No supplier could take it. $${Number(r.refundAmountUsd).toFixed(2)} for ${r.buyerContact || "the buyer"}${r.refundReference ? ` · ref ${r.refundReference}` : ""}${r.refundStatus === "failed" && r.refundError ? ` · ${r.refundError}` : ""}` : r.waiting ? `Waiting for the supplier's answer · ${answerTimeLeft(r.respondBy)}` : r.handledAutomatically ? (r.handledNote || "Moved to another supplier") : `Not accepted or refused since ${when(r.respondBy)}. NOT cancelled.`}</span>
                 <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{r.handledAt ? (r.reassignedToSubOrderId ? "Reassigned" : "Handled") : when(r.refusedAt || r.escalatedAt)}</span>
               </div>
               {openId === r.subOrderId && (
@@ -1377,7 +1379,8 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
                       <button data-testid={`refunded-${r.subOrderId}`} disabled={busy || note.trim().length < 3} onClick={() => act(() => markResponseRefunded(getStoredToken(), r.subOrderId, note), "Marked as refunded: the buyer has been told.")} style={{ ...body, padding: "8px 14px", borderRadius: 8, border: "none", background: C.signal, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Mark refunded</button>
                     </div>
                   )}
-                  {!r.handledAt && r.kind !== "refund" && (
+                  {(r.kind === "request" || (r.kind === "refused" && !r.handledAt)) && <RefusalDecision row={r} only={r.kind === "refused" ? ["staff", "cancel"] : null} onSessionExpired={onSessionExpired} onDone={(d) => { setMessage({ confirm: "Confirmed: the supplier has been told.", refuse: "Request refused: the supplier has been told.", move: "Given to the other supplier: they have been asked, and the buyer was told.", staff: "Given to the staff member: they have been told.", cancel: "Cancelled: the refund is in Financial › Refunds." }[d] || "Saved."); setOpenId(null); load(); if (onChanged) onChanged(); }} />}
+                  {!r.handledAt && r.kind !== "refund" && r.kind !== "request" && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
                       {r.kind === "no_answer" && (cands[r.subOrderId] || []).length > 0 && <button data-testid={`move-${r.subOrderId}`} disabled={busy || !candPick[r.subOrderId]} onClick={() => moveTo(r)} style={{ ...body, padding: "8px 14px", borderRadius: 8, border: "none", background: C.navy, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Move to {(cands[r.subOrderId] || []).find((x) => x.supplierId === candPick[r.subOrderId])?.supplierName || "the chosen supplier"}</button>}
                       {r.kind === "no_answer" && <button data-testid={`resend-${r.subOrderId}`} disabled={busy} onClick={() => resend(r)} style={{ ...body, padding: "8px 14px", borderRadius: 8, border: "none", background: C.signal, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>↻ Send again to {r.supplierName}</button>}
@@ -2429,6 +2432,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
   return (
     <div>
       {onOpenShippingCosts && <OrderShippingCostAlert orderId={order.id} onOpen={onOpenShippingCosts} />}
+      <OrderRefusalAlert orderId={order.id} onSessionExpired={onSessionExpired} />
       <div data-testid="order-detail" style={{ padding: "16px 20px 24px", display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 14, alignItems: "start" }}>
         {/* the invoice */}
         <div style={{ background: C.card, borderRadius: 14, boxShadow: SHADOW.card, border: `1px solid ${C.line}`, overflow: "hidden", minWidth: 0 }}>
@@ -12650,6 +12654,7 @@ const NAV = [
   { id: "payouts", label: "Payouts", icon: Wallet },
   { id: "profits", label: "Profits", icon: TrendingUp },
   { id: "shippingCosts", label: "Shipping costs", icon: Truck },
+  { id: "refunds", label: "Refunds", icon: Wallet },      // patch-refusal-requests
   { id: "pricing", label: "Pricing", icon: Calculator },
   { id: "tickets", label: "Support", icon: LifeBuoy },
   { id: "reviews", label: "Reviews", icon: Star },
@@ -12826,6 +12831,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   else if (page === "flagged") content = <FlaggedShipmentsPage onOpenOrder={setOpenOrder} onSessionExpired={onLogout} onCountChange={setFlaggedCount} />;
   else if (page === "payouts") content = <PayoutsPage onSessionExpired={onLogout} />;
   else if (page === "profits") content = <div><TopBar title="Profits" subtitle="What Leap keeps after paying the suppliers. A part of an order counts once its return window ends, when the money is final." /><ProfitsPanel onSessionExpired={onLogout} /></div>;
+  else if (page === "refunds") content = <div><TopBar title="Refunds" subtitle="Every refund in one list: download the bank file once a day, send it to the payment provider, then mark what was paid." /><RefundsPanel onSessionExpired={onLogout} onOpenOrder={(id) => setOpenOrder(id)} /></div>;      // patch-refusal-requests
   else if (page === "shippingCosts") content = <div><TopBar title="Shipping costs" subtitle="What every parcel really cost to ship, as the hubs entered it, against the shipping inside its prices. Only admins see these amounts." /><ShippingCostsPanel onSessionExpired={onLogout} /></div>;
   else if (page === "reviews") content = <ReviewsPage onSessionExpired={onLogout} />;
   else if (page === "tickets") content = <TicketsPage onOpenTicket={setOpenTicket} onSessionExpired={onLogout} />;

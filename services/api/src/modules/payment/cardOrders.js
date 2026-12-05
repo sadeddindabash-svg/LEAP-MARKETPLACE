@@ -157,6 +157,8 @@ async function recordApsAnswer(params, source) {
   const fields = [params.fort_id || null, params.response_code || null, params.response_message || null, params.card_number || null, params.payment_option || null];
   if (state === 'paid') {
     await db.query(`UPDATE payment_transactions SET status = 'paid', fort_id = $2, response_code = $3, response_message = $4, card_mask = $5, payment_option = $6, updated_at = now() WHERE id = $1 AND status <> 'paid'`, [tx.id, ...fields]);
+    // patch-refusal-requests: the bank's refund file asks for the authorisation code and the RRN (APS: authorization_code, reconciliation_reference)
+    await db.query('UPDATE payment_transactions SET authorization_code = COALESCE($2, authorization_code), reconciliation_reference = COALESCE($3, reconciliation_reference) WHERE id = $1', [tx.id, params.authorization_code ? String(params.authorization_code).slice(0, 40) : null, params.reconciliation_reference ? String(params.reconciliation_reference).slice(0, 40) : null]);
     const r = await finalizePaidOrder(tx.order_id);
     if (r.lateNoStock) {
       // Paid too late and the parts are gone: the money goes straight back, the admin can see it in the security log.

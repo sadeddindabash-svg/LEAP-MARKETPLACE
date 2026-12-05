@@ -743,16 +743,29 @@ const ANSWER_TEXT = withLangs({
     title: "Waiting for your answer", accept: "✓ Accept order", refuse: "✕ Refuse order", back: "Back", confirm: "Refuse order",
     acceptHint: "Accept = the same steps as before: preparing, then ship to the hub. After you accept, the order can no longer be refused here.",
     left: (h) => `Please answer within ${h} hour${h === 1 ? "" : "s"}: after that Leap is told.`, overdue: "The answer was due: Leap has been told. Please answer now.",
-    refuseTitle: "Refuse this order?", refuseHint: "Only your part is cancelled. The buyer is not charged for it and is offered alternatives. Choose the reason:", notePlaceholder: "Write a short note", noteLabel: "Short note (required)",
-    reasons: { out_of_stock: ["Out of stock", "stock set to 0"], price_changed: ["Price changed: I can't sell at this price", "update your price afterwards"], discontinued: ["Part discontinued", "it stops being sold"], cannot_ship_in_time: ["Can't ship in time", ""], other: ["Other", ""] },
+    refuseTitle: "Refuse this order?", refuseHint: "Only your part. Choose the reason: some reasons ask Leap first, and your part is cancelled only if Leap decides so.", notePlaceholder: "Write a short note", noteLabel: "Short note (required)",
+    reasons: { out_of_stock: ["Out of stock", "stock set to 0"], price_changed: ["Price changed: I can't sell at this price", "ask Leap for a new price"], discontinued: ["Part discontinued", "it stops being sold"], cannot_ship_in_time: ["Can't ship in time", "ask Leap for more days"], other: ["Other", "Leap decides"] },
+    // patch-refusal-requests: what the supplier asks Leap, and Leap's answer
+    priceLabel: "New price per piece", priceNow: (p) => `now ${p}`, priceHint: "Leap can confirm up to 10% more. The price changes only if Leap confirms.",
+    daysLabel: "Days needed to ship (1 to 10)", sendToLeap: "Send to Leap", noRequest: "Leap did not accept your earlier request: refusing again cancels your part.",
+    waiting: "Waiting for Leap's decision", askedPrice: "You asked for", askedDays: (d) => `You asked for ${d} days to ship`, askedNote: "Your note",
+    waitingHint: "The countdown has stopped. You will be told in the order as soon as Leap decides.",
+    declined: "Leap did not accept your request. Please accept the order on the original terms, or refuse it (your part is then cancelled).",
+    confirmedPrice: "Leap confirmed your new price. The order is accepted: please prepare and ship it.", confirmedDays: (d) => `Leap confirmed ${d} days to ship. The order is accepted.`, confirmed: "Leap confirmed your request. The order is accepted.", leapNote: "Leap's note",
     refused: (reason) => `You refused this order${reason ? `: ${reason}` : ""}.`,
   },
   zh: {
     title: "等待您的答复", accept: "✓ 接受订单", refuse: "✕ 拒绝订单", back: "返回", confirm: "拒绝订单",
     acceptHint: "接受 = 与以前相同的步骤：备货，然后发往中转仓。接受后，此订单无法在此处再被拒绝。",
     left: (h) => `请在 ${h} 小时内答复，否则将通知 Leap。`, overdue: "答复已超时，已通知 Leap。请立即答复。",
-    refuseTitle: "拒绝此订单？", refuseHint: "仅取消您的这部分。买家无需为此付款，并会获得替代商品建议。请选择原因：", notePlaceholder: "请简要说明", noteLabel: "简要说明（必填）",
-    reasons: { out_of_stock: ["缺货", "库存将设为 0"], price_changed: ["价格变动：无法按此价格销售", "之后请更新价格"], discontinued: ["零件已停产", "将停止销售"], cannot_ship_in_time: ["无法按时发货", ""], other: ["其他", ""] },
+    refuseTitle: "拒绝此订单？", refuseHint: "仅涉及您的这部分。请选择原因：部分原因会先请 Leap 决定，只有 Leap 决定时才会取消。", notePlaceholder: "请简要说明", noteLabel: "简要说明（必填）",
+    reasons: { out_of_stock: ["缺货", "库存将设为 0"], price_changed: ["价格变动：无法按此价格销售", "向 Leap 申请新价格"], discontinued: ["零件已停产", "将停止销售"], cannot_ship_in_time: ["无法按时发货", "向 Leap 申请更多天数"], other: ["其他", "由 Leap 决定"] },
+    priceLabel: "新的单价", priceNow: (p) => `现价 ${p}`, priceHint: "Leap 最多可确认上涨 10%。只有 Leap 确认后价格才会更改。",
+    daysLabel: "需要几天发货（1 到 10）", sendToLeap: "发送给 Leap", noRequest: "Leap 未接受您之前的申请：再次拒绝将取消您的这部分。",
+    waiting: "等待 Leap 决定", askedPrice: "您申请的价格", askedDays: (d) => `您申请 ${d} 天内发货`, askedNote: "您的说明",
+    waitingHint: "倒计时已停止。Leap 决定后会在订单中通知您。",
+    declined: "Leap 未接受您的申请。请按原条件接受订单，或拒绝（您的这部分将被取消）。",
+    confirmedPrice: "Leap 已确认您的新价格，订单已接受：请备货并发货。", confirmedDays: (d) => `Leap 已确认 ${d} 天内发货，订单已接受。`, confirmed: "Leap 已确认您的申请，订单已接受。", leapNote: "Leap 的说明",
     refused: (reason) => `您已拒绝此订单${reason ? `：${reason}` : ""}。`,
   },
 });
@@ -760,6 +773,38 @@ function refusedText(lang, order) {
   const a = ANSWER_TEXT[lang];
   const label = order.refusalReason && a.reasons[order.refusalReason] ? a.reasons[order.refusalReason][0] : "";
   return a.refused(label);
+}
+// patch-refusal-requests: the supplier's request to Leap (shown while Leap decides), and Leap's answer (shown on the order afterwards)
+function RequestWaiting({ order }) {
+  const { lang } = useLang();
+  const a = ANSWER_TEXT[lang];
+  const rq = order.refusalRequest || {};
+  return (
+    <div data-testid="request-waiting">
+      <b>⏳ {a.waiting}</b>
+      {order.refusalReason === "price_changed" && Array.isArray(rq.prices) && <div>{a.askedPrice}: {rq.prices.map((p) => { const it = (order.items || []).find((i) => i.productId === p.productId); return `${it ? orderItemName(it, lang) : ""} ${cny(p.asked)}${p.was != null ? ` (${a.priceNow(cny(p.was))})` : ""}`; }).join(lang === "zh" ? "，" : ", ")}</div>}
+      {order.refusalReason === "cannot_ship_in_time" && rq.days ? <div>{a.askedDays(rq.days)}</div> : null}
+      {order.refusalReason === "other" && order.refusalNote ? <div>{a.askedNote}: {order.refusalNote}</div> : null}
+      <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>{a.waitingHint}</div>
+    </div>
+  );
+}
+function RequestDecisionNote({ order }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const a = ANSWER_TEXT[lang];
+  const rq = order.refusalRequest;
+  if (!rq || !["declined", "confirmed"].includes(rq.status)) return null;
+  if (rq.status === "declined" && !order.canAccept) return null;
+  if (rq.status === "confirmed" && ["shipped", "delivered", "cancelled"].includes(order.status)) return null;
+  const good = rq.status === "confirmed";
+  const text = !good ? a.declined : order.refusalReason === "price_changed" ? a.confirmedPrice : order.refusalReason === "cannot_ship_in_time" ? a.confirmedDays(rq.days) : a.confirmed;
+  return (
+    <div data-testid="request-decision" role="status" style={{ ...font, fontSize: 12.5, lineHeight: 1.5, borderRadius: 8, padding: 10, background: good ? "#E4F5EC" : "#FDECEA", color: good ? "#14532D" : C.red, border: `1px solid ${good ? "#B9E2CB" : "#F3C1BC"}` }}>
+      {text}
+      {rq.adminNote ? <div style={{ marginTop: 4, color: C.ink }}><b>{a.leapNote}:</b> {rq.adminNote}</div> : null}
+    </div>
+  );
 }
 function AnswerBlock({ order, onUpdated }) {
   const { lang } = useLang();
@@ -770,6 +815,8 @@ function AnswerBlock({ order, onUpdated }) {
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState("");
+  const [prices, setPrices] = useState({});      // patch-refusal-requests: the new price per piece, by product
+  const [days, setDays] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const run = async (call) => {
@@ -777,7 +824,10 @@ function AnswerBlock({ order, onUpdated }) {
     setError(null);
     try { onUpdated(await call()); } catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); } finally { setBusy(false); }
   };
-  const canConfirm = reason && (reason !== "other" || note.trim().length >= 3);
+  const asks = Boolean(reason) && ["price_changed", "cannot_ship_in_time", "other"].includes(reason) && !order.noRequest;      // patch-refusal-requests: these ask Leap first
+  const priceOk = (order.items || []).every((it) => Number(prices[it.productId]) > 0);
+  const daysOk = /^\d+$/.test(String(days).trim()) && Number(days) >= 1 && Number(days) <= 10;
+  const canConfirm = reason && (reason !== "other" || note.trim().length >= 3) && (!asks || reason !== "price_changed" || priceOk) && (!asks || reason !== "cannot_ship_in_time" || daysOk);
   return (
     <div data-testid="answer-block" style={{ ...font, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, background: "#FFFBF0" }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>{a.title}</div>
@@ -796,6 +846,7 @@ function AnswerBlock({ order, onUpdated }) {
         <div data-testid="refuse-dialog" role="group" aria-label={a.refuseTitle} style={{ marginTop: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>{a.refuseTitle}</div>
           <div style={{ fontSize: 11.5, color: C.muted, margin: "3px 0 8px", lineHeight: 1.5 }}>{a.refuseHint}</div>
+          {order.noRequest && <div data-testid="answer-no-request" style={{ fontSize: 11.5, color: C.red, margin: "0 0 8px", lineHeight: 1.5 }}>{a.noRequest}</div>}
           {Object.keys(a.reasons).map((key) => (
             <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", border: reason === key ? `2px solid ${C.red}` : `1px solid ${C.line}`, borderRadius: 8, marginBottom: 6, fontSize: 12.5, cursor: "pointer", background: reason === key ? C.redBg : "#fff" }}>
               <input type="radio" name="refusal-reason" data-testid={`answer-reason-${key}`} checked={reason === key} onChange={() => setReason(key)} />
@@ -804,9 +855,28 @@ function AnswerBlock({ order, onUpdated }) {
             </label>
           ))}
           {reason === "other" && <textarea data-testid="answer-note" aria-label={a.noteLabel} value={note} onChange={(e) => setNote(e.target.value)} placeholder={a.notePlaceholder} maxLength={300} rows={2} style={{ ...inputStyle, width: "100%", resize: "vertical", marginBottom: 6 }} />}
+          {asks && reason === "price_changed" && (
+            <div data-testid="answer-prices" style={{ marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: C.muted, marginBottom: 4 }}>{a.priceLabel}</div>
+              {(order.items || []).map((it) => (
+                <label key={it.productId} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginBottom: 4 }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{orderItemName(it, lang)} × {it.quantity}</span>
+                  <input type="number" min="0.01" step="0.01" inputMode="decimal" data-testid={`answer-price-${it.productId}`} aria-label={`${a.priceLabel}: ${orderItemName(it, lang)}`} value={prices[it.productId] || ""} onChange={(e) => setPrices((cur) => ({ ...cur, [it.productId]: e.target.value }))} style={{ ...inputStyle, width: 110 }} />
+                  {it.unitPriceCny != null && <span style={{ color: C.muted, fontSize: 11, whiteSpace: "nowrap" }}>{a.priceNow(cny(it.unitPriceCny))}</span>}
+                </label>
+              ))}
+              <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.5 }}>{a.priceHint}</div>
+            </div>
+          )}
+          {asks && reason === "cannot_ship_in_time" && (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginBottom: 6 }}>
+              <span style={{ flex: 1 }}>{a.daysLabel}</span>
+              <input type="number" min="1" max="10" step="1" inputMode="numeric" data-testid="answer-days" aria-label={a.daysLabel} value={days} onChange={(e) => setDays(e.target.value)} style={{ ...inputStyle, width: 80 }} />
+            </label>
+          )}
           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-            <button data-testid="answer-confirm-refuse" disabled={busy || !canConfirm} onClick={() => run(() => refuseSubOrder(getStoredToken(), order.subOrderId, { reason, note }))} style={{ ...font, padding: "9px 14px", borderRadius: 8, border: `1.5px solid ${C.red}`, background: "#fff", color: C.red, fontSize: 12.5, fontWeight: 700, opacity: busy || !canConfirm ? 0.5 : 1, cursor: busy || !canConfirm ? "default" : "pointer" }}>{a.confirm}</button>
-            <button data-testid="answer-back" disabled={busy} onClick={() => { setRefusing(false); setReason(null); setNote(""); setError(null); }} style={{ ...font, padding: "9px 14px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{a.back}</button>
+            <button data-testid="answer-confirm-refuse" disabled={busy || !canConfirm} onClick={() => run(() => refuseSubOrder(getStoredToken(), order.subOrderId, { reason, note, prices: asks && reason === "price_changed" ? (order.items || []).map((it) => ({ productId: it.productId, price: Number(prices[it.productId]) })) : undefined, days: asks && reason === "cannot_ship_in_time" ? Number(days) : undefined }))} style={{ ...font, padding: "9px 14px", borderRadius: 8, border: `1.5px solid ${C.red}`, background: "#fff", color: C.red, fontSize: 12.5, fontWeight: 700, opacity: busy || !canConfirm ? 0.5 : 1, cursor: busy || !canConfirm ? "default" : "pointer" }}>{asks ? a.sendToLeap : a.confirm}</button>
+            <button data-testid="answer-back" disabled={busy} onClick={() => { setRefusing(false); setReason(null); setNote(""); setPrices({}); setDays(""); setError(null); }} style={{ ...font, padding: "9px 14px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{a.back}</button>
           </div>
         </div>
       )}
@@ -3520,10 +3590,11 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
           <Card title={o.actionsTitle}>
               <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                <RequestDecisionNote order={order} />
                 {order.canAccept && <AnswerBlock order={order} onUpdated={onUpdated} />}
                 {locked && (
                   <div role="status" style={{ ...font, fontSize: 12.5, color: C.ink, background: "#FFF7E6", border: "1px solid #F5D9A8", borderRadius: 8, padding: 10, lineHeight: 1.5 }}>
-                    {order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : order.lockReason === "sent_to_buyer" ? (tx(lang, "此订单已直接发给买家，无法再在这里修改。如有问题请联系平台。", "This order has been shipped to the buyer, so it can't be changed here any more. Contact the platform if something is wrong.")) : o.lockedAtHub}
+                    {order.lockReason === "leap_deciding" ? <RequestWaiting order={order} /> : order.lockReason === "cancelled" ? (order.refusalReason ? refusedText(lang, order) : o.lockedCancelled) : order.lockReason === "sent_to_buyer" ? (tx(lang, "此订单已直接发给买家，无法再在这里修改。如有问题请联系平台。", "This order has been shipped to the buyer, so it can't be changed here any more. Contact the platform if something is wrong.")) : o.lockedAtHub}
                   </div>
                 )}
                 {!order.canAccept && ORDER_STAGES.map(s => {

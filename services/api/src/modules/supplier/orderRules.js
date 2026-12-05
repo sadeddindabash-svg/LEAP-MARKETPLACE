@@ -12,8 +12,10 @@
  */
 const STAGES = ['pending', 'preparing', 'shipped'];
 
-function describeControls({ status, hubShipmentStatus, direct = false }) {
+function describeControls({ status, hubShipmentStatus, direct = false, leapDeciding = false }) {
   if (status === 'cancelled') return { locked: true, lockReason: 'cancelled', allowedStatuses: [], canEditTracking: false, canAccept: false, canRefuse: false };
+  // patch-refusal-requests: the supplier asked Leap (new price, more days, other): nothing to do until Leap decides
+  if (leapDeciding) return { locked: true, lockReason: 'leap_deciding', allowedStatuses: [], canEditTracking: false, canAccept: false, canRefuse: false };
   // patch-direct-inspection: a supplier outside China ships STRAIGHT TO THE BUYER. Its shipment (no hub) is made at "inspected" when Leap approves
   // its photos: only then may it mark the order shipped. Once shipped to the buyer nothing can be changed here.
   if (direct) {
@@ -29,8 +31,9 @@ function describeControls({ status, hubShipmentStatus, direct = false }) {
 }
 
 // Returns null when the change is allowed, or { code, message } when it must be refused (always HTTP 409).
-function refuseChange({ status, hubShipmentStatus, direct = false }, { status: wanted, trackingNumber }) {
-  const controls = describeControls({ status, hubShipmentStatus, direct });
+function refuseChange({ status, hubShipmentStatus, direct = false, leapDeciding = false }, { status: wanted, trackingNumber }) {
+  const controls = describeControls({ status, hubShipmentStatus, direct, leapDeciding });
+  if (controls.lockReason === 'leap_deciding') return { code: 'leap_deciding', message: 'Leap is deciding on your request for this order. You will be told in the order.' };      // patch-refusal-requests
   if (direct && controls.lockReason === 'sent_to_buyer') return { code: 'order_sent_to_buyer', message: 'This order has been shipped to the buyer, so it can no longer be changed here. Contact Leap if something is wrong.' };
   if (direct && wanted === 'shipped' && status !== 'shipped' && hubShipmentStatus !== 'inspected') return { code: 'photos_not_approved', message: 'Leap has not approved the inspection photos yet. Send the 6 photos in the order, then ship once they are approved.' };
   // patch-direct-tracking-lock: straight to the buyer, no tracking number before Leap has approved the photos

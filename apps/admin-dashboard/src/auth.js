@@ -131,6 +131,21 @@ export function reassignSupplierResponse(token, subOrderId, items) {
 export function markResponseHandled(token, subOrderId, note) {
   return authedMutate("POST", `/supplier-responses/${subOrderId}/handled`, token, { note });
 }
+// patch-refusal-requests: Leap's decision on a refusal; the staff list; the open refusals of one order; Financial > Refunds
+export function decideRefusal(token, subOrderId, body) { return authedMutate("POST", `/supplier-responses/${subOrderId}/decide`, token, body); }
+export function fetchRefusalStaff(token) { return authedGet("/supplier-responses/staff", token); }
+export function fetchOrderRefusals(token, orderId) { return authedGet(`/supplier-responses/order/${encodeURIComponent(orderId)}`, token); }
+export function fetchRefunds(token) { return authedGet("/refunds", token); }
+export function refundsAction(token, action, body) { return authedMutate("POST", `/refunds/${action}`, token, body); }
+export function saveRefundSettings(token, body) { return authedMutate("PUT", "/refunds/settings", token, body); }
+export async function downloadRefundsFile(token, keys) {
+  const response = await fetch(`${API_BASE_URL}/refunds/export.xlsx?keys=${encodeURIComponent((keys || []).join(","))}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  if (!response.ok) { let msg = `Download failed (${response.status})`; try { msg = (await response.json()).error || msg; } catch { /* not JSON */ } throw new Error(msg); }
+  const blob = await response.blob();
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
+  return { blob, filename: name ? name[1] : "leap-refunds.xlsx", rows: Number(response.headers.get("X-Refund-Rows") || 0), skipped: Number(response.headers.get("X-Refund-Skipped") || 0) };
+}
 // An order a supplier did not answer in 24 hours: the shop's rules, the order's history, the other suppliers that can take it, send again, move.
 export function fetchNoAnswerRules(token) { return authedGet("/supplier-responses/no-answer-rules", token); }
 export function saveNoAnswerRules(token, rules) { return authedMutate("PUT", "/supplier-responses/no-answer-rules", token, rules); }

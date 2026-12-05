@@ -3,7 +3,8 @@ const db = require('../../../db/pool');
 const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
 const { logAdminAction } = require('../audit/helpers');
 const { describeControls } = require('../supplier/orderRules');
-const noAnswer = require('./noAnswer');      // send again / move to another supplier (unanswered orders) and the rules for it
+const noAnswer = require('./noAnswer');
+const decisions = require('./decisions');      // patch-refusal-requests: Leap's decision on a refusal      // send again / move to another supplier (unanswered orders) and the rules for it
 const { REFUSAL_REASONS, ResponseError, acceptSubOrder, refuseSubOrder, announceRefusal, listForAdmin, alternativesFor, markHandled, reassignRefused, announceReassignment } = require('./helpers');
 
 // ---------------- the supplier's answer: mounted at /supplier/me/orders
@@ -28,8 +29,12 @@ supplierRouter.post('/:subOrderId/accept', requireAuth, requireRole('supplier'),
 // POST /:subOrderId/refuse  { reason, note? }   reason: out_of_stock | price_changed | discontinued | cannot_ship_in_time | other (other needs a short note)
 supplierRouter.post('/:subOrderId/refuse', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
-    const { reason, note } = req.body || {};
-    const result = await inTransaction((client) => refuseSubOrder(client, { subOrderId: req.params.subOrderId, supplierId: req.user.supplierId, reason, note }));
+    const { reason, note, prices, days } = req.body || {};      // patch-refusal-requests: prices [{ productId, price }] (price changed), days 1-10 (can't ship in time)
+    const result = await inTransaction((client) => refuseSubOrder(client, { subOrderId: req.params.subOrderId, supplierId: req.user.supplierId, reason, note, newPrices: prices, shipDays: days }));
+    if (result.request) {
+      res.json({ subOrderId: result.subOrder.id, orderId: result.subOrder.order_id, status: result.subOrder.status, refusalReason: result.subOrder.refusal_reason, refusalRequest: { status: 'waiting', prices: result.subOrder.refusal_request_prices, days: result.subOrder.refusal_request_days }, orderCancelled: false, ...describeControls({ status: result.subOrder.status, hubShipmentStatus: null, leapDeciding: true }) });
+      return decisions.announceRequest(result);
+    }
     res.json({ subOrderId: result.subOrder.id, orderId: result.subOrder.order_id, status: result.subOrder.status, refusalReason: result.subOrder.refusal_reason, orderCancelled: result.orderCancelled, ...describeControls({ status: 'cancelled', hubShipmentStatus: null }) });
     noAnswer.afterRefusal(result, announceRefusal, reassignRefused, announceReassignment);      // Orders > Rules > step 2 "Refuses"
   } catch (err) { fail(res, err, next); }
@@ -44,6 +49,23 @@ adminRouter.get('/', ...admin, async (req, res, next) => {
   try { res.json(await listForAdmin({ filter: req.query.filter || 'open' })); } catch (err) { fail(res, err, next); }
 });
 adminRouter.get('/reasons', ...admin, (req, res) => res.json(REFUSAL_REASONS));
+// patch-refusal-requests: the staff a refusal can be given to; the open refusals of one order (the order page); Leap's decision
+adminRouter.get('/staff', ...admin, async (req, res, next) => {
+  try { res.json(await decisions.staffList()); } catch (err) { fail(res, err, next); }
+});
+adminRouter.get('/order/:orderId', ...admin, async (req, res, next) => {
+  try { res.json(await listForAdmin({ filter: 'order', orderId: req.params.orderId })); } catch (err) { fail(res, err, next); }
+});
+// POST /:subOrderId/decide  { decision: confirm | refuse | move | staff | cancel, note?, staffId?, items? }
+adminRouter.post('/:subOrderId/decide', ...admin, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const r = await inTransaction((client) => decisions.decide(client, { subOrderId: Number(req.params.subOrderId), decision: b.decision, note: b.note, staffId: b.staffId, items: b.items, adminId: req.user.sub }));
+    await logAdminAction(req, `supplier_refusal_${r.decision}`, 'sub_order', req.params.subOrderId, { note: r.note || null, amount: r.amount || null, staff: r.staff?.id || null });
+    res.json({ subOrderId: r.subOrderId, orderId: r.orderId, decision: r.decision, amount: r.amount ?? null, movedTo: r.moved ? { subOrderId: r.moved.newSubOrderId, supplierId: r.moved.newSupplierId } : null });
+    decisions.announceDecision(r);
+  } catch (err) { fail(res, err, next); }
+});
 
 // The rules for an order nobody answered in 24 hours (one set for the shop). GET returns them; PUT { thenAction, pickBy, maxPriceIncreasePct, ifNone, maxResends } saves them.
 adminRouter.get('/no-answer-rules', ...admin, async (req, res, next) => {

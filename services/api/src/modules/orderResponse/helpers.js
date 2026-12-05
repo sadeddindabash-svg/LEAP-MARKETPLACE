@@ -82,11 +82,12 @@ async function lockSubOrder(client, subOrderId, supplierId) {
   const { rows } = await client.query('SELECT * FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [subOrderId, supplierId]);
   if (rows.length === 0 || rows[0].awaiting_hub) throw new ResponseError('Sub-order not found', 404);      // patch-hub-first: not the supplier's until its hub is assigned
   const hub = await client.query('SELECT status FROM hub_shipments WHERE sub_order_id = $1 FOR UPDATE', [subOrderId]);
-  return { so: rows[0], controls: describeControls({ status: rows[0].status, hubShipmentStatus: hub.rows[0]?.status || null }) };
+  return { so: rows[0], controls: describeControls({ status: rows[0].status, hubShipmentStatus: hub.rows[0]?.status || null, leapDeciding: rows[0].status === 'pending' && ['waiting', 'staff'].includes(rows[0].refusal_request_status) }) };      // patch-refusal-requests
 }
 const cannotAnswer = (so, controls, verb) => {
   if (so.status === 'cancelled') return new ResponseError('This order is already cancelled.', 409, 'order_cancelled');
   if (controls.lockReason === 'at_hub') return new ResponseError('This parcel has reached the inspection hub, so it can no longer be changed here.', 409, 'order_locked_at_hub');
+  if (controls.lockReason === 'leap_deciding') return new ResponseError('Leap is deciding on your request for this order. You will be told in the order.', 409, 'leap_deciding');      // patch-refusal-requests
   return new ResponseError(verb === 'refuse' ? 'You already accepted this order, so it can no longer be refused here. Contact Leap if there is a problem.' : 'You already accepted this order.', 409, 'already_accepted');
 };
 
@@ -97,13 +98,39 @@ async function acceptSubOrder(client, { subOrderId, supplierId }) {
   return rows[0];
 }
 
-async function refuseSubOrder(client, { subOrderId, supplierId, reason, note }) {
+const REQUEST_REASONS = ['price_changed', 'cannot_ship_in_time', 'other'];      // patch-refusal-requests: these ask Leap instead of cancelling
+async function refuseSubOrder(client, { subOrderId, supplierId, reason, note, newPrices, shipDays }) {
   if (!REFUSAL_REASONS.includes(reason)) throw new ResponseError(`reason must be one of: ${REFUSAL_REASONS.join(', ')}`);
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
   if (reason === 'other' && cleanNote.length < 3) throw new ResponseError('Please write a short note explaining the reason.');
   const { so, controls } = await lockSubOrder(client, subOrderId, supplierId);
   if (!controls.canRefuse) throw cannotAnswer(so, controls, 'refuse');
   const { rows: items } = await client.query('SELECT oli.product_id, oli.quantity, p.name FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [subOrderId]);
+  // patch-refusal-requests: "price changed", "can't ship in time" and "other" are a REQUEST: the part is not cancelled, it waits for Leap's decision
+  // (the answer clock stops: refused_at is set). After Leap refused a request, a second refusal cancels as before (refusal_no_request).
+  if (REQUEST_REASONS.includes(reason) && !so.refusal_no_request) {
+    let prices = null; let days = null;
+    if (reason === 'price_changed') {
+      const { rows: lines } = await client.query('SELECT product_id, supplier_unit_price_cny FROM order_line_items WHERE sub_order_id = $1 ORDER BY id', [subOrderId]);
+      const asked = Array.isArray(newPrices) ? newPrices : [];
+      prices = lines.map((l) => {
+        const a = asked.find((x) => x && String(x.productId) === String(l.product_id));
+        const value = a ? Number(a.price) : NaN;
+        if (!Number.isFinite(value) || value <= 0 || value > 10000000) throw new ResponseError('Enter the new price per piece for every part of the order.');
+        return { productId: l.product_id, was: l.supplier_unit_price_cny == null ? null : Number(l.supplier_unit_price_cny), asked: Number(value.toFixed(2)) };
+      });
+    }
+    if (reason === 'cannot_ship_in_time') {
+      days = Number(shipDays);
+      if (!Number.isInteger(days) || days < 1 || days > 10) throw new ResponseError('Days needed to ship: a whole number from 1 to 10.');
+    }
+    const { rows: updated } = await client.query(
+      `UPDATE supplier_sub_orders SET refused_at = now(), refusal_reason = $2, refusal_note = $3, refusal_request_status = 'waiting', refusal_request_prices = $4::jsonb, refusal_request_days = $5,
+         refusal_decided_at = NULL, refusal_decided_by = NULL, refusal_admin_note = NULL, refusal_staff_id = NULL, refusal_staff_note = NULL WHERE id = $1 RETURNING *`,
+      [subOrderId, reason, cleanNote || null, prices ? JSON.stringify(prices) : null, days]);
+    const { rows: orderRows } = await client.query('SELECT id, buyer_id, guest_email FROM orders WHERE id = $1', [so.order_id]);
+    return { subOrder: updated[0], order: orderRows[0], items, orderCancelled: false, reason, request: true };
+  }
   const { rows: updated } = await client.query("UPDATE supplier_sub_orders SET status = 'cancelled', refused_at = now(), refusal_reason = $2, refusal_note = $3 WHERE id = $1 RETURNING *", [subOrderId, reason, cleanNote || null]);
   const { rows: siblings } = await client.query('SELECT status FROM supplier_sub_orders WHERE order_id = $1', [so.order_id]);
   const orderCancelled = siblings.every((s) => s.status === 'cancelled');
@@ -128,25 +155,32 @@ async function announceRefusal({ subOrder, order, items, reason }) {
 }
 
 // ---- the admin's side
-async function listForAdmin({ filter = 'open' } = {}) {
+async function listForAdmin({ filter = 'open', orderId = null } = {}) {
+  // patch-refusal-requests: a request waiting for Leap is in "Needs you"; one given to a staff member is in "With Leap staff" (not in "Needs you")
   const where = {
-    open: "((so.status = 'cancelled' AND so.refused_at IS NOT NULL) OR (so.status = 'pending' AND so.escalated_at IS NOT NULL) OR (so.status = 'cancelled' AND so.refund_needed_amount IS NOT NULL AND so.cancelled_by IS NULL)) AND so.refusal_handled_at IS NULL",
-    working: "so.status = 'pending' AND so.resend_count > 0 AND so.escalated_at IS NULL AND so.accepted_at IS NULL",      // sent back to the same supplier, waiting for its answer
+    open: "((so.status = 'cancelled' AND so.refused_at IS NOT NULL) OR (so.status = 'pending' AND so.escalated_at IS NOT NULL) OR (so.status = 'cancelled' AND so.refund_needed_amount IS NOT NULL AND so.cancelled_by IS NULL) OR (so.status = 'pending' AND so.refusal_request_status = 'waiting')) AND so.refusal_handled_at IS NULL AND so.refusal_request_status IS DISTINCT FROM 'staff'",
+    staff: "so.refusal_request_status = 'staff' AND so.refusal_handled_at IS NULL AND (so.status = 'pending' OR so.status = 'cancelled')",
+    order: "so.order_id = $1 AND so.refusal_handled_at IS NULL AND ((so.status = 'pending' AND so.refusal_request_status IN ('waiting', 'staff')) OR (so.status = 'cancelled' AND so.refused_at IS NOT NULL AND so.refund_needed_amount IS NULL))",
+    working: "so.status = 'pending' AND so.resend_count > 0 AND so.escalated_at IS NULL AND so.accepted_at IS NULL AND so.refused_at IS NULL",      // sent back to the same supplier, waiting for its answer
     auto: "so.refusal_handled_at IS NOT NULL AND so.refusal_handled_by = 'automatic'",      // done by the rules: moved, or cancelled and refunded
     handled: "so.refusal_handled_at IS NOT NULL AND so.refusal_handled_by IS DISTINCT FROM 'automatic'",
     all: "(so.refused_at IS NOT NULL OR so.escalated_at IS NOT NULL)",
   }[filter] || null;
-  if (!where) throw new ResponseError("filter must be 'open', 'working', 'auto', 'handled' or 'all'");
+  if (!where) throw new ResponseError("filter must be 'open', 'staff', 'working', 'auto', 'handled' or 'all'");
   const { rows } = await db.query(
-    `SELECT so.*, s.name AS supplier_name, o.buyer_id, o.guest_email, o.status AS order_status, o.placed_at, u.email AS buyer_email
-     FROM supplier_sub_orders so JOIN suppliers s ON s.id = so.supplier_id JOIN orders o ON o.id = so.order_id LEFT JOIN users u ON u.id = o.buyer_id
-     WHERE ${where} ORDER BY COALESCE(so.refused_at, so.no_answer_closed_at, so.escalated_at, so.respond_by) DESC`
+    `SELECT so.*, s.name AS supplier_name, o.buyer_id, o.guest_email, o.status AS order_status, o.placed_at, u.email AS buyer_email, st.name AS staff_name, st.email AS staff_email
+     FROM supplier_sub_orders so JOIN suppliers s ON s.id = so.supplier_id JOIN orders o ON o.id = so.order_id LEFT JOIN users u ON u.id = o.buyer_id LEFT JOIN users st ON st.id = so.refusal_staff_id
+     WHERE ${where} ORDER BY COALESCE(so.refused_at, so.no_answer_closed_at, so.escalated_at, so.respond_by) DESC`,
+    filter === 'order' ? [String(orderId || '')] : []
   );
   const out = [];
   for (const r of rows) {
     const { rows: items } = await db.query('SELECT oli.product_id, oli.quantity, oli.unit_price, oli.supplier_unit_price_cny, p.name, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [r.id]);
     out.push({
-      subOrderId: r.id, orderId: r.order_id, kind: r.refund_needed_amount != null ? 'refund' : r.refused_at ? 'refused' : 'no_answer',
+      subOrderId: r.id, orderId: r.order_id, kind: r.refund_needed_amount != null ? 'refund' : (r.status === 'pending' && ['waiting', 'staff'].includes(r.refusal_request_status)) ? 'request' : r.refused_at ? 'refused' : 'no_answer',
+      // patch-refusal-requests: what the supplier asked for, and where Leap's decision stands
+      request: r.refusal_request_status ? { status: r.refusal_request_status, prices: r.refusal_request_prices || null, days: r.refusal_request_days, decidedAt: r.refusal_decided_at, adminNote: r.refusal_admin_note, staffId: r.refusal_staff_id, staffName: r.staff_name || r.staff_email || null, staffNote: r.refusal_staff_note } : null,
+      noRequest: Boolean(r.refusal_no_request),
       refundAmountUsd: r.refund_needed_amount == null ? null : Number(r.refund_needed_amount), refundIssuedAt: r.refund_issued_at, refundReference: r.refund_reference, refundStatus: r.refund_status, refundError: r.refund_error, resendCount: r.resend_count || 0, waiting: r.status === 'pending' && !r.escalated_at, handledAutomatically: r.refusal_handled_by === 'automatic', status: r.status, orderStatus: r.order_status, placedAt: r.placed_at,
       supplierId: r.supplier_id, supplierName: r.supplier_name, buyerId: r.buyer_id, buyerContact: r.buyer_email || r.guest_email || null,
       reason: r.refusal_reason, reasonText: r.refusal_reason ? REASON_TEXT[r.refusal_reason].en : null, note: r.refusal_note, refusedAt: r.refused_at, respondBy: r.respond_by, escalatedAt: r.escalated_at,

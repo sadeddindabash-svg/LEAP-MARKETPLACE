@@ -1555,7 +1555,8 @@ router.put('/me/logo', requireAuth, requireRole('supplier'), async (req, res, ne
 router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const { rows: subOrders } = await db.query(
-      `SELECT so.id, so.order_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, h.address AS hub_address, o.placed_at, hs.id AS hub_shipment_id, hs.status AS hub_shipment_status, so.respond_by, so.accepted_at, so.refused_at, so.refusal_reason, so.refusal_note, so.resend_count, so.direct_ship
+      `SELECT so.id, so.order_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, h.address AS hub_address, o.placed_at, hs.id AS hub_shipment_id, hs.status AS hub_shipment_status, so.respond_by, so.accepted_at, so.refused_at, so.refusal_reason, so.refusal_note, so.resend_count, so.direct_ship,
+              so.refusal_request_status, so.refusal_request_prices, so.refusal_request_days, so.refusal_admin_note, so.refusal_decided_at, so.refusal_no_request      -- patch-refusal-requests
        FROM supplier_sub_orders so
        JOIN orders o ON o.id = so.order_id
        LEFT JOIN hubs h ON h.id = so.hub_id
@@ -1599,7 +1600,10 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         refusalReason: so.refusal_reason,
         refusalNote: so.refusal_note,
           // What this supplier may do right now (see ./orderRules.js): the portal shows only these, the server enforces them.
-          ...describeControls({ status: so.status, hubShipmentStatus: so.hub_shipment_status, direct: Boolean(so.direct_ship) }),
+          ...describeControls({ status: so.status, hubShipmentStatus: so.hub_shipment_status, direct: Boolean(so.direct_ship), leapDeciding: so.status === 'pending' && ['waiting', 'staff'].includes(so.refusal_request_status) }),
+          // patch-refusal-requests: the supplier's request to Leap and Leap's answer ('waiting' and 'staff' show the same to the supplier: waiting for Leap)
+          refusalRequest: so.refusal_request_status ? { status: so.refusal_request_status === 'staff' ? 'waiting' : so.refusal_request_status, prices: so.refusal_request_prices || null, days: so.refusal_request_days, adminNote: so.refusal_admin_note, decidedAt: so.refusal_decided_at } : null,
+          noRequest: Boolean(so.refusal_no_request),
           items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
@@ -1647,13 +1651,13 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
 
     // The rules (./orderRules.js): forward only, and nothing at all once the hub has received the parcel or the buyer cancelled it. The row is locked
     // first, so a click cannot slip in between the hub receiving the parcel and this check.
-    const current = await client.query('SELECT status, hub_id, tracking_number, direct_ship FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [req.params.subOrderId, req.user.supplierId]);
+    const current = await client.query('SELECT status, hub_id, tracking_number, direct_ship, refusal_request_status FROM supplier_sub_orders WHERE id = $1 AND supplier_id = $2 FOR UPDATE', [req.params.subOrderId, req.user.supplierId]);      // patch-refusal-requests
     if (current.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Sub-order not found' });
     }
     const hubNow = await client.query('SELECT status FROM hub_shipments WHERE sub_order_id = $1 FOR UPDATE', [req.params.subOrderId]);
-    const refusal = refuseChange({ status: current.rows[0].status, hubShipmentStatus: hubNow.rows[0]?.status || null, direct: Boolean(current.rows[0].direct_ship) }, { status, trackingNumber });
+    const refusal = refuseChange({ status: current.rows[0].status, hubShipmentStatus: hubNow.rows[0]?.status || null, direct: Boolean(current.rows[0].direct_ship), leapDeciding: current.rows[0].status === 'pending' && ['waiting', 'staff'].includes(current.rows[0].refusal_request_status) }, { status, trackingNumber });
     if (refusal) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: refusal.message, code: refusal.code });

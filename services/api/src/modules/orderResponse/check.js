@@ -43,6 +43,7 @@ async function checkPendingResponses(now = new Date()) {
     }
   }
   try { if (await sendDailySummary(now)) done.summary = true; } catch (err) { console.error('[order-response] daily summary failed (non-fatal):', err.message); }
+  try { if (await require('../payment/refundList').dailyReminder(now)) done.refundReminder = true; } catch (err) { console.error('[refunds] reminder failed (non-fatal):', err.message); }      // patch-refusal-requests
   return done;
 }
 

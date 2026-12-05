@@ -8,7 +8,7 @@ export const NAV_GROUPS = [
   { id: 'group:suppliers', label: 'Suppliers', children: ['suppliers', 'supplierMessages'] },
   { id: 'group:products', label: 'Products', children: ['allProducts', 'moderation'] },      // opens on All products; the shell adds its Live / Hidden / Product requirements tabs
   { id: 'group:support', label: 'Support', children: ['tickets', 'reviews', 'promoCodes'] },
-  { id: 'group:financial', label: 'Financial', children: ['paymentMethods', 'paymentProviders', 'payouts', 'pricing', 'profits', 'shippingCosts'] },
+  { id: 'group:financial', label: 'Financial', children: ['paymentMethods', 'paymentProviders', 'payouts', 'pricing', 'profits', 'shippingCosts', 'refunds'] },      // patch-refusal-requests
 ];
 
 // The text on a sub-tab (the sidebar used to say "Support" for the tickets page; inside the Support group that page is "Tickets").

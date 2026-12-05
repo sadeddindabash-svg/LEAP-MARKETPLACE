@@ -199,8 +199,8 @@ export function updateSubOrder(token, subOrderId, updates) {
 export function acceptSubOrder(token, subOrderId) {
   return authedMutate("POST", `/supplier/me/orders/${subOrderId}/accept`, token, {});
 }
-export function refuseSubOrder(token, subOrderId, { reason, note }) {
-  return authedMutate("POST", `/supplier/me/orders/${subOrderId}/refuse`, token, { reason, note });
+export function refuseSubOrder(token, subOrderId, { reason, note, prices, days }) {      // patch-refusal-requests: prices [{ productId, price }], days 1-10
+  return authedMutate("POST", `/supplier/me/orders/${subOrderId}/refuse`, token, { reason, note, prices, days });
 }
 
 // The supplier's own return address (migration 092): where the inspection hub sends a faulty unit back to.

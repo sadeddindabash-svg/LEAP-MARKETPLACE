@@ -104,4 +104,4 @@ async function sendRefund({ orderId, amountUsd }) {
   }
 }
 
-module.exports = { refundPart };
+module.exports = { refundPart, paymentFor, shareOf };      // patch-refusal-requests: the Refunds list
