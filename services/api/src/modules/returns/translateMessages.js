@@ -111,10 +111,23 @@ async function buyerLanguage(caseId) {
 // ---- what each endpoint sends ----
 async function forAdmin(payload) {
   const [p] = await localizeFields([payload], ['reason'], 'en');
+  // patch-return-lanes: each Leap message also carries what its reader got (sentAs, in the buyer's or the supplier's language), for the lanes view
+  let buyerLang = 'en'; let supplierLang = 'zh';
+  try {
+    buyerLang = await buyerLanguage(payload.id);
+    const { rows } = await db.query('SELECT supplier_id FROM supplier_sub_orders WHERE id = $1', [payload.subOrderId]);
+    if (rows[0]) supplierLang = await supplierLanguage(rows[0].supplier_id);
+  } catch { /* keep the defaults */ }
+  const sentAs = async (messages, lang) => {
+    if (!lang || lang === 'en') return messages;
+    const loc = await localizeMessages(messages, lang, ['admin']);
+    return messages.map((m, i) => (m.senderRole === 'admin' && loc[i] && loc[i].originalMessage ? { ...m, sentAs: loc[i].message, sentLang: lang } : m));
+  };
   return {
     ...p,
-    buyerMessages: await localizeMessages(payload.buyerMessages, 'en', ['buyer']),
-    supplierMessages: await localizeMessages(payload.supplierMessages, 'en', ['supplier', 'buyer']),
+    buyerLanguage: buyerLang, supplierLanguage: supplierLang,
+    buyerMessages: await sentAs(await localizeMessages(payload.buyerMessages, 'en', ['buyer']), buyerLang),
+    supplierMessages: await sentAs(await localizeMessages(payload.supplierMessages, 'en', ['supplier', 'buyer']), supplierLang),
     hubMessages: await localizeMessages(payload.hubMessages, 'en', ['hub']),
   };
 }

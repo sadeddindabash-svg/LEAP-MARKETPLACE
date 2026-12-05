@@ -16,7 +16,8 @@ import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
-import RefundsPanel from "./RefundsPanel";      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
+import RefundsPanel from "./RefundsPanel";
+import ReturnLanes from "./ReturnLanes";      // patch-return-lanes      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
@@ -11256,17 +11257,20 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
         </div>
       )}
       <div style={{ padding: 24, display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 420px", display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-          {thread(`Conversation with the buyer (the customer)${rc.unreadBuyer ? ` · ${rc.unreadBuyer} new` : ""}`, rc.buyerMessages, "Buyer (customer)", buyerReply, setBuyerReply, sendBuyerReply, "Reply to the buyer…")}
-          {rc.source === "hub" && thread(`Conversation with the hub${rc.unreadHub ? ` · ${rc.unreadHub} new` : ""}`, rc.hubMessages || [], "Hub", hubReply, setHubReply, sendHubReply, "Message the hub…")}
-          {thread(`Conversation with the supplier${rc.unreadSupplier ? ` · ${rc.unreadSupplier} new` : ""}`, rc.supplierMessages, "Supplier", supplierReply, setSupplierReply, sendSupplierReply, "Message the supplier…")}
-          <div style={{ ...body, fontSize: 11.5, color: C.muted, padding: "0 4px" }}>
+        {/* patch-return-lanes: the three conversations in one view across the page; the decision cards below it */}
+        <div style={{ flex: "1 1 100%", minWidth: 0 }}>
+          <ReturnLanes rc={rc} isSending={isSending} replies={{
+            B: { value: buyerReply, setValue: setBuyerReply, send: sendBuyerReply, placeholder: "Reply to the buyer (in English)" },
+            S: { value: supplierReply, setValue: setSupplierReply, send: sendSupplierReply, placeholder: "Message the supplier (in English)" },
+            H: { value: hubReply, setValue: setHubReply, send: sendHubReply, placeholder: "Message the hub" },
+          }} />
+          <div style={{ ...body, fontSize: 11.5, color: C.muted, padding: "6px 4px 0" }}>
             {rc.source === "hub"
               ? "The hub's report opened the hub and supplier conversations at the same time. The supplier's replies and the hub's replies reach Leap only. The buyer sees only their own conversation."
               : "The buyer's first request opened the supplier conversation too (without who they are). After that, the buyer's messages and the supplier's replies reach Leap only."}
           </div>
         </div>
-        <div style={{ flex: "1 1 340px", display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+        <div style={{ flex: "1 1 100%", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, minWidth: 0, alignItems: "start" }}>
           {rc.buyerLimits && <BuyerLimitsCard caseId={caseId} rc={rc} onChanged={load} onSessionExpired={onSessionExpired} />}{/* // patch-return-limits */}
           <Card title="Supplier's answer">
             <div style={{ padding: 16, ...body, fontSize: 13, lineHeight: 1.5 }}>
