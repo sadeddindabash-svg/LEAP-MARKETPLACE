@@ -23,7 +23,10 @@ echo "== storefront"
 
 for p in admin-dashboard supplier-portal hub-portal; do
   echo "== $p"
-  ( cd "apps/$p" && npm ci --no-audit --no-fund && VITE_API_BASE_URL="https://api.$DOMAIN" npm run build )
+  # patch-api-cn: the supplier and hub portals (their users are in China) call the API at api-cn: the same server, reached directly, not through
+  # Cloudflare (whose Free plan has no servers in China). The admin portal and the website keep api (through Cloudflare, fast for the Middle East).
+  api_host="api.$DOMAIN"; case "$p" in supplier-portal|hub-portal) api_host="${CN_API_HOST:-api-cn.$DOMAIN}";; esac
+  ( cd "apps/$p" && npm ci --no-audit --no-fund && VITE_API_BASE_URL="https://$api_host" npm run build )
 done
 
 echo "== a quick copy of the database before the migrations (kept: the last 5, in /srv/leap/predeploy)"
