@@ -72,7 +72,10 @@ function viewUrl(value) {
     try { if (fs.statSync(path.join(PRIVATE_DIR, value)).isFile()) m = [value, value]; } catch { /* not a private file */ }
   }
   if (!m) return value;
-  const expires = String(Math.floor(Date.now() / 1000) + LINK_HOURS * 3600);
+  // patch-hub-checkout-fixes: the same link for 6 hours. A new link every second made every portal, the website and the app download the photo again on
+  // each refresh (the proof of delivery kept loading). It ends with the 6-hour block it was made in, plus LINK_HOURS: valid 12 to 18 hours.
+  const BLOCK = 6 * 3600;
+  const expires = String((Math.floor(Date.now() / 1000 / BLOCK) + 1) * BLOCK + LINK_HOURS * 3600);
   return `/uploads/p/${m[1]}?e=${expires}&s=${sign(m[1], expires)}`;
 }
 

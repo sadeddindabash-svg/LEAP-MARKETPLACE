@@ -3486,18 +3486,23 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
             );
             const photoCard = order.directShip ? <DirectInspectionCard order={order} onUpdated={onUpdated} /> : null;
             const approvedNow = order.directShip && (inspectionStatus === "approved" || order.status === "shipped");
-            const seq = !order.directShip || order.canAccept || order.status === "pending"
-              ? [["items", itemsCard], ["photo", photoCard], ["shipping", shippingCard]]
-              : approvedNow
-                ? [["shipping", shippingCard], ["photo", photoCard], ["items", itemsCard]]
-                : [["photo", photoCard], ["items", itemsCard], ["shipping", shippingCard]];
+            // patch-hub-checkout-fixes: through the hub: a new order shows the items first; once accepted, Shipping (the tracking number) comes first; once the
+            // supplier shipped it, the hub's shipping label comes first; once the hub has shipped it on to the buyer, the label is not shown.
+            const hubShipped = ["shipped_to_buyer", "delivered"].includes(order.hubShipmentStatus);
+            const labelCard = order.hubShipmentId && !order.directShip && !hubShipped ? <Card title={o.labelTitle}><HubInboundLabel order={order} /></Card> : null;
+            const seq = !order.directShip
+              ? (order.canAccept || order.status === "pending"
+                ? [["items", itemsCard], ["shipping", shippingCard], ["label", labelCard]]
+                : ["shipped", "delivered"].includes(order.status)
+                  ? [["label", labelCard], ["shipping", shippingCard], ["items", itemsCard]]
+                  : [["shipping", shippingCard], ["items", itemsCard], ["label", labelCard]])
+              : order.canAccept || order.status === "pending"
+                ? [["items", itemsCard], ["photo", photoCard], ["shipping", shippingCard]]
+                : approvedNow
+                  ? [["shipping", shippingCard], ["photo", photoCard], ["items", itemsCard]]
+                  : [["photo", photoCard], ["items", itemsCard], ["shipping", shippingCard]];
             return seq.filter(([, el]) => el).map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>);
           })()}
-          {order.hubShipmentId && !order.directShip && (
-            <Card title={o.labelTitle}>
-              <HubInboundLabel order={order} />
-            </Card>
-          )}
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
           <Card title={o.actionsTitle}>

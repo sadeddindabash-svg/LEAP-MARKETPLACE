@@ -103,9 +103,27 @@ export function confirmDelivery(token, shipmentId, deliveryNote) {
 // honest limitation as the supplier portal's product photos (see
 // services/api/src/modules/uploads/routes.js).
 
-export async function uploadEvidencePhoto(token, file) {
+// patch-hub-checkout-fixes: with onProgress(pct), the photo is sent with XMLHttpRequest, which tells how much is sent (fetch cannot): the donut fills.
+export async function uploadEvidencePhoto(token, file, onProgress) {
   const formData = new FormData();
   formData.append("image", file);
+  if (onProgress && typeof XMLHttpRequest !== "undefined") {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE_URL}/uploads/product-image`);
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      if (xhr.upload) xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onProgress(Math.min(99, Math.floor((e.loaded * 100) / e.total))); };
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch { /* not JSON */ }
+        if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(data.error || `Upload failed (${xhr.status})`));
+        onProgress(100);
+        resolve(data); // { url, width, height }
+      };
+      xhr.onerror = () => reject(new Error("Upload failed. Check the connection and try again."));
+      xhr.send(formData);
+    });
+  }
   const response = await fetch(`${API_BASE_URL}/uploads/product-image`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

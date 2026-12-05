@@ -255,9 +255,9 @@ async function submitProof({ token, files, driver = null, courierName, courierPh
 function deliveredWithCodeMessage(orderId) {
   return {
     title: 'Your order has been delivered',
-    body: `Order ${orderId} was delivered and confirmed with your code. If you did not receive it, open the order and tap "This isn't my parcel".`,
+    body: `Order ${orderId} was delivered and confirmed with your code.`,      // patch-hub-checkout-fixes: no "This isn't my parcel" (there is no such button)
     titleAr: 'تم تسليم طلبك',
-    bodyAr: `تم تسليم الطلب ${orderId} وتأكيده برمزك. إذا لم تستلمه، افتح الطلب واضغط "ليست طردي".`,
+    bodyAr: `تم تسليم الطلب ${orderId} وتأكيده برمزك.`,
   };
 }
 

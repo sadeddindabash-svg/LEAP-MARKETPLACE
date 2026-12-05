@@ -20,7 +20,7 @@ export default function DeliveryProofPanel({ proof, attempts, apiBase, delivered
   const couriers = [...new Set(photos.map((p) => p.courierName).filter(Boolean))];
   const notes = [...new Set(photos.map((p) => p.note).filter(Boolean))];
   const fact = (label, value, wide) => (
-    <div style={{ gridColumn: wide ? "1 / 3" : undefined, minWidth: 0 }}>
+    <div style={{ gridColumn: wide ? "1 / -1" : undefined, minWidth: 0 }}>
       <div style={LBL}>{label}</div>
       <div style={{ ...body, fontSize: 12, color: "#fff", marginTop: 1, overflowWrap: "anywhere" }}>{value}</div>
     </div>
@@ -37,15 +37,17 @@ export default function DeliveryProofPanel({ proof, attempts, apiBase, delivered
               <div style={{ ...body, fontSize: 13, fontWeight: 800, color: "#fff" }}>{proof.verified ? "Buyer's code confirmed" : "Sent through the courier's link, not verified"}</div>
             </div>
           </div>
+          {/* patch-hub-checkout-fixes: square photos (the whole doorstep shows, not a strip), the facts beside them */}
+          <div style={{ display: "flex", gap: 12, marginTop: 10, alignItems: "flex-start" }}>
           {photos.length > 0 && (
-            <div style={{ display: "grid", gridTemplateColumns: photos.length === 1 ? "1fr" : "repeat(auto-fill, minmax(64px, 1fr))", gap: 6, marginTop: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: photos.length === 1 ? "120px" : "repeat(2, 64px)", gap: 6, flex: "none" }}>
               {photos.map((p, i) => (
                 <EnlargeablePhoto key={p.url || i} src={`${apiBase}${p.url}`}
-                  style={{ width: "100%", height: photos.length === 1 ? 150 : 64, objectFit: "cover", borderRadius: 9, border: "1px solid rgba(255,255,255,0.14)", background: "rgba(255,255,255,0.06)" }} />
+                  style={{ width: photos.length === 1 ? 120 : 64, height: photos.length === 1 ? 120 : 64, objectFit: "cover", borderRadius: 9, border: "1px solid rgba(255,255,255,0.14)", background: "rgba(255,255,255,0.06)" }} />
               ))}
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, flex: 1, minWidth: 0 }}>
             {proof.receivedBy && fact("Received by", RECEIVED_BY[proof.receivedBy] || proof.receivedBy)}
             {photos[0]?.submittedAt && fact("Delivered", when(photos[0].submittedAt))}
             {proof.driver
@@ -55,6 +57,7 @@ export default function DeliveryProofPanel({ proof, attempts, apiBase, delivered
               ? fact("Location", <><a href={mapUrl(proof.location)} target="_blank" rel="noreferrer" style={{ color: C.signal, fontWeight: 800 }}>Open on the map</a>{proof.location.accuracyM ? <span style={{ color: C.onNavyMuted }}> (± {Math.round(proof.location.accuracyM)} m)</span> : null}</>, true)
               : proof.verified && fact("Location", <span style={{ color: C.onNavyMuted }}>not shared by the driver's phone</span>, true)}
             {notes.map((n) => <React.Fragment key={n}>{fact("Note", n, true)}</React.Fragment>)}
+          </div>
           </div>
         </div>
       ) : (

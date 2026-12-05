@@ -16,7 +16,8 @@ const { createNotification } = require('../notifications/helpers');
 
 const DEFAULT_RULES = {
   tellDiscountEnd: true, remindBefore: false, remindHours: 3, holdMinutes: 60, tellHoldStart: false, addWhileOn: 'join', tellNewLine: true,
-  onDrop: 'lower', tellDrop: true, tellHoldEnd: true, maxHoldsPerDay: -1, tellOrderSaving: true, notifyMode: 'daily', summaryHour: 9, summaryTz: 'Asia/Riyadh',
+  onDrop: 'lower', tellDrop: true, tellHoldEnd: false, maxHoldsPerDay: -1, tellOrderSaving: false,      // patch-hub-checkout-fixes: no "we held your price" messages
+  notifyMode: 'daily', summaryHour: 9, summaryTz: 'Asia/Riyadh',
 };
 
 class HoldError extends Error {
@@ -28,8 +29,8 @@ function rulesFromRow(r) {
   return {
     tellDiscountEnd: r.tell_discount_end !== false, remindBefore: r.remind_before === true, remindHours: Number(r.remind_hours ?? 3),
     holdMinutes: Number(r.hold_minutes ?? 60), tellHoldStart: r.tell_hold_start === true, addWhileOn: r.add_while_on || 'join', tellNewLine: r.tell_new_line !== false,
-    onDrop: r.on_drop || 'lower', tellDrop: r.tell_drop !== false, tellHoldEnd: r.tell_hold_end !== false, maxHoldsPerDay: Number(r.max_holds_per_day ?? -1),
-    tellOrderSaving: r.tell_order_saving !== false, notifyMode: r.notify_mode || 'daily', summaryHour: Number(r.summary_hour ?? 9), summaryTz: r.summary_tz || 'Asia/Riyadh',
+    onDrop: r.on_drop || 'lower', tellDrop: r.tell_drop !== false, tellHoldEnd: r.tell_hold_end === true, maxHoldsPerDay: Number(r.max_holds_per_day ?? -1),
+    tellOrderSaving: r.tell_order_saving === true, notifyMode: r.notify_mode || 'daily', summaryHour: Number(r.summary_hour ?? 9), summaryTz: r.summary_tz || 'Asia/Riyadh',
     lastSummaryAt: r.last_summary_at || null, updatedAt: r.updated_at || null,
   };
 }

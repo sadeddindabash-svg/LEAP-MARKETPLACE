@@ -29,6 +29,11 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('shippingCo
   costs.adminReport(db, { kind: req.query.period || 'month', date: req.query.date || undefined }).then((x) => res.json(x)).catch(answer(res, next));
 });
 
+// patch-hub-checkout-fixes: GET /parcel-costs/order/:orderId  the order's parcels waiting for the admin (the yellow bar on the admin order page)
+router.get('/order/:orderId', requireAuth, requireRole('admin'), requirePageAccess('shippingCosts'), (req, res, next) => {
+  costs.waitingForOrder(db, String(req.params.orderId)).then((waiting) => res.json({ waiting })).catch(answer(res, next));
+});
+
 for (const [path, approve] of [['approve', true], ['send-back', false]]) {
   router.post(`/:id/${path}`, requireAuth, requireRole('admin'), requirePageAccess('shippingCosts'), async (req, res, next) => {
     try {

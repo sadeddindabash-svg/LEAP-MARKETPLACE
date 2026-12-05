@@ -1586,6 +1586,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         hubName: so.hub_name,
         hubAddress: so.hub_address,
         hubShipmentId: so.hub_shipment_id,
+        hubShipmentStatus: so.hub_shipment_status || null,      // patch-hub-checkout-fixes: the hub label is hidden once the hub shipped it
         // patch-direct-inspection: shipped straight to the buyer after Leap approves the photos
         directShip: Boolean(so.direct_ship),
         inspection: so.direct_ship ? await require('../directInspection/service').getForSupplier(so.id) : null,

@@ -13,9 +13,9 @@ import { ShippingRow } from "@/components/FreeShipping";
 import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
 import { useLocRouter } from "@/components/useLocRouter";
 import {
-  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress,
+  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
 } from "@/lib/api";
-import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, type AddressFields } from "@/lib/address";
+import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, fieldsOf, type AddressFields } from "@/lib/address";
 import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockItems } from "@/lib/cart";
 import { countryName } from "@/lib/countries";
 import type { DictKey } from "@/lib/i18n";
@@ -40,6 +40,11 @@ export default function CheckoutPage() {
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[] | null>(null);
   const [selectedId, setSelectedId] = useState<string>("new");                        // a saved address id, or "new"
   const [fields, setFields] = useState<AddressFields>(EMPTY_ADDRESS);
+  // patch-hub-checkout-fixes: a saved address is edited right here (✏️), without leaving checkout
+  const [editAddr, setEditAddr] = useState<SavedAddress | null>(null);
+  const [editFields, setEditFields] = useState<AddressFields>(EMPTY_ADDRESS);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [saveNew, setSaveNew] = useState(true);
   const [chosenPayment, setChosenPayment] = useState<string | null>(null);
   const [methodsFor, setMethodsFor] = useState<{ country: string; methods: PaymentMethod[] } | null>(null);
@@ -84,6 +89,23 @@ export default function CheckoutPage() {
     return () => { current = false; };
   }, [user]);
 
+  const startEdit = (a: SavedAddress) => { setEditFields(fieldsOf(a)); setEditError(null); setEditAddr(a); };
+  const saveEdit = async () => {
+    const token = getAuthToken();
+    if (!editAddr || !token) return;
+    const problem = addressProblem(editFields, { needLabel: true });
+    if (problem) return setEditError(t(PROBLEM_TEXT[problem]));
+    setEditBusy(true); setEditError(null);
+    try {
+      await updateAddress(token, editAddr.id, addressPayload(editFields));
+      const list = await fetchMyAddresses(token);
+      setSavedAddresses(list); setSelectedId(editAddr.id); setEditAddr(null);
+    } catch (err) {
+      setEditError(err instanceof Error && err.message ? err.message : t("generic_error"));
+    } finally {
+      setEditBusy(false);
+    }
+  };
   const savedPick = user && selectedId !== "new" ? savedAddresses?.find((a) => a.id === selectedId) : undefined;
   const country = savedPick ? savedPick.country : fields.country;
 
@@ -191,10 +213,29 @@ export default function CheckoutPage() {
             <h2 id="co-address" className="mb-4 text-xl font-bold">{t("delivery_address")}</h2>
             {user && savedAddresses && savedAddresses.length > 0 && (
               <div className="mb-4 grid gap-2.5" role="radiogroup" aria-label={t("delivery_address")}>
-                {savedAddresses.map((a) => (
-                  <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] p-3.5 ${selectedId === a.id ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
+                {savedAddresses.map((a) => editAddr?.id === a.id ? (
+                  <div key={a.id} data-testid="checkout-address-form" className="rounded-xl border-[1.5px] border-navy bg-white p-4">
+                    <AddressForm idPrefix="coe" value={editFields} onChange={setEditFields} withLabel disabled={editBusy} />
+                    {editError && <p role="alert" className="mt-3 text-sm font-semibold text-[#a12a21]">{editError}</p>}
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button type="button" onClick={saveEdit} disabled={editBusy} className="inline-flex min-h-11 items-center rounded-[10px] bg-signal px-5 font-bold text-on-signal hover:bg-signal-dark disabled:opacity-50">{editBusy ? t("saving") : t("save")}</button>
+                      <button type="button" onClick={() => { setEditAddr(null); setEditError(null); }} disabled={editBusy} className="inline-flex min-h-11 items-center rounded-[10px] border-[1.5px] border-navy px-5 font-bold text-navy">{t("cancel")}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <label key={a.id} data-testid="checkout-address" className={`flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] p-3.5 ${selectedId === a.id ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
                     <input type="radio" name="address" className="mt-1 size-5 accent-[#0b3146]" checked={selectedId === a.id} onChange={() => setSelectedId(a.id)} />
-                    <span><strong className="block">{a.label} · {a.recipientName}</strong><span className="text-sm text-muted"><bdi>{a.streetAddress}, {a.city}</bdi>, {countryName(lang, a.country)}</span></span>
+                    {/* patch-hub-checkout-fixes: the whole address shows (phone, district, postcode, national address) */}
+                    <span className="min-w-0 flex-1 text-sm leading-6 text-muted">
+                      <strong className="flex flex-wrap items-center gap-x-2 text-[15px] text-ink"><bdi>{a.label}</bdi><span aria-hidden="true">·</span><bdi>{a.recipientName}</bdi>{a.isDefault && <span className="rounded-full bg-navy px-2 py-px text-[11px] font-bold text-white">{t("default_label")}</span>}</strong>
+                      {a.phone && <span className="block"><bdi dir="ltr">{a.phone}</bdi></span>}
+                      <span className="block"><bdi>{[a.streetAddress, a.city, a.state?.trim(), a.postalCode?.trim()].filter(Boolean).join(", ")}</bdi></span>
+                      <span className="block">{countryName(lang, a.country)}{a.nationalAddress?.trim() ? <> · <span dir="ltr" className="font-mono text-[12.5px] font-bold text-navy">{a.nationalAddress}</span></> : null}</span>
+                    </span>
+                    <button type="button" data-testid="checkout-address-edit" aria-label={`${t("edit")}: ${a.label}`} title={t("edit")} disabled={placing} onClick={(e) => { e.preventDefault(); startEdit(a); }}
+                      className="flex size-9 flex-none items-center justify-center rounded-lg border border-line bg-white text-navy hover:border-navy disabled:opacity-50">
+                      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                    </button>
                   </label>
                 ))}
                 <label className={`flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] p-3.5 ${selectedId === "new" ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
@@ -224,12 +265,12 @@ export default function CheckoutPage() {
             ) : methods.length === 0 ? (
               <p className="text-sm text-muted">{t("no_payment_methods_for_country")}</p>
             ) : (
-              <div className="grid gap-2.5" role="radiogroup" aria-label={t("payment_method")}>
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t("payment_method")}>{/* // patch-hub-checkout-fixes: about half the height, two a row */}
                 {methods.map((m) => (
-                  <label key={m.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] p-3.5 ${payment === m.id ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
-                    <input type="radio" name="payment" className="size-5 accent-[#0b3146]" checked={payment === m.id} onChange={() => setChosenPayment(m.id)} />
-                    {m.photoUrl && <SafeImage src={resolveImageUrl(m.photoUrl)} alt="" width={28} height={28} className="rounded object-contain" unoptimized />}
-                    <span className="font-semibold">{lang === "ar" && m.nameAr ? m.nameAr : m.nameEn}</span>
+                  <label key={m.id} data-testid="payment-method" className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] border-[1.5px] px-3 py-1.5 ${payment === m.id ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
+                    <input type="radio" name="payment" className="size-4 accent-[#0b3146]" checked={payment === m.id} onChange={() => setChosenPayment(m.id)} />
+                    {m.photoUrl && <SafeImage src={resolveImageUrl(m.photoUrl)} alt="" width={22} height={22} className="rounded object-contain" unoptimized />}
+                    <span className="min-w-0 truncate text-sm font-semibold">{lang === "ar" && m.nameAr ? m.nameAr : m.nameEn}</span>
                   </label>
                 ))}
               </div>
@@ -251,7 +292,7 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        <aside className={card} aria-labelledby="co-summary">
+        <aside className={`${card} lg:sticky lg:top-[calc(var(--header-h,0px)+0.5rem)] lg:max-h-[calc(100vh-var(--header-h,0px)-1rem)] lg:overflow-y-auto`} aria-labelledby="co-summary" data-testid="checkout-summary">{/* // patch-hub-checkout-fixes: stays in view while the page scrolls (as the basket) */}
           <h2 id="co-summary" className="mb-4 text-xl font-bold">{t("order_summary")}</h2>
           <ul className="mb-3 grid gap-2 text-sm">
             {cart.items.map((i) => (

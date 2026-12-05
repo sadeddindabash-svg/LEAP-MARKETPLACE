@@ -20,6 +20,7 @@ import InspectionList, { InspectionMissing } from "./InspectionList";      // th
 import AddressLabelButtons from "./AddressLabelButtons";      // print / download the delivery address label (the same PDF as the hub app)
 import DeliveryStatusCard from "./DeliveryStatusCard";      // after shipping: on its way, then Delivered (confirmed only with the buyer's code)
 import SupplierLabelTick from "./SupplierLabelTick";      // at "Packed": the supplier's label is removed or covered
+import UploadDonut from "./UploadDonut";      // patch-hub-checkout-fixes: the donut while a photo is sent
 import ShippingCostCard from "./ShippingCostCard";      // the Shipping cost step before "Shipped to buyer" (migration 127)
 
 // The LEAP portals design (patch-portals-redesign): the same navy, gold and fonts as the admin and supplier portals.
@@ -503,10 +504,15 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
 
 function EvidencePhotoPicker({ photos, onAdd, onRemove, isUploading }) {
   const { t } = useLang();
+  const [progress, setProgress] = useState(null);      // patch-hub-checkout-fixes: { pct, at, of } while the picked photos are sent, one after another
   const handleSelect = async (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
-    for (const file of files) await onAdd(file);
+    for (let i = 0; i < files.length; i += 1) {
+      setProgress({ pct: null, at: i + 1, of: files.length });
+      await onAdd(files[i], (pct) => setProgress((p) => (p ? { ...p, pct } : p)));
+    }
+    setProgress(null);
   };
   return (
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -519,8 +525,8 @@ function EvidencePhotoPicker({ photos, onAdd, onRemove, isUploading }) {
         </div>
       ))}
       <label style={{ width: 80, height: 80, borderRadius: 8, border: `1.5px dashed ${C.line}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: "pointer", color: C.muted }}>
-        {isUploading ? <span style={{ fontSize: 11 }}>…</span> : <Camera size={20} />}
-        <span style={{ fontSize: 10, ...body }}>{t.photoPicker.addPhoto}</span>
+        {isUploading ? <UploadDonut pct={progress && typeof progress.pct === "number" ? progress.pct : undefined} /> : <Camera size={20} />}
+        <span style={{ fontSize: 10, ...body }}>{isUploading && progress && progress.of > 1 ? `${progress.at} / ${progress.of}` : t.photoPicker.addPhoto}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" multiple capture="environment" style={{ display: "none" }} onChange={handleSelect} disabled={isUploading} />
       </label>
     </div>
@@ -674,11 +680,11 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
     setPhotos((prev) => (JSON.stringify(prev.map((p) => p.url)) === draftKey ? prev : urls.map((url) => ({ url }))));
   }, [draftKey, isUploadingPhoto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleAddPhoto = async (file) => {
+  const handleAddPhoto = async (file, onProgress) => {      // patch-hub-checkout-fixes: onProgress fills the donut
     setIsUploadingPhoto(true);
     setErrorMessage(null);
     try {
-      const result = await uploadEvidencePhoto(getStoredToken(), file);
+      const result = await uploadEvidencePhoto(getStoredToken(), file, onProgress);
       setPhotos((prev) => [...prev, result]);
       shareDraftPhoto("add", result.url);      // kept on the server for this step, so the hub app shows it too
     } catch (err) {

@@ -14,6 +14,7 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import ShippingCostsPanel from "./ShippingCostsPanel";
+import OrderShippingCostAlert from "./OrderShippingCostAlert";      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 import { fetchWaitingChanges, changesBySupplier, setSuppliersFocus, takeSuppliersFocus, revealWaitingChange, WaitingChangesBanner, PayoutChangesWarning } from "./changesWaiting";      // patch-admin-changes-waiting
@@ -340,7 +341,7 @@ function NotificationBell({ nav }) {
     { count: counts.pendingModeration, label: "Products pending moderation", page: "moderation" },
     { count: counts.openTickets, label: "Open support tickets", page: "tickets" },
     { count: flaggedCount, label: "Flagged shipments", page: "flagged" },
-    { count: counts.shippingCostsWaiting || 0, label: "Shipping costs to approve", page: "shippingCosts" },
+    { count: counts.shippingCostsWaiting || 0, label: "Shipping costs to approve", page: "shippingCosts", order: counts.shippingCostsOrderId || null },      // patch-hub-checkout-fixes: opens the oldest order first
   ].filter((i) => i.count > 0);
 
   return (
@@ -364,7 +365,7 @@ function NotificationBell({ nav }) {
           {items.map((item) => (
             <div
               key={item.key || item.page}
-              onClick={() => { if (item.focus) setSuppliersFocus(item.focus); nav?.onNavigateToPage(item.page); }}
+              onClick={() => { if (item.order) { nav?.onOpenOrder(item.order); return; } if (item.focus) setSuppliersFocus(item.focus); nav?.onNavigateToPage(item.page); }}
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", cursor: "pointer", borderBottom: `1px solid ${C.line}` }}
             >
               <span style={{ ...body, fontSize: 12.5, color: C.ink }}>{item.label}</span>
@@ -617,7 +618,7 @@ function OverviewPage({ onSessionExpired }) {
     // patch-admin-supply-offers: suppliers who say they can fill a gap (opens Suppliers > Coverage gaps > Leads)
     { page: "suppliers", key: "supplierLeads", focus: "leads", count: nav?.navCounts?.supplierLeads || 0, tone: "good", title: "Offers to supply a car model", sub: `Suppliers say they can fill a gap${nav?.navCounts?.supplierLeadsOldestAt ? ` · oldest ${offerAge(nav.navCounts.supplierLeadsOldestAt)}` : ""}` },
     { page: "tickets", count: data.openTickets, tone: "warn", title: "Support tickets", sub: "Buyers waiting for an answer" },
-    { page: "shippingCosts", count: data.shippingCostsWaiting || 0, tone: "warn", title: "Shipping costs to approve", sub: "Hubs sent new costs" },
+    { page: "shippingCosts", order: data.shippingCostsOrderId || null, count: data.shippingCostsWaiting || 0, tone: "warn", title: "Shipping costs to approve", sub: data.shippingCostsOrderId ? "Hubs sent new costs · opens the oldest order" : "Hubs sent new costs" },
   ].filter((w) => w.count > 0 && canOpen(w.page));
   const waitingTotal = waiting.reduce((s, w) => s + w.count, 0);
   const TONE = { bad: { bg: C.redBg, fg: C.redInk }, warn: { bg: C.amberBg, fg: C.amberInk }, info: { bg: C.torqueBg, fg: C.torqueInk }, good: { bg: C.gaugeBg, fg: C.gaugeInk } };      // patch-admin-supply-offers: + good
@@ -641,7 +642,7 @@ function OverviewPage({ onSessionExpired }) {
             <div data-testid="overview-greeting" style={{ ...disp, fontSize: 22, lineHeight: "28px", fontWeight: 800, letterSpacing: "-0.02em", color: C.ink, marginTop: 2 }}>{fullName ? `${greeting}, ${fullName}` : greeting}</div>
           </div>
           {waiting.length > 0 && (
-            <button type="button" onClick={() => nav?.onNavigateToPage(waiting[0].page)}
+            <button type="button" onClick={() => (waiting[0].order ? nav?.onOpenOrder(waiting[0].order) : nav?.onNavigateToPage(waiting[0].page))}
               style={{ ...body, display: "inline-flex", alignItems: "center", gap: 8, height: 36, padding: "0 16px", borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised }}>
               Open {waiting[0].title.toLowerCase()} <ChevronRight size={16} />
             </button>
@@ -898,7 +899,7 @@ function OverviewPage({ onSessionExpired }) {
             <div style={{ padding: "4px 20px 8px" }}>
               {waiting.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, padding: "20px 0", textAlign: "center" }}>Nothing needs your attention right now.</div>}
               {waiting.map((w, i) => (
-                <button key={w.key || w.page} type="button" onClick={() => { if (w.focus) setSuppliersFocus(w.focus); nav?.onNavigateToPage(w.page); }}
+                <button key={w.key || w.page} type="button" onClick={() => { if (w.order) { nav?.onOpenOrder(w.order); return; } if (w.focus) setSuppliersFocus(w.focus); nav?.onNavigateToPage(w.page); }}
                   style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "9px 0", border: "none", borderBottom: i === waiting.length - 1 ? "none" : `1px solid ${C.line}`, background: "transparent", cursor: "pointer", textAlign: "left" }}>
                   <span aria-hidden="true" style={{ minWidth: 34, height: 26, padding: "0 8px", boxSizing: "border-box", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", ...mono, fontSize: 12.5, fontWeight: 700, background: TONE[w.tone].bg, color: TONE[w.tone].fg }}>{`${w.count}`}&#8203;</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
@@ -2303,7 +2304,7 @@ function OrderAddressCard({ order, onSessionExpired, navy = false }) {
   );
 }
 
-function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOpenSupplierMessages }) {
+function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOpenSupplierMessages, onOpenShippingCosts }) {
   const [order, setOrder] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -2427,6 +2428,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
   const canCancel = parts.some((so) => so.cancellable);
   return (
     <div>
+      {onOpenShippingCosts && <OrderShippingCostAlert orderId={order.id} onOpen={onOpenShippingCosts} />}
       <div data-testid="order-detail" style={{ padding: "16px 20px 24px", display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 14, alignItems: "start" }}>
         {/* the invoice */}
         <div style={{ background: C.card, borderRadius: 14, boxShadow: SHADOW.card, border: `1px solid ${C.line}`, overflow: "hidden", minWidth: 0 }}>
@@ -12784,7 +12786,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
     fetchOverview(getStoredToken())
       .then((data) => setPendingCounts({
         pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes,
-        pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0,
+        pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0, shippingCostsOrderId: data.shippingCostsOrderId || null,
       }))
       .catch(() => {}); // non-critical -- the bell badge just stays at 0 rather than breaking the shell
   }, [page]); // refetch whenever navigating, so acting on something reflects in the badge soon after
@@ -12793,13 +12795,14 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   // The sidebar badges (flagged shipments, pending suppliers, disputes, moderation, tickets) follow the platform by themselves.
   useAutoRefresh(() => Promise.all([
     fetchFlaggedShipments(getStoredToken()).then((data) => setFlaggedCount(data.length)),
-    fetchOverview(getStoredToken()).then((data) => setPendingCounts({ pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes, pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0 })),
+    fetchOverview(getStoredToken()).then((data) => setPendingCounts({ pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes, pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0, shippingCostsOrderId: data.shippingCostsOrderId || null })),
   ]));
 
   let content;
   if (openOrder) content = <OrderDetailPage orderId={openOrder} onBack={() => setOpenOrder(null)} onSessionExpired={onLogout}
     onOpenTicket={(ticketId) => { setOpenOrder(null); setOpenTicket(ticketId); }}
     onOpenSupplierMessages={(supplierId, supplierName) => { setOpenOrder(null); setMessageSupplier({ supplierId, supplierName }); setPage("supplierMessages"); }}
+    onOpenShippingCosts={() => { setOpenOrder(null); setPage("shippingCosts"); }}
   />;
   else if (openTicket) content = <TicketDetailPage ticketId={openTicket} onBack={() => setOpenTicket(null)} onSessionExpired={onLogout} />;
   else if (openCase) content = <ReturnCaseDetailPage caseId={openCase} onBack={() => setOpenCase(null)} onSessionExpired={onLogout} />;

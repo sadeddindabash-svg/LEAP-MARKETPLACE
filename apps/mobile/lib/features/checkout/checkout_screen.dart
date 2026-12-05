@@ -202,7 +202,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final addresses = await ApiClient().fetchMyAddresses(auth.token!);
       setState(() {
         _savedAddresses = addresses;
-        if (addresses.isNotEmpty) {
+        // patch-hub-checkout-fixes: after an edit the address picked stays picked
+        final keep = _selectedAddressId != null && addresses.any((a) => a['id'] == _selectedAddressId);
+        if (addresses.isNotEmpty && !keep) {
           final defaultAddr = addresses.firstWhere((a) => a['isDefault'] == true, orElse: () => addresses.first);
           _selectedAddressId = defaultAddr['id'] as String;
         }
@@ -622,26 +624,56 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   setState(() => _selectedAddressId = a['id'] as String);
                   _loadPaymentMethods();
                 },
-                child: SizedBox(
-                  height: 34,
+                // patch-hub-checkout-fixes: the whole address shows (phone, district, postcode, national address), with an edit button
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        _selectedAddressId == a['id'] ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                        size: 18,
-                        color: _selectedAddressId == a['id'] ? const Color(0xFFE39F0C) : palette.muted,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          _selectedAddressId == a['id'] ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                          size: 18,
+                          color: _selectedAddressId == a['id'] ? const Color(0xFFE39F0C) : palette.muted,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(text: a['label'] as String? ?? tr(context, 'address_fallback_label'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            TextSpan(text: ' · ${a['streetAddress']}, ${a['city']}, ${a['country']}'),
-                          ]),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: a['label'] as String? ?? tr(context, 'address_fallback_label'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                TextSpan(text: ' · ${a['recipientName'] ?? ''}'),
+                                if (a['isDefault'] == true) TextSpan(text: isAr ? '  · افتراضي' : '  · Default', style: const TextStyle(color: Color(0xFFC98A00), fontWeight: FontWeight.w800, fontSize: 11)),
+                              ]),
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if ((a['phone'] as String? ?? '').trim().isNotEmpty) '\u200E${(a['phone'] as String).trim()}',
+                                [a['streetAddress'], a['city'], a['state'], a['postalCode']].map((v) => (v as String? ?? '').trim()).where((v) => v.isNotEmpty).join(', '),
+                                [
+                                  a['country'] as String? ?? '',
+                                  if ((a['nationalAddress'] as String? ?? '').trim().isNotEmpty) (a['nationalAddress'] as String).trim(),
+                                ].where((v) => v.isNotEmpty).join(' · '),
+                              ].where((v) => v.isNotEmpty).join('\n'),
+                              style: TextStyle(fontSize: 11.5, height: 1.35, color: palette.muted),
+                            ),
+                          ],
                         ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: isAr ? 'تعديل' : 'Edit',
+                        icon: Icon(Icons.edit_outlined, size: 18, color: palette.muted),
+                        onPressed: () async {
+                          await context.push('/addresses/edit', extra: Map<String, dynamic>.from(a as Map));
+                          if (mounted) _loadSavedAddresses();
+                        },
                       ),
                     ],
                   ),
@@ -758,33 +790,50 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: Text(tr(context, 'no_payment_methods_for_country'), style: TextStyle(fontSize: 12.5, color: LeapPalette.of(context).muted)),
             )
           else
-            ..._paymentMethods.map((m) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: Premium.card(context, radius: 10, ring: _selectedPayment == m['id'] ? LeapPalette.of(context).signal : null),
-                  child: RadioListTile<String>(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                    value: m['id'] as String,
-                    groupValue: _selectedPayment,
-                    onChanged: (v) => setState(() => _selectedPayment = v!),
-                    title: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: CachedNetworkImage(
-                            imageUrl: ApiClient.resolveMediaUrl(m['photoUrl'] as String),
-                            width: 24,
-                            height: 24,
-                            fit: BoxFit.contain,
-                            fadeInDuration: const Duration(milliseconds: 200),
-                            errorWidget: (context, url, error) => const Icon(Icons.credit_card, size: 18),
+            // patch-hub-checkout-fixes: each payment method one slim row (about half the height)
+            ..._paymentMethods.map((m) {
+              final on = _selectedPayment == m['id'];
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: Premium.card(context, radius: 10, ring: on ? LeapPalette.of(context).signal : null),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _selectedPayment = m['id'] as String),
+                  child: SizedBox(
+                    height: 42,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          Icon(on ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 18, color: on ? const Color(0xFFE39F0C) : LeapPalette.of(context).muted),
+                          const SizedBox(width: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: CachedNetworkImage(
+                              imageUrl: ApiClient.resolveMediaUrl(m['photoUrl'] as String),
+                              width: 22,
+                              height: 22,
+                              fit: BoxFit.contain,
+                              fadeInDuration: const Duration(milliseconds: 200),
+                              errorWidget: (context, url, error) => const Icon(Icons.credit_card, size: 18),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(isAr ? (m['nameAr'] as String) : (m['nameEn'] as String)),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isAr ? (m['nameAr'] as String) : (m['nameEn'] as String),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                )),
+                ),
+              );
+            }),
           // Real shipping consolidation preference (#51) -- only
           // shown when the real cart genuinely has items from more
           // than one real supplier (via each real CartItem's own

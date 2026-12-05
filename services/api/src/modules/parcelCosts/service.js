@@ -235,9 +235,21 @@ async function decide(db, { id, adminId, approve, note }) {
   return updated[0];
 }
 
+// patch-hub-checkout-fixes: the parcels of one order whose shipping cost waits for the admin (the admin order page shows them), and the oldest such order
+// (the dashboard's "Shipping costs to approve" opens it first).
+async function waitingForOrder(db, orderId) {
+  const { rows } = await db.query(`${ADMIN_SELECT} WHERE so.order_id = $1 AND pc.state IN ('needs_photo', 'waiting') ORDER BY pc.entered_at ASC`, [orderId]);
+  return rows.map(adminDto);
+}
+async function oldestWaitingOrder(db) {
+  const { rows } = await db.query(`SELECT so.order_id FROM hub_parcel_costs pc JOIN hub_shipments hs ON hs.id = pc.shipment_id JOIN supplier_sub_orders so ON so.id = hs.sub_order_id
+    WHERE pc.state IN ('needs_photo', 'waiting') ORDER BY pc.entered_at ASC LIMIT 1`);
+  return rows[0] ? rows[0].order_id : null;
+}
+
 async function waitingCount(db) {
   const { rows } = await db.query("SELECT COUNT(*) AS n FROM hub_parcel_costs WHERE state IN ('needs_photo', 'waiting')");
   return Number(rows[0].n);
 }
 
-module.exports = { TOLERANCE, CURRENCIES, MAY_SHIP, ParcelCostError, rateToUsd, plannedFor, classify, hubView, hubStatus, hubSave, shipCheck, adminReport, adminDto, totalsOf, decide, waitingCount };
+module.exports = { TOLERANCE, CURRENCIES, MAY_SHIP, ParcelCostError, rateToUsd, plannedFor, classify, hubView, hubStatus, hubSave, shipCheck, adminReport, adminDto, totalsOf, decide, waitingCount, waitingForOrder, oldestWaitingOrder };

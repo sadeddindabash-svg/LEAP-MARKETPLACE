@@ -176,7 +176,9 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
       const beforeTotal = held.lines.reduce((s, l) => s + (l.originalPrice && l.originalPrice > l.price ? l.originalPrice : l.price) * l.quantity, 0);
       originalPrice = beforeTotal > held.total + 0.004 ? beforeTotal / Number(r.quantity) : null;
       const lowered = held.lines.find((l) => l.lowered);
-      if (lowered && (!r.drop_told_at || new Date(r.drop_told_at) < new Date(checkoutLockedAt))) {
+      // patch-hub-checkout-fixes: the buyer is told only about a drop of 5% or more from the held price (a smaller drop still lowers the price, silently)
+      const dropPercent = lowered && Number(r.locked_price) > 0 ? ((Number(r.locked_price) - lowered.price) / Number(r.locked_price)) * 100 : 0;
+      if (lowered && dropPercent >= 5 - 1e-9 && (!r.drop_told_at || new Date(r.drop_told_at) < new Date(checkoutLockedAt))) {
         // step 4: told once per hold
         const { rowCount } = await db.query('UPDATE cart_items SET drop_told_at = now() WHERE cart_id = $1 AND product_id = $2 AND (drop_told_at IS NULL OR drop_told_at < $3) RETURNING cart_id', [cartId, r.product_id, checkoutLockedAt]);
         if (rowCount) {
