@@ -32,7 +32,8 @@ const C = {
 };
 const disp = { fontFamily: "'Manrope', 'Noto Sans SC', sans-serif" };
 const body = { fontFamily: "'Manrope', 'Noto Sans SC', sans-serif" };
-const HUB_CSS = `@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap');
+const HUB_FONT_BASE = `${(import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "")}/fonts`;      // patch-fonts-self-hosted: from the API, not Google (blocked in China)
+const HUB_CSS = `@import url('${HUB_FONT_BASE}/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap');
 
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus, select:focus, textarea:focus { outline: none; border-color: #2A5FD9 !important; box-shadow: 0 0 0 3px #E6EDFC; }
 button:focus-visible, a:focus-visible { outline: 2px solid #2A5FD9; outline-offset: 2px; }

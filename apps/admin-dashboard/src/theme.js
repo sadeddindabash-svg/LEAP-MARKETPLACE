@@ -20,7 +20,9 @@
 // font), so this is a reasonable, minor divergence rather than an
 // actual mismatch. Dark mode is confirmed as a real, separate, later
 // phase -- not part of this change.
-export const FONT_IMPORT = "@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');";
+// patch-fonts-self-hosted: the fonts come from the API (it keeps a copy), not from Google, which is blocked in China
+const FONT_BASE = `${(import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "")}/fonts`;
+export const FONT_IMPORT = "@import url('" + FONT_BASE + "/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');";
 
 export const C = {
   ink: "#14171C",

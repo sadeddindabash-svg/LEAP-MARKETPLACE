@@ -7,7 +7,9 @@ import { useLang } from "./langContext";
 // same note as the admin dashboard's, already acted on there this
 // session). No behavior change, just a real module boundary where
 // App.jsx previously defined these inline.
-export const FONT_IMPORT = "@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');";
+// patch-fonts-self-hosted: the fonts come from the API (it keeps a copy), not from Google, which is blocked in China
+const FONT_BASE = `${(import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "")}/fonts`;
+export const FONT_IMPORT = "@import url('" + FONT_BASE + "/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');";
 
 export const C = {
   ink: "#14171C", canvas: "#F5F6F8", card: "#FFFFFF", line: "#E4E6EA",

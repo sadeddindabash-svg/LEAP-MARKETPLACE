@@ -1,4 +1,5 @@
 import type { HomeFont } from "./homeText";
+import { FONT_BASE } from "./siteFonts";      // patch-fonts-self-hosted
 
 // The fonts an admin can give the home page's headline and sub-headline, and where each comes from. They are NOT built into the site (that needs a download from Google while the site is built, which fails with Next 16's Turbopack when
 // Google answers with its newer font addresses, and would stop the whole site from starting): a page that really uses one links to Google Fonts for it, and a page that uses none loads nothing. "default" is the website's own font
@@ -12,5 +13,5 @@ const WEIGHTS = "500;700";
 export function homeFontHref(fonts: Array<HomeFont | undefined>): string | null {
   const used = [...new Set(fonts.filter((f): f is Exclude<HomeFont, "default"> => Boolean(f) && f !== "default" && f! in GOOGLE_FONT))];
   if (used.length === 0) return null;
-  return `https://fonts.googleapis.com/css2?${used.map((f) => `family=${encodeURIComponent(GOOGLE_FONT[f].family)}:wght@${WEIGHTS}`).join("&")}&display=swap`;
+  return `${FONT_BASE}/css2?${used.map((f) => `family=${encodeURIComponent(GOOGLE_FONT[f].family)}:wght@${WEIGHTS}`).join("&")}&display=swap`;
 }

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { login } from "./auth";
+// patch-fonts-self-hosted: the sign-in page's fonts come from the API, not Google (blocked in China)
 import * as hubAuth from "./auth";      // patch-two-country-orders: API_BASE_URL for "Forgot password?"
 import { TwoStepCode } from "./TwoStep";      // patch-portals-mfa
 import { useLang } from "./langContext";
@@ -106,7 +107,7 @@ export default function LoginPage({ onLoginSuccess }) {
 
   return (
     <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)" }}>
-      <style>{"@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap');"}</style>
+      <style>{"@import url('" + (import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "") + "/fonts/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap');"}</style>
       <form onSubmit={handleSubmit} style={{ width: 380, background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: 32, boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
         {/* the logo, drawn like an engraving when the page opens (public/brand/leap-logo-animated.svg); the still logo if that file is missing */}
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>

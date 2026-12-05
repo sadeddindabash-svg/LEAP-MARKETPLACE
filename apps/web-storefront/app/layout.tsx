@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SITE_FONTS_HREF, SITE_FONT_VARS } from "@/lib/siteFonts";
+import { FONT_BASE, SITE_FONTS_HREF, SITE_FONT_VARS } from "@/lib/siteFonts";      // patch-fonts-self-hosted
 import { CartProvider } from "@/components/CartProvider";
 import { CurrencyProvider } from "@/components/CurrencyProvider";
 import { GarageProvider } from "@/components/GarageProvider";
@@ -54,8 +54,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={lang} dir={isRtl(lang) ? "rtl" : "ltr"} className="h-full antialiased" style={SITE_FONT_VARS}>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href={new URL(FONT_BASE).origin} crossOrigin="anonymous" />
         <link rel="stylesheet" href={SITE_FONTS_HREF} />
       </head>
       <body className="flex min-h-full flex-col bg-chalk text-ink max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">

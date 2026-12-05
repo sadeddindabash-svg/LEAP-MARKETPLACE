@@ -5245,7 +5245,8 @@ export default function LeapSupplierPortalApp() {
       if (lang === "ar" && !document.getElementById("leap-arabic")) {
         // the Arabic font, and no letter spacing on Arabic (it would break the joined letters)
         const link = document.createElement("link"); link.id = "leap-arabic"; link.rel = "stylesheet";
-        link.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap";
+        // patch-fonts-self-hosted: from the API, not Google (blocked in China)
+        link.href = (import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "") + "/fonts/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap";
         document.head.appendChild(link);
         const style = document.createElement("style"); style.id = "leap-arabic-css";
         style.textContent = "html[dir=rtl]{--leap-edge:-1}html[dir=rtl] body, html[dir=rtl] body *{letter-spacing:0!important}html[dir=rtl] body{font-family:'Manrope','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}";

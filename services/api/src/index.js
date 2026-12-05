@@ -168,6 +168,8 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
   },
 }));
 
+app.use('/fonts', require('./modules/fonts/routes'));      // patch-fonts-self-hosted: the portals' and the website's fonts, kept on this server (Google is blocked in China)
+
 app.get('/health', async (req, res) => {
   // pendingMigrations: [] when the database is up to date; the list of migration files that still need `node db/migrate.js` otherwise.
   // database.reachable: false (and HTTP 503, status 'database_unreachable') when the database cannot be reached at all: before, that was reported as
