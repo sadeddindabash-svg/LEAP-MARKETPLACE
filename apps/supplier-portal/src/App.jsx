@@ -3398,13 +3398,26 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                       {order.items.map((it, i) => (
                         <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
                           <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
-                          {/* quantity, price each and the line total in a light gold box (design C) */}
-                          <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, textAlign: "end", minWidth: 150, background: "#FDF3DC", border: "1.5px solid #F2A71B", borderRadius: 10, padding: "6px 12px" }}>
-                            <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{o.qty} × {it.quantity}{it.unitPriceCny == null ? "" : ` · ${tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}`}</div>
-                            <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
+                          {/* patch-supplier-qty-box: design B: the quantity in a solid gold block on the start side of the gold price box, read before the price */}
+                          <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, display: "flex", alignItems: "stretch", minWidth: 200, border: "1.5px solid #F2A71B", borderRadius: 10, overflow: "hidden" }}>
+                            <div data-testid="item-qty" aria-label={`${o.qty} ${it.quantity}`} style={{ background: "#F9B317", color: "#241A05", padding: "6px 12px", minWidth: 56, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
+                              <span style={{ ...font, fontSize: 22, fontWeight: 900, whiteSpace: "nowrap" }}>×{it.quantity}</span>
+                              <span style={{ ...font, fontSize: 10, fontWeight: 800, marginTop: 3 }}>{tx(lang, "件", "pcs")}</span>
+                            </div>
+                            <div style={{ background: "#FDF3DC", padding: "6px 12px", textAlign: "end", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                              {it.unitPriceCny != null && <div style={{ ...font, fontSize: 11, fontWeight: 600, color: "#7A5300", whiteSpace: "nowrap" }}>{tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}</div>}
+                              <div style={{ ...font, fontSize: 14, fontWeight: 900, color: "#241A05", whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</div>
+                            </div>
                           </div>
                         </div>
                       ))}
+                    </div>
+                    {/* patch-supplier-qty-box: the pieces of the whole order, to check the count when packing */}
+                    <div data-testid="items-total-pieces" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 18px", background: "#FAFBFC", borderTop: `1px solid ${C.line}` }}>
+                      <span style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.ink }}>{o.itemsTitle}</span>
+                      <span style={{ ...font, fontSize: 12.5, fontWeight: 900, background: "#0B3146", color: "#F9B317", borderRadius: 999, padding: "3px 11px", whiteSpace: "nowrap" }}>
+                        {(() => { const n = order.items.reduce((s, x) => s + Number(x.quantity || 0), 0); return tx(lang, tt`共 ${n} 件`, tt`${n} pieces in total`); })()}
+                      </span>
                     </div>
                   </Card>
             );
