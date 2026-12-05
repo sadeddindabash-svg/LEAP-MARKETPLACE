@@ -107,10 +107,34 @@ function near(img) {
   return r.bottom > -300 && r.top < window.innerHeight + 300;
 }
 
+// patch-photo-thumbs: a photo from the API's /uploads shown small (a list thumbnail) is asked for as a small copy (?w=120|240|480, a WebP made
+// once by the server), chosen from the size the photo really takes on the screen, sharp on high-density screens. A photo shown big (a zoom,
+// a viewer), a photo whose size is not known yet, and a photo inside data-leap-full="1" keep the full original.
+const THUMB_SIZES = [120, 240, 480];
+let API_ORIGIN = "";
+try { API_ORIGIN = new URL(import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").origin; } catch { /* none */ }
+function smaller(img, url) {
+  if (img.closest("[data-leap-full='1']")) return url;
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  if (u.search || u.hash || !/^\/uploads\/(?!p\/)[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(u.pathname)) return url;
+  if (!(u.origin === API_ORIGIN || /^api(-cn)?\./i.test(u.hostname))) return url;
+  const r = img.getBoundingClientRect();
+  const side = Math.max(r.width, r.height);
+  if (!(side > 0)) return url;
+  const need = side * Math.min(window.devicePixelRatio || 1, 3) * 1.15;
+  const w = THUMB_SIZES.find((s) => s >= need);
+  if (!w) return url;
+  u.searchParams.set("w", String(w));
+  return u.href;
+}
+
 let lazy = null;
 function handle(img, force = false) {
-  const url = wanted(img);
-  if (!url || img.dataset.leapFrom === url) return;
+  const first = wanted(img);
+  if (!first) return;
+  const url = smaller(img, first);      // patch-photo-thumbs: the small copy when the photo is shown small
+  if (img.dataset.leapFrom === url) return;
   if (img.complete && img.naturalWidth > 0) return;      // already shown (from the cache)
   if (DONE.has(url)) { img.dataset.leapFrom = url; img.src = DONE.get(url); return; }
   if (!force && img.loading === "lazy" && !near(img)) {
