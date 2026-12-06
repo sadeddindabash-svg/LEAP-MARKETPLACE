@@ -810,6 +810,22 @@ function RequestDecisionNote({ order }) {
 }
 // patch-leap-decides-share: Leap's confirmation of the supplier's request, made hard to miss: a big green box with a ✓, what was confirmed and, for extra
 // days, the ship-by time with a countdown (red once it has passed)
+// patch-replacement-accepted: a replacement order (already accepted): what it replaces and the ship-by date, red once it has passed
+function ReplacementNote({ order, compact = false }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  if (!order.replacementFor) return null;
+  const by = order.replacementShipBy ? new Date(`${order.replacementShipBy}T23:59:59`) : null;
+  const late = Boolean(by) && order.status === "preparing" && by.getTime() < Date.now();
+  const day = by ? by.toLocaleDateString(localeOf(lang), { month: "short", day: "numeric" }) : null;
+  if (compact) return <span data-testid={`row-replacement-${order.subOrderId}`} style={{ ...font, display: "inline-flex", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", background: late ? "#FDECEA" : "#E6EDFC", color: late ? C.red : "#2350B8" }}>{tx(lang, "补发", "Replacement")}{day && order.status === "preparing" ? ` · ${tx(lang, `${day} 前发货`, `ship by ${day}`)}` : ""}</span>;
+  return (
+    <div role="status" data-testid="replacement-note" style={{ ...font, fontSize: 13, lineHeight: 1.5, borderRadius: 10, padding: "10px 12px", background: late ? "#FDECEA" : "#E6EDFC", color: late ? "#7F1D1D" : "#1E3A8A", border: `1px solid ${late ? "#F3C1BC" : "#C8D6F6"}` }}>
+      <b>{tx(lang, `补发订单（原订单 ${order.replacementFor}）· 已接受`, `Replacement for order ${order.replacementFor} · already accepted`)}</b>
+      <div>{order.status === "preparing" ? (day ? tx(lang, `请在 ${day} 前发往质检中心${late ? "（已超过您承诺的日期）" : ""}。本订单对买家免费。`, `Ship it to the inspection hub by ${day}${late ? " (the date you promised has passed)" : ""}. It is free for the buyer.`) : tx(lang, "请尽快发往质检中心。本订单对买家免费。", "Ship it to the inspection hub soon. It is free for the buyer.")) : tx(lang, "本订单对买家免费。", "It is free for the buyer.")}</div>
+    </div>
+  );
+}
 function leapWhen(d, lang) {
   const two = (n) => String(n).padStart(2, "0");
   const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -877,6 +893,7 @@ function OrderRowStatus({ o, label }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
       <Badge label={label} statusKey={o.status} />
+      <ReplacementNote order={o} compact />
       {confirmed && (late
         ? pill("#FDECEA", C.red, `⚠ ${tx(lang, "已过发货期限", "Ship-by time passed")}`, `row-leap-confirmed-${o.subOrderId}`)
         : pill("#E4F5EC", "#14532D", `✓ ${tx(lang, "Leap 已确认", "Confirmed by Leap")}`, `row-leap-confirmed-${o.subOrderId}`))}
@@ -3667,6 +3684,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
           <Card title={o.actionsTitle}>
               <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                <ReplacementNote order={order} />      {/* patch-replacement-accepted */}
                 <RequestDecisionNote order={order} />
                 {order.canAccept && <AnswerBlock order={order} onUpdated={onUpdated} />}
                 {locked && (

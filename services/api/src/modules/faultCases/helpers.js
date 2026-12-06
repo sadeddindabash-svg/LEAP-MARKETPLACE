@@ -476,7 +476,9 @@ async function confirmReplacement(client, { caseId, adminId }) {
     [replacementOrderId, original.order_id]
   );
   const { rows: newSub } = await client.query(
-    `INSERT INTO supplier_sub_orders (order_id, supplier_id, status, hub_id) VALUES ($1, $2, 'pending', $3) RETURNING id`,
+    // patch-replacement-accepted: the supplier already agreed to send this replacement, so it starts accepted ("preparing"): no second "accept", no 24-hour
+    // answer timer, and the Orders > Rules no-answer step (which could pass it to another supplier) never touches it
+    `INSERT INTO supplier_sub_orders (order_id, supplier_id, status, hub_id, accepted_at, respond_by) VALUES ($1, $2, 'preparing', $3, now(), NULL) RETURNING id`,
     [replacementOrderId, original.supplier_id, original.hub_id]
   );
   for (const item of items) {

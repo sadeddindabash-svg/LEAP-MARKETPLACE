@@ -1556,7 +1556,8 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
   try {
     const { rows: subOrders } = await db.query(
       `SELECT so.id, so.order_id, so.status, so.tracking_number, so.hub_id, h.name AS hub_name, h.address AS hub_address, o.placed_at, hs.id AS hub_shipment_id, hs.status AS hub_shipment_status, so.respond_by, so.accepted_at, so.refused_at, so.refusal_reason, so.refusal_note, so.resend_count, so.direct_ship,
-              so.refusal_request_status, so.refusal_request_prices, so.refusal_request_days, so.refusal_admin_note, so.refusal_decided_at, so.refusal_no_request      -- patch-refusal-requests
+              so.refusal_request_status, so.refusal_request_prices, so.refusal_request_days, so.refusal_admin_note, so.refusal_decided_at, so.refusal_no_request,      -- patch-refusal-requests
+              o.replacement_of, (SELECT fc.supplier_eta FROM fault_cases fc WHERE fc.replacement_order_id = so.order_id ORDER BY fc.id DESC LIMIT 1) AS replacement_ship_by      -- patch-replacement-accepted
        FROM supplier_sub_orders so
        JOIN orders o ON o.id = so.order_id
        LEFT JOIN hubs h ON h.id = so.hub_id
@@ -1604,6 +1605,9 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
           // patch-refusal-requests: the supplier's request to Leap and Leap's answer ('waiting' and 'staff' show the same to the supplier: waiting for Leap)
           refusalRequest: so.refusal_request_status ? { status: so.refusal_request_status === 'staff' ? 'waiting' : so.refusal_request_status, prices: so.refusal_request_prices || null, days: so.refusal_request_days, adminNote: so.refusal_admin_note, decidedAt: so.refusal_decided_at } : null,
           noRequest: Boolean(so.refusal_no_request),
+          // patch-replacement-accepted: a free replacement for a faulty part: the order it replaces and the date the supplier promised to ship it
+          replacementFor: so.replacement_of || null,
+          replacementShipBy: so.replacement_ship_by ? new Date(so.replacement_ship_by).toLocaleDateString('en-CA') : null,
           items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
