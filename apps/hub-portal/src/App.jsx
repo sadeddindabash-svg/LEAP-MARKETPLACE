@@ -22,7 +22,8 @@ import DeliveryStatusCard from "./DeliveryStatusCard";      // after shipping: o
 import SupplierLabelTick from "./SupplierLabelTick";      // at "Packed": the supplier's label is removed or covered
 import UploadDonut from "./UploadDonut";      // patch-hub-checkout-fixes: the donut while a photo is sent
 import ShippingCostCard from "./ShippingCostCard";      // the Shipping cost step before "Shipped to buyer" (migration 127)
-import { useScreen, HubTabBar, HubRail, HubMore, HubBoardPhone, HUB_PHONE_CSS } from "./HubMobile";      // patch-hub-mobile-tablet: phone and tablet
+import { useScreen, HubTabBar, HubRail, HubMore, HubBoardPhone, HUB_PHONE_CSS } from "./HubMobile";
+import HubScanner, { CameraButton, canUseCamera } from "./HubScanner";      // patch-hub-camera-scan      // patch-hub-mobile-tablet: phone and tablet
 
 // The LEAP portals design (patch-portals-redesign): the same navy, gold and fonts as the admin and supplier portals.
 const C = {
@@ -346,7 +347,9 @@ function FilterCount({ n, tone, active }) {
   return <span data-testid="filter-count" style={{ ...body, minWidth: 19, height: 19, padding: "0 5px", boxSizing: "border-box", borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800, background: colors[0], color: colors[1] }}>{n}</span>;
 }
 
-function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, focusSearch = 0 }) {
+// patch-hub-camera-scan: the last camera request already opened (a list shown again later does not open the camera again by itself)
+let cameraRequestDone = 0;
+function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, focusSearch = 0, cameraSignal = 0 }) {
   const { onSessionExpired } = useHub();
   const { t } = useLang();
   const [shipments, setShipments] = useState([]);
@@ -362,6 +365,15 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
   // "Scan parcel": the search box gets the focus, ready for a barcode scanner (it types the code and Enter)
   const searchRef = useRef(null);
   useEffect(() => { if (focusSearch && searchRef.current) searchRef.current.focus(); }, [focusSearch]);
+  // patch-hub-camera-scan: Scan opens the camera (phones and tablets); a code read opens its parcel, anything else goes in the search box
+  const [cameraOpen, setCameraOpen] = useState(false);
+  useEffect(() => { if (cameraSignal && cameraSignal !== cameraRequestDone) { cameraRequestDone = cameraSignal; setCameraOpen(true); } }, [cameraSignal]);
+  const cameraRead = (text) => {
+    setCameraOpen(false);
+    const scanned = shipmentIdFromScan(text);
+    if (scanned) { onOpenShipment(scanned); setSearchQuery(""); return; }
+    setSearchQuery(text);
+  };
 
   // Real, silent load -- used by both the very first load and every
   // background poll below. showSpinner is false for a background
@@ -443,9 +455,11 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
             }}
             placeholder={t.queue.searchPlaceholder}
             data-leap-plain=""
-            style={{ ...body, width: "100%", boxSizing: "border-box", height: 42, padding: "0 12px 0 36px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.16)", background: "#fff", fontSize: 13.5, color: C.ink, outline: "none" }}
+            style={{ ...body, width: "100%", boxSizing: "border-box", height: 42, padding: canUseCamera() ? "0 52px 0 36px" : "0 12px 0 36px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.16)", background: "#fff", fontSize: 13.5, color: C.ink, outline: "none" }}
           />
+          <CameraButton onClick={() => setCameraOpen(true)} label={lang === "zh" ? "用相机扫描" : "Scan with the camera"} style={{ position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, borderRadius: 8 }} />
         </div>
+        {cameraOpen && <HubScanner purpose="parcel" onResult={cameraRead} onClose={() => { setCameraOpen(false); if (searchRef.current) searchRef.current.focus(); }} />}
       </div>
       <div data-hub-chips="" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "12px 14px", background: C.card, borderBottom: `1px solid ${C.line}` }}>
         {FILTER_IDS.map((id) => (
@@ -636,7 +650,8 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
   const [deliveryNote, setDeliveryNote] = useState("");
   const [inspection, setInspection] = useState({ ready: false, missing: [] });      // the inspection list: may "Confirm Inspected" go on, and what is missing
   const [labelCovered, setLabelCovered] = useState(false);      // at "Packed": the supplier's striped label is removed or covered
-  const [mayShip, setMayShip] = useState(false);            // the parcel's shipping cost is recorded (and, if it was dearer than planned, approved)
+  const [mayShip, setMayShip] = useState(false);
+  const [scanTracking, setScanTracking] = useState(false);      // patch-hub-camera-scan: the camera for the tracking number            // the parcel's shipping cost is recorded (and, if it was dearer than planned, approved)
 
   const load = () => {
     setLoadState("loading");
@@ -824,11 +839,15 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               {info.next === "shipped_to_buyer" && (
                 <>
                   <div style={{ ...cardTitle, margin: "16px 0 8px" }}>{t.detail.trackingNumber}</div>
+                  <div style={{ display: "flex", gap: 8 }}>
                   <input
+                    aria-label={t.detail.trackingNumber}
                     value={trackingNumber}
                     onChange={(e) => setTrackingNumber(e.target.value)}
-                    style={{ ...body, width: "100%", boxSizing: "border-box", height: 42, borderRadius: 10, border: "1px solid #CFD4DB", padding: "0 12px", fontSize: 13.5, fontFamily: "'JetBrains Mono', monospace" }}
+                    style={{ ...body, width: "100%", minWidth: 0, boxSizing: "border-box", height: 42, borderRadius: 10, border: "1px solid #CFD4DB", padding: "0 12px", fontSize: 13.5, fontFamily: "'JetBrains Mono', monospace" }}
                   />
+                  <CameraButton onClick={() => setScanTracking(true)} label={t.detail.trackingNumber} />
+                  </div>
                 </>
               )}
 
@@ -972,12 +991,15 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               {returnMode === "return" && (
                 <>
                   <div style={{ ...cardTitle, margin: "16px 0 8px" }}>{t.detail.returnTracking}</div>
+                  <div style={{ display: "flex", gap: 8 }}>
                   <input
                     aria-label={t.detail.returnTracking}
                     value={trackingNumber}
                     onChange={(e) => setTrackingNumber(e.target.value)}
-                    style={{ ...body, width: "100%", boxSizing: "border-box", height: 42, borderRadius: 10, border: "1px solid #CFD4DB", padding: "0 12px", fontSize: 13.5, fontFamily: "'JetBrains Mono', monospace" }}
+                    style={{ ...body, width: "100%", minWidth: 0, boxSizing: "border-box", height: 42, borderRadius: 10, border: "1px solid #CFD4DB", padding: "0 12px", fontSize: 13.5, fontFamily: "'JetBrains Mono', monospace" }}
                   />
+                  <CameraButton onClick={() => setScanTracking(true)} label={t.detail.returnTracking} />
+                  </div>
                 </>
               )}
 
@@ -991,6 +1013,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
             </div>
           )}
           {showLabel && shipment.faultCase && shipment.faultCase.returnAddress && <ReturnLabel shipment={shipment} onClose={() => setShowLabel(false)} />}
+          {scanTracking && <HubScanner purpose="tracking" onResult={(text) => { setTrackingNumber(text); setScanTracking(false); }} onClose={() => setScanTracking(false)} />}
 
           {/* A false alarm puts the shipment back in the flow, so it is no longer terminal -- tell the
               hub why it is moving again, instead of silently reappearing. */}
@@ -1099,7 +1122,10 @@ function HubShell() {
   const conversations = useHubConversations();
   const counts = { ...menuCounts(shipments), returns: returns.count + conversations.unread };
   const select = (id) => { setView(id); setOpenShipmentId(null); setPhoneFilter(null); };
-  const scan = () => { setView("shipments"); setOpenShipmentId(null); setPhoneFilter(null); setFocusSearch((n) => n + 1); };
+  const [cameraSignal, setCameraSignal] = useState(0);      // patch-hub-camera-scan
+  const findParcel = () => { setView("shipments"); setOpenShipmentId(null); setPhoneFilter(null); setFocusSearch((n) => n + 1); };
+  // Scan: the camera on a phone or tablet; on a computer the search box, ready for a handheld scanner
+  const scan = () => { if (!canUseCamera()) return findParcel(); setView("shipments"); setOpenShipmentId(null); setPhoneFilter(null); setCameraSignal((n) => n + 1); };
   const pane = { overflowY: "auto", maxHeight: "100vh" };
   const openFromBoard = (id) => { setView("shipments"); setPhoneFilter(null); setOpenShipmentId(id); };
 
@@ -1107,12 +1133,12 @@ function HubShell() {
   if (screen === "phone") {
     let content;
     const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
-    if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
+    if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onSearch={findParcel} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
     else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
     else if (view === "settings") content = <ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} />;
     else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
     else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
-    else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} />;
+    else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} cameraSignal={cameraSignal} />;
     return (
       <div data-hub-phone="" style={{ ...body, minHeight: "100vh", background: C.canvas }}>
         <style>{HUB_CSS}{HUB_PHONE_CSS}</style>
@@ -1134,7 +1160,7 @@ function HubShell() {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>
         <div data-testid="workbench-list" style={{ ...pane, width: tablet ? 340 : 380, flexShrink: 0, borderRight: `1px solid ${C.line}`, background: C.card, overflowX: "hidden" }}>
-          <QueueScreen key={view} presetFilter={WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={openShipmentId} focusSearch={focusSearch} />
+          <QueueScreen key={view} presetFilter={WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={openShipmentId} focusSearch={focusSearch} cameraSignal={cameraSignal} />
         </div>
         <div data-testid="workbench-parcel" style={{ ...pane, flex: 1, minWidth: 0, overflowX: "hidden" }}>
           {openShipmentId ? <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} /> : <HubEmptyPane />}

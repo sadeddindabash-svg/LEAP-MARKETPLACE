@@ -190,7 +190,7 @@ export function HubMore({ onSelect, counts }) {
 
 const STAGES = ["awaiting_receipt", "received", "opened", "inspected", "packed", "shipped_to_buyer"];
 /** Phone: the Board (what needs the hub now, then how many parcels wait at each step). onFilter(view, filter) opens the list with that filter. */
-export function HubBoardPhone({ shipments, onOpen, onScan, onFilter }) {
+export function HubBoardPhone({ shipments, onOpen, onScan, onSearch, onFilter }) {      // patch-hub-camera-scan: onScan = the camera, onSearch = the search box
   const x = HUB_TEXT[useLang().lang] || HUB_TEXT.en;
   const m = useText();
   const list = shipments || [];
@@ -216,10 +216,12 @@ export function HubBoardPhone({ shipments, onOpen, onScan, onFilter }) {
           </div>
           <div style={{ textAlign: "right" }}><div style={{ ...mono, fontSize: 20, fontWeight: 700, color: "#fff" }}>{list.length}</div><div style={{ fontSize: 11.5, color: C.menuText }}>{m.parcels(list.length).replace(/^\d+\s*/, "")}</div></div>
         </div>
-        <button type="button" onClick={onScan} style={{ ...body, display: "flex", alignItems: "center", gap: 10, height: 52, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", padding: "0 6px 0 14px", color: "#C7D5DF", fontSize: 14.5, fontWeight: 600, cursor: "pointer", textAlign: "left" }}>
-          <Icon name="search" size={20} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.searchHint}</span>
-          <span style={{ width: 40, height: 40, borderRadius: 9, background: C.gold, color: C.onGold, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="scan" size={20} /></span>
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 52, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", padding: "0 6px 0 0" }}>
+          <button type="button" onClick={onSearch || onScan} style={{ ...body, flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "center", gap: 10, padding: "0 4px 0 14px", border: "none", background: "transparent", color: "#C7D5DF", fontSize: 14.5, fontWeight: 600, cursor: "pointer", textAlign: "left" }}>
+            <Icon name="search" size={20} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.searchHint}</span>
+          </button>
+          <button type="button" onClick={onScan} aria-label={m.tabs.scan} data-testid="board-camera" style={{ width: 40, height: 40, borderRadius: 9, border: "none", background: C.gold, color: C.onGold, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}><Icon name="scan" size={20} /></button>
+        </div>
       </div>
       <div style={{ padding: "14px 16px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
