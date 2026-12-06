@@ -39,7 +39,7 @@ function HubForgotPassword({ lang, toggle, startEmail, onBack }) {
   const input = { width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 8, border: `1px solid ${C.line}`, marginBottom: 12, fontSize: 14, fontFamily: "inherit" };
   return (
     <div data-testid="hub-forgot-page" style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)" }}>
-      <form data-testid="hub-forgot-form" onSubmit={send} style={{ width: 380, background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: 32, boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
+      <form data-testid="hub-forgot-form" onSubmit={send} style={{ width: 380, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",      /* patch-hub-mobile-tablet */ background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: 32, boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
           <div style={{ ...disp, fontSize: 21, fontWeight: 800, color: C.ink }}>{c.title}</div>
           <button type="button" onClick={toggle} style={{ border: `1px solid ${C.line}`, borderRadius: 6, background: "none", fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer", color: C.muted }}>{lang === "zh" ? "EN" : "中文"}</button>
@@ -108,7 +108,7 @@ export default function LoginPage({ onLoginSuccess }) {
   return (
     <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "radial-gradient(circle at 20% 10%, #1F5574, #0B3146 45%, #07202F)" }}>
       <style>{"@import url('" + (import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "") + "/fonts/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap');"}</style>
-      <form onSubmit={handleSubmit} style={{ width: 380, background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: 32, boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
+      <form onSubmit={handleSubmit} style={{ width: 380, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", background: C.card, border: "1px solid #07202F", borderRadius: 16, padding: "clamp(20px, 6vw, 32px)", boxShadow: "0 16px 40px rgba(0,0,0,0.35)" }}>
         {/* the logo, drawn like an engraving when the page opens (public/brand/leap-logo-animated.svg); the still logo if that file is missing */}
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
           <img src="/brand/leap-logo-animated.svg" alt="Leap Auto Parts" width={104} height={104} style={{ display: "block" }}

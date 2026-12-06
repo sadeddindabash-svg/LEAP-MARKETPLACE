@@ -34,8 +34,9 @@ const useText = () => { const { lang } = useLang(); return HUB_TEXT[lang] || HUB
 
 const IN_PROGRESS = ["received", "opened", "inspected", "packed"];
 const FLAGGED = ["flagged", "returned_to_supplier", "discarded_at_hub"];
-const waitedDays = (s) => (Date.now() - new Date(s.updatedAt || s.createdAt).getTime()) / DAY;
-const isLate = (s) => ["awaiting_receipt", ...IN_PROGRESS].includes(s.status) && waitedDays(s) >= LATE_AFTER_DAYS;
+export const waitedDays = (s) =>      // patch-hub-mobile-tablet: exported for the phone Board
+   (Date.now() - new Date(s.updatedAt || s.createdAt).getTime()) / DAY;
+export const isLate = (s) => ["awaiting_receipt", ...IN_PROGRESS].includes(s.status) && waitedDays(s) >= LATE_AFTER_DAYS;
 
 /** The hub's shipments for the menu numbers and the board, read again every 5 seconds (quietly). */
 export function useHubShipments() {

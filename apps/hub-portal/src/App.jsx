@@ -22,6 +22,7 @@ import DeliveryStatusCard from "./DeliveryStatusCard";      // after shipping: o
 import SupplierLabelTick from "./SupplierLabelTick";      // at "Packed": the supplier's label is removed or covered
 import UploadDonut from "./UploadDonut";      // patch-hub-checkout-fixes: the donut while a photo is sent
 import ShippingCostCard from "./ShippingCostCard";      // the Shipping cost step before "Shipped to buyer" (migration 127)
+import { useScreen, HubTabBar, HubRail, HubMore, HubBoardPhone, HUB_PHONE_CSS } from "./HubMobile";      // patch-hub-mobile-tablet: phone and tablet
 
 // The LEAP portals design (patch-portals-redesign): the same navy, gold and fonts as the admin and supplier portals.
 const C = {
@@ -446,7 +447,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
           />
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "12px 14px", background: C.card, borderBottom: `1px solid ${C.line}` }}>
+      <div data-hub-chips="" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "12px 14px", background: C.card, borderBottom: `1px solid ${C.line}` }}>
         {FILTER_IDS.map((id) => (
           <button
             key={id}
@@ -768,7 +769,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
   const photoSrc = (url) => (/^(https?:|data:|blob:)/.test(url) ? url : `${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}${url}`);
   return (
     <div style={{ minHeight: "100%", background: C.canvas }}>
-      <div data-leap-header="" style={{ display: "flex", alignItems: "center", gap: 14, padding: "20px 24px", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
+      <div data-leap-header="" data-hub-head="" style={{ display: "flex", alignItems: "center", gap: 14, padding: "20px 24px", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
         <button onClick={onBack} aria-label="Back" style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={20} color="#fff" /></button>
         <div style={{ minWidth: 0 }}>
           <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: "#fff", letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>{shipment.orderId}</div>
@@ -778,9 +779,9 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
       </div>
       <HubStepBar status={shipment.status} />
 
-      <div style={{ padding: 20, display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div data-hub-cols="" style={{ padding: 20, display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         {/* ---------------- the work ---------------- */}
-        <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div data-hub-work="" style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
           {/* A free REPLACEMENT for a faulty unit (migration 095): handled like any other shipment, but staff are told what it is. */}
           {shipment.replacementFor && (
             <div style={{ ...body, fontSize: 13, color: C.ink, background: C.amberBg, border: `1px solid #F3D27A`, borderRadius: 12, padding: 12 }}>
@@ -838,7 +839,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               {(() => {
                 const blocked = isSubmitting || (info.next === "shipped_to_buyer" && !mayShip) || (info.next === "packed" && !labelCovered) || (info.next === "inspected" && !inspection.ready);
                 return (
-                  <div style={{ display: "flex", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
+                  <div data-hub-actions="" style={{ display: "flex", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
                     <button
                       onClick={() => submitStep(info.next)}
                       disabled={blocked}
@@ -1000,7 +1001,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
           )}
 
           {/* the history, newest at the bottom, as a timeline */}
-          <div style={{ ...card, padding: 18 }}>
+          <div data-hub-history="" style={{ ...card, padding: 18 }}>
             <div style={{ ...cardTitle, marginBottom: 14 }}>{t.detail.history}</div>
             {shipment.events.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted }}>{t.detail.noSteps}</div>}
             <div style={{ display: "flex", flexDirection: "column" }}>
@@ -1042,7 +1043,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
         </div>
 
         {/* ---------------- the parcel ---------------- */}
-        <div style={{ flex: "0 1 300px", minWidth: 260, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div data-hub-side="" style={{ flex: "0 1 300px", minWidth: 260, display: "flex", flexDirection: "column", gap: 14 }}>
           {!(shipment.status === "opened" && !showFlagForm) && (
             <div style={{ ...card, padding: 16 }}>
               <div style={{ ...cardTitle, marginBottom: 10 }}>{t.detail.items}</div>
@@ -1091,17 +1092,40 @@ function HubShell() {
   const [view, setView] = useState("board");
   const [openShipmentId, setOpenShipmentId] = useState(null);
   const [focusSearch, setFocusSearch] = useState(0);      // "Scan parcel": the search box is ready for the scanner
+  const [phoneFilter, setPhoneFilter] = useState(null);      // patch-hub-mobile-tablet: a step tapped on the phone Board opens the list with its filter
+  const screen = useScreen();      // patch-hub-mobile-tablet: phone | tablet | desktop
   const shipments = useHubShipments();
   const returns = useIncomingReturns();
   const conversations = useHubConversations();
   const counts = { ...menuCounts(shipments), returns: returns.count + conversations.unread };
-  const select = (id) => { setView(id); setOpenShipmentId(null); };
-  const scan = () => { setView("shipments"); setOpenShipmentId(null); setFocusSearch((n) => n + 1); };
+  const select = (id) => { setView(id); setOpenShipmentId(null); setPhoneFilter(null); };
+  const scan = () => { setView("shipments"); setOpenShipmentId(null); setPhoneFilter(null); setFocusSearch((n) => n + 1); };
   const pane = { overflowY: "auto", maxHeight: "100vh" };
+  const openFromBoard = (id) => { setView("shipments"); setPhoneFilter(null); setOpenShipmentId(id); };
 
+  // patch-hub-mobile-tablet: on a phone one screen at a time, with the bottom bar (hidden while a parcel is open: its step button is pinned there)
+  if (screen === "phone") {
+    let content;
+    const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
+    if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
+    else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
+    else if (view === "settings") content = <ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} />;
+    else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
+    else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
+    else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} />;
+    return (
+      <div data-hub-phone="" style={{ ...body, minHeight: "100vh", background: C.canvas }}>
+        <style>{HUB_CSS}{HUB_PHONE_CSS}</style>
+        <main data-leap-page="" style={{ background: C.canvas, minHeight: "100vh", paddingBottom: parcelOpen ? 0 : "calc(84px + env(safe-area-inset-bottom))", boxSizing: "border-box" }}>{content}</main>
+        {!parcelOpen && <HubTabBar view={view} onSelect={select} onScan={scan} counts={counts} />}
+      </div>
+    );
+  }
+
+  const tablet = screen === "tablet";
   let content;
   if (view === "board") {
-    content = <HubBoard shipments={shipments} onOpen={(id) => { setView("shipments"); setOpenShipmentId(id); }} onScan={scan} />;
+    content = <HubBoard shipments={shipments} onOpen={openFromBoard} onScan={scan} />;
   } else if (view === "returns") {
     content = <HubReturns returns={returns} conversations={conversations} />;
   } else if (view === "settings") {
@@ -1109,7 +1133,7 @@ function HubShell() {
   } else {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>
-        <div data-testid="workbench-list" style={{ ...pane, width: 380, flexShrink: 0, borderRight: `1px solid ${C.line}`, background: C.card, overflowX: "hidden" }}>
+        <div data-testid="workbench-list" style={{ ...pane, width: tablet ? 340 : 380, flexShrink: 0, borderRight: `1px solid ${C.line}`, background: C.card, overflowX: "hidden" }}>
           <QueueScreen key={view} presetFilter={WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={openShipmentId} focusSearch={focusSearch} />
         </div>
         <div data-testid="workbench-parcel" style={{ ...pane, flex: 1, minWidth: 0, overflowX: "hidden" }}>
@@ -1120,8 +1144,8 @@ function HubShell() {
   }
   return (
     <div style={{ ...body, display: "flex", minHeight: "100vh", background: C.navy }}>
-      <style>{HUB_CSS}</style>
-      <HubMenu view={view} onSelect={select} counts={counts} langToggle={<LangToggle />} />
+      <style>{HUB_CSS}{tablet ? HUB_PHONE_CSS : ""}</style>
+      {tablet ? <HubRail view={view} onSelect={select} counts={counts} /> : <HubMenu view={view} onSelect={select} counts={counts} langToggle={<LangToggle />} />}
       <main style={{ flex: 1, minWidth: 0, background: C.canvas, boxSizing: "border-box" }}>
         <div data-leap-page="" style={{ background: C.canvas, overflow: "hidden", minHeight: "100vh" }}>{content}</div>
       </main>

@@ -43,7 +43,7 @@ export default function ChangePasswordPage({ onDone, onLogout }) {
 
   return (
     <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: C.canvas }}>
-      <form onSubmit={handleSubmit} style={{ width: 380, background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 32 }}>
+      <form onSubmit={handleSubmit} style={{ width: 380, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: "clamp(20px, 6vw, 32px)" }}>      {/* patch-hub-mobile-tablet */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={{ width: 34, height: 34, borderRadius: 9, background: C.signal, display: "flex", alignItems: "center", justifyContent: "center" }}>

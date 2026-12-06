@@ -144,7 +144,7 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
       {editing && (
         <>
           <div style={{ ...body, fontSize: 12.5, color: C.muted, margin: "4px 0 2px" }}>{x.hint}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1.3fr 0.8fr 1.3fr", gap: 10 }}>
+          <div data-hub-costgrid="" style={{ display: "grid", gridTemplateColumns: "1.3fr 0.8fr 1.3fr", gap: 10 }}>      {/* patch-hub-mobile-tablet */}
             <div><span style={label}>{x.amount.toUpperCase()}</span><input aria-label={x.amount} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={input} /></div>
             <div><span style={label}>{x.currency.toUpperCase()}</span>
               <select aria-label={x.currency} value={currency} onChange={(e) => setCurrency(e.target.value)} style={input}>{(status.currencies || ["USD"]).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
