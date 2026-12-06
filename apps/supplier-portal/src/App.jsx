@@ -4077,6 +4077,180 @@ const SUPPLIER_THREAD_WHO = withLangs({
     askedAgain: (n) => `Leap asks you again (request ${n}): read Leap's note in the conversation, then answer again.`, leapPays: "Leap bears the cost of this return: you are paid for this part as usual." },
 });
 
+// patch-flags-simple: the Returns list as compact rows (about 14 on a screen), newest first; a row opens to the full case below it.
+const RETURN_ROW_GRID = "minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 2.4fr) minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1.1fr) 18px";
+const RETURN_ROW_CSS = "@media (max-width: 900px) { [data-rr-hide] { display: none !important; } [data-rr-grid] { grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.4fr) minmax(0, 1.2fr) 18px !important; } }";
+const OPEN_RETURN = ["awaiting", "in_progress", "approved"];
+function returnsShown(cases, filter, search) {
+  const s = search.trim().toLowerCase();
+  return [...cases]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || String(b.id).localeCompare(String(a.id)))
+    .filter((c) => filter === "all" ? true : filter === "needs" ? c.canAnswer && !c.supplierAnswer : filter === "open" ? OPEN_RETURN.includes(c.status) : !OPEN_RETURN.includes(c.status))
+    .filter((c) => !s || [c.id, c.orderId, ...(c.items || []).map((i) => i.name)].some((v) => String(v || "").toLowerCase().includes(s)));
+}
+function ReturnsToolbar({ cases, filter, setFilter, search, setSearch }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const count = (f) => returnsShown(cases, f, "").length;
+  const tabs = [["all", tx(lang, "全部", "All")], ["needs", tx(lang, "需要回答", "Needs your answer")], ["open", tx(lang, "处理中", "Open")], ["closed", tx(lang, "已结束", "Closed")]];
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      {tabs.map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
+          style={{ ...font, minHeight: 36, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 800, cursor: "pointer", border: `1px solid ${filter === id ? C.ink : C.lineStrong}`, background: filter === id ? C.ink : "#fff", color: filter === id ? "#fff" : C.ink }}>
+          {label} <span style={{ opacity: 0.75, fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>{count(id)}</span>
+        </button>
+      ))}
+      <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={tx(lang, "搜索退货", "Search returns")} placeholder={tx(lang, "搜索退货号、订单号、配件…", "Search return, order, part…")}
+        style={{ ...font, marginLeft: "auto", minHeight: 40, width: "min(320px, 100%)", boxSizing: "border-box", border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "0 12px", fontSize: 14 }} />
+    </div>
+  );
+}
+function ReturnsHeader() {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const h = { ...font, fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+  return (
+    <div data-rr-grid="" style={{ display: "grid", gridTemplateColumns: RETURN_ROW_GRID, gap: 10, padding: "9px 14px", borderBottom: `1px solid ${C.line}`, background: C.canvas }}>
+      <style>{RETURN_ROW_CSS}</style>
+      <span style={h}>{tx(lang, "日期 ↓", "Date ↓")}</span><span data-rr-hide="" style={h}>{tx(lang, "退货号", "Return")}</span><span data-rr-hide="" style={h}>{tx(lang, "订单", "Order")}</span>
+      <span style={h}>{tx(lang, "配件", "Part")}</span><span data-rr-hide="" style={h}>{tx(lang, "来自", "From")}</span><span data-rr-hide="" style={h}>{tx(lang, "原因", "Reason")}</span><span style={h}>{tx(lang, "状态", "Status")}</span><span />
+    </div>
+  );
+}
+function ReturnRow({ c, open, onToggle }) {
+  const { t, lang } = useLang();
+  const font = useBodyFont();
+  const x = SUPPLIER_RETURN_TEXT[lang] || SUPPLIER_RETURN_TEXT.en;
+  const needs = c.canAnswer && !c.supplierAnswer;
+  const thumb = (c.hubEvidence && c.hubEvidence.photos && c.hubEvidence.photos[0]) || (c.photos || [])[0];
+  const src = thumb ? (/^(https?:|data:|blob:)/.test(thumb) ? thumb : `${API_BASE_URL}${thumb}`) : null;
+  const reason = c.reasonCode ? x.reasons[c.reasonCode] : c.hubEvidence ? (c.hubEvidence.damageType ? x.damage[c.hubEvidence.damageType] || x.hubReason : x.hubReason) : c.reason;
+  const statusKey = { awaiting: "awaiting", in_progress: "inProgress", approved: "approved", rejected: "rejected", completed: "completed" }[c.status] || c.status;
+  const cell = { ...font, fontSize: 13, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open} data-testid={`return-row-${c.id}`} data-rr-grid=""
+      style={{ ...font, width: "100%", display: "grid", gridTemplateColumns: RETURN_ROW_GRID, gap: 10, alignItems: "center", padding: "8px 14px", border: "none", borderBottom: `1px solid ${C.line}`, cursor: "pointer", textAlign: "left",
+        background: open ? C.surfaceHigh : needs ? "#FFFBEF" : "#fff", boxShadow: needs ? `inset 3px 0 0 ${C.signal}` : "none" }}>
+      <span style={{ ...cell, color: C.muted }}>{new Date(c.createdAt).toLocaleDateString(localeOf(lang), { month: "short", day: "numeric" })}</span>
+      <span data-rr-hide="" style={{ ...cell, fontFamily: "'JetBrains Mono', monospace", fontWeight: 700 }}>{c.id}</span>
+      <span data-rr-hide="" style={{ ...cell, fontFamily: "'JetBrains Mono', monospace", color: C.muted }}>{c.orderId}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        {src ? <img src={src} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0, background: C.canvas }} />
+          : <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 7, background: C.canvas, flexShrink: 0 }} />}
+        <span style={{ ...cell, fontWeight: 700 }}>{(c.items || []).map((i) => `${i.name} ×${i.quantity}`).join("，") || "—"}</span>
+      </span>
+      <span data-rr-hide="" style={cell}>
+        <span style={{ display: "inline-flex", borderRadius: 999, padding: "2px 9px", fontSize: 11.5, fontWeight: 800, background: c.source === "hub" ? C.redBg : "#EEF0F3", color: c.source === "hub" ? C.redInk : "#3D4450" }}>{c.source === "hub" ? tx(lang, "质检中心", "Hub") : tx(lang, "买家", "Buyer")}</span>
+      </span>
+      <span data-rr-hide="" style={{ ...cell, color: C.muted }}>{reason}</span>
+      <span style={{ minWidth: 0 }}>
+        {needs ? <span style={{ display: "inline-flex", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 800, background: C.amberBg, color: C.amberInk, whiteSpace: "nowrap" }}>{tx(lang, "需要回答", "Answer")}</span>
+          : <Badge label={t.statusReturn[statusKey] || c.status} statusKey={c.status} />}
+      </span>
+      <span aria-hidden="true" style={{ color: C.muted, fontSize: 13, transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }}>›</span>
+    </button>
+  );
+}
+// patch-flags-simple: the hub person (photo and name; suppliers do not see their email)
+function HubPerson({ by }) {
+  const [broken, setBroken] = useState(false);
+  if (!by || !by.name) return null;
+  const src = by.avatarUrl && !broken ? (/^(https?:|data:|blob:)/.test(by.avatarUrl) ? by.avatarUrl : `${API_BASE_URL}${by.avatarUrl}`) : null;
+  const initials = String(by.name).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  return (
+    <span data-testid="hub-person" style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "2px 0 8px" }}>
+      {src ? <img src={src} alt="" onError={() => setBroken(true)} style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover", boxShadow: "0 0 0 2px #fff" }} />
+        : <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: "linear-gradient(135deg, #1F5574, #0B3146)", color: "#fff", fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{initials}</span>}
+      <b style={{ fontSize: 13, color: C.ink }}>{by.name}</b>
+    </span>
+  );
+}
+// patch-flags-simple: a hub flag is answered once: a fault or not; if a fault, the part and what the buyer gets
+function HubFlagAnswer({ c, onAnswered }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const inputStyle = useInputStyle();
+  const { onSessionExpired } = useSupplier();
+  const answered = Boolean(c.supplierAnswer);
+  const [editing, setEditing] = useState(!answered);
+  const [fault, setFault] = useState(c.supplierAnswer === "decline" ? "no" : "yes");
+  const [part, setPart] = useState(c.supplierChoice ? c.supplierChoice.part : "back");
+  const [buyer, setBuyer] = useState(c.supplierChoice ? c.supplierChoice.buyer : "replace");
+  const [eta, setEta] = useState(c.supplierChoice && c.supplierChoice.eta ? c.supplierChoice.eta : "");
+  const [why, setWhy] = useState(c.supplierAnswer === "decline" ? c.supplierAnswerNote || "" : "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const pill = (on, tone) => ({ ...font, minHeight: 40, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 800, cursor: "pointer", border: `1px solid ${on ? (tone === "red" ? C.red : tone === "green" ? C.gauge : C.ink) : C.lineStrong}`, background: on ? (tone === "red" ? C.red : tone === "green" ? C.gauge : C.ink) : "#fff", color: on ? "#fff" : C.ink });
+  const lab = { ...font, fontSize: 12.5, fontWeight: 800, color: C.ink, width: "100%" };
+  const summary = c.supplierAnswer === "decline"
+    ? tx(lang, `不是质量问题：${c.supplierAnswerNote || ""}`, `Not a fault: ${c.supplierAnswerNote || ""}`)
+    : c.supplierChoice ? `${tx(lang, "是质量问题", "A fault")} · ${c.supplierChoice.part === "back" ? tx(lang, "退回给我", "send it back to me") : tx(lang, "质检中心销毁", "discard at the hub")} · ${c.supplierChoice.buyer === "replace" ? tx(lang, `补发新件（${c.supplierChoice.eta} 前）`, `a replacement by ${c.supplierChoice.eta}`) : tx(lang, "退款给买家", "refund the buyer")}`
+    : tx(lang, "同意退货", "Accepts the return");
+  const blocked = saving || (fault === "no" && why.trim().length < 3) || (fault === "yes" && buyer === "replace" && !/^\d{4}-\d{2}-\d{2}$/.test(eta));
+  const submit = async () => {
+    setSaving(true); setError(null);
+    try {
+      const updated = await answerMyReturnCase(getStoredToken(), c.id, fault === "yes" ? "accept" : "decline", fault === "yes" ? "" : why.trim(), fault === "yes" ? { part, buyer, eta: buyer === "replace" ? eta : undefined } : {});
+      onAnswered(updated);
+      setEditing(false);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (answered && !editing) {
+    return (
+      <div data-testid="hub-flag-answer" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", background: c.supplierAnswer === "accept" ? C.gaugeBg : C.redBg, borderRadius: 12, padding: "11px 14px" }}>
+        <div style={{ ...font, fontSize: 13, color: c.supplierAnswer === "accept" ? C.gaugeInk : C.redInk, flex: 1, minWidth: 200 }}>
+          <b>{tx(lang, "您的答复", "Your answer")}：</b>{summary}
+          <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 2 }}>{tx(lang, "平台确认前您可以修改。", "You can change it until Leap decides.")}</div>
+        </div>
+        <button type="button" onClick={() => setEditing(true)} style={{ ...pill(false), minHeight: 38 }}>{tx(lang, "修改答复", "Change answer")}</button>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="hub-flag-answer" style={{ background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={lab}>{tx(lang, "质检中心发现的问题是否属实？", "Is the hub right?")}</span>
+        <button type="button" aria-pressed={fault === "yes"} onClick={() => setFault("yes")} style={pill(fault === "yes", "green")}>{tx(lang, "是，属实", "Yes, it's a fault")}</button>
+        <button type="button" aria-pressed={fault === "no"} onClick={() => setFault("no")} style={pill(fault === "no", "red")}>{tx(lang, "不是问题", "No, it's fine")}</button>
+      </div>
+      {fault === "yes" ? (
+        <>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={lab}>{tx(lang, "配件怎么处理？", "The part")}</span>
+            <button type="button" aria-pressed={part === "back"} onClick={() => setPart("back")} style={pill(part === "back")}>{tx(lang, "退回给我", "Send it back to me")}</button>
+            <button type="button" aria-pressed={part === "discard"} onClick={() => setPart("discard")} style={pill(part === "discard")}>{tx(lang, "质检中心销毁", "Discard at the hub")}</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={lab}>{tx(lang, "买家得到什么？", "The buyer gets")}</span>
+            <button type="button" aria-pressed={buyer === "replace"} onClick={() => setBuyer("replace")} style={pill(buyer === "replace")}>{tx(lang, "我补发新件", "A replacement from me")}</button>
+            <button type="button" aria-pressed={buyer === "refund"} onClick={() => setBuyer("refund")} style={pill(buyer === "refund")}>{tx(lang, "退款", "A refund")}</button>
+            {buyer === "replace" && (
+              <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700 }}>{tx(lang, "发货日期", "Ship by")}
+                <input type="date" value={eta} min={new Date().toLocaleDateString("en-CA")} onChange={(e) => setEta(e.target.value)} style={{ ...inputStyle, width: "auto", height: 40, marginBottom: 0 }} />
+              </label>
+            )}
+          </div>
+        </>
+      ) : (
+        <label style={{ ...font, display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 800 }}>{tx(lang, "为什么？（会发给平台）", "Why? (sent to Leap)")}
+          <textarea value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} placeholder={tx(lang, "例如：照片里是包装划痕，配件完好", "e.g. the photos show a scratched box; the part is fine")} style={{ ...inputStyle, height: 64, resize: "none", marginBottom: 0 }} />
+        </label>
+      )}
+      {error && <div role="alert" style={{ ...font, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 8, padding: "8px 10px" }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        {answered && <button type="button" onClick={() => setEditing(false)} style={pill(false)}>{tx(lang, "取消", "Cancel")}</button>}
+        <button type="button" disabled={blocked} onClick={submit} style={{ ...font, minHeight: 42, padding: "0 18px", borderRadius: 10, border: "none", fontSize: 13.5, fontWeight: 800, cursor: blocked ? "default" : "pointer", background: blocked ? "#D1D5DB" : C.signal, color: C.onSignal }}>{saving ? tx(lang, "提交中…", "Sending…") : tx(lang, "提交答复", "Send answer")}</button>
+      </div>
+    </div>
+  );
+}
+
 function ReturnsPage({ startCaseId = null } = {}) {
   const [cases, setCases] = useState([]);
   const [detailCache, setDetailCache] = useState({});
@@ -4087,6 +4261,9 @@ function ReturnsPage({ startCaseId = null } = {}) {
   const [isSending, setIsSending] = useState(false);
   const [answering, setAnswering] = useState(null);      // { id, answer, note }
   const [bigPhoto, setBigPhoto] = useState(null);
+  const [expanded, setExpanded] = useState(null);      // patch-flags-simple: the row opened below
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
   const { t, lang } = useLang();
   const x = SUPPLIER_RETURN_TEXT[lang] || SUPPLIER_RETURN_TEXT.en;
   const { onSessionExpired } = useSupplier();
@@ -4119,7 +4296,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
     setOpenId(id); setReply("");
     loadDetail(id);
   };
-  useEffect(() => { if (startCaseId) toggleThread(startCaseId); }, []); // eslint-disable-line react-hooks/exhaustive-deps      // patch-supplier-search-logo: opened from the search
+  useEffect(() => { if (startCaseId) { setExpanded(startCaseId); toggleThread(startCaseId); } }, []); // eslint-disable-line react-hooks/exhaustive-deps      // patch-supplier-search-logo: opened from the search
 
   const submitReply = async (id) => {
     if (!reply.trim()) return;
@@ -4157,6 +4334,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
   const day = (d) => new Date(d).toLocaleDateString(localeOf(lang));
   const photoSrc = (url) => (/^(https?:|data:|blob:)/.test(url) ? url : `${API_BASE_URL}${url}`);
   const waiting = cases.filter((c) => c.canAnswer && !c.supplierAnswer).length;
+  const shown = returnsShown(cases, filter, search);      // patch-flags-simple
   const btn = (tone, disabled) => ({
     ...font, height: 38, padding: "0 16px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.55 : 1,
     display: "inline-flex", alignItems: "center", gap: 6,
@@ -4181,14 +4359,23 @@ function ReturnsPage({ startCaseId = null } = {}) {
         {loadState === "ready" && cases.length === 0 && (
           <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{x.empty}</div></Card>
         )}
-        {loadState === "ready" && cases.map((c) => {
+        {loadState === "ready" && cases.length > 0 && <ReturnsToolbar cases={cases} filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} />}
+        {loadState === "ready" && cases.length > 0 && (
+        <div data-testid="returns-table" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
+        <ReturnsHeader />
+        {shown.length === 0 && <div style={{ ...font, padding: 24, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "没有符合条件的退货。", "No returns match.")}</div>}
+        {shown.map((c) => {
           const open = openId === c.id;
           const detail = detailCache[c.id];
           const statusKey = statusKeyMap[c.status] || c.status;
           const photos = c.photos || [];
           const form = answering && answering.id === c.id ? answering : null;
+          const isOpen = expanded === c.id;
           return (
-            <Card key={c.id}>
+            <React.Fragment key={c.id}>
+            <ReturnRow c={c} open={isOpen} onToggle={() => setExpanded(isOpen ? null : c.id)} />
+            {isOpen && <div style={{ padding: "8px 12px 14px", background: C.canvas, borderBottom: `1px solid ${C.line}` }}>
+            <Card>
               <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -4210,6 +4397,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                     {c.hubEvidence && (
                       <div style={{ background: C.redBg, border: `1px solid ${C.red}`, borderRadius: 12, padding: 12, marginBottom: photos.length > 0 ? 14 : 0 }}>
                         <div style={{ ...label, color: C.redInk }}>{x.hubTitle}{c.hubEvidence.damageType ? ` · ${x.damage[c.hubEvidence.damageType] || c.hubEvidence.damageType}` : ""}</div>
+                        {c.hubEvidence.by && <div><HubPerson by={c.hubEvidence.by} /></div>}
                         {c.hubEvidence.photos.length === 0 ? <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{x.hubNoPhotos}</div> : (
                           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                             {c.hubEvidence.photos.map((url, i) => (
@@ -4246,7 +4434,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                 {c.canAnswer && !c.supplierAnswer && c.askCount > 1 && (
                   <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.amberInk, background: C.amberBg, borderRadius: 12, padding: "10px 14px" }}>{(SUPPLIER_THREAD_WHO[lang] || SUPPLIER_THREAD_WHO.en).askedAgain(c.askCount)}</div>
                 )}
-                {c.canAnswer && (form ? (
+                {c.canAnswer && c.flagSimple ? <HubFlagAnswer c={c} onAnswered={(u) => setCases((cur) => cur.map((y) => (y.id === u.id ? { ...y, ...u } : y)))} /> : c.canAnswer && (form ? (
                   <div style={{ background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
                     <div style={{ ...font, fontSize: 13, fontWeight: 800, color: form.answer === "accept" ? C.gaugeInk : C.redInk }}>{form.answer === "accept" ? x.accept : x.decline}</div>
                     <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{form.answer === "accept" ? x.acceptNote : x.declineWhy}</div>
@@ -4280,6 +4468,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
                   </div>
                 )}
                 {c.status === "rejected" && <div style={{ ...font, fontSize: 12.5, color: C.ink, background: C.canvas, borderRadius: 10, padding: "10px 12px" }}>{x.rejectedNote}</div>}
+                {c.flagSimple && c.hasFault && <div style={{ ...font, fontSize: 12.5, fontWeight: 700, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 10, padding: "10px 12px" }}>✓ {tx(lang, "平台已决定：详情见下方与平台的对话。", "Leap has decided: see the conversation below.")}</div>}
 
                 {/* the conversation with Leap */}
                 <div>
@@ -4308,8 +4497,12 @@ function ReturnsPage({ startCaseId = null } = {}) {
                 </div>
               </div>
             </Card>
+            </div>}
+            </React.Fragment>
           );
         })}
+        </div>
+        )}
       </div>
       {bigPhoto && (
         <div onClick={() => setBigPhoto(null)} role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: 24, cursor: "zoom-out" }}>

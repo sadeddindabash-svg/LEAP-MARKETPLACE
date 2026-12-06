@@ -411,6 +411,7 @@ router.get('/flagged', requireAuth, requireRole('admin'), requirePageAccess('fla
        WHERE hs.resolved_at IS NULL AND hs.status IN ('flagged', 'returned_to_supplier', 'discarded_at_hub')
        ORDER BY hs.updated_at DESC`
     );
+    const flagRules = await require('../faultCases/decide').getRules();      // patch-flags-simple
     const shipments = await Promise.all(rows.map(async (r) => {
       const events = await attachEventsAndPhotos(r);
       // The flag itself is always the LAST event on a flagged shipment
@@ -426,7 +427,7 @@ router.get('/flagged', requireAuth, requireRole('admin'), requirePageAccess('fla
       // created. Falls back to null for any flag from before this
       // feature existed, which genuinely has no linked case.
       const { rows: caseRows } = await db.query(
-        `SELECT id, supplier_answer, supplier_answer_note FROM return_cases WHERE sub_order_id = $1 ORDER BY created_at DESC LIMIT 1`,
+        `SELECT id, supplier_answer, supplier_answer_note, supplier_part_choice, supplier_buyer_choice, supplier_replace_eta, flag_flow, created_at FROM return_cases WHERE sub_order_id = $1 ORDER BY created_at DESC LIMIT 1`,
         [r.sub_order_id]
       );
       // The fault case (migration 091), if an admin has confirmed a real fault. Null while the flag is
@@ -449,6 +450,11 @@ router.get('/flagged', requireAuth, requireRole('admin'), requirePageAccess('fla
         returnCaseId: caseRows[0]?.id || null,
         // the supplier's answer on the return (patch-fault-overrule-reason): a refusal needs Leap's reason to confirm the fault
         supplierAnswer: caseRows[0]?.supplier_answer || null, supplierAnswerNote: caseRows[0]?.supplier_answer_note || null,
+        // patch-flags-simple: the supplier's one answer (the part, what the buyer gets), who flagged it, and when the supplier's time runs out
+        supplierChoice: caseRows[0] && caseRows[0].supplier_part_choice ? { part: caseRows[0].supplier_part_choice, buyer: caseRows[0].supplier_buyer_choice, eta: caseRows[0].supplier_replace_eta ? new Date(caseRows[0].supplier_replace_eta).toLocaleDateString('en-CA') : null } : null,
+        flagFlow: caseRows[0]?.flag_flow || null, flaggedBy: flagEvent?.performer || null,
+        answerDueAt: caseRows[0] ? new Date(new Date(caseRows[0].created_at).getTime() + flagRules.answerHours * 3600 * 1000).toISOString() : null,
+        partValue: Number(itemRows.reduce((sum, i) => sum + Number(i.unit_price) * i.quantity, 0).toFixed(2)), cheapDiscardUsd: flagRules.cheapDiscardUsd,
         hubStatus: r.status,
         // false = the supplier has no return address yet, so the hub would not know where to send a faulty unit (migration 092)
         supplierReturnAddressOnFile: (await getReturnAddress((await db.query('SELECT supplier_id FROM supplier_sub_orders WHERE id = $1', [r.sub_order_id])).rows[0].supplier_id)) !== null,
@@ -468,7 +474,7 @@ router.get('/flagged', requireAuth, requireRole('admin'), requirePageAccess('fla
 
 async function attachEventsAndPhotos(shipmentRow) {
   const { rows: events } = await db.query(
-    `SELECT hse.*, u.email AS performed_by_email
+    `SELECT hse.*, u.email AS performed_by_email, u.name AS performed_by_name, u.avatar_url AS performed_by_avatar      -- patch-flags-simple
      FROM hub_shipment_events hse LEFT JOIN users u ON u.id = hse.performed_by
      WHERE hse.shipment_id = $1 ORDER BY hse.created_at ASC`,
     [shipmentRow.id]
@@ -479,6 +485,7 @@ async function attachEventsAndPhotos(shipmentRow) {
       id: e.id, step: e.step, notes: e.notes, trackingNumber: e.tracking_number,
       performedBy: e.performed_by_email, createdAt: e.created_at,
       photos: photos.map((p) => p.url), damageType: e.damage_type,
+      performer: e.performed_by ? { name: e.performed_by_name || null, email: e.performed_by_email || null, avatarUrl: e.performed_by_avatar || null } : null,      // patch-flags-simple
     };
   }));
   return eventsWithPhotos;
@@ -842,6 +849,12 @@ router.post('/me/shipments/:id/events', requireAuth, requireRole('hub_staff'), a
         await client.query('ROLLBACK');
         return res.status(400).json({ error: `Only a flagged shipment can be returned or discarded (this one is "${shipment.status}")` });
       }
+      // patch-flags-simple: Leap's decision says what happens to the part; the hub cannot do the other thing
+      const { rows: [pa] } = await client.query('SELECT part_action FROM fault_cases WHERE shipment_id = $1', [shipment.id]);
+      if (pa && pa.part_action && pa.part_action !== (step === 'returned_to_supplier' ? 'back' : 'discard')) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: pa.part_action === 'back' ? 'Leap decided this part goes back to the supplier.' : pa.part_action === 'discard' ? 'Leap decided this part is discarded at the hub.' : 'Leap decided this part stays at the hub.' });
+      }
       try {
         const returned = await faultCases.recordHubReturn(client, { shipmentId: shipment.id, method: step === 'returned_to_supplier' ? 'returned' : 'discarded' });
         returnNotifications = returned.notifications;
@@ -896,7 +909,7 @@ router.post('/me/shipments/:id/events', requireAuth, requireRole('hub_staff'), a
       const { rows: seqRows } = await client.query("SELECT nextval('return_case_id_seq') AS n");
       const caseId = `RC-${seqRows[0].n}`;
       await client.query(
-        `INSERT INTO return_cases (id, order_id, sub_order_id, buyer_id, guest_email, reason, source) VALUES ($1, $2, $3, $4, $5, $6, 'hub')`,
+        `INSERT INTO return_cases (id, order_id, sub_order_id, buyer_id, guest_email, reason, source, flag_flow) VALUES ($1, $2, $3, $4, $5, $6, 'hub', 'simple')`,      // patch-flags-simple: the simple flow
         [caseId, orderId, shipment.sub_order_id, buyerId, buyerId ? null : guestEmail, 'Quality issue flagged during hub inspection']
       );
       // The hub's report opens the hub's conversation with Leap and the supplier's conversation at once; Leap and the supplier are told after the
@@ -1059,3 +1072,4 @@ router.patch('/me/shipments/:id/confirm-delivery', requireAuth, requireRole('hub
 });
 
 module.exports = router;
+module.exports.FLAG_RESOLUTIONS = FLAG_RESOLUTIONS;      // patch-flags-simple: faultCases/decide.js uses the same buyer message

@@ -533,6 +533,29 @@ export async function previewPricing(token, { supplierCostCny, weightKg, lengthC
 
 // ---------------- Flagged shipments (new — the real answer to "where do I find a flagged issue") ----------------
 
+// patch-flags-simple: one decision on a flag, and the flag rules
+export async function decideFlag(token, shipmentId, decision) {
+  const response = await fetch(`${API_BASE_URL}/fault-cases/decide/${shipmentId}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(decision || {}) });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Could not save the decision (${response.status})`);
+  return data;
+}
+export async function fetchFlagRules(token) {
+  const response = await fetch(`${API_BASE_URL}/fault-cases/rules`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Could not load the flag rules (${response.status})`);
+  return data;
+}
+export async function saveFlagRules(token, rules) {
+  const response = await fetch(`${API_BASE_URL}/fault-cases/rules`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(rules || {}) });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Could not save the flag rules (${response.status})`);
+  return data;
+}
+
 export async function fetchFlaggedShipments(token) {
   const response = await fetch(`${API_BASE_URL}/hub/flagged`, { headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");

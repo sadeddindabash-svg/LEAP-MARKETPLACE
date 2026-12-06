@@ -17,6 +17,8 @@ import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
 import RefundsPanel from "./RefundsPanel";
+import StaffChip from "./StaffChip";      // patch-flags-simple: the hub person (photo, name, email)
+import { FlagDecisionCard, FlagRulesCard, supplierSaid } from "./FlagsSimple";      // patch-flags-simple
 import ReturnLanes from "./ReturnLanes";      // patch-return-lanes      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
@@ -1974,7 +1976,8 @@ function HubAssignmentPanel({ subOrder, onAssigned, onSessionExpired }) {
                   <span style={{ ...mono, fontSize: 11, color: C.onNavyMuted, marginLeft: "auto", whiteSpace: "nowrap" }}>{hm(e.createdAt)}</span>
                 </div>
                 <div style={{ ...body, fontSize: 11.5, color: C.onNavyMuted }}>
-                  {[e.performedBy, e.trackingNumber ? `tracking ${e.trackingNumber}` : null, e.photos?.length ? `${e.photos.length} photo${e.photos.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")}
+                  {e.performer && <StaffChip person={e.performer} size={22} dark style={{ margin: "3px 0" }} />}
+                  <div>{[e.performer ? null : e.performedBy, e.trackingNumber ? `tracking ${e.trackingNumber}` : null, e.photos?.length ? `${e.photos.length} photo${e.photos.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")}</div>
                 </div>
                 {e.notes && <div style={{ ...body, fontSize: 12, color: "#fff", marginTop: 4, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: "5px 9px" }}>{e.notes}</div>}
                 {e.photos?.length > 0 && (
@@ -2505,8 +2508,9 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                               <div style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.ink }}>{EVENT_LABEL[ev.step] || ev.step}</div>
                               <div style={{ ...body, fontSize: 11.5, color: C.muted }}>
                                 {new Date(ev.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                                {ev.performedBy ? ` · ${ev.performedBy}` : ""}{ev.photos?.length ? ` · ${ev.photos.length} photo${ev.photos.length === 1 ? "" : "s"}` : ""}
+                                {ev.performedBy && !ev.performer ? ` · ${ev.performedBy}` : ""}{ev.photos?.length ? ` · ${ev.photos.length} photo${ev.photos.length === 1 ? "" : "s"}` : ""}
                               </div>
+                              {ev.performer && <StaffChip person={ev.performer} size={22} style={{ marginTop: 4 }} />}
                               {ev.notes && <div style={{ ...body, fontSize: 12, color: C.ink, marginTop: 4, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 9px" }}>{ev.notes}</div>}
                             </div>
                           </li>
@@ -6624,7 +6628,9 @@ function HubStaffSection({ hubs, onSessionExpired }) {
                 <tr key={m.id} style={{ opacity: m.isDisabled ? 0.6 : 1 }}>
                   <Td>
                     <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {m.avatarUrl ? <img src={/^https?:/.test(m.avatarUrl) ? m.avatarUrl : `${API_BASE_URL}${m.avatarUrl}`} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover", flexShrink: 0, opacity: m.isDisabled ? 0.6 : 1 }} /> : (      // patch-flags-simple: their photo
                       <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: m.isDisabled ? "#EEEFF1" : C.navy, color: m.isDisabled ? C.muted : C.signal, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, flexShrink: 0 }}>{String(m.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</span>
+                      )}
                       <span>
                         <div style={{ fontWeight: 700 }}>{m.name}</div>
                         <div style={{ fontSize: 11.5, color: C.muted }}>{m.email}</div>
@@ -8692,11 +8698,22 @@ function FaultCasePanel({ faultCase, onRefund, onReplace, onReleasePayment, onMa
   );
 }
 
+// patch-flags-simple: which tab a flag is in: who it waits for
+const FLAG_TABS = [["needs", "Needs you"], ["supplier", "Waiting for supplier"], ["hub", "Waiting for hub"], ["refund", "Refund to send"], ["progress", "In progress"], ["rules", "⚙ Rules"]];
+function flagTabOf(s) {
+  const fc = s.faultCase;
+  if (!fc) return s.supplierAnswer || s.flagFlow !== "simple" || (s.answerDueAt && Date.now() > Date.parse(s.answerDueAt)) ? "needs" : "supplier";
+  if (fc.status === "refund_pending") return "refund";
+  if (!fc.hubReturn && fc.status !== "completed") return "hub";
+  return "progress";
+}
 function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) {
   const [shipments, setShipments] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [action, setAction] = useState(null); // { type: "nofault" | "fault" | "refund" | "issued", shipment }
+  // patch-flags-simple: tabs (who is the flag waiting for) and the Rules tab
+  const [tab, setTab] = useState("needs");
   const [dialogError, setDialogError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -8809,7 +8826,7 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
   return (
     <div>
       <TopBar title="Flagged Shipments" subtitle="Quality issues hub staff have flagged during inspection, across every order" />
-      <div style={{ padding: "16px 24px 0", display: "flex", justifyContent: "flex-end" }}>
+      <div style={{ padding: "16px 24px 0", display: tab === "rules" ? "none" : "flex", justifyContent: "flex-end" }}>
         <button
           disabled={shipments.length === 0}
           onClick={() => exportToExcel({
@@ -8850,9 +8867,20 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
             </div>
           </Card>
         )}
-        {loadState === "ready" && shipments.length > 0 && (
+        {/* patch-flags-simple: tabs by who the flag waits for, and the flag rules */}
+        {loadState === "ready" && (
+          <div role="tablist" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+            {FLAG_TABS.map(([id, label]) => {
+              const n = id === "rules" ? null : shipments.filter((s) => flagTabOf(s) === id).length;
+              return <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{ ...body, minHeight: 36, padding: "0 14px", borderRadius: 999, fontSize: 12.5, fontWeight: 800, cursor: "pointer", marginLeft: id === "rules" ? "auto" : 0, border: `1px solid ${tab === id ? C.ink : C.line}`, background: tab === id ? C.ink : "#fff", color: tab === id ? "#fff" : C.ink }}>{label}{n !== null ? <span style={{ opacity: 0.75, marginLeft: 6 }}>{n}</span> : null}</button>;
+            })}
+          </div>
+        )}
+        {tab === "rules" && <FlagRulesCard onSessionExpired={onSessionExpired} />}
+        {loadState === "ready" && tab !== "rules" && shipments.length > 0 && shipments.filter((s) => flagTabOf(s) === tab).length === 0 && <Card><div style={{ padding: 24, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Nothing here.</div></Card>}
+        {loadState === "ready" && tab !== "rules" && shipments.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {shipments.map((s) => (
+            {shipments.filter((s) => flagTabOf(s) === tab).map((s) => (
               <Card key={s.id}>
                 <div style={{ padding: 16 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
@@ -8868,22 +8896,6 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
-                      {!s.faultCase && (
-                        <>
-                          <button
-                            onClick={() => open("nofault", s)}
-                            style={{ ...body, padding: "7px 14px", borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-                          >
-                            No fault
-                          </button>
-                          <button
-                            onClick={() => open("fault", s)}
-                            style={{ ...body, padding: "7px 14px", borderRadius: 7, border: "none", background: C.red, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-                          >
-                            Real fault…
-                          </button>
-                        </>
-                      )}
                       <button
                         onClick={() => onOpenOrder(s.orderId)}
                         style={{ ...body, padding: "7px 14px", borderRadius: 7, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
@@ -8900,6 +8912,9 @@ function FlaggedShipmentsPage({ onOpenOrder, onSessionExpired, onCountChange }) 
                       ))}
                     </div>
                   )}
+                  {s.flaggedBy && <div style={{ margin: "0 0 10px" }}><StaffChip person={s.flaggedBy} size={28} /></div>}      {/* patch-flags-simple: who flagged it */}
+                  {!s.faultCase && <FlagDecisionCard key={s.id} shipment={s} onSessionExpired={onSessionExpired} onDone={(msg) => { setNotice(msg); load(); }} />}
+                  {s.faultCase && s.faultCase.partAction && <div style={{ ...body, fontSize: 12.5, color: C.ink, marginTop: 10 }}><strong>The part:</strong> {({ back: "back to the supplier", discard: "discarded at the hub", keep: "kept at the hub" })[s.faultCase.partAction]}{s.faultCase.decidedByRule ? " · decided by your rules" : ""}</div>}
                   {s.faultCase && (
                     <FaultCasePanel faultCase={s.faultCase} onRefund={() => open("refund", s)} onReplace={() => open("replace", s)} onReleasePayment={() => open("release", s)} onMarkRefunded={() => open("issued", s)} onCloseCase={() => open("close", s)} />
                   )}

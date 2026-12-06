@@ -697,7 +697,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       if (shipmentRows.length > 0) {
         const shipment = shipmentRows[0];
         const { rows: events } = await db.query(
-          `SELECT hse.*, u.email AS performed_by_email
+          `SELECT hse.*, u.email AS performed_by_email, u.name AS performed_by_name, u.avatar_url AS performed_by_avatar      -- patch-flags-simple
            FROM hub_shipment_events hse LEFT JOIN users u ON u.id = hse.performed_by
            WHERE hse.shipment_id = $1 ORDER BY hse.created_at ASC`,
           [shipment.id]
@@ -712,7 +712,8 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
           const { rows: photos } = await db.query('SELECT url FROM hub_shipment_photos WHERE event_id = $1 ORDER BY sort_order', [e.id]);
           eventsWithPhotos.push({
             step: e.step, notes: e.notes, trackingNumber: e.tracking_number,
-            performedBy: e.performed_by_email, createdAt: e.created_at,
+            performedBy: isAdmin ? e.performed_by_email : null, createdAt: e.created_at,      // patch-flags-simple: the hub person's email is for Leap only
+            performer: isAdmin && e.performed_by ? { name: e.performed_by_name || null, email: e.performed_by_email || null, avatarUrl: e.performed_by_avatar || null } : null,
             photos: photos.map((p) => p.url),
           });
         }

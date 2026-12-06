@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { C, body } from "./theme";
+import StaffChip from "./StaffChip";      // patch-flags-simple
 
 /**
  * patch-return-lanes: a return's conversations in one view (design C, "Return messages: buyer, Leap and supplier side by side"):
@@ -102,6 +103,7 @@ export default function ReturnLanes({ rc, replies, isSending }) {
                   <div key={l.key} style={{ padding: "0 10px", position: "relative", zIndex: 1 }}>
                     <div style={{ ...body, background: lane.bubble, color: lane.ink, borderRadius: 12, padding: "9px 11px", fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-line", wordBreak: "break-word", boxShadow: "0 1px 0 rgba(0,0,0,0.04)" }}>
                       {m.forwarded && <div style={{ fontSize: 10.5, fontWeight: 800, color: "#F9B317", marginBottom: 3 }}>The buyer's request, passed on (without who they are)</div>}
+                      {m.from === "H" && m.sender && <div style={{ marginBottom: 5 }}><StaffChip person={m.sender} size={22} /></div>}
                       {m.message}
                       {showOriginal && original && original !== m.message && (
                         <div dir={RTL.includes(origLang) ? "rtl" : "auto"} style={{ marginTop: 6, paddingTop: 6, borderTop: `1px dashed ${m.from === "L" ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.15)"}`, fontSize: 12, opacity: 0.85 }}>

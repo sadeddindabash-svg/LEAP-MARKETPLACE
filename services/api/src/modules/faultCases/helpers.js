@@ -280,6 +280,7 @@ async function toAdminDto(client, row) {
       : null,
     hubReturn: row.hub_return,
     hubReturnedAt: row.hub_returned_at,
+    partAction: row.part_action || null, decidedByRule: row.decided_by_rule || null,      // patch-flags-simple
     hubReturnTracking: row.hub_return === 'returned' ? await returnTrackingOf(client, row.shipment_id) : null,
     returnAddressOnFile: (await getReturnAddress(await supplierIdOf(client, row.sub_order_id), client)) !== null,
     evidence: await loadFlagEvidence(client, row.shipment_id),
@@ -294,6 +295,7 @@ async function toHubDto(client, row) {
     id: row.id,
     items: (await loadItems(client, row.id)).map(({ productId, name, quantity }) => ({ productId, name, quantity })),
     hubReturn: row.hub_return,
+    partAction: row.part_action || null,      // patch-flags-simple: Leap decided: back | discard | keep (null: the hub chooses, old flags)
     // Once the case is CLOSED (even by hand, with the unit never recorded as returned) the hub has nothing left to do for it.
     needsReturn: row.status !== 'completed' && row.hub_return === null,
     // Where to send the unit (migration 092): the supplier's return address, or null if they haven't entered one.

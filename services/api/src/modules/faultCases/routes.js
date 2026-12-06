@@ -91,6 +91,29 @@ router.post('/supplier/me/:id/answer', ...supplierOnly, async (req, res, next) =
 
 // ------------------------------------------------------- admin -------------------------------------------------------
 
+// patch-flags-simple: Leap's one decision on a flag (POST /fault-cases/decide/:shipmentId) and the flag rules (GET / PUT /fault-cases/rules)
+const decide = require('./decide');
+router.get('/rules', ...adminOnly, async (req, res, next) => { try { res.json(await decide.getRules()); } catch (err) { next(err); } });
+router.put('/rules', ...adminOnly, async (req, res, next) => {
+  try {
+    const rules = await decide.saveRules(req.body, req.user.sub);
+    await logAdminAction(req, 'flag_rules_saved', 'flag_rules', '1', rules);
+    res.json(rules);
+  } catch (err) {
+    if (err instanceof FaultCaseError) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+router.post('/decide/:shipmentId', ...adminOnly, async (req, res, next) => {
+  const b = req.body || {};
+  const outcome = await inTransaction(res, next, (client) => decide.decideFlag(client, {
+    shipmentId: req.params.shipmentId, verdict: b.verdict, buyer: b.buyer, refundAmount: b.refundAmount, part: b.part, pays: b.pays, eta: b.eta, note: b.note, adminId: req.user.sub,
+  }));
+  if (!outcome) return;
+  await logAdminAction(req, 'flag_decided', 'hub_shipment', String(req.params.shipmentId), { verdict: b.verdict, buyer: b.buyer || null, part: b.part || null, pays: b.pays || null });
+  res.json({ verdict: outcome.verdict, faultCaseId: outcome.faultCaseId || null, replacementOrderId: outcome.replacementOrderId || null });
+});
+
 router.post('/', ...adminOnly, async (req, res, next) => {
   const { shipmentId, items, costBearer, notes } = req.body || {};
   const overruleReason = typeof req.body?.overruleReason === 'string' ? req.body.overruleReason.trim().slice(0, 1000) : '';

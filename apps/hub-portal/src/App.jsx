@@ -12,6 +12,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { HubMenu, HubBoard, HubStepBar, HubEmptyPane, useHubShipments, menuCounts, shipmentIdFromScan } from "./HubWorkspace";      // the new frame: side menu, Board, Shipments workbench
 import ChangePasswordPage from "./ChangePasswordPage";
+import { HubProfilePhoto, PersonLine } from "./HubProfile";      // patch-flags-simple
 import HubReturns, { useIncomingReturns } from "./HubReturns";
 import { useHubConversations } from "./HubConversations";      // patch-returns-conversations      // returned parts coming to this hub (patch-returns-flow)
 import { HubContext, useHub } from "./hubContext";
@@ -774,6 +775,9 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
   const isTerminal = shipment.status === "delivered" || FLAGGED_STATUSES.includes(shipment.status);
   // A real fault has been confirmed and the faulty unit is still at this hub: it must be sent back or discarded.
   const needsFaultReturn = shipment.status === "flagged" && Boolean(shipment.faultCase && shipment.faultCase.needsReturn);
+  // patch-flags-simple: Leap decided what happens to the part (back / discard); old flags let the hub choose
+  const leapPart = shipment.faultCase && shipment.faultCase.partAction;
+  const mode = leapPart === "discard" ? "discard" : leapPart === "back" ? "return" : returnMode;
   const needsDeliveryConfirmation = shipment.status === "shipped_to_buyer";
 
   // patch-hub-inbound-redesign: the parcel in the LEAP style -- a navy band (order, supplier, step), the step bar, then two columns:
@@ -958,7 +962,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               ))}
 
               {/* Where to send it (migration 092) -- only needed when the unit is going back, not when it is discarded here. */}
-              {returnMode === "return" && (
+              {mode === "return" && (
                 shipment.faultCase.returnAddress ? (
                   <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: C.canvas, border: `1px solid ${C.line}` }}>
                     <div style={{ ...cardTitle, marginBottom: 6 }}>{t.detail.sendTo}</div>
@@ -972,6 +976,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                 )
               )}
 
+              {leapPart ? <div style={{ ...body, margin: "16px 0 12px", padding: "10px 12px", borderRadius: 10, background: C.redBg, color: C.redInk, fontSize: 13, fontWeight: 800 }}>{t.detail.faultItems === "问题商品" ? (mode === "return" ? "平台决定：退回供应商" : "平台决定：在仓库销毁") : (mode === "return" ? "Leap decided: send it back to the supplier" : "Leap decided: discard it at the hub")}</div> : (
               <div data-leap-segments="" style={{ display: "flex", gap: 8, margin: "16px 0 12px" }}>
                 {[["return", t.detail.returnOption], ["discard", t.detail.discardOption]].map(([mode, label]) => (
                   <button
@@ -984,11 +989,12 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                   </button>
                 ))}
               </div>
+              )}
 
               <div style={{ ...cardTitle, marginBottom: 8 }}>{t.detail.evidencePhotos}</div>
               <EvidencePhotoPicker photos={photos} onAdd={handleAddPhoto} onRemove={removePhoto} isUploading={isUploadingPhoto} />
 
-              {returnMode === "return" && (
+              {mode === "return" && (
                 <>
                   <div style={{ ...cardTitle, margin: "16px 0 8px" }}>{t.detail.returnTracking}</div>
                   <div style={{ display: "flex", gap: 8 }}>
@@ -1004,11 +1010,11 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               )}
 
               <button
-                onClick={() => submitStep(returnMode === "return" ? "returned_to_supplier" : "discarded_at_hub")}
+                onClick={() => submitStep(mode === "return" ? "returned_to_supplier" : "discarded_at_hub")}
                 disabled={isSubmitting}
                 style={{ ...body, width: "100%", marginTop: 16, height: 48, borderRadius: 12, border: "none", background: isSubmitting ? "#D1D5DB" : C.red, color: "#fff", fontWeight: 800, fontSize: 15, cursor: isSubmitting ? "default" : "pointer" }}
               >
-                {isSubmitting ? t.detail.saving : returnMode === "return" ? t.detail.submitReturn : t.detail.submitDiscard}
+                {isSubmitting ? t.detail.saving : mode === "return" ? t.detail.submitReturn : t.detail.submitDiscard}
               </button>
             </div>
           )}
@@ -1056,7 +1062,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                           ))}
                         </div>
                       )}
-                      {e.performedBy && <div style={{ ...body, fontSize: 10.5, color: C.muted, marginTop: 6 }}>{t.detail.by(e.performedBy)}</div>}
+                      {(e.performer || e.performedBy) && <div style={{ marginTop: 6 }}>{e.performer ? <PersonLine person={e.performer} size={22} /> : <span style={{ ...body, fontSize: 10.5, color: C.muted }}>{t.detail.by(e.performedBy)}</span>}</div>}
                     </div>
                   </div>
                 );
@@ -1135,7 +1141,7 @@ function HubShell() {
     const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
     if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onSearch={findParcel} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
     else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
-    else if (view === "settings") content = <ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} />;
+    else if (view === "settings") content = <><HubProfilePhoto /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;
     else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
     else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
     else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} cameraSignal={cameraSignal} />;
@@ -1155,7 +1161,7 @@ function HubShell() {
   } else if (view === "returns") {
     content = <HubReturns returns={returns} conversations={conversations} />;
   } else if (view === "settings") {
-    content = <ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} />;
+    content = <><HubProfilePhoto /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;
   } else {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -1233,7 +1239,7 @@ export default function LeapHubPortalApp() {
           onDone={() => getCurrentUser(getStoredToken()).then((user) => setAuthState({ status: "loggedIn", user })).catch(handleLogout)} />
       )}
       {authState.status === "loggedIn" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
-        <HubContext.Provider value={{ currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout }}>
+        <HubContext.Provider value={{ currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout, onUserChange: (patch) => setAuthState((s) => ({ ...s, user: { ...s.user, ...patch } })) }}>
           <HubShell />
         </HubContext.Provider>
       )}

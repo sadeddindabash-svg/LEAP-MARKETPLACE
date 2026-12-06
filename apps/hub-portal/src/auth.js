@@ -104,6 +104,24 @@ export function confirmDelivery(token, shipmentId, deliveryNote) {
 // services/api/src/modules/uploads/routes.js).
 
 // patch-hub-checkout-fixes: with onProgress(pct), the photo is sent with XMLHttpRequest, which tells how much is sent (fetch cannot): the donut fills.
+// patch-flags-simple: the hub person's profile photo (a public picture, 200 px is enough)
+export async function uploadAvatarPhoto(token, file) {
+  const formData = new FormData();
+  formData.append("image", file);
+  const response = await fetch(`${API_BASE_URL}/uploads/product-image?purpose=avatar`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Upload failed (${response.status})`);
+  return data;
+}
+export async function setMyAvatar(token, avatarUrl) {
+  const response = await fetch(`${API_BASE_URL}/auth/me/avatar`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ avatarUrl }) });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Could not save the photo (${response.status})`);
+  return data;
+}
+
 export async function uploadEvidencePhoto(token, file, onProgress) {
   const formData = new FormData();
   formData.append("image", file);

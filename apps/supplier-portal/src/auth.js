@@ -240,8 +240,8 @@ export function replyToReturnCase(token, caseId, message) {
 }
 
 // patch-returns-supplier-answer (migration 147): after checking the buyer's photos, the supplier accepts the return or says why not
-export function answerMyReturnCase(token, caseId, answer, note) {
-  return authedMutate("POST", `/returns/supplier/me/${caseId}/answer`, token, { answer, note });
+export function answerMyReturnCase(token, caseId, answer, note, extra = {}) {      // patch-flags-simple: extra = { part, buyer, eta } for a hub flag
+  return authedMutate("POST", `/returns/supplier/me/${caseId}/answer`, token, { answer, note, ...extra });
 }
 
 // ---------------- Real category + part reference lists (new) ----------------

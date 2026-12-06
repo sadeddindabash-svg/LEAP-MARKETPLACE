@@ -7,6 +7,7 @@ import React, { useEffect, useState } from "react";
 import { useLang } from "./langContext";
 import { useHub } from "./hubContext";
 import { HUB_TEXT, isLate, waitedDays } from "./HubWorkspace";
+import { PersonAvatar } from "./HubProfile";      // patch-flags-simple
 
 const C = { ink: "#14171C", line: "#E4E6EA", card: "#FFFFFF", canvas: "#F5F6F8", muted: "#636B78", navy: "#0B3146", navyDeep: "#07202F", navySoft: "#1F5574",
   menuText: "#9FB4C3", gold: "#F9B317", goldTint: "#FDF3D8", onGold: "#0B3146", red: "#C0362C", redBg: "#FAE6E4", redInk: "#A82E25", amber: "#E39F0C", amberBg: "#FBF0DC", amberInk: "#8A5A12" };
@@ -160,7 +161,9 @@ export function HubMore({ onSelect, counts }) {
   return (
     <div style={{ ...body, minHeight: "100%", background: C.canvas }}>
       <div data-leap-header="" style={{ background: C.navy, padding: "18px 16px", display: "flex", alignItems: "center", gap: 12 }}>
+        {currentUser?.avatarUrl ? <PersonAvatar person={currentUser} size={46} ring="0 0 0 2px rgba(255,255,255,0.25)" /> : (      // patch-flags-simple: their photo
         <span style={{ width: 46, height: 46, borderRadius: "50%", background: C.navySoft, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{String(currentUser?.name || currentUser?.email || "?").trim().slice(0, 2).toUpperCase()}</span>
+        )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentUser?.name || currentUser?.email}</div>
           <div style={{ fontSize: 12.5, color: C.menuText, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentUser?.email}</div>

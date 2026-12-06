@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
-import { fetchMyShipments, getStoredToken, SessionExpiredError } from "./auth";
+import { fetchMyShipments, getStoredToken, SessionExpiredError, API_BASE_URL } from "./auth";      // patch-flags-simple: API_BASE_URL for the photo
 import { useLang } from "./langContext";
 import { useHub } from "./hubContext";
 
@@ -97,6 +97,7 @@ export function HubMenu({ view, onSelect, counts, langToggle }) {
         );
       })}
       <div style={{ marginTop: "auto", padding: "12px 16px 0 14px", borderTop: `1px solid ${C.menuLine}` }}>
+        {currentUser?.avatarUrl && <img src={/^https?:/.test(currentUser.avatarUrl) ? currentUser.avatarUrl : `${API_BASE_URL}${currentUser.avatarUrl}`} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", marginBottom: 6, boxShadow: "0 0 0 2px rgba(255,255,255,0.25)" }} />}      {/* patch-flags-simple */}
         <div style={{ color: "#fff", fontWeight: 700, fontSize: 12.5, marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis" }}>{currentUser?.name || currentUser?.email}</div>
         <div style={{ fontSize: 11, marginBottom: 10, overflow: "hidden", textOverflow: "ellipsis" }}>{currentUser?.email}</div>
         <div style={{ marginBottom: 10 }}>{langToggle}</div>

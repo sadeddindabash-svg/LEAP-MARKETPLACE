@@ -133,7 +133,9 @@ function toSupplierCaseDto(row) {
     source: row.source || 'buyer', hasFault: Boolean(row.has_fault),      // migration 149
     askCount: Number(row.supplier_ask_count || 1), costBearer: row.cost_bearer || null,      // migration 150
     buyerRequest: row.buyer_request ? row.buyer_request.split('\n\n').slice(1).join('\n\n') || null : null,      // the buyer's words from their first request
-    hubEvidence: row.hub_flag ? { notes: row.hub_flag.notes || null, damageType: row.hub_flag.damageType || null, at: row.hub_flag.at, photos: row.hub_flag.photos || [] } : null,
+    hubEvidence: row.hub_flag ? { notes: row.hub_flag.notes || null, damageType: row.hub_flag.damageType || null, at: row.hub_flag.at, photos: row.hub_flag.photos || [], by: row.hub_flag.by && row.hub_flag.by.name ? row.hub_flag.by : null } : null,      // patch-flags-simple: by = the hub person's name and photo (no email)
+    flagSimple: row.source === 'hub' && row.flag_flow === 'simple',      // patch-flags-simple: answered once (fault or not, the part, what the buyer gets)
+    supplierChoice: row.supplier_part_choice ? { part: row.supplier_part_choice, buyer: row.supplier_buyer_choice, eta: row.supplier_replace_eta ? new Date(row.supplier_replace_eta).toLocaleDateString('en-CA') : null } : null,
   };
 }
 // The parts and the buyer's photos, for the supplier's list and case (migration 147)
@@ -142,7 +144,8 @@ const SUPPLIER_CASE_EXTRA = `,
   (SELECT json_agg(json_build_object('name', COALESCE(p.name, oli.product_id::text), 'quantity', oli.quantity, 'productId', oli.product_id) ORDER BY oli.product_id)
      FROM order_line_items oli LEFT JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = rc.sub_order_id) AS item_list,
   (SELECT json_build_object('notes', e.notes, 'damageType', e.damage_type, 'at', e.created_at,
-            'photos', (SELECT json_agg(ph.url ORDER BY ph.sort_order) FROM hub_shipment_photos ph WHERE ph.event_id = e.id))
+            'photos', (SELECT json_agg(ph.url ORDER BY ph.sort_order) FROM hub_shipment_photos ph WHERE ph.event_id = e.id),
+            'by', (SELECT json_build_object('name', u.name, 'avatarUrl', u.avatar_url) FROM users u WHERE u.id = e.performed_by))
      FROM hub_shipment_events e JOIN hub_shipments hs ON hs.id = e.shipment_id
      WHERE hs.sub_order_id = rc.sub_order_id AND e.step = 'flagged' ORDER BY e.created_at DESC LIMIT 1) AS hub_flag,
   EXISTS (SELECT 1 FROM fault_cases fc WHERE fc.sub_order_id = rc.sub_order_id) AS has_fault,
@@ -281,7 +284,7 @@ router.get('/supplier/me', requireAuth, requireRole('supplier'), async (req, res
       `SELECT rc.*${SUPPLIER_CASE_EXTRA} FROM return_cases rc
        JOIN supplier_sub_orders so ON so.id = rc.sub_order_id
        WHERE so.supplier_id = $1
-       ORDER BY rc.updated_at DESC`,
+       ORDER BY rc.created_at DESC, rc.id DESC`,      // patch-flags-simple: the newest return first, then the next
       [req.user.supplierId]
     );
     res.json(await tr.forSupplierList(rows.map(toSupplierCaseDto), req.user.supplierId));      // patch-returns-translate
@@ -322,6 +325,20 @@ router.post('/supplier/me/:id/answer', requireAuth, requireRole('supplier'), asy
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
     if (!['accept', 'decline'].includes(answer)) return res.status(400).json({ error: 'answer must be "accept" or "decline".' });
     if (answer === 'decline' && note.length < 3) return res.status(400).json({ error: 'Please say why you do not accept the return.' });
+    // patch-flags-simple: a hub flag (simple flow) is answered once: a fault or not; if a fault, what happens to the part and what the buyer gets
+    const { rows: [pre] } = await db.query('SELECT source, flag_flow FROM return_cases WHERE id = $1', [req.params.id]);
+    const simple = Boolean(pre && pre.source === 'hub' && pre.flag_flow === 'simple');
+    let choice = { part: null, buyer: null, eta: null };
+    if (simple && answer === 'accept') {
+      const part = req.body?.part; const buyer = req.body?.buyer; const eta = typeof req.body?.eta === 'string' ? req.body.eta.slice(0, 10) : '';
+      if (!['back', 'discard'].includes(part)) return res.status(400).json({ error: 'Choose what happens to the part: sent back to you, or discarded at the hub.' });
+      if (!['replace', 'refund'].includes(buyer)) return res.status(400).json({ error: 'Choose what the buyer gets: a replacement from you, or a refund.' });
+      if (buyer === 'replace') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(eta) || Number.isNaN(Date.parse(eta))) return res.status(400).json({ error: 'Give the date you ship the replacement.' });
+        if (eta < new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10)) return res.status(400).json({ error: 'The replacement date cannot be in the past.' });
+      }
+      choice = { part, buyer, eta: buyer === 'replace' ? eta : null };
+    }
     const { rows } = await db.query(
       `UPDATE return_cases rc SET supplier_answer = $3, supplier_answer_note = $4, supplier_answered_at = now(), updated_at = now()
        FROM supplier_sub_orders so
@@ -338,13 +355,19 @@ router.post('/supplier/me/:id/answer', requireAuth, requireRole('supplier'), asy
     const text = answer === 'accept'
       ? `同意退货${note ? `：${note}` : ''}\nAccepts the return${note ? `: ${note}` : ''}`
       : `不同意退货：${note}\nDoes not accept the return: ${note}`;
-    await db.query("INSERT INTO return_case_supplier_messages (case_id, sender_role, message) VALUES ($1, 'supplier', $2)", [req.params.id, text]);
+    if (simple) await db.query('UPDATE return_cases SET supplier_part_choice = $2, supplier_buyer_choice = $3, supplier_replace_eta = $4 WHERE id = $1', [req.params.id, choice.part, choice.buyer, choice.eta]);
+    const choiceText = simple && answer === 'accept'
+      ? `\n${choice.part === 'back' ? '配件：退回给我' : '配件：质检中心销毁'}；${choice.buyer === 'replace' ? `买家：我补发新件（${choice.eta} 前发货）` : '买家：退款'}\n${choice.part === 'back' ? 'The part: send it back to me' : 'The part: discard it at the hub'}; ${choice.buyer === 'replace' ? `the buyer: a replacement from me, shipped by ${choice.eta}` : 'the buyer: a refund'}`
+      : '';
+    await db.query("INSERT INTO return_case_supplier_messages (case_id, sender_role, message) VALUES ($1, 'supplier', $2)", [req.params.id, text + choiceText]);
     try {
       const { notifyAdmins } = require('../orderResponse/noAnswer');
       await notifyAdmins({ title: `Return ${req.params.id}: the supplier ${answer === 'accept' ? 'accepts' : 'does not accept'}`, body: answer === 'accept' ? `The supplier accepts return ${req.params.id}${note ? `: ${note}` : '.'}` : `The supplier does not accept return ${req.params.id}: ${note}` }, rows[0].order_id);
     } catch (err) { console.error('[returns] admin notification failed (non-fatal):', err.message); }
     // migration 149: the supplier accepted a return the hub found: the hub is told at once to send the part back to the supplier's return address
-    const sentBack = answer === 'accept' && rows[0].source === 'hub' ? await conv.sendBackAfterSupplierAccepts(req.params.id) : { done: false };
+    // patch-flags-simple: the simple flow follows the flag rules (with "do what they chose", a yes is carried out at once); old flags keep the old step
+    const sentBack = simple ? await require('../faultCases/decide').afterSupplierAnswer(req.params.id).then((r) => ({ done: Boolean(r.done) }))
+      : answer === 'accept' && rows[0].source === 'hub' ? await conv.sendBackAfterSupplierAccepts(req.params.id) : { done: false };
     const { rows: [full] } = await db.query(`SELECT rc.*${SUPPLIER_CASE_EXTRA} FROM return_cases rc WHERE rc.id = $1`, [req.params.id]);
     res.json({ ...toSupplierCaseDto(full), sentToHub: sentBack.done, hasReturnAddress: sentBack.hasReturnAddress ?? null });
   } catch (err) {
@@ -625,8 +648,8 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns
       ...toAdminCaseDto(full),
       buyerLimits: await limits.adminInfo(db, rows[0]),      // patch-return-limits: the buyer's returns so far, Lift / Block
       partValue: await flow.partValue(db, rows[0].sub_order_id),
-      hubMessages: (await db.query('SELECT sender_role, message, created_at FROM return_case_hub_messages WHERE case_id = $1 ORDER BY created_at, id', [req.params.id])).rows
-        .map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),      // migration 149
+      hubMessages: (await db.query('SELECT m.sender_role, m.message, m.created_at, u.name, u.email, u.avatar_url FROM return_case_hub_messages m LEFT JOIN users u ON u.id = m.sender_id WHERE m.case_id = $1 ORDER BY m.created_at, m.id', [req.params.id])).rows
+        .map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at, sender: m.sender_role === 'hub' && (m.name || m.email) ? { name: m.name || null, email: m.email || null, avatarUrl: m.avatar_url || null } : null })),      // patch-flags-simple      // migration 149
       faultCase,
       canApprove: ['awaiting', 'in_progress'].includes(full.status) && !faultCase,
       buyerMessages: buyerMessages.map((m) => ({ senderRole: m.sender_role, message: m.message, createdAt: m.created_at })),
