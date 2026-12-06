@@ -17,12 +17,13 @@ const MAX_SOURCE = 40 * 1024 * 1024;      // a bigger file is sent as it is
 const PHOTO = /^\/(?!p\/)[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i;
 const MAKING = new Map();      // copy file -> promise, so one copy is made once even when many lists ask at the same moment
 
-async function makeCopy(src, out, w) {
+// patch-leap-decides-share: ?f=jpg makes a JPEG copy instead of WebP: link previews (WhatsApp and others) do not all show WebP photos
+async function makeCopy(src, out, w, jpg = false) {
   const tmp = `${out}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    await sharp(src, { failOn: 'error' }).rotate()
-      .resize({ width: w, height: w, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 78, effort: 4 })
+    const img = sharp(src, { failOn: 'error' }).rotate()
+      .resize({ width: w, height: w, fit: 'inside', withoutEnlargement: true });
+    await (jpg ? img.flatten({ background: '#ffffff' }).jpeg({ quality: 80, mozjpeg: true }) : img.webp({ quality: 78, effort: 4 }))
       .toFile(tmp);
     fs.renameSync(tmp, out);
   } catch (e) {
@@ -35,6 +36,7 @@ function thumbs(req, res, next) {
   if (!sharp || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
   const w = Number(req.query.w);
   if (!SIZES.has(w) || req.query.download !== undefined) return next();
+  const jpg = req.query.f === 'jpg';
   let rel;
   try { rel = decodeURIComponent(req.path); } catch { return next(); }
   if (!PHOTO.test(rel) || rel.includes('..')) return next();
@@ -44,16 +46,16 @@ function thumbs(req, res, next) {
   try { st = fs.statSync(src); } catch { return next(); }
   if (!st.isFile() || st.size > MAX_SOURCE) return next();
   const name = crypto.createHash('sha1').update(`${rel}|${st.size}|${st.mtimeMs}`).digest('hex');
-  const out = path.join(CACHE_DIR, String(w), name.slice(0, 2), `${name}.webp`);
+  const out = path.join(CACHE_DIR, String(w), name.slice(0, 2), `${name}.${jpg ? 'jpg' : 'webp'}`);
   const send = () => {
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
-    res.type('image/webp');
+    res.type(jpg ? 'image/jpeg' : 'image/webp');
     res.sendFile(out, { maxAge: 31536000000, immutable: true }, (err) => { if (err && !res.headersSent) next(); });
   };
   if (fs.existsSync(out)) return send();
   let job = MAKING.get(out);
   if (!job) {
-    job = (async () => { fs.mkdirSync(path.dirname(out), { recursive: true }); await makeCopy(src, out, w); })();
+    job = (async () => { fs.mkdirSync(path.dirname(out), { recursive: true }); await makeCopy(src, out, w, jpg); })();
     MAKING.set(out, job);
     job.then(() => MAKING.delete(out), () => MAKING.delete(out));
   }

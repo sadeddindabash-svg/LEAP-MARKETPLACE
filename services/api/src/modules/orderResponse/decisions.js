@@ -61,7 +61,7 @@ async function decide(client, { subOrderId, decision, note, staffId, items, admi
   const isRefused = so.status === 'cancelled' && so.refused_at && !so.refusal_handled_at;
   if (!isRequest && !isRefused) throw new ResponseError('This order has no refusal waiting for a decision (it may have been decided already).', 409, 'nothing_to_decide');
   const allowed = isRequest
-    ? (so.refusal_reason === 'discontinued' || so.refusal_reason === 'out_of_stock' ? ['move', 'staff', 'cancel'] : ['confirm', 'refuse', 'move', 'staff', 'cancel'])
+    ? (so.refusal_reason === 'discontinued' || so.refusal_reason === 'out_of_stock' || so.refusal_no_request ? ['move', 'staff', 'cancel'] : ['confirm', 'refuse', 'move', 'staff', 'cancel'])      // patch-leap-decides-share
     : ['move', 'staff', 'cancel'];
   if (!allowed.includes(decision)) throw new ResponseError(`decision must be one of: ${allowed.join(', ')}`);
   const { rows: [order] } = await client.query('SELECT id, buyer_id, guest_email FROM orders WHERE id = $1', [so.order_id]);
@@ -108,7 +108,8 @@ async function decide(client, { subOrderId, decision, note, staffId, items, admi
   // move and cancel: a waiting request is first closed as a refusal (its stock goes back, as for any refusal that is not "out of stock")
   if (isRequest) {
     const { rows: lines } = await client.query('SELECT product_id, quantity FROM order_line_items WHERE sub_order_id = $1', [subOrderId]);
-    for (const l of lines) await client.query('UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2 AND supplier_id = $3', [l.quantity, l.product_id, so.supplier_id]);
+    // patch-leap-decides-share: out of stock (stock already 0) and discontinued (no longer sold) keep what the refusal did to the product
+    if (!['out_of_stock', 'discontinued'].includes(so.refusal_reason)) for (const l of lines) await client.query('UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2 AND supplier_id = $3', [l.quantity, l.product_id, so.supplier_id]);
     await client.query("UPDATE supplier_sub_orders SET status = 'cancelled', refused_at = COALESCE(refused_at, now()) WHERE id = $1", [subOrderId]);
   }
   if (decision === 'move') {

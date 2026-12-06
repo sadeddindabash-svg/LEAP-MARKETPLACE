@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -331,6 +332,7 @@ class _SearchScreenState extends State<SearchScreen> {
               tooltip: isAr ? 'حفظ هذا البحث' : 'Save this search',
               onPressed: () => _showSaveSearchDialog(context, isAr),
             ),
+          const PageMenuButton(),      // patch-leap-decides-share
         ],
       ),
       body: Column(

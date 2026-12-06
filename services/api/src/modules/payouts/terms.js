@@ -63,7 +63,7 @@ function ledgerCte(where = 'TRUE') {
     SELECT part.*,
            CASE
              WHEN part_status = 'cancelled' THEN 'cancelled'
-             WHEN refused_at IS NOT NULL THEN 'refused by the supplier'
+             WHEN refused_at IS NOT NULL AND part_status <> 'pending' THEN 'refused by the supplier'      -- patch-leap-decides-share: waiting for Leap is not lost yet
              WHEN returned THEN 'returned by the buyer'
              WHEN supplier_fault THEN 'a fault the supplier bears'
            END AS lost_reason,

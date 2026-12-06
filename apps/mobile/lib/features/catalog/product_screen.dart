@@ -1,5 +1,6 @@
 import 'dart:math' as math;      // patch-product-sliver-bar
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import 'package:flutter/services.dart';
 import '../../widgets/premium.dart';
 import 'package:go_router/go_router.dart';
@@ -115,7 +116,13 @@ class _ProductScreenState extends State<ProductScreen> {
       // constraint) does not have that class at all -- confirmed by
       // the real compile error. Reverted to the long-stable, classic
       // static Share.share(...) method instead.
-      await Share.share('${product.name} — $url');
+      // patch-leap-decides-share: the name, the price and the shop's name above the link (the link itself shows the photo, name and description
+      // in WhatsApp and other apps: the product page's preview card)
+      if (!mounted) return;
+      final currency = context.read<CurrencyState>();
+      final converted = currency.convert(product.price);
+      final priceText = '${(converted ?? product.price).round()} ${converted == null ? 'USD' : currency.currencyCode}';
+      await Share.share('${product.name}\n$priceText · Leap Auto Parts\n$url', subject: product.name);
     } catch (_) {
       // Real, honest fallback -- if the product hasn't loaded yet or
       // failed to load, there's nothing meaningful to share.
@@ -165,6 +172,7 @@ class _ProductScreenState extends State<ProductScreen> {
             ),
           ),
           IconButton(icon: const Icon(Icons.share_outlined), onPressed: _shareProduct, tooltip: language == 'ar' ? 'مشاركة' : 'Share'),
+          const PageMenuButton(),      // patch-leap-decides-share
         ],
       );
     return Scaffold(
@@ -664,6 +672,8 @@ class _ProductSliverBar extends StatelessWidget {
                       )),
                       const SizedBox(width: 6),
                       roundButton(child: IconButton(icon: Icon(Icons.share_outlined, color: iconColor, size: 20), onPressed: onShare, tooltip: isAr ? 'مشاركة' : 'Share')),
+                      const SizedBox(width: 6),
+                      roundButton(child: PageMenuButton(iconColor: iconColor, iconSize: 20)),      // patch-leap-decides-share
                     ],
                   ),
                 ),

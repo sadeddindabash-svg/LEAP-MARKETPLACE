@@ -36,6 +36,19 @@ interface PageProps {
 // real product's own real name/description, so a search result for
 // this exact part shows its real title and a real, specific snippet,
 // not a generic site-wide description repeated on every page.
+// patch-leap-decides-share: a photo on the API (/uploads/...) is asked for as its 480 px JPEG copy; any other address is used as it is
+function previewPhoto(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.search || u.hash || !/^\/uploads\/(?!p\/)[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(u.pathname)) return url;
+    u.searchParams.set("w", "480");
+    u.searchParams.set("f", "jpg");
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
@@ -46,7 +59,8 @@ export async function generateMetadata({
   // Built from what the product really has (name, part number, fitment, stock, price): see lib/seo.ts.
   const title = productTitle(product);
   const description = productDescription(product, lang);
-  const images = product.images[0] ? [resolveImageUrl(product.images[0])] : undefined;
+  // patch-leap-decides-share: the link preview's photo (WhatsApp, Telegram...): a 480 px JPEG copy of the first photo (big photos and WebP are often skipped)
+  const images = product.images[0] ? [previewPhoto(resolveImageUrl(product.images[0]))] : undefined;
   return {
     title,
     description,

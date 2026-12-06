@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +80,7 @@ class _CategoryBrowseScreenState extends State<CategoryBrowseScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'shop_by_category'))),
+      appBar: AppBar(title: Text(tr(context, 'shop_by_category')), actions: [if (widget.initialCategoryId != null) const PageMenuButton()]),      // patch-leap-decides-share
       body: _categories == null
           ? (_error != null
               ? Center(child: Text(_error!, style: TextStyle(color: LeapPalette.of(context).muted)))

@@ -23,7 +23,8 @@ export function requestText(row) {
 
 export default function RefusalDecision({ row, only, onDone, onSessionExpired }) {
   const isRequest = row.kind === "request";
-  const options = only || (isRequest ? ["confirm", "refuse", "move", "staff", "cancel"] : ["move", "staff", "cancel"]);
+  // patch-leap-decides-share: out of stock, discontinued and a second refusal also wait for you now: there is nothing to confirm or refuse, only where the part goes
+  const options = only || (isRequest ? (row.reason === "out_of_stock" || row.reason === "discontinued" || row.noRequest ? ["move", "staff", "cancel"] : ["confirm", "refuse", "move", "staff", "cancel"]) : ["move", "staff", "cancel"]);
   const [pick, setPick] = useState(null);
   const [note, setNote] = useState("");
   const [staff, setStaff] = useState(null);

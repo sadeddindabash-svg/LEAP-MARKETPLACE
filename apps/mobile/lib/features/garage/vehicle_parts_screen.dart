@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import '../../widgets/premium.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -49,7 +50,7 @@ class _VehiclePartsScreenState extends State<VehiclePartsScreen> {
     final v = widget.vehicle;
     final version = v.hasVersion ? v.versionNameFor(isAr) : null;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'vparts_title'))),
+      appBar: AppBar(title: Text(tr(context, 'vparts_title')), actions: const [PageMenuButton()]),      // patch-leap-decides-share
       body: Column(
         children: [
           Container(

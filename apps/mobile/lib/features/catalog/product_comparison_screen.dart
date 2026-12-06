@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import '../../widgets/premium.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -66,6 +67,7 @@ class ProductComparisonScreen extends StatelessWidget {
         title: Text(title),
         actions: [
           if (list.length >= 2) IconButton(key: const Key('compare-share-icon'), icon: const Icon(Icons.share_outlined), tooltip: isAr ? 'مشاركة' : 'Share', onPressed: () => _share(list, title)),
+          const PageMenuButton(),      // patch-leap-decides-share
         ],
       ),
       body: SingleChildScrollView(

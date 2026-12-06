@@ -785,6 +785,7 @@ function RequestWaiting({ order }) {
       {order.refusalReason === "price_changed" && Array.isArray(rq.prices) && <div>{a.askedPrice}: {rq.prices.map((p) => { const it = (order.items || []).find((i) => i.productId === p.productId); return `${it ? orderItemName(it, lang) : ""} ${cny(p.asked)}${p.was != null ? ` (${a.priceNow(cny(p.was))})` : ""}`; }).join(lang === "zh" ? "，" : ", ")}</div>}
       {order.refusalReason === "cannot_ship_in_time" && rq.days ? <div>{a.askedDays(rq.days)}</div> : null}
       {order.refusalReason === "other" && order.refusalNote ? <div>{a.askedNote}: {order.refusalNote}</div> : null}
+      {(order.noRequest || ["out_of_stock", "discontinued"].includes(order.refusalReason)) && a.reasons[order.refusalReason] ? <div>{tx(lang, "您的原因", "Your reason")}: {a.reasons[order.refusalReason][0]}{order.refusalNote && order.refusalReason !== "other" ? ` · ${order.refusalNote}` : ""}</div> : null}      {/* patch-leap-decides-share */}
       <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>{a.waitingHint}</div>
     </div>
   );
@@ -798,11 +799,87 @@ function RequestDecisionNote({ order }) {
   if (rq.status === "declined" && !order.canAccept) return null;
   if (rq.status === "confirmed" && ["shipped", "delivered", "cancelled"].includes(order.status)) return null;
   const good = rq.status === "confirmed";
+  if (good) return <ConfirmedByLeap order={order} />;      // patch-leap-decides-share
   const text = !good ? a.declined : order.refusalReason === "price_changed" ? a.confirmedPrice : order.refusalReason === "cannot_ship_in_time" ? a.confirmedDays(rq.days) : a.confirmed;
   return (
     <div data-testid="request-decision" role="status" style={{ ...font, fontSize: 12.5, lineHeight: 1.5, borderRadius: 8, padding: 10, background: good ? "#E4F5EC" : "#FDECEA", color: good ? "#14532D" : C.red, border: `1px solid ${good ? "#B9E2CB" : "#F3C1BC"}` }}>
       {text}
       {rq.adminNote ? <div style={{ marginTop: 4, color: C.ink }}><b>{a.leapNote}:</b> {rq.adminNote}</div> : null}
+    </div>
+  );
+}
+// patch-leap-decides-share: Leap's confirmation of the supplier's request, made hard to miss: a big green box with a ✓, what was confirmed and, for extra
+// days, the ship-by time with a countdown (red once it has passed)
+function leapWhen(d, lang) {
+  const two = (n) => String(n).padStart(2, "0");
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  return lang === "zh" ? `${d.getMonth() + 1}月${d.getDate()}日 ${time}` : `${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })} ${time}`;
+}
+function leapLeft(ms, lang) {
+  const mins = Math.max(0, Math.floor(ms / 60000));
+  const d = Math.floor(mins / 1440); const h = Math.floor((mins % 1440) / 60); const m = mins % 60;
+  if (d > 0) return lang === "zh" ? `${d}天 ${h}时` : `${d}d ${h}h`;
+  return lang === "zh" ? `${h}时 ${m}分` : `${h}h ${m}m`;
+}
+function leapShipBy(order) {
+  const rq = order.refusalRequest || {};
+  const days = order.refusalReason === "cannot_ship_in_time" && rq.status === "confirmed" && rq.days ? Number(rq.days) : 0;
+  if (!days || !rq.decidedAt) return null;
+  const t = new Date(rq.decidedAt).getTime() + days * 86400000;
+  return Number.isFinite(t) ? new Date(t) : null;
+}
+function ConfirmedByLeap({ order }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const a = ANSWER_TEXT[lang];
+  const rq = order.refusalRequest || {};
+  const shipBy = leapShipBy(order);
+  const now = useNowTick(Boolean(shipBy) && order.status === "preparing");
+  const late = Boolean(shipBy) && shipBy.getTime() <= now;
+  const prices = order.refusalReason === "price_changed" && Array.isArray(rq.prices) ? rq.prices : null;
+  const days = order.refusalReason === "cannot_ship_in_time" && rq.days ? Number(rq.days) : null;
+  const ink = late ? "#7F1D1D" : "#14532D"; const edge = late ? C.red : "#1E9D6B"; const bg = late ? "#FDECEA" : "#E4F5EC";
+  const title = prices
+    ? (prices.length === 1 ? tx(lang, `新价格已确认 · ${cny(prices[0].asked)} / 件`, `New price confirmed · ${cny(prices[0].asked)} / pc`) : tx(lang, "新价格已确认 · 订单已接受", "New prices confirmed · Order accepted"))
+    : tx(lang, "Leap 已确认 · 订单已接受", "Leap confirmed · Order accepted");
+  const line = prices
+    ? tx(lang, "订单已接受：请备货并发货。", "The order is accepted: please prepare and ship it.")
+    : days
+      ? (shipBy ? tx(lang, `请在 ${days} 天内发货（截止 ${leapWhen(shipBy, lang)}）`, `Ship within ${days} day${days === 1 ? "" : "s"}, by ${leapWhen(shipBy, lang)}`) : a.confirmedDays(days))
+      : tx(lang, "请备货并发货。", "Please prepare and ship it.");
+  return (
+    <div data-testid="request-decision" data-confirmed="1" role="status" style={{ ...font, display: "flex", alignItems: "center", gap: 14, background: bg, border: `2px solid ${edge}`, borderRadius: 14, padding: 16, color: ink, boxShadow: "0 2px 10px rgba(30,157,107,.18)" }}>
+      <div aria-hidden="true" style={{ width: 48, height: 48, borderRadius: "50%", background: edge, color: "#fff", fontSize: 26, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{late ? "!" : "✓"}</div>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>{title}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.5, marginTop: 2 }}>{line}</div>
+        {prices && prices.length > 1 && <div style={{ fontSize: 12.5, marginTop: 4 }}>{prices.map((p) => { const it = (order.items || []).find((i) => i.productId === p.productId); return `${it ? orderItemName(it, lang) : ""} ${cny(p.asked)}`; }).join(lang === "zh" ? "，" : ", ")}</div>}
+        {rq.adminNote ? <div style={{ fontSize: 12.5, marginTop: 6, color: C.ink }}><b>{a.leapNote}:</b> {rq.adminNote}</div> : null}
+      </div>
+      {shipBy && (
+        <div data-testid="ship-by-countdown" className={late ? "leap-blink" : undefined} style={{ marginInlineStart: "auto", textAlign: "center", background: "#fff", borderRadius: 10, padding: "8px 12px", border: `1px solid ${late ? "#F3C1BC" : "#B9E2CB"}`, flex: "none" }}>
+          <div style={{ fontSize: 19, fontWeight: 900, color: ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{late ? tx(lang, "已超时", "Overdue") : leapLeft(shipBy.getTime() - now, lang)}</div>
+          <div style={{ fontSize: 10.5, color: C.muted }}>{late ? tx(lang, "已过发货期限", "ship-by time passed") : tx(lang, "剩余", "left")}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+// patch-leap-decides-share: the order list row: while Leap decides on a refusal, "Waiting for Leap" (not "waiting to accept"); after Leap confirmed a request, a green
+// "✓ Confirmed by Leap" under the status (red once a confirmed ship-by time has passed)
+function OrderRowStatus({ o, label }) {
+  const { lang } = useLang();
+  const pill = (bg, fg, text, id) => <span data-testid={id} style={{ display: "inline-flex", alignItems: "center", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 800, background: bg, color: fg, whiteSpace: "nowrap" }}>{text}</span>;
+  if (o.lockReason === "leap_deciding") return pill("#FFF6E0", "#7A5300", `⏳ ${tx(lang, "等待 Leap 决定", "Waiting for Leap")}`, `row-leap-deciding-${o.subOrderId}`);
+  const confirmed = o.refusalRequest && o.refusalRequest.status === "confirmed" && o.status === "preparing";
+  const shipBy = confirmed ? leapShipBy(o) : null;
+  const late = Boolean(shipBy) && shipBy.getTime() <= Date.now();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+      <Badge label={label} statusKey={o.status} />
+      {confirmed && (late
+        ? pill("#FDECEA", C.red, `⚠ ${tx(lang, "已过发货期限", "Ship-by time passed")}`, `row-leap-confirmed-${o.subOrderId}`)
+        : pill("#E4F5EC", "#14532D", `✓ ${tx(lang, "Leap 已确认", "Confirmed by Leap")}`, `row-leap-confirmed-${o.subOrderId}`))}
     </div>
   );
 }
@@ -3713,7 +3790,7 @@ function OrdersPage({ onOpen }) {
                       <Td style={{ maxWidth: 280, fontWeight: 600 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</Td>
                       <Td style={{ minWidth: 300 }}><OrderVehicleCell items={o.items} /></Td>
                       <Td align="right" style={{ fontWeight: 800, color: C.navy }}>{cny(amount)}</Td>
-                      <Td><Badge label={t.statusOrder[o.status] || o.status} statusKey={o.status} /></Td>
+                      <Td><OrderRowStatus o={o} label={t.statusOrder[o.status] || o.status} /></Td>
                       <Td><AnswerCountdownChip order={o} /></Td>
                       <Td align="right"><ChevronRight size={15} color={C.muted} /></Td>
                     </tr>

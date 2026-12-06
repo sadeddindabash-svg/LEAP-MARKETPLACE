@@ -963,7 +963,7 @@ async function faultEndingsByOrder(orderIds) {
   );
   for (const r of rows) {
     const e = out[r.order_id] || (out[r.order_id] = { active: 0, done: 0, endings: [], problem: false });
-    if (r.part_status === 'cancelled' || r.refused) continue;
+    if (r.part_status === 'cancelled' || (r.refused && r.part_status !== 'pending')) continue;      // patch-leap-decides-share: a refusal waiting for Leap is still live
     e.active++;
     const fault = FAULT_HUB.includes(r.hub_status);
     if (fault && r.resolved_at) {
@@ -1048,6 +1048,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       const { rows: parts } = await db.query(
         `SELECT so.order_id, so.status AS part_status, so.hub_id, (to_jsonb(so) ->> 'refused_at') IS NOT NULL AS refused,
                 so.respond_by, so.accepted_at, so.escalated_at, so.refused_at, so.awaiting_hub, so.direct_ship,
+                so.refusal_request_status, (SELECT COALESCE(st.name, st.email) FROM users st WHERE st.id = so.refusal_staff_id) AS refusal_staff_name,      -- patch-leap-decides-share
                 hs.status AS hub_status, hs.resolved_at,
                 so.tracking_number, hs.created_at AS hub_created_at, hs.updated_at AS hub_updated_at,
                 di.status AS di_status, di.submitted_at AS di_submitted_at, di.decided_at AS di_decided_at, di.rounds AS di_rounds,
@@ -1062,7 +1063,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       for (const p of parts) {
         // patch-supplier-status: the supplier's latest step for the admin list's "Supplier status" column (the part that most needs attention wins)
         { const st = supplierStep(p); if (st) { const cur = statusByOrder[p.order_id]; if (!cur) statusByOrder[p.order_id] = { ...st, parts: 1 }; else { cur.parts++; if (st.rank < cur.rank) Object.assign(cur, st); } } }
-        { const st = supplierStep(p); if (st) { const e = statusByOrder[p.order_id]; (e.list || (e.list = [])).push({ kind: st.kind, name: p.supplier_name || null, country: p.supplier_country || null }); } }      // patch-photo-progress: every supplier's own step
+        { const st = supplierStep(p); if (st) { const e = statusByOrder[p.order_id]; (e.list || (e.list = [])).push({ kind: st.kind, staff: st.staff || null, name: p.supplier_name || null, country: p.supplier_country || null }); } }      // patch-photo-progress: every supplier's own step
         const e = progressByOrder[p.order_id] || (progressByOrder[p.order_id] = { steps: [], assigned: 0, active: 0, flagged: false });
         // Admin countdown: the soonest time a supplier of this order still has to answer by, and how many parts are waiting.
         if (isAwaitingAnswer({ ...p, status: p.part_status })) {
@@ -1071,7 +1072,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
           if (!a.dueAt || new Date(p.respond_by) < new Date(a.dueAt)) a.dueAt = p.respond_by;
         }
         if (p.awaiting_hub && p.part_status === 'pending') { const a = answerByOrder[p.order_id] || (answerByOrder[p.order_id] = { dueAt: null, waiting: 0 }); a.hubWait = (a.hubWait || 0) + 1; }      // patch-hub-first
-        if (p.part_status === 'cancelled' || p.refused) continue;
+        if (p.part_status === 'cancelled' || (p.refused && p.part_status !== 'pending')) continue;      // patch-leap-decides-share: a refusal waiting for Leap is not "Cancelled"
         e.active++;
         if (p.hub_id || p.direct_ship) e.assigned++;      // straight to the buyer: no hub to assign (patch-direct-inspection)
         if (p.hub_status === 'flagged' && !p.resolved_at) e.flagged = true;
@@ -1168,6 +1169,8 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
 function supplierStep(p) {
   if (p.part_status === 'cancelled') return null;
   const tail = (t) => (t ? String(t).replace(/\s/g, '').slice(-6) : null);
+  // patch-leap-decides-share: refused and waiting for Leap's decision (or given to a Leap staff member): not cancelled yet
+  if (p.part_status === 'pending' && p.refused_at) return p.refusal_request_status === 'staff' ? { kind: 'leap_staff', rank: 1, at: p.refused_at, staff: p.refusal_staff_name || null } : { kind: 'leap_deciding', rank: 1, at: p.refused_at };
   if (p.refused || p.refused_at) return { kind: 'refused', rank: 3, at: p.refused_at || null };
   if (p.part_status === 'pending') {
     if (p.awaiting_hub) return { kind: 'hub', rank: 5, at: null };

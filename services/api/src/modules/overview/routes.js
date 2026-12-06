@@ -109,9 +109,9 @@ async function moneyAndProducts(req) {
     const { rows: [o] } = await db.query(`
       WITH x AS (
         SELECT o.id, o.status,
-               COALESCE(bool_and(so.status = 'cancelled' OR so.refused_at IS NOT NULL), false) AS all_cancelled,
+               COALESCE(bool_and(so.status = 'cancelled' OR (so.refused_at IS NOT NULL AND so.status <> 'pending')), false) AS all_cancelled,      -- patch-leap-decides-share: waiting for Leap = live
                COALESCE(bool_or(EXISTS (SELECT 1 FROM return_cases rc WHERE rc.sub_order_id = so.id AND rc.status IN ('approved', 'completed'))), false) AS returned,
-               COALESCE(bool_and(so.status = 'cancelled' OR so.refused_at IS NOT NULL OR EXISTS (SELECT 1 FROM hub_shipments hs WHERE hs.sub_order_id = so.id AND hs.status = 'delivered')), false) AS all_delivered,
+               COALESCE(bool_and(so.status = 'cancelled' OR (so.refused_at IS NOT NULL AND so.status <> 'pending') OR EXISTS (SELECT 1 FROM hub_shipments hs WHERE hs.sub_order_id = so.id AND hs.status = 'delivered')), false) AS all_delivered,
                COUNT(so.id) AS parts
         FROM orders o LEFT JOIN supplier_sub_orders so ON so.order_id = o.id
         GROUP BY o.id, o.status)

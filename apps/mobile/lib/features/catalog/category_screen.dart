@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/page_menu_button.dart';      // patch-leap-decides-share
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme.dart';
@@ -86,11 +87,11 @@ class _CategoryScreenState extends State<CategoryScreen> {
   Widget build(BuildContext context) {
     final language = context.watch<LanguageState>().language;
     if (!_defaultVehicleChecked) {
-      return Scaffold(appBar: AppBar(title: Text(widget._title)), body: const ProductGridSkeleton());
+      return Scaffold(appBar: AppBar(title: Text(widget._title), actions: const [PageMenuButton()]), body: const ProductGridSkeleton());      // patch-leap-decides-share
     }
     _ensureLoaded(language);
     return Scaffold(
-      appBar: AppBar(title: Text(widget._title)),
+      appBar: AppBar(title: Text(widget._title), actions: const [PageMenuButton()]),      // patch-leap-decides-share
       body: FutureBuilder<List<Product>>(
         future: _productsFuture,
         builder: (context, snapshot) {

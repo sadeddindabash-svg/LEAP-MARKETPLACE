@@ -1188,6 +1188,7 @@ function AdminAnswerChip({ dueAt, windowHours, waiting, testId, awaitingHub = 0 
 // While they still have to answer (or the hub is not assigned yet) it is the countdown / "Not sent yet" chip as before.
 const SUPPLIER_STEP_LOOK = {
   no_answer: ["No answer · overdue", "redBg", "redInk"], refused: ["✕ Refused", "redBg", "redInk"],
+  leap_deciding: ["⚠ Refused · waiting for you", "amberBg", "amberInk"], leap_staff: ["👤 Refused · with Leap staff", "amberBg", "amberInk"],      // patch-leap-decides-share
   preparing: ["✓ Accepted · preparing", "gaugeBg", "gaugeInk"], adding_photos: ["✓ Accepted · adding photos", "gaugeBg", "gaugeInk"],
   photos_to_check: ["📷 Photos to check", "signal", "onSignal"], photos_again: ["Photos asked again", "amberBg", "amberInk"],
   photos_rejected: ["✕ Photos rejected", "redBg", "redInk"], photos_approved: ["✓ Photos approved · to ship", "torqueBg", "torqueInk"],
@@ -1210,7 +1211,7 @@ function AdminSupplierStatusList({ list, testId }) {
         return (
           <div key={i} style={{ minWidth: 0 }}>
             <div style={{ ...body, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: C.ink, minWidth: 0 }}><CountryFlag country={x.country} /><span style={{ overflowWrap: "anywhere" }}>{x.name || "Supplier"}</span></div>
-            {look && <span style={{ ...body, display: "inline-block", marginTop: 3, borderRadius: 7, padding: "2px 8px", fontWeight: 800, fontSize: 11.5, lineHeight: 1.35, whiteSpace: "normal", background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>}
+            {look && <span style={{ ...body, display: "inline-block", marginTop: 3, borderRadius: 7, padding: "2px 8px", fontWeight: 800, fontSize: 11.5, lineHeight: 1.35, whiteSpace: "normal", background: C[look[1]], color: C[look[2]] }}>{x.kind === "leap_staff" && x.staff ? `👤 Refused · with ${x.staff}` : look[0]}</span>}
           </div>
         );
       })}
@@ -1227,6 +1228,8 @@ function AdminSupplierStatus({ o, testId }) {
   const detail = {
     no_answer: when ? `answer time ran out ${when}` : "answer time ran out",
     refused: when ? `refused ${when}` : null,
+    leap_deciding: `${when ? `refused ${when} · ` : ""}decide in Refused orders or on the order`,      // patch-leap-decides-share
+    leap_staff: when ? `refused ${when}` : null,
     preparing: when ? `accepted ${when}` : null,
     adding_photos: when ? `accepted ${when} · ships straight to the buyer` : "ships straight to the buyer",
     photos_to_check: `${when ? `sent ${when} · ` : ""}round ${st.round || 1} · open the order to check`,
@@ -1240,7 +1243,7 @@ function AdminSupplierStatus({ o, testId }) {
   return (
     <div data-testid={testId} data-step={st.kind} style={{ minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-        <span style={{ ...body, display: "inline-flex", alignItems: "center", borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "normal", lineHeight: 1.35, background: C[look[1]], color: C[look[2]] }}>{look[0]}</span>
+        <span style={{ ...body, display: "inline-flex", alignItems: "center", borderRadius: 8, padding: "4px 9px", fontWeight: 800, fontSize: 12, whiteSpace: "normal", lineHeight: 1.35, background: C[look[1]], color: C[look[2]] }}>{st.kind === "leap_staff" && st.staff ? `👤 Refused · with ${st.staff}` : look[0]}</span>
         {st.others > 0 && <span title={`${st.others} more supplier part${st.others === 1 ? "" : "s"} in this order`} style={{ ...body, fontSize: 11, color: C.muted, flexShrink: 0 }}>+{st.others}</span>}
       </div>
       {detail && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 3, whiteSpace: "normal", overflowWrap: "anywhere" }}>{detail}</div>}

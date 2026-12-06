@@ -30,7 +30,11 @@ supplierRouter.post('/:subOrderId/accept', requireAuth, requireRole('supplier'),
 supplierRouter.post('/:subOrderId/refuse', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const { reason, note, prices, days } = req.body || {};      // patch-refusal-requests: prices [{ productId, price }] (price changed), days 1-10 (can't ship in time)
-    const result = await inTransaction((client) => refuseSubOrder(client, { subOrderId: req.params.subOrderId, supplierId: req.user.supplierId, reason, note, newPrices: prices, shipDays: days }));
+    // patch-leap-decides-share: Orders > Rules > "Refuses": "Ask me" = every refusal waits for Leap's decision (nothing is cancelled before it);
+    // "Give it to another supplier automatically" = as before (moved at once, or cancelled and refunded when nobody has it)
+    const refuseRules = await noAnswer.getRules().catch(() => null);
+    const waitForLeap = !refuseRules || refuseRules.onRefuse !== 'move';
+    const result = await inTransaction((client) => refuseSubOrder(client, { subOrderId: req.params.subOrderId, supplierId: req.user.supplierId, reason, note, newPrices: prices, shipDays: days, waitForLeap }));
     if (result.request) {
       res.json({ subOrderId: result.subOrder.id, orderId: result.subOrder.order_id, status: result.subOrder.status, refusalReason: result.subOrder.refusal_reason, refusalRequest: { status: 'waiting', prices: result.subOrder.refusal_request_prices, days: result.subOrder.refusal_request_days }, orderCancelled: false, ...describeControls({ status: result.subOrder.status, hubShipmentStatus: null, leapDeciding: true }) });
       return decisions.announceRequest(result);

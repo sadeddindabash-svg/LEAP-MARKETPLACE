@@ -99,7 +99,7 @@ async function acceptSubOrder(client, { subOrderId, supplierId }) {
 }
 
 const REQUEST_REASONS = ['price_changed', 'cannot_ship_in_time', 'other'];      // patch-refusal-requests: these ask Leap instead of cancelling
-async function refuseSubOrder(client, { subOrderId, supplierId, reason, note, newPrices, shipDays }) {
+async function refuseSubOrder(client, { subOrderId, supplierId, reason, note, newPrices, shipDays, waitForLeap = false }) {
   if (!REFUSAL_REASONS.includes(reason)) throw new ResponseError(`reason must be one of: ${REFUSAL_REASONS.join(', ')}`);
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
   if (reason === 'other' && cleanNote.length < 3) throw new ResponseError('Please write a short note explaining the reason.');
@@ -108,9 +108,17 @@ async function refuseSubOrder(client, { subOrderId, supplierId, reason, note, ne
   const { rows: items } = await client.query('SELECT oli.product_id, oli.quantity, p.name FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [subOrderId]);
   // patch-refusal-requests: "price changed", "can't ship in time" and "other" are a REQUEST: the part is not cancelled, it waits for Leap's decision
   // (the answer clock stops: refused_at is set). After Leap refused a request, a second refusal cancels as before (refusal_no_request).
-  if (REQUEST_REASONS.includes(reason) && !so.refusal_no_request) {
+  // patch-leap-decides-share: with Orders > Rules > "Refuses" = "Ask me" (waitForLeap), EVERY refusal waits for Leap (out of stock, discontinued and a second
+  // refusal too): the part is not cancelled, and no list shows "Cancelled", until Leap chooses "Cancel and refund". The product still changes at
+  // once: out of stock = none left, discontinued = no longer sold. Only price changed / can't ship in time / other carry a request (asks).
+  const asks = REQUEST_REASONS.includes(reason) && !so.refusal_no_request;
+  if (asks || waitForLeap) {
     let prices = null; let days = null;
-    if (reason === 'price_changed') {
+    for (const it of items) {
+      if (reason === 'out_of_stock') await client.query('UPDATE products SET stock_quantity = 0 WHERE id = $1 AND supplier_id = $2', [it.product_id, supplierId]);
+      else if (reason === 'discontinued') await client.query("UPDATE products SET status = 'inactive' WHERE id = $1 AND supplier_id = $2", [it.product_id, supplierId]);
+    }
+    if (asks && reason === 'price_changed') {
       const { rows: lines } = await client.query('SELECT product_id, supplier_unit_price_cny FROM order_line_items WHERE sub_order_id = $1 ORDER BY id', [subOrderId]);
       const asked = Array.isArray(newPrices) ? newPrices : [];
       prices = lines.map((l) => {
@@ -120,7 +128,7 @@ async function refuseSubOrder(client, { subOrderId, supplierId, reason, note, ne
         return { productId: l.product_id, was: l.supplier_unit_price_cny == null ? null : Number(l.supplier_unit_price_cny), asked: Number(value.toFixed(2)) };
       });
     }
-    if (reason === 'cannot_ship_in_time') {
+    if (asks && reason === 'cannot_ship_in_time') {
       days = Number(shipDays);
       if (!Number.isInteger(days) || days < 1 || days > 10) throw new ResponseError('Days needed to ship: a whole number from 1 to 10.');
     }
