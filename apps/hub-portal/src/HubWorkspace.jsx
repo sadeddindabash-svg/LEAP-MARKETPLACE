@@ -133,7 +133,8 @@ export function HubBoard({ shipments, onOpen, onScan }) {
       )}
       <div data-testid="hub-board" style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${BOARD_COLS.length}, minmax(150px, 1fr))`, gap: 12, padding: "14px 16px", overflowX: "auto" }}>
         {BOARD_COLS.map((col) => {
-          const cards = list.filter((s) => s.status === col).sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || new Date(a.updatedAt) - new Date(b.updatedAt));
+          // patch-hub-newest-first: parcels waiting too long stay on top, then the newest first
+          const cards = list.filter((s) => s.status === col).sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || new Date(b.createdAt || b.updatedAt) - new Date(a.createdAt || a.updatedAt));
           return (
             <div key={col} style={{ background: "#EEF1F4", border: `1px solid ${C.line}`, borderRadius: 14, padding: 10, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, fontWeight: 800, color: C.ink, padding: "2px 2px 6px" }}>

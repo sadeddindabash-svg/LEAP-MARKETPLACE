@@ -500,7 +500,7 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
        JOIN orders o ON o.id = so.order_id
        JOIN suppliers s ON s.id = so.supplier_id
        WHERE hs.hub_id = $1
-       ORDER BY hs.created_at ASC`,
+       ORDER BY hs.created_at DESC, hs.id DESC`,      // patch-hub-newest-first: the newest parcel on top
       [req.user.hubId]
     );
     res.json(rows.map((r) => ({
