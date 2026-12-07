@@ -9,7 +9,7 @@ import {
   fetchMyShipments, fetchMyShipmentById, recordShipmentEvent, uploadEvidencePhoto, confirmDelivery,
 } from "./auth";
 import LoginPage from "./LoginPage";
-import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
+import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { HubMenu, HubBoard, HubStepBar, HubEmptyPane, useHubShipments, menuCounts, shipmentIdFromScan } from "./HubWorkspace";      // the new frame: side menu, Board, Shipments workbench
 import ChangePasswordPage from "./ChangePasswordPage";
 import { HubProfilePhoto, PersonLine } from "./HubProfile";      // patch-flags-simple
@@ -1121,6 +1121,12 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
 // (the list beside the open parcel, no page changes); Shipping costs, Flagged and Delivered are the workbench with that filter; Settings.
 const WORKBENCH_FILTER = { shipments: "all", shippingCosts: "packed", flagged: "flagged", delivered: "delivered" };
 
+// patch-two-step-help: Settings -> two-step sign-in: backup codes left, new codes, move to a new phone
+function HubTwoStepCard() {
+  const { lang } = useLang();
+  return <div style={{ background: "#fff", border: "1px solid #E4E6EA", borderRadius: 14, margin: "16px 24px", maxWidth: 640 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></div>;
+}
+
 function HubShell() {
   const { onLogout } = useHub();
   const [view, setView] = useState("board");
@@ -1146,7 +1152,7 @@ function HubShell() {
     const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
     if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onSearch={findParcel} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
     else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
-    else if (view === "settings") content = <><HubProfilePhoto /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;
+    else if (view === "settings") content = <><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;      // patch-two-step-help
     else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
     else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
     else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} cameraSignal={cameraSignal} />;
@@ -1166,7 +1172,7 @@ function HubShell() {
   } else if (view === "returns") {
     content = <HubReturns returns={returns} conversations={conversations} />;
   } else if (view === "settings") {
-    content = <><HubProfilePhoto /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;
+    content = <><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;      // patch-two-step-help
   } else {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>

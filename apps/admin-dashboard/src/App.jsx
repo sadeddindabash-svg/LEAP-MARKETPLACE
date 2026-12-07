@@ -5,6 +5,7 @@ import ExcelJS from "exceljs";
 import MarketsPage from "./MarketsPage";      // patch-countries-currencies
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
+import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
@@ -6620,10 +6621,10 @@ function HubStaffSection({ hubs, onSessionExpired }) {
           <div style={{ borderRadius: 10, overflow: "hidden", border: `1px solid ${C.line}` }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
-              <tr>{nth("Name")}{nth("Hub")}{nth("Status")}{nth("Last activity")}{nth("Actions", "right")}</tr>
+              <tr>{nth("Name")}{nth("Hub")}{nth("Status")}{nth("Two-step")}{nth("Last activity")}{nth("Actions", "right")}</tr>
             </thead>
             <tbody>
-              {shownStaff.length === 0 && <tr><td colSpan={5} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 12.5, padding: 20 }}>Nobody matches.</td></tr>}
+              {shownStaff.length === 0 && <tr><td colSpan={6} style={{ ...body, textAlign: "center", color: C.muted, fontSize: 12.5, padding: 20 }}>Nobody matches.</td></tr>}
               {shownStaff.map((m) => (
                 <tr key={m.id} style={{ opacity: m.isDisabled ? 0.6 : 1 }}>
                   <Td>
@@ -6643,10 +6644,12 @@ function HubStaffSection({ hubs, onSessionExpired }) {
                       {m.isDisabled ? "Disabled" : "Active"}
                     </span>
                   </Td>
+                  <Td><TwoStepPill on={m.twoFactorEnabled} /></Td>      {/* patch-two-step-help */}
                   <Td style={{ color: C.muted, fontSize: 12 }}>{m.lastActivityAt ? new Date(m.lastActivityAt).toLocaleString() : "No activity yet"}</Td>
                   <Td align="right">
                     <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                       <button style={smallBtn} onClick={() => { setDialogError(null); setDialog({ mode: "edit", member: m }); }}>Edit</button>
+                      {m.twoFactorEnabled && <ResetTwoStepButton account={{ id: m.id, name: m.name, email: m.email, role: "hub_staff", company: m.hubName }} onDone={load} onSessionExpired={onSessionExpired} style={{ ...smallBtn, color: C.red }} />}      {/* patch-two-step-help */}
                       <button style={smallBtn} onClick={() => setConfirm({ action: "reset", member: m })}>Reset password</button>
                       <button
                         style={{ ...smallBtn, color: m.isDisabled ? C.gauge : C.red }}
@@ -12551,6 +12554,7 @@ function SupplierLanguagesSection({ onSessionExpired }) {
 const SETTINGS_TABS = [
   { id: "team", label: "Team", render: (p) => <TeamPermissionsSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
   { id: "audit", label: "Audit log", render: (p) => <AuditLogSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
+  { id: "signInHelp", label: "Sign-in help", render: (p) => <SignInHelpSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },      // patch-two-step-help
   { id: "commission", label: "Commission", render: (p) => <CommissionRulesSection onSessionExpired={p.onSessionExpired} /> },
   { id: "returnWindow", label: "Return window", render: (p) => <ReturnWindowSection onSessionExpired={p.onSessionExpired} /> },
   { id: "freeShipping", label: "Free shipping", render: (p) => <FreeShippingSection onSessionExpired={p.onSessionExpired} /> },
@@ -12571,7 +12575,7 @@ const SETTINGS_TABS = [
 // patch-settings-redesign: the Settings sections grouped in a menu on the left (with a search), and the chosen section on the right under its
 // own title card. Every section is still its own tab (role "tab", named by its label), so a link or a test can open it directly.
 const SETTINGS_GROUPS = [
-  ["People & safety", ["team", "audit"]],
+  ["People & safety", ["team", "audit", "signInHelp"]],      // patch-two-step-help
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
   ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
   ["Supplier portal", ["supplierLanguages", "supplierTexts"]],
@@ -12580,6 +12584,7 @@ const SETTINGS_GROUPS = [
 const SETTINGS_META = {
   team: [Users, "Who can use the admin, and which pages each person sees"],
   audit: [Clock, "Every change an admin made: who, what and when"],
+  signInHelp: [Key, "Lost phones: reset someone's two-step sign-in, after calling them back"],      // patch-two-step-help
   commission: [Calculator, "Leap's share of each sale, by category"],
   returnWindow: [RotateCcw, "How many days a buyer has to ask for a return"],
   freeShipping: [Truck, "When an order ships for free"],

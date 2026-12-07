@@ -11,6 +11,7 @@ const resetCodeFingerprint = (code) => crypto.createHash('sha256').update(String
 const { recordReferral } = require('../promotions/helpers');
 const { logSecurityEvent } = require('../security/log');      // patch-security-baseline
 const { mfaRoles } = require('./middleware');
+const twoStep = require('../twoStep/service');      // patch-two-step-help: backup codes, "Lost my phone"
 const { isEmailConfigured, sendEmail, sendTransactionalEmail } = require('../email/client');
 const { passwordResetEmail, welcomeEmail } = require('../email/templates');
 
@@ -171,8 +172,8 @@ router.post('/login', async (req, res, next) => {
  */
 router.post('/login/2fa', async (req, res, next) => {
   try {
-    const { userId, code, twoFactorToken } = req.body || {};
-    if (!code) {
+    const { userId, code, twoFactorToken, backupCode } = req.body || {};      // patch-two-step-help: or one of the backup codes
+    if (!code && !backupCode) {
       return res.status(400).json({ error: 'userId and code are required' });
     }
     // patch-security-fixes: the code is only accepted with the ticket POST /auth/login gave after the right password (5 minutes, 5 wrong codes).
@@ -190,9 +191,11 @@ router.post('/login/2fa', async (req, res, next) => {
     }
     const user = rows[0];
     const { verify } = require('otplib');
-    const result = await verify({ secret: user.two_factor_secret, token: String(code).trim() });
+    // patch-two-step-help: a backup code (8 letters/digits, each works once) instead of the app's 6 digits
+    const usingBackup = Boolean(backupCode) || twoStep.looksLikeBackupCode(code);
+    const result = usingBackup ? { valid: await twoStep.useBackupCode(user.id, backupCode || code) } : await verify({ secret: user.two_factor_secret, token: String(code).trim() });
     if (!result.valid) {
-      logSecurityEvent(req, '2fa_failed', { userId: ticket.userId, repeatable: true });
+      logSecurityEvent(req, usingBackup ? '2fa_backup_failed' : '2fa_failed', { userId: ticket.userId, repeatable: true });
       if (countWrongTwoFactorCode(ticket.ticketId) <= 0) {
         return res.status(401).json({ error: 'Too many wrong codes. Please enter your email and password again.', code: 'two_factor_ticket_invalid' });
       }
@@ -200,10 +203,11 @@ router.post('/login/2fa', async (req, res, next) => {
     }
     if (user.disabled_at) return res.status(403).json(DISABLED_ACCOUNT_ERROR);
     const accessInfo = await getAdminAccessInfo(user.id, user.role, user.is_owner);
-    logSecurityEvent(req, 'login_success', { userId: user.id, email: user.email, detail: { twoFactor: true }, repeatable: true });
+    logSecurityEvent(req, 'login_success', { userId: user.id, email: user.email, detail: { twoFactor: true, backupCode: usingBackup || undefined }, repeatable: true });
     res.json({
       token: signToken(user),
       user: { id: user.id, email: user.email, name: user.name, role: user.role, supplierId: user.supplier_id, hubId: user.hub_id, mustChangePassword: Boolean(user.must_change_password), ...accessInfo },
+      ...(usingBackup ? { backupCodesLeft: await twoStep.backupCodesLeft(user.id) } : {}),      // patch-two-step-help
     });
   } catch (err) {
     next(err);
@@ -426,7 +430,64 @@ router.post('/2fa/confirm', requireAuth, async (req, res, next) => {
       [pendingSecret, req.user.sub]
     );
     logSecurityEvent(req, '2fa_enabled', { userId: req.user.sub, repeatable: true });      // patch-security-baseline
-    res.json({ twoFactorEnabled: true });
+    // patch-two-step-help: 8 one-time backup codes, shown once (a new phone set up later gets new ones too)
+    const backupCodes = await twoStep.makeBackupCodes(req.user.sub);
+    res.json({ twoFactorEnabled: true, backupCodes });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-two-step-help: GET /auth/2fa/backup-codes -> { twoFactorEnabled, left }
+router.get('/2fa/backup-codes', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
+    res.json({ twoFactorEnabled: Boolean(rows[0] && rows[0].two_factor_enabled), left: await twoStep.backupCodesLeft(req.user.sub) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-two-step-help: POST /auth/2fa/backup-codes { code } -> { backupCodes }: 8 new codes (the old ones stop working); needs the app's current code
+router.post('/2fa/backup-codes', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT two_factor_enabled, two_factor_secret FROM users WHERE id = $1', [req.user.sub]);
+    if (!rows[0] || !rows[0].two_factor_enabled || !rows[0].two_factor_secret) return res.status(400).json({ error: 'Two-step sign-in is not on.' });
+    const { verify } = require('otplib');
+    const result = await verify({ secret: rows[0].two_factor_secret, token: String((req.body && req.body.code) || '').trim() });
+    if (!result.valid) return res.status(400).json({ error: 'Incorrect code. Please check your authenticator app and try again.' });
+    const backupCodes = await twoStep.makeBackupCodes(req.user.sub);
+    logSecurityEvent(req, '2fa_backup_codes_new', { userId: req.user.sub, repeatable: true });
+    res.json({ backupCodes });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-two-step-help: POST /auth/login/2fa/help { twoFactorToken, reason, contact } -- "Lost my phone". Only with the ticket POST /auth/login gives after
+// the RIGHT password, so nobody can ask for someone else. Leap admins see it in Settings -> Sign-in help, call back on the number already on
+// the account, and reset two-step sign-in (or refuse).
+router.post('/login/2fa/help', async (req, res, next) => {
+  try {
+    const { twoFactorToken, reason, contact } = req.body || {};
+    const ticket = readTwoFactorTicket(twoFactorToken);
+    if (!ticket) return res.status(401).json({ error: 'Your sign-in step expired. Please enter your email and password again.', code: 'two_factor_ticket_invalid' });
+    const { rows } = await db.query('SELECT id, email, name, role FROM users WHERE id = $1 AND two_factor_enabled = true', [ticket.userId]);
+    if (!rows[0]) return res.status(400).json({ error: 'Two-step sign-in is not on for this account.' });
+    const ip = req.ip ? String(req.ip).slice(0, 64) : null;
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 300) || null;
+    const saved = await twoStep.askForReset(rows[0].id, { reason, contact, ip, userAgent });
+    logSecurityEvent(req, '2fa_help_requested', { userId: rows[0].id, email: rows[0].email, detail: { reason }, repeatable: true });
+    res.json({ ok: true, again: saved.again });
+    // after the answer: tell the Leap admins (best effort)
+    (async () => {
+      const { rows: admins } = await db.query("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL AND deleted_at IS NULL AND id <> $1", [rows[0].id]);
+      const who = rows[0].name || rows[0].email;
+      for (const a of admins) {
+        await require('../notifications/helpers').createNotification({ userId: a.id, type: 'supplier_message', title: 'Sign-in help: reset two-step sign-in?',
+          body: `${who} (${rows[0].role.replace('_', ' ')}) can't get a sign-in code. Open Settings -> Sign-in help, call them back on the number on their account, then reset or refuse.` });
+      }
+    })().catch((err) => console.error('[two-step-help] notify admins failed:', err.message));
   } catch (err) {
     next(err);
   }
@@ -455,6 +516,7 @@ router.post('/2fa/disable', requireAuth, async (req, res, next) => {
       'UPDATE users SET two_factor_secret = NULL, two_factor_pending_secret = NULL, two_factor_enabled = false WHERE id = $1',
       [req.user.sub]
     );
+    await db.query('DELETE FROM two_factor_backup_codes WHERE user_id = $1', [req.user.sub]);      // patch-two-step-help
     logSecurityEvent(req, '2fa_disabled', { userId: req.user.sub, repeatable: true });      // patch-security-baseline
     res.json({ twoFactorEnabled: false });
   } catch (err) {

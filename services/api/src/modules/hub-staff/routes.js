@@ -46,6 +46,7 @@ function generateTemporaryPassword() {
 
 const STAFF_SELECT = `
   SELECT u.id, u.email, u.name, u.avatar_url, u.hub_id, h.name AS hub_name, u.disabled_at, u.created_at,      -- patch-flags-simple: + avatar_url
+         u.two_factor_enabled,      -- patch-two-step-help
          (SELECT MAX(e.created_at) FROM hub_shipment_events e WHERE e.performed_by = u.id) AS last_activity_at
   FROM users u
   LEFT JOIN hubs h ON h.id = u.hub_id
@@ -60,6 +61,7 @@ function toStaffDto(row) {
     hubId: row.hub_id,
     hubName: row.hub_name,
     isDisabled: Boolean(row.disabled_at),
+    twoFactorEnabled: Boolean(row.two_factor_enabled),      // patch-two-step-help
     disabledAt: row.disabled_at,
     createdAt: row.created_at,
     lastActivityAt: row.last_activity_at,

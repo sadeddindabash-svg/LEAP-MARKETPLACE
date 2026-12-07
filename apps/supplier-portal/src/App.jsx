@@ -19,7 +19,7 @@ import { LangContext, useLang } from "./langContext";
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
-import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
+import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
@@ -5214,7 +5214,7 @@ function SettingsPage({ startTab = null } = {}) {
   const [toggles, setToggles] = useState([true, true, true, false]);
   const [tab, setTab] = useState(startTab && startTab !== "returnAddress" ? startTab : "company");      // patch-settings-layout: the return address is now on Company information      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
-  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "notifications", label: s.notifTitle }];      // patch-supplier-verification: + verification
+  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "notifications", label: s.notifTitle }, { id: "security", label: tx(lang, "登录安全", "Sign-in security") }];      // patch-two-step-help: + security      // patch-supplier-verification: + verification
   return (
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
@@ -5236,6 +5236,7 @@ function SettingsPage({ startTab = null } = {}) {
           </div>
           <ReturnAddressCard embedded />
         </Card>}
+        {tab === "security" && <Card style={{ flex: 1 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></Card>}      {/* patch-two-step-help */}
         {tab === "notifications" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 6 }}>
             {s.toggles.map((label, i) => (

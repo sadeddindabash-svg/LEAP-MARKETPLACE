@@ -236,6 +236,7 @@ app.use('/overview', overviewRoutes);
 app.use('/uploads', uploadsRoutes);
 app.use('/hub', hubRoutes);
 app.use('/hub-staff', hubStaffRoutes);
+app.use('/two-step', require('./modules/twoStep/adminRoutes'));      // patch-two-step-help: Settings -> Sign-in help
 // (migration 121: no delivery driver accounts any more; the buyer's code confirms a delivery)
 app.use('/fault-cases', faultCaseRoutes);
 app.use('/supplier-messages', supplierMessagesRoutes);
