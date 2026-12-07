@@ -45,12 +45,15 @@ async function resolveRowCar(client, car, cache = new Map()) {
   const key = `${norm(brandText)}|${models.map(norm).join(';')}|${years.join(',')}`;
   if (cache.has(key)) return cache.get(key);
   const { rows: brands } = await client.query('SELECT id, name, name_zh FROM vehicle_brands');
-  const b = brands.find((x) => norm(x.name) === norm(brandText)) || brands.find((x) => x.name_zh && norm(x.name_zh) === norm(brandText)) || null;
+  // patch-pick-lists: a name picked from the template's list reads "丰田 / Toyota": the whole text or either part matches
+  const named = (x, text) => [text, ...String(text).split(/\s*\/\s*/)].some((t) => t && (norm(x.name) === norm(t) || (x.name_zh && norm(x.name_zh) === norm(t))));
+  const b = brands.find((x) => named(x, brandText)) || null;
   if (!b) { const r = { entries: [], label: '', missingYears: [], error: `Brand not found in Leap's car list: ${brandText}` }; cache.set(key, r); return r; }
   const { rows: allModels } = await client.query('SELECT id, name, name_zh FROM vehicle_models WHERE brand_id = $1', [b.id]);
   const entries = []; const labels = []; const missing = [];
   for (const m of models) {
-    const found = allModels.filter((x) => norm(x.name) === norm(m) || (x.name_zh && norm(x.name_zh) === norm(m)));
+    const exact = allModels.filter((x) => norm(x.name) === norm(m) || (x.name_zh && norm(x.name_zh) === norm(m)));
+    const found = exact.length ? exact : allModels.filter((x) => named(x, m));      // patch-pick-lists
     if (found.length !== 1) {
       const r = { entries: [], label: '', missingYears: [], error: found.length ? `${b.name} ${m}: more than one model with this name` : `Model not found for ${b.name}: ${m}` };
       cache.set(key, r); return r;

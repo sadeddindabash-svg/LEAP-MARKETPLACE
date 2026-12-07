@@ -347,6 +347,15 @@ export async function markAllNotificationsRead(token) {
 // See services/api/src/modules/supplier/routes.js for the full real
 // backend design.
 
+// patch-pick-lists: the lists of the bulk template's dropdowns
+export async function fetchTemplateLists(token) {
+  const response = await fetch(`${API_BASE_URL}/supplier/me/products/template-lists`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  const data = await response.json();
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  return data;
+}
+
 // patch-supplier-bulk-cars
 export function checkBulkCars(token, cars) { return authedMutate("POST", "/supplier/me/products/bulk-import/cars", token, { cars }); }
 export function updatePriceStock(token, items) { return authedMutate("PATCH", "/supplier/me/products/price-stock", token, { items }); }

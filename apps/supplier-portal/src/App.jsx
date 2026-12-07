@@ -20,6 +20,7 @@ import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";
+import OneRowAdd from "./OneRowAdd";      // patch-pick-lists
 import PriceStockPanel from "./PriceStock";      // patch-supplier-bulk-cars      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
@@ -39,7 +40,7 @@ import {
   fetchMyMessages, sendMyMessage,
   fetchMyFinance, fetchMyPayoutMethod, updateMyPayoutMethod,
   fetchMyNotifications, fetchUnreadNotificationCount, markNotificationRead, markAllNotificationsRead, fetchMyProductsFitmentForExport,
-  bulkImportProducts, checkBulkCars, matchBulkItemNames, fetchMyDrafts, completeDraftProduct, resubmitRejectedProduct,
+  bulkImportProducts, checkBulkCars, fetchTemplateLists, matchBulkItemNames, fetchMyDrafts, completeDraftProduct, resubmitRejectedProduct,
   fetchPartRequestQueue, fetchPartRequestDetail, sendPartRequestQuote, saveMyLanguage,
 } from "./auth";
 import { setMoneyCurrency, fixMoneyDeep, moneySymbol, moneyCurrency } from "./money";
@@ -1738,7 +1739,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
 const BULK_TEMPLATE_HEADERS = ['OE Number / OE编号', 'Item Name / 商品名称', 'Price (RMB) / 价格（人民币）'];
 // patch-supplier-bulk-cars: optional columns after the price: the stock and the row's own car (empty: the car chosen on the page)
-const BULK_EXTRA_HEADERS = ['Stock / 库存', 'Brand / 品牌', 'Model / 车型', 'Years / 年份'];
+const BULK_EXTRA_HEADERS = ['Stock / 库存', 'Brand / 品牌', 'Model / 车型', 'From year / 起始年', 'To year / 结束年', 'Category / 分类', 'Part / 部件', 'Position / 位置'];      // patch-pick-lists: picked from lists
 // patch-bulk-photo-columns: the template's "Photo 1 / 照片1" and "Photo 2 / 照片2" columns. A picture in the cell (floating over it, or placed
 // inside it by Excel or WPS) or a link (https://...) is uploaded and added to that row when the file is read.
 const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1 (800x800) px', 'Photo 2 / 照片2 (800x800) px'];      // patch-bulk-template-exact
@@ -1746,6 +1747,18 @@ const isBulkPhotoHeader = (h) => /photo|picture|image|照片|图片/.test(h);
 // patch-supplier-bulk-cars: a car cell's text (a number such as 2018, rich text, a formula's result); no car when all three are empty
 const bulkCellText = (v) => (v && typeof v === 'object' ? String(v.result ?? v.text ?? (Array.isArray(v.richText) ? v.richText.map((t) => t.text).join('') : '')) : String(v ?? '')).trim();
 const bulkCarOf = (brand, model, years) => { const c = { brand: bulkCellText(brand), model: bulkCellText(model), years: bulkCellText(years) }; return c.brand || c.model || c.years ? c : null; };
+// patch-pick-lists: From and To -> "2016-2020" (To empty: one year); a list value "刹车 / Brakes" -> the category's id and the part's English name
+const bulkFromTo = (from, to) => { const a = bulkCellText(from); const b = bulkCellText(to); return a ? (b && b !== a ? `${a}-${b}` : a) : b; };
+const bulkNames = (text) => { const t = bulkCellText(text); return t ? [t, ...t.split(/\s*\/\s*/)].map((x) => x.trim().toLowerCase()).filter(Boolean) : []; };
+function bulkFilePick(it, catalog) {
+  const cn = bulkNames(it.category); const pn = bulkNames(it.part);
+  if (!cn.length) return null;
+  const c = (catalog || []).find((x) => cn.includes(String(x.nameEn || '').toLowerCase()) || (x.nameZh && cn.includes(String(x.nameZh).toLowerCase())));
+  if (!c) return null;
+  const p = pn.length ? c.parts.find((x) => pn.includes(String(x.nameEn || '').toLowerCase()) || (x.nameZh && pn.includes(String(x.nameZh).toLowerCase()))) : null;
+  return { category: c.id, part: p ? p.nameEn : '' };
+}
+const bulkPositionOf = (text) => { const t = bulkCellText(text); return t ? t.split(/\s*\/\s*/).pop() : ''; };
 const bulkCarKey = (car) => (car ? `|${car.brand}|${car.model}|${car.years}`.toUpperCase().replace(/\s+/g, '') : '');
 const BULK_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
 const bulkExtOf = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'png'; };
@@ -1959,43 +1972,94 @@ async function exportProductsWorkbook({ products, fitment, lang, categoryText, p
   URL.revokeObjectURL(url);
 }
 
-// patch-bulk-template-exact: the template exactly as Leap's own file "Leap_Add_Bulk_Products_Template.xlsx": navy header 36.6 high, every
-// row 78.6 high (room for a picture), all cells centred and wrapped, the same column widths, the "How to 使用说明" sheet. The file is named
-// in Chinese when the portal is in Chinese, otherwise in English.
+// patch-pick-lists: the bulk template with dropdown lists (mockup "Pick from lists, don't type"). Made fresh at every download from Leap's
+// current lists (GET /supplier/me/products/template-lists): Brand, Model (only the chosen brand's), From and To year, Category, Part (only the
+// chosen category's) and Position are picked from a list; Excel and WPS refuse anything else with a message in Chinese and English.
+// The lists live on a hidden sheet "Lists"; Model and Part use INDIRECT("M_"&MATCH(brand…)) and named ranges M_1…, P_1….
+// In the Chinese portal the names read "丰田 / Toyota" (the upload accepts either part).
 async function downloadBulkTemplate(lang) {
   const ExcelJS = await loadExcelJS();
+  const lists = await fetchTemplateLists(getStoredToken());
+  const both = (zh, en) => (lang === 'zh' && zh && zh !== en ? `${zh} / ${en}` : en);
+  const POSITION_ZH = { Front: '前', Rear: '后', Left: '左', Right: '右', 'Front-Left': '左前', 'Front-Right': '右前', 'Rear-Left': '左后', 'Rear-Right': '右后', Universal: '通用' };
+  const ROWS = 1000;      // as many rows as one upload takes
+  const col = (n) => { let s = ''; for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Products', { views: [{ state: 'frozen', ySplit: 1, topLeftCell: 'A2', activeCell: 'A2' }], properties: { defaultRowHeight: 78.6 } });
-  // patch-lang-currency-fixes: the price column names the supplier's own currency (the reader matches any header with "price" in it)
+  const help = workbook.addWorksheet('How to 使用说明');
+  const ls = workbook.addWorksheet('Lists', { state: 'veryHidden' });
+
+  // ---- the lists
+  const brands = lists.brands || [];
+  const cats = lists.categories || [];
+  const years = []; for (let y = lists.years.to; y >= lists.years.from; y -= 1) years.push(y);
+  const positions = (lists.positions || []).map((p) => both(POSITION_ZH[p], p));
+  const put = (c, values) => values.forEach((v, i) => { ls.getCell(`${col(c)}${i + 2}`).value = v; });
+  ls.getCell('A1').value = 'Brands'; put(1, brands.map((b) => both(b.nameZh, b.name)));
+  ls.getCell('B1').value = 'Categories'; put(2, cats.map((c) => both(c.nameZh, c.nameEn)));
+  ls.getCell('C1').value = 'Positions'; put(3, positions);
+  ls.getCell('D1').value = 'Years'; put(4, years);
+  let c = 6;
+  brands.forEach((b, i) => {
+    ls.getCell(`${col(c)}1`).value = b.name; put(c, b.models.map((m) => both(m.nameZh, m.name)));
+    workbook.definedNames.add(`Lists!$${col(c)}$2:$${col(c)}$${Math.max(2, b.models.length + 1)}`, `M_${i + 1}`);
+    c += 1;
+  });
+  cats.forEach((k, i) => {
+    ls.getCell(`${col(c)}1`).value = k.nameEn; put(c, k.parts.map((p) => both(p.nameZh, p.nameEn)));
+    workbook.definedNames.add(`Lists!$${col(c)}$2:$${col(c)}$${Math.max(2, k.parts.length + 1)}`, `P_${i + 1}`);
+    c += 1;
+  });
+  const range = (letter, n) => `Lists!$${letter}$2:$${letter}$${Math.max(2, n + 1)}`;
+
+  // ---- the product sheet: the same look as Leap's own template (navy header, tall rows for a picture)
   const cur = moneyCurrency();
   const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
   const centre = { horizontal: 'center', vertical: 'middle', wrapText: true };
-  sheet.columns = [22.44140625, 29.44140625, 15.5546875, 10, 14, 20, 14, 19.33203125, 19.33203125].map((width) => ({ width, style: { alignment: centre } }));      // patch-supplier-bulk-cars: + Stock, Brand, Model, Years
-  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_EXTRA_HEADERS, ...BULK_PHOTO_HEADERS]);
+  const heads = [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur] || BULK_TEMPLATE_HEADERS[2], ...BULK_EXTRA_HEADERS, ...BULK_PHOTO_HEADERS];
+  sheet.columns = [22.4, 29.4, 15.6, 10, 18, 22, 12, 12, 20, 24, 14, 19.3, 19.3].map((width) => ({ width, style: { alignment: centre } }));
+  sheet.addRow(heads);
   const header = sheet.getRow(1);
   header.height = 36.6;
-  header.eachCell((cell) => {
+  header.eachCell((cell, n) => {
     cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: n >= 5 && n <= 11 ? 'FF1E7A52' : 'FF17365D' } };      // green: picked from a list
     cell.alignment = centre;
   });
-  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200, 10, 'BMW', '3 Series', '2016-2018']);      // patch-supplier-bulk-cars
+  for (let r = 2; r <= 201; r += 1) sheet.getRow(r).height = 78.6;
+  const stop = (title) => ({ showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Leap', error: `请从列表中选择 / Choose from the list (${title})`, showInputMessage: false });
+  const listOf = (formula, title) => ({ type: 'list', allowBlank: true, formulae: [formula], ...stop(title) });
+  for (let r = 2; r <= ROWS + 1; r += 1) {
+    sheet.getCell(`C${r}`).dataValidation = { type: 'decimal', operator: 'greaterThan', allowBlank: true, formulae: [0], showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Leap', error: '价格必须大于 0 / The price must be more than 0' };
+    sheet.getCell(`D${r}`).dataValidation = { type: 'whole', operator: 'between', allowBlank: true, formulae: [1, 100], showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Leap', error: '库存为 1 到 100 的整数 / Stock: a whole number from 1 to 100' };
+    sheet.getCell(`E${r}`).dataValidation = listOf(range('A', brands.length), 'Brand 品牌');
+    sheet.getCell(`F${r}`).dataValidation = listOf(`INDIRECT("M_"&MATCH($E${r},${range('A', brands.length)},0))`, 'Model 车型');
+    sheet.getCell(`G${r}`).dataValidation = listOf(range('D', years.length), 'From 起始年');
+    sheet.getCell(`H${r}`).dataValidation = listOf(range('D', years.length), 'To 结束年');
+    sheet.getCell(`I${r}`).dataValidation = listOf(range('B', cats.length), 'Category 分类');
+    sheet.getCell(`J${r}`).dataValidation = listOf(`INDIRECT("P_"&MATCH($I${r},${range('B', cats.length)},0))`, 'Part 部件');
+    sheet.getCell(`K${r}`).dataValidation = listOf(range('C', positions.length), 'Position 位置');
+  }
+  const b0 = brands[0]; const k0 = cats[0];
+  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200, 10,
+    b0 ? both(b0.nameZh, b0.name) : '', b0 && b0.models[0] ? both(b0.models[0].nameZh, b0.models[0].name) : '', years[3] || '', years[1] || '',
+    k0 ? both(k0.nameZh, k0.nameEn) : '', k0 && k0.parts[0] ? both(k0.parts[0].nameZh, k0.parts[0].nameEn) : '', positions[0] || '']);
   sample.eachCell((cell) => { cell.alignment = centre; });
-  for (let r = 2; r <= 201; r++) sheet.getRow(r).height = 78.6;      // room for a picture in each row
-  const help = workbook.addWorksheet('How to 使用说明');
+  sample.height = 78.6;
+
   [
-    ['车型 / Cars'],
-    ['1. 可选：在「品牌」「车型」「年份」列填写每行适配的车型，例如 丰田 / Hilux / 2016-2020。多个车型用 ; 分隔（Hilux; Fortuner）。', '1. Optional: write each row\'s car in Brand, Model and Years, e.g. Toyota / Hilux / 2016-2020. Several models: separate them with ; (Hilux; Fortuner).'],
-    ['2. 留空的行使用页面上选择的车型。「库存」留空时使用页面上的「每件库存」。', '2. Rows left empty use the car chosen on the page. An empty Stock uses "Stock each" on the page.'],
+    ['下拉列表 / Lists'],
+    ['1. 绿色列（品牌、车型、起始年、结束年、分类、部件、位置）请从下拉列表中选择，不要输入。先选品牌，车型列表才会出现；先选分类，部件列表才会出现。', '1. Pick the green columns (Brand, Model, From, To, Category, Part, Position) from their lists; don\'t type. Choose the Brand first, then the Model list appears; the Category first, then the Part list.'],
+    ['2. 结束年留空 = 只适配起始年这一年。品牌、车型、年份都留空的行使用页面上选择的车型。', '2. To left empty = only the From year. A row with no Brand, Model and years uses the car chosen on the page.'],
+    ['3. 库存为 1 到 100；留空时使用页面上的「每件库存」。位置可以留空（按名称识别）。', '3. Stock is 1 to 100; left empty it uses "Stock each" on the page. Position may stay empty (found from the name).'],
+    ['4. 列表来自 Leap 的车型和部件库，每次下载都是最新的。找不到车型？请联系 Leap。', '4. The lists are Leap\'s current cars and parts, fresh at every download. A car is missing? Tell Leap.'],
     [''],
     ['照片 / Photos'],
     ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 800 像素（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 800 px (JPG, PNG or WebP).'],
-    ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格（图片左上角所在的行即为该商品）。', "2. Excel: Insert › Pictures › Place over cells, then drag it onto the row's Photo cell (the row where its top-left corner sits)."],
-    ['3. WPS：插入 › 图片。也可以使用「嵌入单元格」的图片。', '3. WPS: Insert › Picture. A picture embedded in the cell ("Place in cell" / 嵌入单元格) also works.'],
-    ['4. 也可以填写图片的网址（https://…）。', "4. Or type the photo's web address (https://…)."],
-    ['5. 照片列可以留空，之后在页面上逐行添加照片和视频。', '5. Leave the photo cells empty to add photos and the video on the page, row by row.'],
+    ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格。WPS：插入 › 图片，也可以使用「嵌入单元格」。', '2. Excel: Insert › Pictures › Place over cells, then drag it onto the row\'s photo cell. WPS: Insert › Picture, or "Place in cell".'],
+    ['3. 也可以填写图片的网址（https://…），或把照片列留空，之后在页面上逐行添加照片和视频。', "3. Or type the photo's web address (https://…), or leave the photo cells empty and add photos and the video on the page, row by row."],
   ].forEach((line) => help.addRow(line));
-  help.getRow(1).font = { bold: true };
+  help.getRow(1).font = { bold: true }; help.getRow(7).font = { bold: true };
   help.columns = [{ width: 80 }, { width: 90 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2030,6 +2094,8 @@ async function parseBulkUploadFile(file) {
     if (h.includes('stock') || h.includes('库存') || h.includes('qty') || h.includes('quantity') || h.includes('数量')) { columnIndex.stock = colNumber; return; }      // patch-supplier-mass-ready
     if (h.includes('brand') || h.includes('品牌') || h.includes('make')) { columnIndex.carBrand = colNumber; return; }      // patch-supplier-bulk-cars: the row's own car
     if (h.includes('model') || h.includes('车型')) { columnIndex.carModel = colNumber; return; }
+    if (h.includes('from') || h.includes('起始')) { columnIndex.carFrom = colNumber; return; }      // patch-pick-lists: From and To picked from lists
+    if (h.includes('to year') || h.includes('结束')) { columnIndex.carTo = colNumber; return; }
     if (h.includes('year') || h.includes('年份') || h.includes('年款')) { columnIndex.carYears = colNumber; return; }
     if (h.includes('oe') || h.includes('oem')) columnIndex.oemNumber = colNumber;
     else if (h.includes('item name') || h.includes('name') || h.includes('名称')) columnIndex.itemName = colNumber;
@@ -2085,7 +2151,7 @@ async function parseBulkUploadFile(file) {
       heightCm: get('heightCm') != null ? Number(get('heightCm')) : undefined,
       photos: rowPhotos(row, rowNumber),      // patch-bulk-photo-columns
       stock: get('stock') != null && String(get('stock')).trim() !== '' ? Number(get('stock')) : null,      // patch-supplier-mass-ready
-      car: bulkCarOf(get('carBrand'), get('carModel'), get('carYears')),      // patch-supplier-bulk-cars
+      car: bulkCarOf(get('carBrand'), get('carModel'), bulkCellText(get('carYears')) || bulkFromTo(get('carFrom'), get('carTo'))),      // patch-supplier-bulk-cars      // patch-pick-lists: or From / To
     });
   });
   return items;
@@ -2169,7 +2235,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
         const m = (found.results || [])[i] || { state: 'none' };
         const k = String(it.oemNumber ?? '').trim().toUpperCase();
         const first = firstRowOf.get(k + bulkCarKey(it.car));
-        return { exists: !it.car && Boolean(k) && haveOe.has(k), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, category: m.category || '', part: m.part || '', match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
+        return { exists: !it.car && Boolean(k) && haveOe.has(k), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, ...(() => { const fp = bulkFilePick(it, found.catalog); return { category: (fp && fp.category) || m.category || '', part: (fp && fp.category ? fp.part : '') || m.part || '', position: bulkPositionOf(it.position) }; })(),      // patch-pick-lists
+         match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
       }));
       setUnplaced([]);
       setStep('preview');
@@ -2269,7 +2336,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       const data = await bulkImportProducts(getStoredToken(), {
         fitment,
         nameLanguage,
-        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, car: r.car || undefined, category: r.category || undefined, part: r.part || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
+        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, car: r.car || undefined, category: r.category || undefined, part: r.part || undefined, position: r.position || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
       });
       setResults(data.results);
       setStep('results');
@@ -3069,6 +3136,8 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
 function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const [tab, setTab] = useState(addFor ? "add" : "all");      // patch-supplier-gaps: opened from Opportunities: Add, with the brand and model chosen
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
+  const [addDetailed, setAddDetailed] = useState(false);      // patch-pick-lists: the detailed Add form (versions, engine) instead of the one row
+  useEffect(() => { if (tab !== "add") setAddDetailed(false); }, [tab]);
   const mode = ["add", "bulk", "drafts"].includes(tab) ? tab : "list";
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -3163,6 +3232,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     }
   };
 
+  if (mode === "add" && !addDetailed && !addFor) return <div>{header}<div style={{ padding: 24 }}><OneRowAdd onCreated={load} onDetailed={() => setAddDetailed(true)} /></div></div>;      // patch-pick-lists
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;

@@ -1062,6 +1062,30 @@ router.post('/me/products/bulk-import/match', requireAuth, requireRole('supplier
 // pattern as the admin dashboard's bulk moderation): one item missing
 // its real required OE Number/Item Name/Price shouldn't cost the rest
 // of a supplier's real batch.
+// patch-pick-lists: GET /me/products/template-lists -> the lists of the bulk template's dropdowns: every brand with its models (English and Chinese),
+// the years of Leap's car list, the categories with their parts, the positions. Read at every template download, so they are always current.
+router.get('/me/products/template-lists', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const [{ rows: brands }, { rows: models }, { rows: [yr] }, { catalog }] = await Promise.all([
+      db.query('SELECT id, name, name_zh FROM vehicle_brands ORDER BY sort_order NULLS LAST, name'),
+      db.query('SELECT id, brand_id, name, name_zh FROM vehicle_models ORDER BY sort_order NULLS LAST, name'),
+      db.query('SELECT MIN(year_start) AS lo, MAX(COALESCE(year_end, year_start)) AS hi FROM vehicle_generations'),
+      loadCatalog(db),
+    ]);
+    const byBrand = new Map();
+    models.forEach((m) => { if (!byBrand.has(m.brand_id)) byBrand.set(m.brand_id, []); byBrand.get(m.brand_id).push({ name: m.name, nameZh: m.name_zh || null }); });
+    const next = new Date().getFullYear() + 1;
+    res.json({
+      brands: brands.map((b) => ({ name: b.name, nameZh: b.name_zh || null, models: byBrand.get(b.id) || [] })).filter((b) => b.models.length),
+      categories: catalog.map((c) => ({ nameEn: c.nameEn, nameZh: c.nameZh, parts: c.parts.map((p) => ({ nameEn: p.nameEn, nameZh: p.nameZh })) })).filter((c) => c.parts.length),
+      years: { from: Math.max(1950, Number(yr && yr.lo) || 1990), to: Math.min(next, Number(yr && yr.hi) || next) },
+      positions: ALLOWED_POSITIONS,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // patch-supplier-bulk-cars: POST /me/products/bulk-import/cars { cars: [{ brand, model, years }] } -> [{ label, cars, missingYears, error }], in the same order.
 // The portal shows it before importing, so a misspelt brand or model is fixed in the file first.
 router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'), async (req, res, next) => {
