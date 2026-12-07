@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { fetchMyShipments, getStoredToken, SessionExpiredError, API_BASE_URL } from "./auth";      // patch-flags-simple: API_BASE_URL for the photo
 import { useLang } from "./langContext";
 import { useHub } from "./hubContext";
+import { parcelFill } from "./parcelColor";      // patch-hub-parcel-colours
 
 // The hub portal's new frame (design A + B + C, confirmed with the person via mockup):
 //   the side menu (A)  Board · Shipments · Shipping costs · Flagged · Delivered · Settings, with numbers
@@ -142,11 +143,12 @@ export function HubBoard({ shipments, onOpen, onScan }) {
               </div>
               {cards.slice(0, PER_COL).map((s) => {
                 const late = isLate(s);
+                const fill = parcelFill(s);      // patch-hub-parcel-colours: the Board's steps are all still moving, so yellow
                 return (
                   <button key={s.id} type="button" data-testid="board-card" onClick={() => onOpen(s.id)} title={late ? x.late : undefined}
-                    style={{ ...body, textAlign: "left", background: C.card, border: `1px solid ${C.line}`, borderLeft: `4px solid ${late ? C.red : col === "shipped_to_buyer" ? C.line : C.gold}`, borderRadius: 10, padding: "10px 11px", cursor: "pointer", boxShadow: "0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)" }}>
-                    <div style={{ fontWeight: 800, fontSize: 13, color: C.ink }}>{s.orderId}</div>
-                    <div style={{ fontSize: 11, color: late ? C.red : C.muted, marginTop: 2, fontWeight: late ? 700 : 400 }}>{s.supplierName} · {x.days(waitedDays(s))}</div>
+                    style={{ ...body, textAlign: "left", background: fill.bg, border: `1px solid ${fill.bg}`, borderRadius: 10, padding: "10px 11px", cursor: "pointer", boxShadow: "0 1px 2px rgba(11,49,70,0.10), 0 4px 12px rgba(11,49,70,0.08)" }}>
+                    <div style={{ fontWeight: 800, fontSize: 13, color: fill.ink }}>{s.orderId}</div>
+                    <div style={{ fontSize: 11, color: late ? fill.ink : fill.soft, marginTop: 2, fontWeight: late ? 800 : 500 }}>{s.supplierName} · {late ? "⚠ " : ""}{x.days(waitedDays(s))}</div>
                   </button>
                 );
               })}

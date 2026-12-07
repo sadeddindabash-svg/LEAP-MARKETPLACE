@@ -8,6 +8,7 @@ import { useLang } from "./langContext";
 import { useHub } from "./hubContext";
 import { HUB_TEXT, isLate, waitedDays } from "./HubWorkspace";
 import { PersonAvatar } from "./HubProfile";      // patch-flags-simple
+import { parcelFill } from "./parcelColor";      // patch-hub-parcel-colours
 
 const C = { ink: "#14171C", line: "#E4E6EA", card: "#FFFFFF", canvas: "#F5F6F8", muted: "#636B78", navy: "#0B3146", navyDeep: "#07202F", navySoft: "#1F5574",
   menuText: "#9FB4C3", gold: "#F9B317", goldTint: "#FDF3D8", onGold: "#0B3146", red: "#C0362C", redBg: "#FAE6E4", redInk: "#A82E25", amber: "#E39F0C", amberBg: "#FBF0DC", amberInk: "#8A5A12" };
@@ -234,13 +235,13 @@ export function HubBoardPhone({ shipments, onOpen, onScan, onSearch, onFilter })
         {attention.length === 0 && <div style={{ ...card, padding: 16, fontSize: 13.5, color: C.muted }}>{m.nothing}</div>}
         {attention.map(({ s, tone, icon, sub }) => (
           <button key={`${icon}-${s.id}`} type="button" onClick={() => onOpen(s.id)} data-testid="phone-attention"
-            style={{ ...card, ...body, display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", cursor: "pointer", textAlign: "left", borderLeft: `4px solid ${tone === "red" ? C.red : C.amber}` }}>
-            <span style={{ width: 40, height: 40, borderRadius: 10, background: tone === "red" ? C.redBg : C.amberBg, color: tone === "red" ? C.redInk : C.amberInk, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={icon} size={20} /></span>
+            style={{ ...card, ...body, display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", cursor: "pointer", textAlign: "left", background: parcelFill(s).bg, border: `1px solid ${parcelFill(s).bg}` }}>      {/* patch-hub-parcel-colours */}
+            <span style={{ width: 40, height: 40, borderRadius: 10, background: parcelFill(s).chip, color: parcelFill(s).ink, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={icon} size={20} /></span>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ ...mono, display: "block", fontSize: 14.5, fontWeight: 700, color: C.ink }}>{s.orderId}</span>
-              <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: tone === "red" ? C.redInk : C.amberInk, marginTop: 2 }}>{sub}</span>
+              <span style={{ ...mono, display: "block", fontSize: 14.5, fontWeight: 700, color: parcelFill(s).ink }}>{s.orderId}</span>
+              <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: parcelFill(s).soft, marginTop: 2 }}>{sub}</span>
             </span>
-            <span style={{ color: C.muted }}><Icon name="chev" size={18} /></span>
+            <span style={{ color: parcelFill(s).soft }}><Icon name="chev" size={18} /></span>
           </button>
         ))}
         <div style={{ ...card, overflow: "hidden", marginTop: 6 }}>

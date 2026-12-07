@@ -24,6 +24,7 @@ import SupplierLabelTick from "./SupplierLabelTick";      // at "Packed": the su
 import UploadDonut from "./UploadDonut";      // patch-hub-checkout-fixes: the donut while a photo is sent
 import ShippingCostCard from "./ShippingCostCard";      // the Shipping cost step before "Shipped to buyer" (migration 127)
 import { useScreen, HubTabBar, HubRail, HubMore, HubBoardPhone, HUB_PHONE_CSS } from "./HubMobile";
+import { parcelFill, parcelTone, SELECTED_RING } from "./parcelColor";      // patch-hub-parcel-colours
 import HubScanner, { CameraButton, canUseCamera } from "./HubScanner";      // patch-hub-camera-scan      // patch-hub-mobile-tablet: phone and tablet
 
 // The LEAP portals design (patch-portals-redesign): the same navy, gold and fonts as the admin and supplier portals.
@@ -487,7 +488,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
         {loadState === "ready" && filtered.map((s) => {
           const selected = String(selectedId) === String(s.id);
           const shown = displayStatusOf(s);
-          const tone = (STATUS_COLOR[shown] || [C.muted])[0];
+          const fill = parcelFill(s);      // patch-hub-parcel-colours: green delivered, red flagged, yellow the rest
           const late = lateNow(s);
           return (
             <div
@@ -495,20 +496,20 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
               onClick={() => onOpenShipment(s.id)}
               aria-current={selected ? "true" : undefined}
               style={{
-                background: selected ? "#FDF3D8" : C.card, border: `1px solid ${selected ? "#E39F0C" : C.line}`, borderLeft: `4px solid ${selected ? C.signal : tone}`, borderRadius: 12,
-                boxShadow: selected ? "0 2px 10px rgba(227,159,12,0.2)" : "0 1px 2px rgba(11,49,70,0.06)", padding: "12px 14px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6,
+                background: fill.bg, border: `1px solid ${fill.bg}`, borderRadius: 12,      // patch-hub-parcel-colours
+                boxShadow: selected ? SELECTED_RING : "0 1px 2px rgba(11,49,70,0.10)", margin: selected ? "3px 4px" : 0, padding: "12px 14px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
-                <div style={{ ...body, fontWeight: 800, fontSize: 14.5, color: C.ink, letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>
+                <div style={{ ...body, fontWeight: 800, fontSize: 14.5, color: fill.ink, letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>
                   {s.orderId}
                   {s.replacementFor && <span style={{ ...body, marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: C.amberBg, color: C.amberInk, fontSize: 10.5, fontWeight: 800 }}>{t.detail.replacementTag}</span>}
                 </div>
                 <Badge status={shown} />
               </div>
-              <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 12, color: C.muted }}>
+              <div style={{ ...body, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 12, color: fill.soft }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.supplierName}</span>
-                <span style={{ flexShrink: 0, fontWeight: late ? 800 : 600, color: late ? C.redInk : C.muted }}>{late ? "● " : ""}{waitedText(s)}</span>
+                <span style={{ flexShrink: 0, fontWeight: late ? 800 : 600, color: late ? fill.ink : fill.soft }}>{late ? "⚠ " : ""}{waitedText(s)}</span>
               </div>
             </div>
           );
@@ -788,11 +789,12 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
   const photoSrc = (url) => (/^(https?:|data:|blob:)/.test(url) ? url : `${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}${url}`);
   return (
     <div style={{ minHeight: "100%", background: C.canvas }}>
-      <div data-leap-header="" data-hub-head="" style={{ display: "flex", alignItems: "center", gap: 14, padding: "20px 24px", background: `linear-gradient(120deg, ${C.navyDeep} 0%, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
-        <button onClick={onBack} aria-label="Back" style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.08)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={20} color="#fff" /></button>
+      {/* patch-hub-parcel-colours: the header takes the parcel's colour (green delivered, red flagged, yellow the rest) */}
+      <div data-leap-header="" data-hub-head="" data-parcel-tone={parcelTone(shipment)} style={{ display: "flex", alignItems: "center", gap: 14, padding: "20px 24px", background: parcelFill(shipment).bg }}>
+        <button onClick={onBack} aria-label="Back" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${parcelFill(shipment).line}`, background: parcelFill(shipment).chip, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><ChevronLeft size={20} color={parcelFill(shipment).ink} /></button>
         <div style={{ minWidth: 0 }}>
-          <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: "#fff", letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>{shipment.orderId}</div>
-          <div style={{ ...body, fontSize: 12.5, color: C.onNavyMuted, marginTop: 2 }}>{shipment.supplierName}</div>
+          <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: parcelFill(shipment).ink, letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>{shipment.orderId}</div>
+          <div style={{ ...body, fontSize: 12.5, color: parcelFill(shipment).soft, marginTop: 2 }}>{shipment.supplierName}</div>
         </div>
         <div style={{ marginLeft: "auto", flexShrink: 0 }}><Badge status={displayStatusOf(shipment)} /></div>
       </div>
