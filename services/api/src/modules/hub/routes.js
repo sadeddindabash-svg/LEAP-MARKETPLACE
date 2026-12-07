@@ -12,6 +12,7 @@ const { getReturnAddress } = require('../supplierReturnAddress/helpers');
 const { getHubAddressRow } = require('../addressEnglish/helpers');
 const deliveryProof = require('../deliveryProof/helpers');
 const inspection = require('../inspection/service');
+const { parcelFamily } = require('./parcelFamily');      // patch-hub-family-green
 const draftPhotos = require('../draftPhotos/service');      // the photos being added for a step, shared by the portal and the app (migration 130)      // the inspection list (migration 129)
 const parcelCosts = require('../parcelCosts/service');      // the Shipping cost step (migration 127)
 
@@ -503,7 +504,9 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
        ORDER BY hs.created_at DESC, hs.id DESC`,      // patch-hub-newest-first: the newest parcel on top
       [req.user.hubId]
     );
+    const family = await parcelFamily(db, rows.map((r) => r.id));      // patch-hub-family-green
     res.json(rows.map((r) => ({
+      ...(family.get(Number(r.id)) || {}),      // patch-hub-family-green: familyDelivered, flagOpen, replacementPending, refunded (the colours)
       id: r.id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
       subOrderId: r.sub_order_id, orderId: r.order_id, supplierName: r.supplier_name,
       replacementFor: r.replacement_of || null, // a free REPLACEMENT for a faulty unit (migration 095): the order the buyer paid for
@@ -613,6 +616,7 @@ router.get('/me/shipments/:id', requireAuth, requireRole('hub_staff'), async (re
     const proof = await deliveryProof.loadProofForShipment(rows[0].id, { forAdmin: true });
 
     res.json({
+      ...((await parcelFamily(db, [rows[0].id])).get(Number(rows[0].id)) || {}),      // patch-hub-family-green
       id: rows[0].id, status: rows[0].status, createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
       orderId: rows[0].order_id, supplierName: rows[0].supplier_name,
       // Outcome of a flag once an admin has resolved it (migration 090); null until then. The admin's

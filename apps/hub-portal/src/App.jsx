@@ -24,7 +24,7 @@ import SupplierLabelTick from "./SupplierLabelTick";      // at "Packed": the su
 import UploadDonut from "./UploadDonut";      // patch-hub-checkout-fixes: the donut while a photo is sent
 import ShippingCostCard from "./ShippingCostCard";      // the Shipping cost step before "Shipped to buyer" (migration 127)
 import { useScreen, HubTabBar, HubRail, HubMore, HubBoardPhone, HUB_PHONE_CSS } from "./HubMobile";
-import { parcelFill, parcelTone, SELECTED_RING } from "./parcelColor";      // patch-hub-parcel-colours
+import { parcelFill, parcelTone, parcelNote, pillStatus, SELECTED_RING } from "./parcelColor";      // patch-hub-family-green: parcelNote, pillStatus      // patch-hub-parcel-colours
 import HubScanner, { CameraButton, canUseCamera } from "./HubScanner";      // patch-hub-camera-scan      // patch-hub-mobile-tablet: phone and tablet
 
 // The LEAP portals design (patch-portals-redesign): the same navy, gold and fonts as the admin and supplier portals.
@@ -487,7 +487,8 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
         )}
         {loadState === "ready" && filtered.map((s) => {
           const selected = String(selectedId) === String(s.id);
-          const shown = displayStatusOf(s);
+          const shown = pillStatus(s, displayStatusOf(s));      // patch-hub-family-green
+          const note = parcelNote(s, lang);
           const fill = parcelFill(s);      // patch-hub-parcel-colours: green delivered, red flagged, yellow the rest
           const late = lateNow(s);
           return (
@@ -511,6 +512,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.supplierName}</span>
                 <span style={{ flexShrink: 0, fontWeight: late ? 800 : 600, color: late ? fill.ink : fill.soft }}>{late ? "⚠ " : ""}{waitedText(s)}</span>
               </div>
+              {note && <div data-testid="parcel-note" style={{ ...body, alignSelf: "flex-start", fontSize: 11.5, fontWeight: 800, color: fill.ink, background: fill.chip, borderRadius: 8, padding: "3px 8px" }}>↳ {note}</div>}
             </div>
           );
         })}
@@ -636,7 +638,7 @@ async function saveDraftPhoto(token, shipmentId, action, purpose, url) {
 
 function ShipmentDetailScreen({ shipmentId, onBack }) {
   const { onSessionExpired } = useHub();
-  const { t } = useLang();
+  const { t, lang } = useLang();      // patch-hub-family-green: lang for the parcel note
   const [shipment, setShipment] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -796,7 +798,8 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
           <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: parcelFill(shipment).ink, letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>{shipment.orderId}</div>
           <div style={{ ...body, fontSize: 12.5, color: parcelFill(shipment).soft, marginTop: 2 }}>{shipment.supplierName}</div>
         </div>
-        <div style={{ marginLeft: "auto", flexShrink: 0 }}><Badge status={displayStatusOf(shipment)} /></div>
+        {parcelNote(shipment, lang) && <div data-testid="parcel-head-note" style={{ ...body, fontSize: 12, fontWeight: 800, color: parcelFill(shipment).ink, background: parcelFill(shipment).chip, borderRadius: 8, padding: "4px 10px" }}>{parcelNote(shipment, lang)}</div>}
+        <div style={{ marginLeft: "auto", flexShrink: 0 }}><Badge status={pillStatus(shipment, displayStatusOf(shipment))} /></div>
       </div>
       <HubStepBar status={shipment.status} />
 
