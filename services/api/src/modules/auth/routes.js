@@ -479,8 +479,8 @@ router.post('/login/2fa/help', async (req, res, next) => {
     const saved = await twoStep.askForReset(rows[0].id, { reason, contact, ip, userAgent });
     logSecurityEvent(req, '2fa_help_requested', { userId: rows[0].id, email: rows[0].email, detail: { reason }, repeatable: true });
     res.json({ ok: true, again: saved.again });
-    // after the answer: tell the Leap admins (best effort)
-    (async () => {
+    // after the answer: tell the Leap admins (best effort), once per request (patch-supplier-mass-ready: asking again does not notify again)
+    if (!saved.again) (async () => {
       const { rows: admins } = await db.query("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL AND deleted_at IS NULL AND id <> $1", [rows[0].id]);
       const who = rows[0].name || rows[0].email;
       for (const a of admins) {

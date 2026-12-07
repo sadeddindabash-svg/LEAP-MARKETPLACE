@@ -33,6 +33,7 @@ const RULES = [
   [/^Exactly (\d+) product photos are required \(got (\d+)\)/, (m) => `需要正好 ${m[1]} 张商品照片（现有 ${m[2]} 张）`],
   [/^At most (\d+) product photos(?: are allowed)? \(got (\d+)\)/, (m) => `最多 ${m[1]} 张商品照片（现有 ${m[2]} 张）`],
   [/^A product video is required/, () => "需要上传商品视频"],
+  [/^Stock must be a whole number from 1 to 100/, () => "库存必须是 1 到 100 的整数"],      // patch-supplier-mass-ready
   [/^Image resolution too low \((\d+)x(\d+)\)\. Shortest side must be at least (\d+)px\.$/, (m) => `图片分辨率过低（${m[1]}×${m[2]}），最短边至少 ${m[3]} 像素`],
   [/^Could not read image dimensions/, () => "无法读取图片尺寸：文件可能已损坏或不是图片"],
   [/^Could not read video duration/, () => "无法读取视频时长：文件可能已损坏或不是视频"],

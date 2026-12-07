@@ -8,7 +8,8 @@ const { createNotification } = require('../notifications/helpers');
 const { logAdminAction } = require('../audit/helpers');
 const { validateFitment, tryMatchCategoryAndPart, tryMatchPosition, tryMatchDimensions, validateCompleteFields, photoLimits, photoCountError } = require('./productValidation');      // patch-photos-up-to-4
 const { matchName, loadCatalog, positionFromPartName } = require('./bulkMatch');
-const { withEffectiveShipping, getPartShipping } = require('../shared/partShipping');
+const { withEffectiveShipping, withEffectiveShippingRows, getPartShipping } = require('../shared/partShipping');      // patch-supplier-mass-ready: + withEffectiveShippingRows
+const crypto = require('crypto');      // patch-supplier-mass-ready: product ids that can't clash
 const { getSupplierAnalytics } = require('../supplierAnalytics/queries');
 const { getSupplierFinance } = require('../supplierFinance/queries');
 const { validateReturnAddress, getReturnAddress, saveReturnAddress } = require('../supplierReturnAddress/helpers');
@@ -440,6 +441,54 @@ function toProductDto(row) {
 // Attaches images and fitment entries to an already-built product DTO —
 // separate queries since they're separate tables (product_images,
 // product_fitment_entries), not columns on `products` itself.
+// patch-supplier-mass-ready: the same as attachImagesAndFitment, for a whole list in 3 queries (it was 3 queries per product: 9,000 for 3,000 products).
+async function attachManyImagesAndFitment(dtos) {
+  if (!dtos.length) return [];
+  const ids = dtos.map((d) => d.id);
+  const num = (v) => (v === null || v === undefined ? null : Number(v));
+  const [shipped, imagesRes, fitmentRes] = await Promise.all([
+    withEffectiveShippingRows(dtos.map((d) => ({ category: d.category, part: d.part, weight_kg: d.weightKg, length_cm: d.lengthCm, width_cm: d.widthCm, height_cm: d.heightCm }))),
+    db.query('SELECT product_id, url FROM product_images WHERE product_id = ANY($1) ORDER BY product_id, sort_order', [ids]),
+    db.query(
+      `SELECT pfe.product_id, pfe.year, vg.name AS generation_name, vm.name AS model_name, vb.name AS brand_name, ve.name AS engine_name, vt.name AS transmission_name
+       FROM product_fitment_entries pfe
+       JOIN vehicle_generations vg ON vg.id = pfe.generation_id
+       JOIN vehicle_models vm ON vm.id = vg.model_id
+       JOIN vehicle_brands vb ON vb.id = vm.brand_id
+       LEFT JOIN vehicle_engines ve ON ve.id = pfe.engine_id
+       LEFT JOIN vehicle_transmissions vt ON vt.id = pfe.transmission_id
+       WHERE pfe.product_id = ANY($1)`,
+      [ids]
+    ),
+  ]);
+  const images = new Map(); const fitment = new Map();
+  imagesRes.rows.forEach((r) => { if (!images.has(r.product_id)) images.set(r.product_id, []); images.get(r.product_id).push(r.url); });
+  fitmentRes.rows.forEach((r) => {
+    if (!fitment.has(r.product_id)) fitment.set(r.product_id, []);
+    fitment.get(r.product_id).push({ brand: r.brand_name, model: r.model_name, generation: r.generation_name, year: r.year, engine: r.engine_name, transmission: r.transmission_name });
+  });
+  return dtos.map((d, i) => ({
+    ...d, weightKg: num(shipped[i].weight_kg), lengthCm: num(shipped[i].length_cm), widthCm: num(shipped[i].width_cm), heightCm: num(shipped[i].height_cm),
+    shippingSource: shipped[i].shipping_source, images: images.get(d.id) || [], fitment: fitment.get(d.id) || [],
+  }));
+}
+
+// patch-supplier-mass-ready: a short fingerprint of everything the Products list shows (the products, their photos and cars). The portal reloads the list every
+// 5 seconds; when nothing changed it gets an empty answer (204) instead of every product again.
+async function productsVersion(supplierId) {
+  const { rows } = await db.query(
+    `SELECT md5(
+       coalesce((SELECT string_agg(md5(p::text), '' ORDER BY p.id) FROM products p WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '') || '|' ||
+       coalesce((SELECT string_agg(pi.product_id || ':' || pi.url || ':' || pi.sort_order, ',' ORDER BY pi.product_id, pi.sort_order, pi.url)
+                 FROM product_images pi JOIN products p ON p.id = pi.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '') || '|' ||
+       coalesce((SELECT string_agg(md5(pfe::text), '' ORDER BY md5(pfe::text))
+                 FROM product_fitment_entries pfe JOIN products p ON p.id = pfe.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '')
+     ) AS v`,
+    [supplierId]
+  );
+  return rows[0].v;
+}
+
 async function attachImagesAndFitment(dto) {
   // The weight and size shown are the ones the shipping cost really uses: the product's own, else its part's (migration 104).
   const shipped = await withEffectiveShipping({ category: dto.category, part: dto.part, weight_kg: dto.weightKg, length_cm: dto.lengthCm, width_cm: dto.widthCm, height_cm: dto.heightCm });
@@ -737,8 +786,12 @@ router.get('/:id/payout-method', requireAuth, requireRole('admin'), requirePageA
 // GET /supplier/me/products — only this supplier's own products.
 router.get('/me/products', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
+    // patch-supplier-mass-ready: nothing changed since the version the portal has -> 204, no body
+    const version = await productsVersion(req.user.supplierId);
+    res.set('X-Products-Version', version);
+    if (req.query.v && req.query.v === version) return res.status(204).end();
     const { rows } = await db.query('SELECT * FROM products WHERE supplier_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC', [req.user.supplierId]);      // deleted by the admin: gone from the supplier's list
-    const dtos = await Promise.all(rows.map((r) => attachImagesAndFitment(toProductDto(r))));
+    const dtos = await attachManyImagesAndFitment(rows.map(toProductDto));      // patch-supplier-mass-ready: 3 queries, not 3 per product
     res.json(dtos);
   } catch (err) {
     next(err);
@@ -922,7 +975,7 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
     // not left NULL, since `name` is NOT NULL and real marketplaces
     // commonly show the untranslated original in the interim rather than
     // a blank placeholder. ----
-    const id = `p_${Date.now()}`;
+    const id = `p_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;      // patch-supplier-mass-ready: two suppliers in the same millisecond no longer clash
     // Position: the supplier's own if sent, else what the part's name says ("Front Brake Disc" -> Front), as Bulk upload does. Attributes are no longer used.
     const derivedPosition = position || positionFromPartName(part) || null;
     await client.query(
@@ -1049,6 +1102,13 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
         results.push({ index: i, success: false, error: 'oemNumber, itemName, and a positive price are all required' });
         continue;
       }
+      // patch-supplier-mass-ready: the row's stock, 1 to 100 as for one product (the portal sends the file's Stock column, else the number on the page); none: 1
+      const stockGiven = item.stockQuantity !== undefined && item.stockQuantity !== null && item.stockQuantity !== '';
+      const stock = stockGiven ? Number(item.stockQuantity) : 1;
+      if (!Number.isInteger(stock) || stock < 1 || stock > 100) {
+        results.push({ index: i, success: false, error: 'Stock must be a whole number from 1 to 100' });
+        continue;
+      }
       // A row with its three cells filled is imported even when its name is outside the name rule: the rule is reported as a warning.
       const nameWarning = validateSupplierName(itemName, 'itemName', supplierNameMinimums(requirements));
       // The same OE number again in this file: only its first row counts; the others are skipped.
@@ -1062,7 +1122,9 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       // nothing else changes. The same OE number for another car is a new product.
       const sameCar = (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids)).get(key) || [];
       if (sameCar.length > 0) {
-        await client.query('UPDATE products SET price = $1 WHERE id = ANY($2)', [price, sameCar]);
+        // patch-supplier-mass-ready: and the stock, when the row has one
+        if (stockGiven) await client.query('UPDATE products SET price = $1, stock_quantity = $3 WHERE id = ANY($2)', [price, sameCar, stock]);
+        else await client.query('UPDATE products SET price = $1 WHERE id = ANY($2)', [price, sameCar]);
         results.push({ index: i, success: true, productId: sameCar[0], status: 'updated', updatedCount: sameCar.length, missing: [], nameWarning: null });
         continue;
       }
@@ -1093,16 +1155,16 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
         if (requirements.video_required && !videoUrl) missing.push('video');
       }
 
-      const id = `p_${Date.now()}_${i}`;
+      const id = `p_${Date.now()}_${i}_${crypto.randomBytes(3).toString('hex')}`;      // patch-supplier-mass-ready
       await client.query(
         `INSERT INTO products
            (id, supplier_id, name, name_zh, category, part, position, oem_number,
-            price, currency_code, status, weight_kg, length_cm, width_cm, height_cm, video_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT currency_code FROM suppliers WHERE id = $2), $10, $11, $12, $13, $14, $15)`,      // patch-supplier-currency: the supplier's own currency
+            price, currency_code, status, weight_kg, length_cm, width_cm, height_cm, video_url, stock_quantity)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT currency_code FROM suppliers WHERE id = $2), $10, $11, $12, $13, $14, $15, $16)`,      // patch-supplier-mass-ready: + stock      // patch-supplier-currency: the supplier's own currency
         [
           id, req.user.supplierId, itemName, nameLanguage === 'zh' ? itemName : null,
           category, part, position, oemNumber, price, status,
-          dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl,
+          dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl, stock,
         ]
       );
       await insertFitmentEntry(client, id, { generationId, year, engineId, transmissionId }, versionChoice.ids);

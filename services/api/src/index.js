@@ -94,7 +94,7 @@ app.set('etag', false);
 const corsOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
 // patch-cors-preflight-cache: browsers remember the "this portal may call the API" answer for 2 hours (Chrome's longest) instead of asking before every call:
 // each call from China (suppliers, hub) was two trips to the server, now one. Who may call the API is unchanged.
-app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After'], origin: corsOrigins.length ? (origin, cb) => cb(null, !origin || corsOrigins.includes(origin)) : true }));
+app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After', 'X-Products-Version'], origin: corsOrigins.length ? (origin, cb) => cb(null, !origin || corsOrigins.includes(origin)) : true }));
 // The `verify` callback captures the exact real raw bytes of every
 // request body into req.rawBody, alongside express.json()'s normal
 // parsed req.body -- needed for real webhook signature verification
@@ -103,6 +103,8 @@ app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After'], o
 // match what the real sender originally signed (key ordering,
 // whitespace, etc. can differ) -- a common, real bug in webhook
 // implementations that this avoids from the start.
+// patch-supplier-mass-ready: a bulk upload of 1,000 rows (photo and video links) is about 0.5 MB, over express's 100 KB default: only this route may send up to 3 MB
+app.use('/supplier/me/products/bulk-import', express.json({ limit: '3mb' }));
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(require('./middleware/inputGuard').inputGuard);      // patch-security-baseline: refuses __proto__ keys and absurd shapes
 app.use(require('./modules/shared/requestContext').middleware);      // prices include the shipping to the buyer's own country (patch-delivery-prices)

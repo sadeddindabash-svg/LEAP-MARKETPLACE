@@ -2016,6 +2016,7 @@ async function parseBulkUploadFile(file) {
   headerRow.eachCell((cell, colNumber) => {
     const h = normalizeHeader(cell.value);
     if (isBulkPhotoHeader(h)) { (columnIndex.photos = columnIndex.photos || []).push(colNumber); return; }      // patch-bulk-photo-columns
+    if (h.includes('stock') || h.includes('库存') || h.includes('qty') || h.includes('quantity') || h.includes('数量')) { columnIndex.stock = colNumber; return; }      // patch-supplier-mass-ready
     if (h.includes('oe') || h.includes('oem')) columnIndex.oemNumber = colNumber;
     else if (h.includes('item name') || h.includes('name') || h.includes('名称')) columnIndex.itemName = colNumber;
     else if (h.includes('price') || h.includes('价格')) columnIndex.price = colNumber;
@@ -2069,6 +2070,7 @@ async function parseBulkUploadFile(file) {
       widthCm: get('widthCm') != null ? Number(get('widthCm')) : undefined,
       heightCm: get('heightCm') != null ? Number(get('heightCm')) : undefined,
       photos: rowPhotos(row, rowNumber),      // patch-bulk-photo-columns
+      stock: get('stock') != null && String(get('stock')).trim() !== '' ? Number(get('stock')) : null,      // patch-supplier-mass-ready
     });
   });
   return items;
@@ -2094,6 +2096,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
   const [step, setStep] = useState('setup'); // 'setup' | 'preview' | 'results'
   const [nameLanguage, setNameLanguage] = useState('zh');
+  const [stockEach, setStockEach] = useState(10);      // patch-supplier-mass-ready: the stock of every row that has none in the file (1 to 100)
   const [error, setError] = useState(null);
   const [isParsing, setIsParsing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -2151,7 +2154,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
         const m = (found.results || [])[i] || { state: 'none' };
         const k = String(it.oemNumber ?? '').trim().toUpperCase();
         const first = firstRowOf.get(k);
-        return { exists: Boolean(k) && haveOe.has(k), repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, category: m.category || '', part: m.part || '', match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
+        return { exists: Boolean(k) && haveOe.has(k), repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, category: m.category || '', part: m.part || '', match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
       }));
       setUnplaced([]);
       setStep('preview');
@@ -2238,6 +2241,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
   const handleSubmitImport = async () => {
     if (!selectedGenerationId || !selectedYear) { setError(L('请先选择适配车型', 'Choose the vehicle this batch is for first.')); return; }
+    if (!Number.isInteger(Number(stockEach)) || Number(stockEach) < 1 || Number(stockEach) > 100) { setError(L('库存必须是 1 到 100 的整数', 'Stock must be a whole number from 1 to 100.')); return; }      // patch-supplier-mass-ready
     if (versionChoice.mode === 'some' && versionChoice.ids.length === 0) { setError(L('请至少选择一个版本，或选择"所有版本"', 'Tick at least one version, or choose "All versions".')); return; }
     setIsSubmitting(true);
     setError(null);
@@ -2246,7 +2250,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       const data = await bulkImportProducts(getStoredToken(), {
         fitment,
         nameLanguage,
-        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, category: r.category || undefined, part: r.part || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
+        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, category: r.category || undefined, part: r.part || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
       });
       setResults(data.results);
       setStep('results');
@@ -2493,6 +2497,13 @@ function BulkUploadPanel({ onCancel, onImported }) {
           <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{step === 'preview' ? L('信息完整的行提交审核；其余保存为草稿。', 'Rows with everything go to review; the others are saved as drafts.') : L('先选择车型，再上传文件。导入前您会逐行检查。', 'Choose the car, then upload the file. You check every row before anything is imported.')}</span>
           {step === 'preview' ? (
             <>
+              {/* patch-supplier-mass-ready: the stock of rows with none in the file */}
+              <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "#fff" }} title={L('文件中有“库存”列时，以该列为准', 'A Stock column in the file wins')}>
+                {L('每件库存', 'Stock each')}
+                <input type="number" min={1} max={100} step={1} value={stockEach} data-testid="bulk-stock-each"
+                  onChange={(e) => setStockEach(e.target.value === '' ? '' : Math.round(Number(e.target.value)))}
+                  style={{ ...font, width: 64, padding: "7px 8px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.35)", fontSize: 13, fontWeight: 700 }} />
+              </label>
               <button onClick={() => setStep('setup')} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{L('返回', 'Back')}</button>
               <button disabled={isSubmitting || busyAny} onClick={handleSubmitImport} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting || busyAny ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting || busyAny ? "not-allowed" : "pointer" }}>
                 {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(tt`导入 ${rows.length} 项`, tt`Import ${rows.length} items`)}

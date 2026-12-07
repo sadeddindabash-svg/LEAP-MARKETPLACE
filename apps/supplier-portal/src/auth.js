@@ -64,8 +64,21 @@ export function fetchMySupplierProfile(token) {
   return authedGet("/supplier/me", token);
 }
 
-export function fetchMyProducts(token) {
-  return authedGet("/supplier/me/products", token);
+// patch-supplier-mass-ready: the list is reloaded every 5 seconds; with the version of the last answer the API sends nothing (204) when nothing changed,
+// and the same list is returned again (so the screen does not redraw).
+let productsCache = null;      // { token, version, data }
+export async function fetchMyProducts(token) {
+  const have = productsCache && productsCache.token === token ? productsCache : null;
+  const response = await fetch(`${API_BASE_URL}/supplier/me/products${have ? `?v=${encodeURIComponent(have.version)}` : ""}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  if (response.status === 204 && have) return have.data;
+  const data = await response.json();
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  const version = response.headers.get("X-Products-Version");
+  productsCache = version ? { token, version, data } : null;
+  return data;
 }
 
 export function createProduct(token, product) {
