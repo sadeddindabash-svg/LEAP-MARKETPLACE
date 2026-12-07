@@ -6,6 +6,7 @@ import MarketsPage from "./MarketsPage";      // patch-countries-currencies
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
+import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
@@ -3120,6 +3121,7 @@ function ModerationPage({ onSessionExpired }) {
   const [textNote, setTextNote] = useState(null);      // { conflict, text }
   const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
+  const [modTab, setModTab] = useState("waiting");      // patch-products-go-live: waiting | rules
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [actioningId, setActioningId] = useState(null);
@@ -3290,7 +3292,9 @@ function ModerationPage({ onSessionExpired }) {
   const openBulkApprovalReview = () => {
     const initial = {};
     queue.filter((m) => selectedIds.has(m.id)).forEach((m) => {
-      initial[m.id] = { nameEn: m.nameZh || "", descriptionEn: m.descriptionZh || "", nameAr: "", descriptionAr: "" };
+      // patch-products-go-live: the texts already saved (filled in automatically, or by a person) first; the supplier's own only when there are none
+      const zh = (t) => /[\u3400-\u9fff]/.test(t || "");
+      initial[m.id] = { nameEn: m.nameEn && !zh(m.nameEn) ? m.nameEn : (m.nameZh || ""), descriptionEn: m.descriptionEn || m.descriptionZh || "", nameAr: m.nameAr || "", descriptionAr: m.descriptionAr || "" };
     });
     setBulkTranslations(initial);
     setBulkMode("reviewing_approve");
@@ -3331,8 +3335,16 @@ function ModerationPage({ onSessionExpired }) {
 
   return (
     <div>
-      <TopBar title="Catalog moderation" subtitle={loadState === "ready" ? `${queue.length} listings awaiting review` : "Loading…"} />
-      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+      <TopBar title="Catalog moderation" subtitle={loadState === "ready" ? (queue.total > queue.length ? `${queue.total} listings awaiting review · the first ${queue.length} shown` : `${queue.length} listings awaiting review`) : "Loading…"} />
+      {/* patch-products-go-live: Waiting | ⚙ Rules */}
+      <div role="tablist" style={{ display: "flex", gap: 6, padding: "12px 24px 0" }}>
+        {[["waiting", `Waiting${loadState === "ready" ? ` (${queue.total || queue.length})` : ""}`], ["rules", "⚙ Rules"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={modTab === id} onClick={() => setModTab(id)} data-testid={`moderation-tab-${id}`}
+            style={{ ...body, minHeight: 36, padding: "0 14px", borderRadius: 999, border: `1px solid ${modTab === id ? C.navy : C.line}`, background: modTab === id ? C.navy : "#fff", color: modTab === id ? "#fff" : C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{label}</button>
+        ))}
+      </div>
+      {modTab === "rules" && <div style={{ padding: 24 }}><ProductRulesCard onSessionExpired={onSessionExpired} /></div>}
+      <div style={{ padding: 24, display: modTab === "rules" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading moderation queue…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load the moderation queue: {errorMessage}</div></Card>}
         {loadState === "ready" && queue.length === 0 && (
@@ -3377,7 +3389,7 @@ function ModerationPage({ onSessionExpired }) {
             <div style={{ padding: 16 }}>
               <div style={{ ...body, fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>Batch review — {selectedIds.size} listing(s)</div>
               <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 14 }}>
-                Every listing still needs its own reviewed English and Arabic name before it can be approved.
+                Every listing still needs its own reviewed English and Arabic name before it can be approved. Names and descriptions filled in automatically are already here: check them, then approve.
               </div>
               {queue.filter((m) => selectedIds.has(m.id)).map((m, i, arr) => (
                 <div key={m.id} style={{ padding: "14px 0", borderBottom: i < arr.length - 1 ? `1px solid ${C.line}` : "none" }}>
@@ -3420,9 +3432,12 @@ function ModerationPage({ onSessionExpired }) {
         {bulkMode === "none" && loadState === "ready" && queue.length > 0 && (
           <div data-testid="moderation-grid" style={productGrid}>
             {queue.map((m) => (
-              <ModerationCard key={m.id} m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
-                onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
-                busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
+              <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <FlowBadges m={m} />      {/* patch-products-go-live */}
+                <ModerationCard m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
+                  onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
+                  busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
+              </div>
             ))}
           </div>
         )}

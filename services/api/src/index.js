@@ -105,6 +105,7 @@ app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After', 'X
 // implementations that this avoids from the start.
 // patch-supplier-mass-ready: a bulk upload of 1,000 rows (photo and video links) is about 0.5 MB, over express's 100 KB default: only this route may send up to 3 MB
 app.use('/supplier/me/products/bulk-import', express.json({ limit: '3mb' }));
+app.use('/supplier/me/products/price-stock', express.json({ limit: '3mb' }));      // patch-supplier-bulk-cars: up to 5,000 rows
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(require('./middleware/inputGuard').inputGuard);      // patch-security-baseline: refuses __proto__ keys and absurd shapes
 app.use(require('./modules/shared/requestContext').middleware);      // prices include the shipping to the buyer's own country (patch-delivery-prices)
@@ -239,6 +240,7 @@ app.use('/uploads', uploadsRoutes);
 app.use('/hub', hubRoutes);
 app.use('/hub-staff', hubStaffRoutes);
 app.use('/two-step', require('./modules/twoStep/adminRoutes'));      // patch-two-step-help: Settings -> Sign-in help
+app.use('/product-rules', require('./modules/productFlow/routes'));      // patch-products-go-live: Moderation -> Rules
 // (migration 121: no delivery driver accounts any more; the buyer's code confirms a delivery)
 app.use('/fault-cases', faultCaseRoutes);
 app.use('/supplier-messages', supplierMessagesRoutes);

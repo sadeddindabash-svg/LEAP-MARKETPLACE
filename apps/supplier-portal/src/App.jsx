@@ -19,7 +19,8 @@ import { LangContext, useLang } from "./langContext";
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
-import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
+import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";
+import PriceStockPanel from "./PriceStock";      // patch-supplier-bulk-cars      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
@@ -38,7 +39,7 @@ import {
   fetchMyMessages, sendMyMessage,
   fetchMyFinance, fetchMyPayoutMethod, updateMyPayoutMethod,
   fetchMyNotifications, fetchUnreadNotificationCount, markNotificationRead, markAllNotificationsRead, fetchMyProductsFitmentForExport,
-  bulkImportProducts, matchBulkItemNames, fetchMyDrafts, completeDraftProduct, resubmitRejectedProduct,
+  bulkImportProducts, checkBulkCars, matchBulkItemNames, fetchMyDrafts, completeDraftProduct, resubmitRejectedProduct,
   fetchPartRequestQueue, fetchPartRequestDetail, sendPartRequestQuote, saveMyLanguage,
 } from "./auth";
 import { setMoneyCurrency, fixMoneyDeep, moneySymbol, moneyCurrency } from "./money";
@@ -1736,10 +1737,16 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 }
 
 const BULK_TEMPLATE_HEADERS = ['OE Number / OE编号', 'Item Name / 商品名称', 'Price (RMB) / 价格（人民币）'];
+// patch-supplier-bulk-cars: optional columns after the price: the stock and the row's own car (empty: the car chosen on the page)
+const BULK_EXTRA_HEADERS = ['Stock / 库存', 'Brand / 品牌', 'Model / 车型', 'Years / 年份'];
 // patch-bulk-photo-columns: the template's "Photo 1 / 照片1" and "Photo 2 / 照片2" columns. A picture in the cell (floating over it, or placed
 // inside it by Excel or WPS) or a link (https://...) is uploaded and added to that row when the file is read.
 const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1 (800x800) px', 'Photo 2 / 照片2 (800x800) px'];      // patch-bulk-template-exact
 const isBulkPhotoHeader = (h) => /photo|picture|image|照片|图片/.test(h);
+// patch-supplier-bulk-cars: a car cell's text (a number such as 2018, rich text, a formula's result); no car when all three are empty
+const bulkCellText = (v) => (v && typeof v === 'object' ? String(v.result ?? v.text ?? (Array.isArray(v.richText) ? v.richText.map((t) => t.text).join('') : '')) : String(v ?? '')).trim();
+const bulkCarOf = (brand, model, years) => { const c = { brand: bulkCellText(brand), model: bulkCellText(model), years: bulkCellText(years) }; return c.brand || c.model || c.years ? c : null; };
+const bulkCarKey = (car) => (car ? `|${car.brand}|${car.model}|${car.years}`.toUpperCase().replace(/\s+/g, '') : '');
 const BULK_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
 const bulkExtOf = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'png'; };
 
@@ -1963,8 +1970,8 @@ async function downloadBulkTemplate(lang) {
   const cur = moneyCurrency();
   const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
   const centre = { horizontal: 'center', vertical: 'middle', wrapText: true };
-  sheet.columns = [22.44140625, 29.44140625, 15.5546875, 19.33203125, 19.33203125].map((width) => ({ width, style: { alignment: centre } }));
-  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_PHOTO_HEADERS]);
+  sheet.columns = [22.44140625, 29.44140625, 15.5546875, 10, 14, 20, 14, 19.33203125, 19.33203125].map((width) => ({ width, style: { alignment: centre } }));      // patch-supplier-bulk-cars: + Stock, Brand, Model, Years
+  sheet.addRow([...(PRICE_HEADER[cur] ? [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur]] : BULK_TEMPLATE_HEADERS), ...BULK_EXTRA_HEADERS, ...BULK_PHOTO_HEADERS]);
   const header = sheet.getRow(1);
   header.height = 36.6;
   header.eachCell((cell) => {
@@ -1972,11 +1979,15 @@ async function downloadBulkTemplate(lang) {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
     cell.alignment = centre;
   });
-  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200]);
+  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200, 10, 'BMW', '3 Series', '2016-2018']);      // patch-supplier-bulk-cars
   sample.eachCell((cell) => { cell.alignment = centre; });
   for (let r = 2; r <= 201; r++) sheet.getRow(r).height = 78.6;      // room for a picture in each row
   const help = workbook.addWorksheet('How to 使用说明');
   [
+    ['车型 / Cars'],
+    ['1. 可选：在「品牌」「车型」「年份」列填写每行适配的车型，例如 丰田 / Hilux / 2016-2020。多个车型用 ; 分隔（Hilux; Fortuner）。', '1. Optional: write each row\'s car in Brand, Model and Years, e.g. Toyota / Hilux / 2016-2020. Several models: separate them with ; (Hilux; Fortuner).'],
+    ['2. 留空的行使用页面上选择的车型。「库存」留空时使用页面上的「每件库存」。', '2. Rows left empty use the car chosen on the page. An empty Stock uses "Stock each" on the page.'],
+    [''],
     ['照片 / Photos'],
     ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 800 像素（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 800 px (JPG, PNG or WebP).'],
     ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格（图片左上角所在的行即为该商品）。', "2. Excel: Insert › Pictures › Place over cells, then drag it onto the row's Photo cell (the row where its top-left corner sits)."],
@@ -2017,6 +2028,9 @@ async function parseBulkUploadFile(file) {
     const h = normalizeHeader(cell.value);
     if (isBulkPhotoHeader(h)) { (columnIndex.photos = columnIndex.photos || []).push(colNumber); return; }      // patch-bulk-photo-columns
     if (h.includes('stock') || h.includes('库存') || h.includes('qty') || h.includes('quantity') || h.includes('数量')) { columnIndex.stock = colNumber; return; }      // patch-supplier-mass-ready
+    if (h.includes('brand') || h.includes('品牌') || h.includes('make')) { columnIndex.carBrand = colNumber; return; }      // patch-supplier-bulk-cars: the row's own car
+    if (h.includes('model') || h.includes('车型')) { columnIndex.carModel = colNumber; return; }
+    if (h.includes('year') || h.includes('年份') || h.includes('年款')) { columnIndex.carYears = colNumber; return; }
     if (h.includes('oe') || h.includes('oem')) columnIndex.oemNumber = colNumber;
     else if (h.includes('item name') || h.includes('name') || h.includes('名称')) columnIndex.itemName = colNumber;
     else if (h.includes('price') || h.includes('价格')) columnIndex.price = colNumber;
@@ -2071,6 +2085,7 @@ async function parseBulkUploadFile(file) {
       heightCm: get('heightCm') != null ? Number(get('heightCm')) : undefined,
       photos: rowPhotos(row, rowNumber),      // patch-bulk-photo-columns
       stock: get('stock') != null && String(get('stock')).trim() !== '' ? Number(get('stock')) : null,      // patch-supplier-mass-ready
+      car: bulkCarOf(get('carBrand'), get('carModel'), get('carYears')),      // patch-supplier-bulk-cars
     });
   });
   return items;
@@ -2149,15 +2164,19 @@ function BulkUploadPanel({ onCancel, onImported }) {
       // An OE number the supplier already has updates that product's price; the same OE number again in this file is skipped (only its first row counts).
       const haveOe = new Set(found.existingOemNumbers || []);
       const firstRowOf = new Map();
-      items.forEach((it, i) => { const k = String(it.oemNumber ?? '').trim().toUpperCase(); if (k && !firstRowOf.has(k)) firstRowOf.set(k, i); });
+      items.forEach((it, i) => { const k = String(it.oemNumber ?? '').trim().toUpperCase(); if (k && !firstRowOf.has(k + bulkCarKey(it.car))) firstRowOf.set(k + bulkCarKey(it.car), i); });      // patch-supplier-bulk-cars: the same OE for another car is another product
       setRows(items.map((it, i) => {
         const m = (found.results || [])[i] || { state: 'none' };
         const k = String(it.oemNumber ?? '').trim().toUpperCase();
-        const first = firstRowOf.get(k);
-        return { exists: Boolean(k) && haveOe.has(k), repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, category: m.category || '', part: m.part || '', match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
+        const first = firstRowOf.get(k + bulkCarKey(it.car));
+        return { exists: !it.car && Boolean(k) && haveOe.has(k), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, category: m.category || '', part: m.part || '', match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
       }));
       setUnplaced([]);
       setStep('preview');
+      // patch-supplier-bulk-cars: the cars written in the file, checked once (a misspelt brand or model shows on its row)
+      if (items.some((it) => it.car)) {
+        checkBulkCars(getStoredToken(), items.map((it) => it.car)).then((checked) => setRows((prev) => prev.map((r, i) => (r.car ? { ...r, carCheck: checked[i] || null } : r)))).catch(() => {});
+      }
       importSheetPhotos(items, (i) => { const k = String(items[i].oemNumber ?? '').trim().toUpperCase(); return Boolean(k) && firstRowOf.get(k) !== i; });      // patch-bulk-photo-columns
     } catch (err) {
       setError(L('无法读取此文件，请确认它是有效的 .xlsx 文件。', "Couldn't read this file — make sure it's a valid .xlsx file."));
@@ -2240,17 +2259,17 @@ function BulkUploadPanel({ onCancel, onImported }) {
   };
 
   const handleSubmitImport = async () => {
-    if (!selectedGenerationId || !selectedYear) { setError(L('请先选择适配车型', 'Choose the vehicle this batch is for first.')); return; }
+    if ((!selectedGenerationId || !selectedYear) && rows.some((r) => !r.car)) { setError(L('请先选择适配车型（文件中没有填写车型的行使用它）', 'Choose the vehicle this batch is for first (the rows without their own car use it).')); return; }      // patch-supplier-bulk-cars
     if (!Number.isInteger(Number(stockEach)) || Number(stockEach) < 1 || Number(stockEach) > 100) { setError(L('库存必须是 1 到 100 的整数', 'Stock must be a whole number from 1 to 100.')); return; }      // patch-supplier-mass-ready
     if (versionChoice.mode === 'some' && versionChoice.ids.length === 0) { setError(L('请至少选择一个版本，或选择"所有版本"', 'Tick at least one version, or choose "All versions".')); return; }
     setIsSubmitting(true);
     setError(null);
     try {
-      const fitment = { generationId: selectedGenerationId, year: Number(selectedYear), ...(versionChoice.mode === 'some' ? { versionIds: versionChoice.ids } : {}) };
+      const fitment = selectedGenerationId && selectedYear ? { generationId: selectedGenerationId, year: Number(selectedYear), ...(versionChoice.mode === 'some' ? { versionIds: versionChoice.ids } : {}) } : undefined;      // patch-supplier-bulk-cars
       const data = await bulkImportProducts(getStoredToken(), {
         fitment,
         nameLanguage,
-        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, category: r.category || undefined, part: r.part || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
+        items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, car: r.car || undefined, category: r.category || undefined, part: r.part || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
       });
       setResults(data.results);
       setStep('results');
@@ -2328,7 +2347,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
         {step === 'setup' && (
           <>
             <div style={box}>
-              <NavyStep n={1} title={L('这批商品适配的车型', 'Vehicle this batch is for')} />
+              <NavyStep n={1} title={L('这批商品适配的车型', 'Vehicle this batch is for')} note={L('文件中填写了品牌/车型/年份的行使用自己的车型', 'rows with Brand, Model and Years in the file use their own')} />
               <VehiclePicker cascade={cascade} idPrefix="bulk" threeCols>
                 <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
               </VehiclePicker>
@@ -2354,17 +2373,17 @@ function BulkUploadPanel({ onCancel, onImported }) {
             <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, marginBottom: 12, flexWrap: 'wrap' }}>
               <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={20} color={C.signal} /></span>
               <div style={{ flex: '1 1 220px' }}>
-                <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列', 'Excel template: 3 columns')}</div>
-                <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). The category and part class are found from the item name.')}</div>
+                <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列必填，另有可选列', 'Excel template: 3 columns, plus optional ones')}</div>
+                <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。可选：库存、品牌、车型、年份（每行自己的车型）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). Optional: Stock, Brand, Model, Years (each row\'s own car). The category and part class are found from the item name.')}</div>
               </div>
               <button onClick={() => downloadBulkTemplate(lang)} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 <Download size={13} /> {b.download}
               </button>
             </div>
-            <label style={{ display: 'block', border: `2px dashed ${C.navySoft}`, background: '#F4F8FD', borderRadius: 12, padding: 22, textAlign: 'center', color: C.muted, cursor: selectedGenerationId && selectedYear ? 'pointer' : 'default', opacity: selectedGenerationId && selectedYear ? 1 : 0.5 }}>
+            <label style={{ display: 'block', border: `2px dashed ${C.navySoft}`, background: '#F4F8FD', borderRadius: 12, padding: 22, textAlign: 'center', color: C.muted, cursor: 'pointer', opacity: 1 }}>
               <Upload size={20} style={{ marginBottom: 6 }} />
               <div style={{ ...font, fontSize: 12.5 }}>{isParsing ? L('正在读取文件…', 'Reading file…') : b.dropHint}</div>
-              <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={handleFileSelect} disabled={!selectedGenerationId || !selectedYear || isParsing} />
+              <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={handleFileSelect} disabled={isParsing} />
             </label>
             </div>
             </div>
@@ -2413,7 +2432,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
             <div style={{ overflowX: 'auto', maxHeight: 520, overflowY: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr>
-                  <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th>
+                  <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th><Th>{L('车型', 'Car')}</Th>      {/* patch-supplier-bulk-cars */}
                   <Th>{L('分类', 'Category')}</Th><Th>{L('部件类型', 'Part class')}</Th>
                   <Th>{L('照片', 'Photos')} ({photoRuleText(lang, requirements)})</Th>
                   <Th>{L(tt`视频（${requirements.videoRequired ? '必填' : '选填'}）`, tt`Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
@@ -2429,6 +2448,10 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         <Td>{r.oemNumber || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
                         <Td>{r.itemName || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
                         <Td align="right">{r.price ?? <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
+                        <Td style={{ minWidth: 150, fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? <span style={{ color: C.muted }}>{L('页面所选车型', 'the car above')}</span>
+                          : !r.carCheck ? <span style={{ color: C.muted }}>{r.car.brand} {r.car.model} {r.car.years}</span>
+                          : r.carCheck.error ? <span style={{ color: C.red, fontWeight: 700 }}>⚠ {r.carCheck.error}</span>
+                          : <span><span style={{ color: '#127A4B', fontWeight: 700 }}>✓</span> {r.carCheck.label}{r.carCheck.missingYears && r.carCheck.missingYears.length ? <span style={{ color: '#8A5A12' }}> · {L('不在列表中：', 'not in the list: ')}{r.carCheck.missingYears.join(', ')}</span> : null}</span>}</Td>      {/* patch-supplier-bulk-cars */}
                         <Td style={{ minWidth: 130 }}>
                           <select aria-label={L(tt`第 ${i + 1} 行分类`, tt`Category of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value, part: '', match: 'chosen' })}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
@@ -3107,6 +3130,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
     { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
     { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
+    { id: "priceStock", label: sayTab("价格库存文件", "Price & stock file", "Fiyat ve stok dosyası", "ملف السعر والمخزون") },      // patch-supplier-bulk-cars
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
     tabsAside={(tab === "all" || tab === "lowStock") ? (
@@ -3140,6 +3164,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   };
 
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
+  if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {

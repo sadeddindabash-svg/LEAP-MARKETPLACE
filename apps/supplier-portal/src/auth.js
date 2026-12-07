@@ -347,6 +347,10 @@ export async function markAllNotificationsRead(token) {
 // See services/api/src/modules/supplier/routes.js for the full real
 // backend design.
 
+// patch-supplier-bulk-cars
+export function checkBulkCars(token, cars) { return authedMutate("POST", "/supplier/me/products/bulk-import/cars", token, { cars }); }
+export function updatePriceStock(token, items) { return authedMutate("PATCH", "/supplier/me/products/price-stock", token, { items }); }
+
 export async function bulkImportProducts(token, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier/me/products/bulk-import`, {
     method: "POST",

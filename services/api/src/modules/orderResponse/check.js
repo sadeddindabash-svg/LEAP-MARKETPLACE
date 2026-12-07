@@ -45,6 +45,7 @@ async function checkPendingResponses(now = new Date()) {
   try { if (await sendDailySummary(now)) done.summary = true; } catch (err) { console.error('[order-response] daily summary failed (non-fatal):', err.message); }
   try { if (await require('../payment/refundList').dailyReminder(now)) done.refundReminder = true; } catch (err) { console.error('[refunds] reminder failed (non-fatal):', err.message); }      // patch-refusal-requests
   try { const f = await require('../faultCases/decide').runFlagRules(now); if (f.decided) done.flagRules = f.decided; } catch (err) { console.error('[flags] rules failed (non-fatal):', err.message); }      // patch-flags-simple
+  try { const p = await require('../productFlow/service').runProductFlow(now); if (Object.keys(p).length) done.productFlow = p; } catch (err) { console.error('[product-flow] failed (non-fatal):', err.message); }      // patch-products-go-live
   return done;
 }
 

@@ -82,8 +82,15 @@ export function fetchSupplierById(token, supplierId) {
   return authedGet(`/supplier/${supplierId}`, token);
 }
 
-export function fetchModerationQueue(token) {
-  return authedGet("/catalog/moderation-queue", token);
+// patch-products-go-live: the list holds at most 100 (spot checks first, then the oldest); list.total = how many wait in all
+export async function fetchModerationQueue(token) {
+  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  const total = Number(response.headers.get("X-Total-Count"));
+  if (Array.isArray(data)) data.total = Number.isFinite(total) && total > 0 ? total : data.length;
+  return data;
 }
 
 export async function moderateProduct(token, productId, action, translation = {}) {

@@ -841,17 +841,25 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
       SELECT
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
         p.name_ar, p.description, p.description_ar,      -- patch-moderation-text-sync: what is saved now
+        p.texts_auto, p.auto_problems, p.spot_check_due, p.went_live_by, p.status,      -- patch-products-go-live
         s.name AS supplier_name,
         s.created_at AS supplier_created_at,
         (SELECT COUNT(*) FROM product_fitment_entries pfe WHERE pfe.product_id = p.id) AS fitment_count
       FROM products p
       LEFT JOIN suppliers s ON s.id = p.supplier_id
-      WHERE p.status = 'translating'
-      ORDER BY p.created_at ASC
+      WHERE (p.status = 'translating' OR (p.status = 'active' AND p.spot_check_due)) AND p.deleted_at IS NULL      -- patch-products-go-live: + spot checks
+      ORDER BY p.spot_check_due DESC, p.created_at ASC
+      LIMIT 100      -- patch-products-go-live: 100 at a time (bulk approve takes 100); the count is in X-Total-Count
     `);
+    const { rows: [waitingCount] } = await db.query("SELECT COUNT(*)::int AS n FROM products WHERE (status = 'translating' OR (status = 'active' AND spot_check_due)) AND deleted_at IS NULL");
+    res.set('X-Total-Count', String(waitingCount.n));
+    // patch-products-go-live: the photos of all of them in one query (it was one query per product)
+    const { rows: allImages } = rows.length ? await db.query('SELECT product_id, url FROM product_images WHERE product_id = ANY($1) ORDER BY product_id, sort_order', [rows.map((r) => r.id)]) : { rows: [] };
+    const imagesOf = new Map();
+    allImages.forEach((im) => { if (!imagesOf.has(im.product_id)) imagesOf.set(im.product_id, []); imagesOf.get(im.product_id).push({ url: im.url }); });
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const withImages = await Promise.all(rows.map(async (r) => {
-      const { rows: images } = await db.query('SELECT url FROM product_images WHERE product_id = $1 ORDER BY sort_order', [r.id]);
+      const images = imagesOf.get(r.id) || [];      // patch-products-go-live
       const flags = [];
       if (Number(r.fitment_count) === 0) flags.push('Missing fitment data');
       if (r.supplier_created_at && new Date(r.supplier_created_at) > thirtyDaysAgo) flags.push('New supplier');
@@ -872,6 +880,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         supplierName: r.supplier_name,
         submittedAt: r.created_at,
         flags,
+        textsAuto: Boolean(r.texts_auto), autoProblems: r.auto_problems || [], spotCheck: Boolean(r.spot_check_due), wentLiveBy: r.went_live_by || null,      // patch-products-go-live
       };
     }));
     res.json(withImages);
@@ -899,6 +908,7 @@ router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'),
     params.push(req.params.id);
     const { rows } = await db.query(`UPDATE products SET ${sets.join(', ')} WHERE id = $${params.length} AND deleted_at IS NULL RETURNING name, name_ar, description, description_ar`, params);
     if (!rows.length) return res.status(404).json({ error: 'Product not found' });
+    await db.query('UPDATE products SET texts_auto = false WHERE id = $1', [req.params.id]);      // patch-products-go-live: a person saved it
     await logAdminAction(req, 'product_text_saved', 'product', req.params.id, { from: 'moderation' });
     res.json({ nameEn: rows[0].name, nameAr: rows[0].name_ar, descriptionEn: rows[0].description, descriptionAr: rows[0].description_ar, textVersion: textVersionOf(rows[0]) });
   } catch (err) {
@@ -997,6 +1007,7 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
     if (action === 'reject') await saveRejection(client, req.params.id, rejection.reasons, rejection.note);
     else await clearRejection(client, req.params.id);
     if (typeof videoMuted === 'boolean') await client.query('UPDATE products SET video_muted = $1 WHERE id = $2', [videoMuted, req.params.id]);      // patch-buyer-video-muted
+    await require('../productFlow/service').afterModeration(client, req.params.id, action);      // patch-products-go-live: history, spot check
     await client.query('COMMIT');
     await logAdminAction(req, action === 'approve' ? 'product_approved' : 'product_rejected', 'product', req.params.id, { name: rows[0].name, ...(rejection ? { reasons: rejection.reasons } : {}) });
     if (action === 'reject') await notifySupplierOfRejection(req.params.id, rejection.reasons, rejection.note);
@@ -1106,6 +1117,7 @@ router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requir
         } else {
           if (action === 'reject') await saveRejection(db, productId, rejection.reasons, rejection.note);
           else await clearRejection(db, productId);
+          await require('../productFlow/service').afterModeration(db, productId, action);      // patch-products-go-live
           results.push({ productId, success: true });
           if (action === 'approve') require('../supplierGaps/bonus').onProductLive(productId);      // patch-supplier-gaps-2
           if (action === 'reject') await notifySupplierOfRejection(productId, rejection.reasons, rejection.note);

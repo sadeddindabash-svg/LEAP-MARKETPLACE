@@ -1004,6 +1004,7 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
     await client.query('COMMIT');
     const { rows } = await db.query('SELECT * FROM products WHERE id = $1', [id]);
     res.status(201).json(await attachImagesAndFitment(toProductDto(rows[0])));
+    require('../productFlow/service').processSoon([id]);      // patch-products-go-live: texts and checks right away
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -1033,6 +1034,7 @@ const MAX_BULK_IMPORT_ITEMS = 1000;
 
 // One product per supplier + OE number + car (brand, model, year and versions); see sameCar.js.
 const { oeKey, findSameCarProducts } = require('./sameCar');
+const { resolveRowCar, hasCar } = require('./rowCars');      // patch-supplier-bulk-cars
 
 // POST /me/products/bulk-import/match { names: [itemName, ...] } -- before importing, each row's Category and Part class found from its
 // item name (see bulkMatch.js), and the whole catalog for the portal's dropdowns. Reads only; saves nothing.
@@ -1060,11 +1062,59 @@ router.post('/me/products/bulk-import/match', requireAuth, requireRole('supplier
 // pattern as the admin dashboard's bulk moderation): one item missing
 // its real required OE Number/Item Name/Price shouldn't cost the rest
 // of a supplier's real batch.
+// patch-supplier-bulk-cars: POST /me/products/bulk-import/cars { cars: [{ brand, model, years }] } -> [{ label, cars, missingYears, error }], in the same order.
+// The portal shows it before importing, so a misspelt brand or model is fixed in the file first.
+router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { cars } = req.body || {};
+    if (!Array.isArray(cars) || cars.length > MAX_BULK_IMPORT_ITEMS) return res.status(400).json({ error: `cars must be an array of at most ${MAX_BULK_IMPORT_ITEMS}` });
+    const cache = new Map(); const out = [];
+    for (const c of cars) {
+      if (!hasCar(c)) { out.push(null); continue; }
+      const r = await resolveRowCar(db, c, cache);
+      out.push({ label: r.label, cars: r.entries.length, missingYears: r.missingYears, error: r.error });
+    }
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-supplier-bulk-cars: PATCH /me/products/price-stock { items: [{ id, price, stockQuantity }] } -- the Price & stock file. Only this supplier's products;
+// price > 0, stock 0 to 100 (as Bulk edit). Nothing else changes, so nothing goes back to review. Back in stock: buyers who saved it are told.
+router.patch('/me/products/price-stock', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const { items } = req.body || {};
+    if (!Array.isArray(items) || !items.length || items.length > 5000) return res.status(400).json({ error: 'items must be an array of 1 to 5000 rows' });
+    for (const it of items) {
+      if (!it || typeof it.id !== 'string' || !(Number(it.price) > 0) || !Number.isInteger(Number(it.stockQuantity)) || Number(it.stockQuantity) < 0 || Number(it.stockQuantity) > 100) {
+        return res.status(400).json({ error: 'Every row needs its id, a price above 0 and a stock from 0 to 100' });
+      }
+    }
+    const ids = items.map((it) => it.id);
+    const { rows: before } = await db.query('SELECT id, stock_quantity FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2 AND deleted_at IS NULL', [ids, req.user.supplierId]);
+    const mine = new Map(before.map((r) => [r.id, r]));
+    const list = items.filter((it) => mine.has(it.id));
+    const { rows } = list.length ? await db.query(
+      `UPDATE products p SET price = v.price, stock_quantity = v.stock
+       FROM (SELECT * FROM unnest($1::text[], $2::numeric[], $3::int[]) AS t(id, price, stock)) v
+       WHERE p.id = v.id AND p.supplier_id = $4 RETURNING p.*`,
+      [list.map((it) => it.id), list.map((it) => Number(it.price)), list.map((it) => Number(it.stockQuantity)), req.user.supplierId]
+    ) : { rows: [] };
+    for (const r of rows) if (mine.get(r.id) && mine.get(r.id).stock_quantity === 0 && r.stock_quantity > 0) notifyRestock(r).catch((err) => console.error('[back-in-stock] notify failed (non-fatal):', err.message));
+    res.json({ updated: rows.length, ignored: items.length - list.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     const { fitment, nameLanguage, items } = req.body || {};
-    if (!fitment) {
+    // patch-supplier-bulk-cars: a row may carry its own car (Brand, Model, Years); the car on the page is needed only for the rows without one
+    const everyRowHasCar = Array.isArray(items) && items.length > 0 && items.every((it) => hasCar(it && it.car));
+    if (!fitment && !everyRowHasCar) {
       return res.status(400).json({ error: 'fitment is required' });
     }
     if (!['zh', 'en'].includes(nameLanguage)) {
@@ -1079,16 +1129,17 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
 
     // The real vehicle is shared by the whole batch — validated ONCE,
     // not per item.
-    const fitmentResult = await validateFitment(fitment, client);
+    const fitmentResult = fitment ? await validateFitment(fitment, client) : { valid: true };      // patch-supplier-bulk-cars
     if (!fitmentResult.valid) {
       return res.status(400).json({ error: fitmentResult.error });
     }
-    const { generationId, year, engineId, transmissionId } = fitment;
+    const { generationId, year, engineId, transmissionId } = fitment || {};
     // Optional: only some versions of this car, for every row of the batch (none = every version, as for one product).
-    const versionChoice = await resolveVersionChoice(client, generationId, fitment.versionIds);
+    const versionChoice = fitment ? await resolveVersionChoice(client, generationId, fitment.versionIds) : { ids: null };
     if (versionChoice.error) {
       return res.status(400).json({ error: versionChoice.error });
     }
+    const carCache = new Map();      // patch-supplier-bulk-cars: the same car text is looked up once
     const { rows: reqRows } = await client.query('SELECT * FROM product_requirements WHERE id = 1');
     const requirements = reqRows[0] || { min_photos: 4, photos_required: true, video_required: true };
 
@@ -1111,16 +1162,32 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       }
       // A row with its three cells filled is imported even when its name is outside the name rule: the rule is reported as a warning.
       const nameWarning = validateSupplierName(itemName, 'itemName', supplierNameMinimums(requirements));
-      // The same OE number again in this file: only its first row counts; the others are skipped.
-      const key = oeKey(oemNumber);
-      if (seenOe.has(key)) {
-        results.push({ index: i, success: false, repeated: true, error: `Repeated in this file (same OE number as row ${seenOe.get(key) + 1}): skipped` });
+      // patch-supplier-bulk-cars: the row's own car (Brand, Model, Years), else the car on the page
+      const rowCar = hasCar(item.car) ? await resolveRowCar(client, item.car, carCache) : null;
+      if (rowCar && rowCar.error) {
+        results.push({ index: i, success: false, error: rowCar.error });
         continue;
       }
-      seenOe.set(key, i);
+      if (!rowCar && !fitment) {
+        results.push({ index: i, success: false, error: 'No car: choose the car on the page, or fill Brand, Model and Years' });
+        continue;
+      }
+      // The same OE number again in this file (for the same car): only its first row counts; the others are skipped.
+      const key = oeKey(oemNumber);
+      const seenKey = rowCar ? `${key}|${rowCar.label}` : key;
+      if (seenOe.has(seenKey)) {
+        results.push({ index: i, success: false, repeated: true, error: `Repeated in this file (same OE number as row ${seenOe.get(seenKey) + 1}): skipped` });
+        continue;
+      }
+      seenOe.set(seenKey, i);
       // The same OE number for exactly this car (brand, model, year and versions): update that product's price (RMB) instead of adding a product;
       // nothing else changes. The same OE number for another car is a new product.
-      const sameCar = (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids)).get(key) || [];
+      const sameCar = rowCar
+        ? (await client.query(
+          `SELECT DISTINCT p.id, p.oem_number FROM products p JOIN product_fitment_entries pfe ON pfe.product_id = p.id
+           WHERE p.supplier_id = $1 AND p.deleted_at IS NULL AND pfe.generation_id = ANY($2)`, [req.user.supplierId, rowCar.entries.map((e) => e.generationId)]
+        )).rows.filter((r) => oeKey(r.oem_number) === key).map((r) => r.id)
+        : (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids)).get(key) || [];
       if (sameCar.length > 0) {
         // patch-supplier-mass-ready: and the stock, when the row has one
         if (stockGiven) await client.query('UPDATE products SET price = $1, stock_quantity = $3 WHERE id = ANY($2)', [price, sameCar, stock]);
@@ -1167,15 +1234,20 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
           dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl, stock,
         ]
       );
-      await insertFitmentEntry(client, id, { generationId, year, engineId, transmissionId }, versionChoice.ids);
+      if (rowCar) {      // patch-supplier-bulk-cars: every year of every model in the row (all versions)
+        for (const e of rowCar.entries) await insertFitmentEntry(client, id, { generationId: e.generationId, year: e.year }, null);
+      } else {
+        await insertFitmentEntry(client, id, { generationId, year, engineId, transmissionId }, versionChoice.ids);
+      }
       for (let k = 0; k < images.length; k++) {
         await client.query('INSERT INTO product_images (product_id, url, sort_order) VALUES ($1, $2, $3)', [id, images[k], k]);
       }
-      results.push({ index: i, success: true, productId: id, status, missing, nameWarning: nameWarning || null });
+      results.push({ index: i, success: true, productId: id, status, missing, nameWarning: nameWarning || null, car: rowCar ? rowCar.label : null, missingYears: rowCar ? rowCar.missingYears : [] });      // patch-supplier-bulk-cars: + car
     }
     await client.query('COMMIT');
 
     res.status(201).json({ results });
+    require('../productFlow/service').processSoon(results.filter((r) => r.success && r.status === 'translating').map((r) => r.productId));      // patch-products-go-live
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -1317,6 +1389,7 @@ router.patch('/me/products/:id/complete', requireAuth, requireRole('supplier'), 
 
     const { rows } = await db.query('SELECT * FROM products WHERE id = $1', [req.params.id]);
     res.json(await attachImagesAndFitment(toProductDto(rows[0])));
+    require('../productFlow/service').processSoon([req.params.id]);      // patch-products-go-live
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -1396,6 +1469,7 @@ router.patch('/me/products/:id/resubmit', requireAuth, requireRole('supplier'), 
     }
     await client.query('COMMIT');
     res.json({ id: req.params.id, status: 'translating' });
+    require('../productFlow/service').processSoon([req.params.id]);      // patch-products-go-live
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     next(err);
