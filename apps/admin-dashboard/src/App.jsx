@@ -7,6 +7,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
+import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
@@ -642,6 +643,7 @@ function OverviewPage({ onSessionExpired }) {
     <div>
       <TopBar title="Overview" subtitle="Real counts across the platform, refreshed by themselves" />
       <div style={{ padding: "14px 18px 24px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <HiddenProductsBox onSessionExpired={onSessionExpired} />      {/* patch-category-visibility */}
         {/* the greeting: what to start with */}
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div>
@@ -9338,9 +9340,12 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
     ...SHIPPING_FIELDS.map(({ key, label }) => ({ key, label, value: pendingEditPart[key] ?? "" })),
   ] : []), [pendingEditPart]);
 
+  const [visibility, setVisibility] = useState(null);      // patch-category-visibility: on sale / hidden per part
+  const loadVisibility = () => { fetchCategoryVisibility(category.id, onSessionExpired).then(setVisibility).catch(() => setVisibility(null)); };
   const load = () => {
     setLoadState("loading");
     fetchPartsForCategory(category.id).then((p) => { setParts(p); setLoadState("ready"); }).catch((e) => { setErrorMessage(e.message); setLoadState("error"); });
+    loadVisibility();
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -9509,6 +9514,7 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
 
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
         {loadState === "ready" && parts.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12 }}>No parts yet — suppliers can't submit anything under this category until you add at least one.</div>}
+        {loadState === "ready" && visibility && <NoPartNotice noPart={visibility.noPart} />}      {/* patch-category-visibility */}
         {loadState === "ready" && parts.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
             {parts.map((p, i) => {
@@ -9540,7 +9546,7 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
                     { label: "Delete", danger: true, icon: <X size={14} color={C.red} />, onClick: () => setPendingDeletePart({ id: p.id, nameEn: p.nameEn }) },
                   ]} />
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: "0 0 14px 14px" }}>
-                    <span style={{ ...body, fontSize: 12, fontWeight: 700, color: C.muted }}>{p.productCount === undefined ? "" : `${p.productCount} ${p.productCount === 1 ? "product" : "products"}`}</span>
+                    <PartVisibility part={p} vis={visibility && visibility.parts ? visibility.parts[String(p.id)] : null} categoryId={category.id} onEdit={() => setPendingEditPart(p)} onFixed={loadVisibility} onSessionExpired={onSessionExpired} />      {/* patch-category-visibility */}
                     <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4, alignItems: "center" }}>
                       <button type="button" onClick={() => setPendingEditPart(p)} title="Edit names, weight and size" aria-label={`Edit ${p.nameEn}`} style={{ width: 26, height: 26, borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}><Pencil size={13} color={C.torque} /></button>
                       <OrderArrows onMove={(dir) => handleMovePart(p.id, dir)} isFirst={i === 0} isLast={i === parts.length - 1} />

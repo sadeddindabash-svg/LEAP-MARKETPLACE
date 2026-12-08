@@ -335,7 +335,8 @@ function buildProductMatchQuery({ category, part, vehicleId, search, generationI
     params.push(category);
   }
   if (part) {
-    conditions.push(`p.part = $${params.length + 1}`);
+    // patch-category-visibility: "Fog lamp bulb " is the same part as "Fog Lamp Bulb" (the admin's count already matched this way)
+    conditions.push(`lower(btrim(p.part)) = lower(btrim($${params.length + 1}))`);
     params.push(part);
   }
   // Real Brand -> Model -> Generation(Year) filter (new) -- matches
@@ -2062,6 +2063,28 @@ router.post('/admin/turkish-names/fill', requireAuth, requireRole('admin'), requ
     if (err instanceof names.NamesError) return res.status(err.status).json({ error: err.message });
     next(err);
   }
+});
+
+// patch-category-visibility: can a buyer see this product's price? (the same pricing as the buyer lists; no weight/size or no shipping rule -> no)
+async function canPriceForBuyers(row) {
+  try { await attachBuyerPrice(toBuyerProductDto(row, 'en'), row); return true; } catch (err) { if (err instanceof MissingShippingDataError) return false; throw err; }
+}
+// GET /catalog/categories/:id/visibility -> { parts: { [partId]: { total, onSale, review, draft, rejected, frozen, inactive, unpriced, spelling } }, noPart: [...] }
+router.get('/categories/:id/visibility', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+  try { res.json(await require('./visibility').categoryVisibility(req.params.id, canPriceForBuyers)); } catch (err) { next(err); }
+});
+// GET /catalog/visibility/unpriced -> { hidden, parts: [{ categoryId, category, part, count }] }: approved products buyers can't see (Overview)
+router.get('/visibility/unpriced', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try { res.json(await require('./visibility').unpricedSummary(canPriceForBuyers, { fresh: req.query.fresh === '1' })); } catch (err) { next(err); }
+});
+// POST /catalog/categories/:id/parts/:partId/fix-spelling -> { fixed }: this part's products written with other capitals or spaces get its exact name
+router.post('/categories/:id/parts/:partId/fix-spelling', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+  try {
+    const fixed = await require('./visibility').fixSpelling(req.params.id, req.params.partId);
+    if (fixed === null) return res.status(404).json({ error: 'Part not found' });
+    await logAdminAction(req, 'part_spelling_fixed', 'category_part', req.params.partId, { fixed });
+    res.json({ fixed });
+  } catch (err) { next(err); }
 });
 
 router.get('/categories/:id/parts', async (req, res, next) => {

@@ -70,11 +70,74 @@ class _CategoryScreenState extends State<CategoryScreen> {
     }
   }
 
+  // patch-category-visibility: the saved car still filters first, but the screen says so and one tap shows every car.
+  bool _allCars = false;
+  Future<int>? _otherCarsCount;
+
   void _ensureLoaded(String language) {
     if (_loadedForLanguage != language) {
       _loadedForLanguage = language;
-      _productsFuture = ApiClient().fetchProductsByCategory(widget.categoryId, part: widget.part, generationId: _defaultVehicle?.generationId, lang: language);
+      final filterCar = _allCars ? null : _defaultVehicle;
+      _productsFuture = ApiClient().fetchProductsByCategory(widget.categoryId, part: widget.part, generationId: filterCar?.generationId, lang: language);
+      // how many there are for every car: offered when none fit the saved car
+      _otherCarsCount = filterCar == null
+          ? null
+          : ApiClient().fetchProductsByCategory(widget.categoryId, part: widget.part, lang: language).then((l) => l.length).catchError((_) => 0);
     }
+  }
+
+  void _setAllCars(bool all) {
+    setState(() {
+      _allCars = all;
+      _loadedForLanguage = null;      // reload with or without the car
+    });
+  }
+
+  String _carLabel(bool ar) {
+    final v = _defaultVehicle!;
+    final brand = ar && (v.brandAr ?? '').isNotEmpty ? v.brandAr! : v.brand;
+    final model = ar && (v.modelAr ?? '').isNotEmpty ? v.modelAr! : v.model;
+    return '$brand $model ${v.year}';
+  }
+
+  Widget _carBar(BuildContext context, bool ar, int? count) {
+    final palette = LeapPalette.of(context);
+    if (_defaultVehicle == null) return const SizedBox.shrink();
+    final filtering = !_allCars;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: filtering ? const Color(0xFF0B3146) : palette.card,
+          borderRadius: BorderRadius.circular(12),
+          border: filtering ? null : Border.all(color: palette.line),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                filtering
+                    ? (ar ? 'قطع لسيارتك: ${_carLabel(ar)}' : 'Parts for ${_carLabel(ar)}')
+                    : (ar ? 'كل السيارات${count == null ? '' : ' · $count'}' : 'All cars${count == null ? '' : ' · $count parts'}'),
+                style: TextStyle(color: filtering ? Colors.white : palette.ink, fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+            TextButton(
+              key: const Key('category-car-toggle'),
+              onPressed: () => _setAllCars(filtering),
+              style: TextButton.styleFrom(
+                foregroundColor: filtering ? Colors.white : const Color(0xFF0B3146),
+                backgroundColor: filtering ? Colors.white.withValues(alpha: 0.14) : const Color(0xFFFFF3D0),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              child: Text(filtering ? (ar ? 'كل السيارات' : 'Show all cars') : (ar ? 'سيارتي فقط' : 'Only my car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -86,6 +149,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final language = context.watch<LanguageState>().language;
+    final ar = language == 'ar';
     if (!_defaultVehicleChecked) {
       return Scaffold(appBar: AppBar(title: Text(widget._title), actions: const [PageMenuButton()]), body: const ProductGridSkeleton());      // patch-leap-decides-share
     }
@@ -108,32 +172,71 @@ class _CategoryScreenState extends State<CategoryScreen> {
           }
           final products = snapshot.data ?? [];
           if (products.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(tr(context, 'no_products_in_category'), textAlign: TextAlign.center, style: TextStyle(color: LeapPalette.of(context).muted)),
-              ),
+            // patch-category-visibility: none fit the saved car -> say how many there are for other cars, with "Show all"
+            return Column(
+              children: [
+                _carBar(context, ar, null),
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: (_defaultVehicle != null && !_allCars)
+                          ? FutureBuilder<int>(
+                              future: _otherCarsCount,
+                              builder: (context, countSnap) {
+                                final others = countSnap.data ?? 0;
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(ar ? 'لا توجد قطع لسيارتك ${_carLabel(ar)} بعد' : 'None fit your ${_carLabel(ar)} yet', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                    if (others > 0) ...[
+                                      const SizedBox(height: 6),
+                                      Text(ar ? '$others قطعة لسيارات أخرى' : '$others for other cars', style: TextStyle(color: LeapPalette.of(context).muted)),
+                                      const SizedBox(height: 12),
+                                      FilledButton(
+                                        key: const Key('category-show-all'),
+                                        onPressed: () => _setAllCars(true),
+                                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF9B317), foregroundColor: const Color(0xFF0B3146)),
+                                        child: Text(ar ? 'عرض الكل ($others)' : 'Show all $others', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
+                            )
+                          : Text(tr(context, 'no_products_in_category'), textAlign: TextAlign.center, style: TextStyle(color: LeapPalette.of(context).muted)),
+                    ),
+                  ),
+                ),
+              ],
             );
           }
-          return LayoutBuilder(
-            builder: (context, gridConstraints) {
-              final cardWidth = (gridConstraints.maxWidth - 16 * 2 - 10) / 2;
-              final cardHeight = productCardHeightFor(cardWidth);
-              return GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: cardWidth / cardHeight,
+          return Column(
+            children: [
+              _carBar(context, ar, products.length),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, gridConstraints) {
+                    final cardWidth = (gridConstraints.maxWidth - 16 * 2 - 10) / 2;
+                    final cardHeight = productCardHeightFor(cardWidth);
+                    return GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: cardWidth / cardHeight,
+                      ),
+                      itemCount: products.length,
+                      itemBuilder: (context, i) {
+                        final p = products[i];
+                        return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _defaultVehicle != null && !_allCars);
+                      },
+                    );
+                  },
                 ),
-                itemCount: products.length,
-                itemBuilder: (context, i) {
-                  final p = products[i];
-                  return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _defaultVehicle != null);
-                },
-              );
-            },
+              ),
+            ],
           );
         },
       ),
