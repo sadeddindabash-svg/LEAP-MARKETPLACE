@@ -182,8 +182,14 @@ async function listForAdmin({ filter = 'open', orderId = null } = {}) {
     filter === 'order' ? [String(orderId || '')] : []
   );
   const out = [];
+  // patch-admin-launch-ready-2: the items of every row in ONE query (it was one query per row, one after another, every 5 seconds on Orders; "Handled" and "All" grow forever)
+  const itemsOf = new Map();
+  if (rows.length) {
+    const { rows: allItems } = await db.query('SELECT oli.sub_order_id, oli.product_id, oli.quantity, oli.unit_price, oli.supplier_unit_price_cny, p.name, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = ANY($1::int[])', [rows.map((r) => Number(r.id))]);
+    for (const i of allItems) { const k = String(i.sub_order_id); if (!itemsOf.has(k)) itemsOf.set(k, []); itemsOf.get(k).push(i); }
+  }
   for (const r of rows) {
-    const { rows: items } = await db.query('SELECT oli.product_id, oli.quantity, oli.unit_price, oli.supplier_unit_price_cny, p.name, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [r.id]);
+    const items = itemsOf.get(String(r.id)) || [];
     out.push({
       subOrderId: r.id, orderId: r.order_id, kind: r.refund_needed_amount != null ? 'refund' : (r.status === 'pending' && ['waiting', 'staff'].includes(r.refusal_request_status)) ? 'request' : r.refused_at ? 'refused' : 'no_answer',
       // patch-refusal-requests: what the supplier asked for, and where Leap's decision stands

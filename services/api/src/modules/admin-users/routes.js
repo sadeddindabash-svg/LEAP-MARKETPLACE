@@ -43,7 +43,7 @@ function toAdminUserDto(row, allowedPages) {
 
 router.get('/', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
   try {
-    const { rows } = await db.query("SELECT id, email, name, is_owner, created_at FROM users WHERE role = 'admin' ORDER BY created_at ASC");
+    const { rows } = await db.query("SELECT id, email, name, is_owner, created_at FROM users WHERE role = 'admin' AND deleted_at IS NULL ORDER BY created_at ASC");      // patch-admin-launch-ready-2
     const dtos = await Promise.all(rows.map(async (r) => {
       if (r.is_owner) return toAdminUserDto(r, []);
       const { rows: permRows } = await db.query('SELECT page_id FROM admin_page_permissions WHERE user_id = $1', [r.id]);
@@ -145,12 +145,19 @@ router.delete('/:id', requireAuth, requireRole('admin'), requireOwner, async (re
     if (req.params.id === req.user.sub) {
       return res.status(400).json({ error: 'You cannot remove your own account.' });
     }
-    const userCheck = await db.query("SELECT id, email, is_owner FROM users WHERE id = $1 AND role = 'admin'", [req.params.id]);
+    const userCheck = await db.query("SELECT id, email, is_owner FROM users WHERE id = $1 AND role = 'admin' AND deleted_at IS NULL", [req.params.id]);
     if (userCheck.rows.length === 0) return res.status(404).json({ error: 'Admin user not found' });
     if (userCheck.rows[0].is_owner) {
       return res.status(400).json({ error: 'The owner account cannot be removed.' });
     }
-    await db.query('DELETE FROM users WHERE id = $1', [req.params.id]);
+    // patch-admin-launch-ready-2: deleting the row failed (a server error) for anyone who had done any work: payouts, promo codes, flags, returns and supplier
+    // messages point to them. The account is switched off instead: it cannot sign in (every session ends at once), its email is freed so the
+    // person can be invited again, its page permissions are removed, and its name stays on what it did.
+    await db.query(
+      `UPDATE users SET email = $2, password_hash = NULL, two_factor_secret = NULL, two_factor_pending_secret = NULL, two_factor_enabled = false,
+         disabled_at = now(), deleted_at = now(), tokens_valid_after = date_trunc('second', now()) WHERE id = $1 RETURNING id`,
+      [req.params.id, `removed-${req.params.id}@leap.invalid`]);
+    await db.query('DELETE FROM admin_page_permissions WHERE user_id = $1 RETURNING user_id', [req.params.id]);
     await logAdminAction(req, 'admin_account_removed', 'admin_user', req.params.id, { email: userCheck.rows[0].email });
     res.status(204).end();
   } catch (err) {

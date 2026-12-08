@@ -12831,12 +12831,14 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   // correct, just never surfaced anywhere except that one page.
   const [pendingCounts, setPendingCounts] = useState({ pendingSuppliers: 0, openDisputes: 0, pendingModeration: 0, openTickets: 0, shippingCostsWaiting: 0 });
 
+  // patch-admin-launch-ready-2: the flagged number comes with the side-menu counts (the same count, one query) instead of the whole flagged list with its
+  // photos every 5 seconds on every page; and the bell's numbers (GET /overview) are read only by admins who have the Overview, so a team
+  // member without it is not refused twice every 5 seconds (each refusal was written to the security log).
+  useEffect(() => { if (navCounts && navCounts.flagged !== null && navCounts.flagged !== undefined) setFlaggedCount(Number(navCounts.flagged) || 0); }, [navCounts]);
+  const mayOverview = hasAccess('overview');
   useEffect(() => {
-    fetchFlaggedShipments(getStoredToken())
-      .then((data) => setFlaggedCount(data.length))
-      .catch(() => {}); // non-critical -- the sidebar badge just stays at 0 rather than breaking the shell
     fetchAdminCounts(getStoredToken()).then((c) => setNavCounts((cur) => (sameData(cur, c) ? cur : c))).catch(() => {});      // the side menu's numbers
-    fetchOverview(getStoredToken())
+    if (mayOverview) fetchOverview(getStoredToken())
       .then((data) => setPendingCounts({
         pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes,
         pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0, shippingCostsOrderId: data.shippingCostsOrderId || null,
@@ -12846,9 +12848,8 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   // the side menu's numbers (and the group tabs'), every few seconds
   useAutoRefresh(() => fetchAdminCounts(getStoredToken()).then((c) => setNavCounts((cur) => (sameData(cur, c) ? cur : c))));
   // The sidebar badges (flagged shipments, pending suppliers, disputes, moderation, tickets) follow the platform by themselves.
-  useAutoRefresh(() => Promise.all([
-    fetchFlaggedShipments(getStoredToken()).then((data) => setFlaggedCount(data.length)),
-    fetchOverview(getStoredToken()).then((data) => setPendingCounts({ pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes, pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0, shippingCostsOrderId: data.shippingCostsOrderId || null })),
+  useAutoRefresh(() => Promise.all([      // patch-admin-launch-ready-2: flagged comes with the side-menu counts above
+    !mayOverview ? null : fetchOverview(getStoredToken()).then((data) => setPendingCounts({ pendingSuppliers: data.pendingSuppliers, openDisputes: data.openDisputes, pendingModeration: data.pendingModeration, openTickets: data.openTickets, shippingCostsWaiting: data.shippingCostsWaiting || 0, shippingCostsOrderId: data.shippingCostsOrderId || null })),
   ]));
 
   let content;
