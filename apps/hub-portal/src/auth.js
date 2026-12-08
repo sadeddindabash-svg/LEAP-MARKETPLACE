@@ -59,9 +59,29 @@ async function authedMutate(method, path, token, body) {
 
 // ---------------- Hub staff endpoints (SUP/ADM new — inspection hubs) ----------------
 
+// patch-hub-light-photos: the Board and the Shipments screen both read this every 5 seconds: one shared copy, and with its version the API sends nothing (204)
+// when nothing changed. The same list object comes back, so the screen does not redraw.
+let shipmentsCache = null;      // { token, version, data }
+let shipmentsInFlight = null;
 export function fetchMyShipments(token) {
-  return authedGet("/hub/me/shipments", token);
+  if (shipmentsInFlight && shipmentsInFlight.token === token) return shipmentsInFlight.promise;
+  const have = shipmentsCache && shipmentsCache.token === token ? shipmentsCache : null;
+  const promise = (async () => {
+    const response = await fetch(`${API_BASE_URL}/hub/me/shipments${have ? `?v=${encodeURIComponent(have.version)}` : ""}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+    if (response.status === 204 && have) return have.data;
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    const version = response.headers.get("X-Shipments-Version");
+    shipmentsCache = version ? { token, version, data } : null;
+    return data;
+  })();
+  shipmentsInFlight = { token, promise };
+  promise.then(() => { shipmentsInFlight = null; }, () => { shipmentsInFlight = null; });
+  return promise;
 }
+/** After a step is recorded: the next read fetches the whole list again. */
+export function forgetShipments() { shipmentsCache = null; }
 
 // patch-returns-flow (migration 146): the returned parts buyers send to this hub, and "Received" (good = back to stock)
 // patch-returns-conversations (migration 149): the hub's conversations with Leap about the parcels it flagged
@@ -122,7 +142,35 @@ export async function setMyAvatar(token, avatarUrl) {
   return data;
 }
 
-export async function uploadEvidencePhoto(token, file, onProgress) {
+// patch-hub-light-photos: a phone photo is made smaller before it is sent: at most 2,000 px on the long side (never under 1,000 px on the short side),
+// JPEG ~0.85 -- about 0.5 MB instead of 3 to 20 MB. A big Huawei photo was refused (over 10 MB), others were slow on mobile data. A photo
+// the browser can't read (HEIC on some phones) is sent as it is.
+export async function shrinkPhoto(file) {
+  try {
+    if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || "") || typeof document === "undefined") return file;
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+    URL.revokeObjectURL(url);
+    const w = img.naturalWidth; const h = img.naturalHeight;
+    if (!w || !h) return file;
+    let scale = Math.min(1, 2000 / Math.max(w, h));
+    if (Math.min(w, h) * scale < 1000) scale = Math.min(1, 1000 / Math.min(w, h));
+    if (scale >= 1 && file.size <= 1.5 * 1024 * 1024) return file;      // already small
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+export async function uploadEvidencePhoto(token, original, onProgress) {
+  const file = await shrinkPhoto(original);      // patch-hub-light-photos
   const formData = new FormData();
   formData.append("image", file);
   if (onProgress && typeof XMLHttpRequest !== "undefined") {

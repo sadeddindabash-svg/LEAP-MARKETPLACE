@@ -505,7 +505,7 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
       [req.user.hubId]
     );
     const family = await parcelFamily(db, rows.map((r) => r.id));      // patch-hub-family-green
-    res.json(rows.map((r) => ({
+    const list = rows.map((r) => ({      // patch-hub-light-photos: the list, then its version
       ...(family.get(Number(r.id)) || {}),      // patch-hub-family-green: familyDelivered, flagOpen, replacementPending, refunded (the colours)
       id: r.id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
       subOrderId: r.sub_order_id, orderId: r.order_id, supplierName: r.supplier_name,
@@ -513,7 +513,13 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
       // How the platform closed a flag (null while it is still open): lets the hub show a closed flag as CLOSED, not as an open problem.
       resolution: r.resolution || null,
       resolvedAt: r.resolved_at || null,
-    })));
+    }));
+    // patch-hub-light-photos: the hub reloads this every 5 seconds: the same list as last time -> 204, nothing sent (it was every parcel, every time)
+    const body = JSON.stringify(list);
+    const version = require('crypto').createHash('md5').update(body).digest('hex');
+    res.set('X-Shipments-Version', version);
+    if (req.query.v && req.query.v === version) return res.status(204).end();
+    res.type('application/json').send(body);
   } catch (err) {
     next(err);
   }

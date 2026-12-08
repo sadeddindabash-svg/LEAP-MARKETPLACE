@@ -402,7 +402,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
   // 20s while this queue screen is open.
   useEffect(() => {
     load(true);
-    const interval = setInterval(() => load(false), 5000);
+    const interval = setInterval(() => { if (!document.hidden) load(false); }, 5000);      // patch-hub-light-photos: not while the tab is hidden
     return () => clearInterval(interval);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -537,7 +537,7 @@ function EvidencePhotoPicker({ photos, onAdd, onRemove, isUploading }) {
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       {photos.map((p) => (
         <div key={p.url} style={{ position: "relative", width: 80, height: 80 }}>
-          <img src={`${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}${p.url}`} alt="" style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />
+          <img src={`${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}${p.url}${/\.(jpe?g|png|webp)$/i.test(p.url) ? "?w=240" : ""}`} alt="" style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} />      {/* patch-hub-light-photos */}
           <button onClick={() => onRemove(p.url)} style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: C.red, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <X size={12} />
           </button>
@@ -592,25 +592,40 @@ const HUB_PROOF_TEXT = {
     received: { buyer: "Buyer", family: "Family member", reception: "Guard / reception", door: "Left at the door" },
     reasons: { not_home: "Buyer not home / no answer", wrong_address: "Wrong or incomplete address", refused: "Buyer refused the parcel", other: "Other" } },
 };
+// patch-hub-light-photos: where the parcel was delivered: the coordinates with Copy, and OpenStreetMap (opens in China; Google Maps does not)
+function HubMapLine({ location, label, mapLabel }) {
+  const [copied, setCopied] = useState(false);
+  const coords = `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`;
+  const copy = () => { try { navigator.clipboard.writeText(coords).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); } catch { /* select by hand */ } };
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <span>{label}:</span>
+      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>{coords}</span>
+      <button type="button" onClick={copy} style={{ border: `1px solid ${C.line}`, background: "#fff", borderRadius: 6, padding: "2px 8px", fontSize: 12, cursor: "pointer" }}>{copied ? "✓" : "Copy"}</button>
+      <a href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`} target="_blank" rel="noreferrer" style={{ color: C.torque }}>{mapLabel}</a>
+    </div>
+  );
+}
+
 function HubDeliveryProof({ proof, attempts }) {
   const { lang } = useLang();
   const tx = HUB_PROOF_TEXT[lang] || HUB_PROOF_TEXT.en;
   const list = Array.isArray(attempts) ? attempts : [];
   if (!proof && list.length === 0) return null;
   const api = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
-  const map = (l) => `https://www.google.com/maps?q=${l.latitude},${l.longitude}`;
+  // patch-hub-light-photos: the map link is in HubMapLine (OpenStreetMap)
   return (
     <div data-testid="hub-delivery-proof" style={{ marginTop: 12 }}>
       {proof && (
         <div style={{ background: "#fff", border: `1px solid ${proof.verified ? C.gauge : C.line}`, borderRadius: 10, padding: 14, ...body, fontSize: 13 }}>
           <div style={{ fontWeight: 700 }}>{tx.title} <span style={{ color: proof.verified ? C.gauge : C.amber, fontWeight: 600 }}>· {proof.verified ? tx.verified : tx.unverified}</span></div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0" }}>
-            {proof.photos.map((p) => <a key={p.url} href={`${api}${p.url}`} target="_blank" rel="noreferrer"><img src={`${api}${p.url}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} /></a>)}
+            {(proof.photos || []).map((p) => <a key={p.url} href={`${api}${p.url}`} target="_blank" rel="noreferrer"><img src={`${api}${p.url}${/\.(jpe?g|png|webp)$/i.test(p.url) ? "?w=240" : ""}`} loading="lazy" alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` }} /></a>)}
           </div>
           {proof.driver && <div>{tx.driver}: {[proof.driver.name, proof.driver.company, proof.driver.phone].filter(Boolean).join(" · ")}</div>}
           {proof.receivedBy && <div>{tx.receivedBy}: {tx.received[proof.receivedBy] || proof.receivedBy}</div>}
-          {proof.location && <div>{tx.location}: <a href={map(proof.location)} target="_blank" rel="noreferrer" style={{ color: C.torque }}>{tx.map}</a></div>}
-          <div style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>{new Date(proof.deliveredAt || proof.photos[0].submittedAt).toLocaleString()}</div>
+          {proof.location && <HubMapLine location={proof.location} label={tx.location} mapLabel={tx.map} />}      {/* patch-hub-light-photos */}
+          {(proof.deliveredAt || (proof.photos && proof.photos[0] && proof.photos[0].submittedAt)) && <div style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>{new Date(proof.deliveredAt || proof.photos[0].submittedAt).toLocaleString()}</div>}
         </div>
       )}
       {list.length > 0 && (
@@ -789,6 +804,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
   const cardTitle = { ...body, fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.08em", textTransform: "uppercase" };
   const NextIcon = info && info.next ? (STEP_INFO[info.next] || {}).icon || ClipboardCheck : ClipboardCheck;
   const photoSrc = (url) => (/^(https?:|data:|blob:)/.test(url) ? url : `${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}${url}`);
+  const thumbSrc = (url) => (/^\/uploads\/.+\.(jpe?g|png|webp)$/i.test(url) ? `${photoSrc(url)}?w=240` : photoSrc(url));      // patch-hub-light-photos: the server's small copy
   return (
     <div style={{ minHeight: "100%", background: C.canvas }}>
       {/* patch-hub-parcel-colours: the header takes the parcel's colour (green delivered, red flagged, yellow the rest) */}
@@ -1063,7 +1079,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                       {e.photos.length > 0 && (
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                           {e.photos.map((url, i) => (
-                            <a key={i} href={photoSrc(url)} target="_blank" rel="noreferrer"><img src={photoSrc(url)} alt="" style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}`, display: "block" }} /></a>
+                            <a key={i} href={photoSrc(url)} target="_blank" rel="noreferrer"><img src={thumbSrc(url)} loading="lazy" alt="" style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}`, display: "block" }} /></a>
                           ))}
                         </div>
                       )}

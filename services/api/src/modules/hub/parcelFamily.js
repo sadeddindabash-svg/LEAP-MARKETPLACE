@@ -24,7 +24,7 @@ const FAMILY_SQL = `
       AND COALESCE(o2.replacement_of, o2.id) = COALESCE(o.replacement_of, o.id)
     ORDER BY h2.updated_at DESC LIMIT 1
   ) sib ON hs.status = ANY($2::text[])
-  WHERE hs.id = ANY($1::int[])`;
+  WHERE hs.id = ANY($1::int[]) AND hs.status = ANY($2::text[])`;      // patch-hub-light-photos: only the parcels whose colour depends on it
 
 function toFamily(r) {
   if (!RED.includes(r.status)) return { familyDelivered: false, familyDeliveredOrderId: null, flagOpen: false, replacementPending: false, refunded: false };
