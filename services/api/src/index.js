@@ -77,7 +77,7 @@ if (require.main === module) {
     pool.options.max = Math.max(5, parseInt(process.env.DB_POOL_MAX, 10) || 20);
     pool.options.connectionTimeoutMillis = Math.max(1000, parseInt(process.env.DB_CONNECT_TIMEOUT_MS, 10) || 10000);
     const statementTimeout = Math.max(5000, parseInt(process.env.DB_STATEMENT_TIMEOUT_MS, 10) || 60000);
-    pool.on('connect', (client) => { client.query(`SET statement_timeout = ${statementTimeout}`).catch(() => {}); });
+    pool.options.statement_timeout = statementTimeout;      // patch-log-fixes: sent when each connection opens (a query on 'connect' made pg warn)
     pool.on('error', (err) => { console.error('[database] a connection failed (the API keeps running):', err && err.message); });
   } catch (err) {
     console.error('[database] could not set up the connection pool:', err && err.message);

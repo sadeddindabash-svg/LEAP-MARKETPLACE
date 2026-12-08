@@ -145,6 +145,10 @@ const BGN_PER_EUR = 1.95583;
 // real buyer would actually experience; left as an honest gap rather
 // than a real but misleading number.
 const FRANKFURTER_UNSUPPORTED = new Set(['BGN', 'ARS', 'CLP', 'DOP', 'JOD', 'KWD', 'PEN', 'PYG', 'UYU', 'VES']);
+// patch-log-fixes: the currencies Frankfurter (the European Central Bank list) publishes. Any other shown currency (the Saudi riyal, the
+// dirham, the Omani, Bahraini and Qatari currencies...) comes from the secondary source, which carries every currency: asking Frankfurter
+// for the riyal failed every 30 minutes (404) and the riyal was never refreshed.
+const FRANKFURTER_SUPPORTED = new Set(['AUD', 'BRL', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP', 'PLN', 'RON', 'SEK', 'SGD', 'THB', 'TRY', 'ZAR']);
 
 // Real, best-effort derivation of USD_BGN from the real, already-
 // live-refreshed USD_EUR rate -- never throws, matching the same
@@ -182,10 +186,10 @@ async function shownOrOriginal() {
   return ORIGINAL_MARKET_CURRENCIES;
 }
 async function frankfurterCurrencies() {
-  return [...(await shownOrOriginal())].filter((c) => c !== 'USD' && ORIGINAL_MARKET_CURRENCIES.has(c) && !FRANKFURTER_UNSUPPORTED.has(c));
+  return [...(await shownOrOriginal())].filter((c) => c !== 'USD' && ORIGINAL_MARKET_CURRENCIES.has(c) && !FRANKFURTER_UNSUPPORTED.has(c) && FRANKFURTER_SUPPORTED.has(c));      // patch-log-fixes
 }
 async function secondaryCurrencies() {
-  return [...new Set([...SECONDARY_SOURCE_CURRENCIES, ...[...(await shownOrOriginal())].filter((c) => c !== 'USD' && !ORIGINAL_MARKET_CURRENCIES.has(c))])];
+  return [...new Set([...SECONDARY_SOURCE_CURRENCIES, ...[...(await shownOrOriginal())].filter((c) => c !== 'USD' && c !== 'BGN' && (!ORIGINAL_MARKET_CURRENCIES.has(c) || !FRANKFURTER_SUPPORTED.has(c)))])];      // patch-log-fixes: + the shown currencies Frankfurter does not publish (BGN follows the euro)
 }
 
 // Real, single-call refresh for the 8 real currencies Frankfurter

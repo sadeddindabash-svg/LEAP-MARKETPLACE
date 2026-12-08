@@ -337,7 +337,7 @@ async function adminSummary(now) {
   if (hourIn(now, 'Asia/Riyadh') !== rules.summaryHour) return false;
   const { rows: [r] } = await db.query('SELECT last_summary_at FROM product_live_rules WHERE id = 1');
   if (r && r.last_summary_at && dayIn(new Date(r.last_summary_at), 'Asia/Riyadh') === dayIn(now, 'Asia/Riyadh')) return false;
-  const claim = await db.query("UPDATE product_live_rules SET last_summary_at = $1 WHERE id = 1 AND (last_summary_at IS NULL OR last_summary_at < $1 - interval '20 hours') RETURNING id", [now.toISOString()]);
+  const claim = await db.query("UPDATE product_live_rules SET last_summary_at = $1::timestamptz WHERE id = 1 AND (last_summary_at IS NULL OR last_summary_at < $1::timestamptz - interval '20 hours') RETURNING id" /* patch-log-fixes: it failed every time ("timestamp < interval") */, [now.toISOString()]);
   if (!claim.rows.length) return false;
   const { rows: [c] } = await db.query(
     `SELECT COUNT(*) FILTER (WHERE kind = 'live_by_rules')::int AS live, COUNT(*) FILTER (WHERE kind = 'approved')::int AS approved,
