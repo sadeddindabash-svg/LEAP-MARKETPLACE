@@ -117,7 +117,10 @@ function optionalAuth(req, res, next) {
   // external download link (e.g. a real device's own OS/browser
   // opening a receipt PDF via url_launcher) that can't attach a real
   // Authorization header. Only used when no real header is present.
-  const effectiveToken = scheme === 'Bearer' && token ? token : req.query.token;
+  // patch-launch-guards: a sign-in in the web address (?token=) is accepted ONLY for downloading a receipt (the app opens it in the phone's browser,
+  // which cannot send a header). Anywhere else a link with a sign-in in it (copied, logged, shared) gives no access.
+  const receiptDownload = req.method === 'GET' && /\/order\/[^/]+\/receipt\/?$/.test(String(req.originalUrl || req.url || '').split('?')[0]);
+  const effectiveToken = scheme === 'Bearer' && token ? token : (receiptDownload ? req.query.token : undefined);
   if (effectiveToken) {
     try {
       req.user = jwt.verify(effectiveToken, env.jwtSecret);

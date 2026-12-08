@@ -65,6 +65,27 @@ const pricingRoutes = require('./modules/pricing/routes');
 
 assertRequiredEnvInProduction();
 
+// patch-system-load-safe: the database connections. Before: a dropped idle connection (database restart, network blip) crashed the whole API, a busy
+// moment made requests wait for a free connection forever, and one stuck query could hold a connection for ever.
+//   - a connection error is written to the log; the pool replaces the connection by itself
+//   - a request waits at most 10 s for a free connection (DB_CONNECT_TIMEOUT_MS), then gets an error instead of hanging
+//   - one query may run at most 60 s (DB_STATEMENT_TIMEOUT_MS)
+//   - up to 20 connections (DB_POOL_MAX; PostgreSQL allows 100 by default)
+if (require.main === module) {
+  try {
+    const pool = require('../db/pool').getPool();
+    pool.options.max = Math.max(5, parseInt(process.env.DB_POOL_MAX, 10) || 20);
+    pool.options.connectionTimeoutMillis = Math.max(1000, parseInt(process.env.DB_CONNECT_TIMEOUT_MS, 10) || 10000);
+    const statementTimeout = Math.max(5000, parseInt(process.env.DB_STATEMENT_TIMEOUT_MS, 10) || 60000);
+    pool.on('connect', (client) => { client.query(`SET statement_timeout = ${statementTimeout}`).catch(() => {}); });
+    pool.on('error', (err) => { console.error('[database] a connection failed (the API keeps running):', err && err.message); });
+  } catch (err) {
+    console.error('[database] could not set up the connection pool:', err && err.message);
+  }
+  // a promise nobody waited for failed: written to the log instead of stopping the API (Node stops by default)
+  process.on('unhandledRejection', (reason) => { console.error('[api] unhandled failure (the API keeps running):', reason && reason.stack ? reason.stack : reason); });
+}
+
 const app = express();
 // Real, confirmed necessary for the delivery-estimate feature's own
 // real IP-based geolocation: without this, req.ip would reflect a
@@ -279,7 +300,8 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 if (require.main === module) {
-  app.listen(env.port, () => {
+  // patch-system-load-safe: on a restart (PM2 sends SIGINT / SIGTERM) the requests in progress may finish (up to 8 s) instead of being cut off
+  const server = app.listen(env.port, () => {
     console.log(`Leap API listening on http://localhost:${env.port} (${env.nodeEnv})`);
     console.log(isEmailConfigured()
       ? `Email: sending through ${process.env.SMTP_HOST}:${process.env.SMTP_PORT}`
@@ -295,6 +317,13 @@ if (require.main === module) {
   require('./modules/shared/privateFiles').moveExisting(require('../db/pool')).catch((err) => console.error('[private files] could not move the existing files:', err.message));      // patch-security-fixes-2
   require('./modules/security/log').startCleanup();      // patch-security-baseline: security log kept 365 days
   startScheduledFxRateRefresh();
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {      // patch-system-load-safe
+      console.log(`[api] ${signal}: finishing the requests in progress`);
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 8000).unref();
+    });
+  }
   // Real, every-day refresh of all real buyer-facing display
   // currencies (new) -- see modules/pricing/fxRateRefresh.js's
   // startScheduledDisplayCurrencyRefresh for the full real design.

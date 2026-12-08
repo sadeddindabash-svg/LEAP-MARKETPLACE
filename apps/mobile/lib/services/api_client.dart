@@ -30,6 +30,13 @@ import '../core/language_state.dart';
 /// real `http.Client` here, once, converts those real failures into a
 /// clear, friendly `ApiException` at a single point -- every existing
 /// call site benefits automatically, none of them needed to change.
+/// patch-system-load-safe: one page of a product list and how many there are in all.
+class CategoryPage {
+  final List<Product> items;
+  final int total;
+  const CategoryPage(this.items, this.total);
+}
+
 class _NetworkAwareClient extends http.BaseClient {
   final http.Client _inner;
   _NetworkAwareClient(this._inner);
@@ -118,6 +125,28 @@ class ApiClient {
     return body.map((e) => ProductCategory.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// patch-system-load-safe: one page of a category (40 products) and how many there are in all (the X-Total-Count header). The category
+  /// screen loads the next page as the buyer scrolls, instead of the whole category at once.
+  Future<CategoryPage> fetchCategoryPage(String categoryId, {String? part, String? generationId, String lang = 'en', int page = 1, int limit = 40}) async {
+    final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
+      'category': categoryId,
+      if (part != null) 'part': part,
+      if (generationId != null) 'generationId': generationId,
+      'lang': lang,
+      'page': '$page',
+      'limit': '$limit',
+      if (page > 1) 'more': '1',
+    });
+    final response = await _client.get(uri);
+    if (response.statusCode != 200) {
+      throw ApiException('Failed to load products (${response.statusCode})');
+    }
+    final body = jsonDecode(response.body) as List;
+    final items = body.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
+    final total = int.tryParse(response.headers['x-total-count'] ?? '') ?? items.length;
+    return CategoryPage(items, total);
+  }
+
   Future<List<Product>> fetchProductsByCategory(String categoryId, {String? part, String? vehicleId, String? generationId, String lang = 'en'}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       'category': categoryId,
@@ -178,6 +207,8 @@ class ApiClient {
       if (minPrice != null) 'minPrice': '$minPrice',
       if (maxPrice != null) 'maxPrice': '$maxPrice',
       if (maxDeliveryDays != null) 'maxDeliveryDays': '$maxDeliveryDays',
+      'page': '1',      // patch-system-load-safe: the first 100 results, in the same order (a common word could match thousands)
+      'limit': '100',
     });
     final response = await _client.get(uri);
     if (response.statusCode != 200) {

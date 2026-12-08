@@ -40,6 +40,26 @@ router.get('/stats', async (req, res, next) => {
 
 // Lists that CONTINUE a buyer's scrolling (?more=1) share one computation for a minute (CATALOG_LIST_CACHE_MS to change it, 0 to switch it off).
 const continuationCache = createListCache({ ttlMs: process.env.CATALOG_LIST_CACHE_MS !== undefined ? Number(process.env.CATALOG_LIST_CACHE_MS) : 60 * 1000, max: 100 });
+// patch-system-load-safe: the ORDER of a list (which products, in which order, at which price) is kept for a short time and shared by every buyer
+// asking the same thing; only the products of the page asked for get their photos, car, translation and supplier. At most 200,000
+// products are held in all (about 200 bytes each), so memory stays small whatever the catalogue size. A first page uses an order at
+// most 20 seconds old (CATALOG_FIRST_PAGE_CACHE_MS); scrolling on (?more=1) up to 60 seconds, as before.
+const listOrderCache = createListCache({
+  ttlMs: process.env.CATALOG_LIST_CACHE_MS !== undefined ? Number(process.env.CATALOG_LIST_CACHE_MS) : 60 * 1000,
+  max: 300, maxWeight: Number(process.env.CATALOG_LIST_CACHE_PRODUCTS) || 200000, weigh: (v) => (Array.isArray(v) ? v.length : 0),
+});
+const FIRST_PAGE_MAX_AGE_MS = process.env.CATALOG_FIRST_PAGE_CACHE_MS !== undefined ? Number(process.env.CATALOG_FIRST_PAGE_CACHE_MS) : 20 * 1000;
+const { withQueryMemo } = require('../shared/queryMemo');
+const { prefetchActiveDiscounts } = require('../pricing/discountRules');
+// at most this many products are finished at the same time (a request without a page builds them in groups, never all at once)
+async function mapInGroups(list, size, fn) {
+  const out = new Array(list.length);
+  for (let i = 0; i < list.length; i += size) {
+    const part = await Promise.all(list.slice(i, i + size).map((x, k) => fn(x, i + k)));
+    for (let k = 0; k < part.length; k++) out[i + k] = part[k];
+  }
+  return out;
+}
 
 // Resolves which language's name/description a buyer sees, masking away
 // the underlying name_ar/description_ar columns behind a single clean
@@ -480,18 +500,22 @@ router.get('/products', async (req, res, next) => {
 
     const destinationIsoCode = await resolveDestinationIsoCode(req);
 
-    // The whole matching list, with every real attachment and the price filter/sort: the expensive part, kept in one function so a continuation request can share it.
-    const computeList = async () => {
+    // patch-system-load-safe: two steps. 1) For EVERY matching product, only what decides whether and where it shows: its price (a product that
+    // cannot be priced is left out, as before) and, when the buyer filters by delivery days, its supplier and delivery estimate. Read
+    // queries that are the same for every product are sent once (queryMemo) and the discounts of the whole list come in one query.
+    // 2) Below, only the products of the page asked for get the rest. Same products, same order, same prices as before.
+    const needDeliveryFirst = maxDeliveryDays !== undefined;
+    const computeList = () => withQueryMemo(async () => {
       const { rows } = await db.query(sql, params);
+      await prefetchActiveDiscounts(rows.map((r) => r.id));
       let dtos = await buildBuyerList(rows, async (r) => {
         let dto = toBuyerProductDto(r, lang);
-        dto = await attachBuyerImages(dto, r.id);
-        dto = await attachPrimaryFitment(dto, r.id, lang, { generationId, year });      // a list for one car: the title shows that car
-        dto = await attachPartTranslation(dto, r, lang);
         dto = await attachBuyerPrice(dto, r);
-        dto = await attachSupplierSignals(dto, r.supplier_id);
-        dto = await attachDeliveryEstimate(dto, destinationIsoCode);
-        return dto;
+        if (needDeliveryFirst) {
+          dto = await attachSupplierSignals(dto, r.supplier_id);
+          dto = await attachDeliveryEstimate(dto, destinationIsoCode);
+        }
+        return { id: r.id, dto, row: { id: r.id, supplier_id: r.supplier_id, category: r.category, part: r.part } };
       });
 
       // Real price range filter + price sort -- deliberately applied HERE, in application code, after attachBuyerPrice runs, not as SQL WHERE/ORDER BY clauses.
@@ -499,37 +523,47 @@ router.get('/products', async (req, res, next) => {
       // (see attachBuyerPrice above), so `p.price` in the database is often the supplier's own CNY cost, not what a buyer actually sees or should be filtered/sorted by.
       if (minPrice !== undefined) {
         const min = Number(minPrice);
-        dtos = dtos.filter((d) => d.price >= min);
+        dtos = dtos.filter((d) => d.dto.price >= min);
       }
       if (maxPrice !== undefined) {
         const max = Number(maxPrice);
-        dtos = dtos.filter((d) => d.price <= max);
+        dtos = dtos.filter((d) => d.dto.price <= max);
       }
       // Real ships-within-X-days filter (#10) -- estimatedDeliveryDays is a real, calculated value (see attachDeliveryEstimate above), not a raw stored column.
       if (maxDeliveryDays !== undefined) {
         const maxDays = Number(maxDeliveryDays);
-        dtos = dtos.filter((d) => d.estimatedDeliveryDays <= maxDays);
+        dtos = dtos.filter((d) => d.dto.estimatedDeliveryDays <= maxDays);
       }
-      if (sort === 'price_asc') dtos.sort((a, b) => a.price - b.price);
-      else if (sort === 'price_desc') dtos.sort((a, b) => b.price - a.price);
+      if (sort === 'price_asc') dtos.sort((a, b) => a.dto.price - b.dto.price);
+      else if (sort === 'price_desc') dtos.sort((a, b) => b.dto.price - a.dto.price);
       // the home page's "Newest products" (no search, category or car chosen): one product per brand at a time
       if (sort === 'newest' && !category && !part && !search && !vehicleId && !generationId) dtos = await interleaveNewestByBrand(dtos);
       // patch-supplier-gaps-2: the first supplier bonus: the winner's parts for its model come first (the default order only)
       if (!sort && (search || modelId || generationId || brandId || vehicleId || category || part)) dtos = await require('../supplierGaps/bonus').featureFirst(dtos);
       return dtos;
-    };
+    });
 
     // The answer depends on everything that shaped it, INCLUDING the destination (delivery estimates differ by country): all of it is in the key.
-    let dtos = isContinuation
-      ? await continuationCache.get(JSON.stringify({ category, part, vehicleId, search, sort, lang, generationId, year, versionId, brandId, modelId, minPrice, maxPrice, maxDeliveryDays, destinationIsoCode }), computeList)
-      : await computeList();
+    const listKey = JSON.stringify({ category, part, vehicleId, search, sort, lang, generationId, year, versionId, brandId, modelId, minPrice, maxPrice, maxDeliveryDays, destinationIsoCode });
+    let entries = await listOrderCache.get(listKey, computeList, isContinuation ? undefined : FIRST_PAGE_MAX_AGE_MS);
+    // step 2: the rest, only for the products shown
+    const finish = (list) => withQueryMemo(() => mapInGroups(list, 48, async ({ dto: first, row: r }) => {
+      let dto = await attachBuyerImages(first, r.id);
+      dto = await attachPrimaryFitment(dto, r.id, lang, { generationId, year });      // a list for one car: the title shows that car
+      dto = await attachPartTranslation(dto, r, lang);
+      if (!needDeliveryFirst) {
+        dto = await attachSupplierSignals(dto, r.supplier_id);
+        dto = await attachDeliveryEstimate(dto, destinationIsoCode);
+      }
+      return dto;
+    }));
 
     // Real pagination, deliberately opt-in and fully backward compatible: every existing caller (mobile, the website's own non-paginated calls, admin dashboard)
     // still gets back a bare array exactly as before when it doesn't ask for a page; only a caller that passes page/limit gets a correctly-sliced page. Applied as a
     // FINAL slice (after the price filter/sort) because buyer price isn't a raw column, so paginating in SQL would paginate BEFORE that filtering. The real total count
     // (after filtering, before slicing) is exposed via a response header rather than changing the response body's shape. The slice makes a NEW array: a cached list is
     // never changed.
-    const totalCount = dtos.length;
+    const totalCount = entries.length;      // patch-system-load-safe
     res.set('X-Total-Count', String(totalCount));
     // Real search query logging -- the foundation for trending searches and autocomplete. Only real, non-trivial text searches count (>= 3 chars). Fire-and-forget:
     // a logging failure never affects the results. patch-supplier-gaps-2: with the number of results and the car model it names; nothing found = the suppliers of
@@ -541,8 +575,9 @@ router.get('/products', async (req, res, next) => {
       const limitNum = Math.min(Math.max(Number(limit) || 24, 1), 100);
       const pageNum = Math.max(Number(page) || 1, 1);
       const start = (pageNum - 1) * limitNum;
-      dtos = dtos.slice(start, start + limitNum);
+      entries = entries.slice(start, start + limitNum);
     }
+    const dtos = await finish(entries);      // patch-system-load-safe: photos, car, translation, supplier and delivery for these products only
 
     res.json(dtos);
   } catch (err) {

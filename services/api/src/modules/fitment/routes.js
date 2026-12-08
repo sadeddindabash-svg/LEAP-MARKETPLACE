@@ -702,7 +702,7 @@ router.get('/vin-decode/:vin', async (req, res, next) => {
     // sandbox has no network access to vpic.nhtsa.dot.gov, confirmed
     // directly rather than assumed.
     try {
-      const nhtsaRes = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${vin}?format=json`);
+      const nhtsaRes = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${vin}?format=json`, { signal: AbortSignal.timeout(8000) });      // patch-launch-guards: never hangs
       if (nhtsaRes.ok) {
         const data = await nhtsaRes.json();
         const results = data.Results || [];

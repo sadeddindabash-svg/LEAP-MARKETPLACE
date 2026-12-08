@@ -74,15 +74,54 @@ class _CategoryScreenState extends State<CategoryScreen> {
   bool _allCars = false;
   Future<int>? _otherCarsCount;
 
+  // patch-system-load-safe: the category arrives 40 products at a time; the next page loads as the buyer nears the end of the list
+  List<Product> _items = const [];
+  int _total = 0;
+  int _page = 1;
+  bool _loadingMore = false;
+  int _loadId = 0;      // a page from an older load (language or car changed) is ignored
+
+  Future<List<Product>> _loadFirst(String language, String? generationId) async {
+    final id = ++_loadId;
+    final first = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: generationId, lang: language);
+    if (id == _loadId) {
+      _items = first.items;
+      _total = first.total;
+      _page = 1;
+      _loadingMore = false;
+    }
+    return first.items;
+  }
+
+  Future<void> _loadMore() async {
+    final language = _loadedForLanguage;
+    if (_loadingMore || language == null || _items.length >= _total) return;
+    final id = _loadId;
+    _loadingMore = true;
+    try {
+      final next = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: (_allCars ? null : _defaultVehicle)?.generationId, lang: language, page: _page + 1);
+      if (!mounted || id != _loadId) return;
+      setState(() {
+        _items = [..._items, ...next.items];
+        _page += 1;
+        if (next.items.isEmpty) _total = _items.length;      // nothing more: stop asking
+      });
+    } catch (_) {
+      // a page that failed: scrolling again tries again
+    } finally {
+      if (id == _loadId) _loadingMore = false;
+    }
+  }
+
   void _ensureLoaded(String language) {
     if (_loadedForLanguage != language) {
       _loadedForLanguage = language;
       final filterCar = _allCars ? null : _defaultVehicle;
-      _productsFuture = ApiClient().fetchProductsByCategory(widget.categoryId, part: widget.part, generationId: filterCar?.generationId, lang: language);
-      // how many there are for every car: offered when none fit the saved car
+      _productsFuture = _loadFirst(language, filterCar?.generationId);      // patch-system-load-safe
+      // how many there are for every car: offered when none fit the saved car (one product asked for, the total read from the answer)
       _otherCarsCount = filterCar == null
           ? null
-          : ApiClient().fetchProductsByCategory(widget.categoryId, part: widget.part, lang: language).then((l) => l.length).catchError((_) => 0);
+          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, lang: language, limit: 1).then((p) => p.total).catchError((_) => 0);
     }
   }
 
@@ -170,7 +209,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
               ),
             );
           }
-          final products = snapshot.data ?? [];
+          final products = _items;      // patch-system-load-safe: every page loaded so far
           if (products.isEmpty) {
             // patch-category-visibility: none fit the saved car -> say how many there are for other cars, with "Show all"
             return Column(
@@ -213,13 +252,18 @@ class _CategoryScreenState extends State<CategoryScreen> {
           }
           return Column(
             children: [
-              _carBar(context, ar, products.length),
+              _carBar(context, ar, _total > products.length ? _total : products.length),      // patch-system-load-safe: how many there are in all
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, gridConstraints) {
                     final cardWidth = (gridConstraints.maxWidth - 16 * 2 - 10) / 2;
                     final cardHeight = productCardHeightFor(cardWidth);
-                    return GridView.builder(
+                    return NotificationListener<ScrollNotification>(      // patch-system-load-safe: near the end, the next page
+                      onNotification: (n) {
+                        if (n.metrics.pixels >= n.metrics.maxScrollExtent - 800) _loadMore();
+                        return false;
+                      },
+                      child: GridView.builder(
                       padding: const EdgeInsets.all(16),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
@@ -232,7 +276,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         final p = products[i];
                         return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _defaultVehicle != null && !_allCars);
                       },
-                    );
+                    ));
                   },
                 ),
               ),

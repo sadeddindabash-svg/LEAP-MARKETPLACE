@@ -39,7 +39,16 @@ function isCloudStorageConfigured() {
 let cachedClient = null;
 function getClient() {
   if (cachedClient) return cachedClient;
+  // patch-launch-guards: a slow or unreachable storage service no longer keeps an upload waiting for ever: 5 s to connect, 120 s for the transfer
+  let requestHandler;
+  try {
+    const { NodeHttpHandler } = require('@smithy/node-http-handler');
+    requestHandler = new NodeHttpHandler({ connectionTimeout: 5000, requestTimeout: 120000 });
+  } catch (_) {
+    requestHandler = { connectionTimeout: 5000, requestTimeout: 120000 };
+  }
   cachedClient = new S3Client({
+    requestHandler,
     endpoint: process.env.S3_ENDPOINT || undefined, // undefined = real AWS S3's own default endpoint resolution
     region: process.env.S3_REGION || 'auto',
     credentials: {

@@ -14,7 +14,9 @@ export class NetworkError extends TypeError {
 /** fetch that turns "could not connect" into a NetworkError with a readable message. An aborted request is passed on as it is. */
 export async function netFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(input, init);
+    // patch-launch-guards: at most 15 s (unless the caller set its own signal): a slow API makes a page show "try again" instead of piling up
+    // waiting pages until the website itself stops answering
+    return await fetch(input, init && init.signal ? init : { ...(init || {}), signal: AbortSignal.timeout(15000) });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new NetworkError();
