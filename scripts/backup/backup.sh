@@ -43,7 +43,11 @@ echo "[$(date -u +%FT%TZ)] backup $STAMP: $(du -h "$OUT" | cut -f1) encrypted ->
 
 if [ -n "${RCLONE_REMOTE:-}" ]; then
   command -v rclone >/dev/null || { echo "rclone is not installed, the off-site copy was NOT made"; exit 1; }
-  rclone copy "$OUT" "$RCLONE_REMOTE/" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE/"
+  # patch-backup-offsite-check: a failed copy used to be followed by "copied to ..." and "done", so the log looked fine every night
+  if ! { rclone copy "$OUT" "$RCLONE_REMOTE/" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE/"; }; then
+    echo "[$(date -u +%FT%TZ)] backup $STAMP: OFF-SITE COPY FAILED, the backup is only on this server (see the error above)"
+    exit 1
+  fi
   rclone delete --min-age "${KEEP_DAYS}d" "$RCLONE_REMOTE/" --include "leap-*.tar.gz.enc*" || true
   echo "[$(date -u +%FT%TZ)] backup $STAMP: copied to $RCLONE_REMOTE"
 else
