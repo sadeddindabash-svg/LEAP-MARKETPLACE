@@ -125,7 +125,8 @@ export function confirmDelivery(token, shipmentId, deliveryNote) {
 
 // patch-hub-checkout-fixes: with onProgress(pct), the photo is sent with XMLHttpRequest, which tells how much is sent (fetch cannot): the donut fills.
 // patch-flags-simple: the hub person's profile photo (a public picture, 200 px is enough)
-export async function uploadAvatarPhoto(token, file) {
+export async function uploadAvatarPhoto(token, original) {
+  const file = await shrinkPhoto(original);      // patch-hub-avatar-shrink: a full-size phone photo was refused (over 10 MB); the server makes it 200 px anyway
   const formData = new FormData();
   formData.append("image", file);
   const response = await fetch(`${API_BASE_URL}/uploads/product-image?purpose=avatar`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData });
