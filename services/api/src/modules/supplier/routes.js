@@ -339,7 +339,10 @@ router.delete('/:id', requireAuth, requireRole('admin'), requirePageAccess('supp
     catch (err) {
       await client.query('ROLLBACK TO SAVEPOINT supplier_users');
       if (err.code !== '23503') throw err;
-      await client.query(`UPDATE users SET disabled_at = COALESCE(disabled_at, now()), email = 'deleted-' || id || '@deleted.invalid', supplier_id = NULL WHERE supplier_id = $1`, [req.params.id]);
+      // patch-supplier-delete-login: a supplier login must point at a supplier (supplier_role_has_supplier_id), so the kept login is closed as a deleted
+      // account with no role of its own: switched off, marked deleted, sessions ended. Before, this step failed and the delete gave a server error.
+      await client.query(`UPDATE users SET disabled_at = COALESCE(disabled_at, now()), deleted_at = COALESCE(deleted_at, now()), tokens_valid_after = date_trunc('second', now()),
+         email = 'deleted-' || id || '@deleted.invalid', role = CASE WHEN role = 'supplier' THEN 'buyer' ELSE role END, supplier_id = NULL WHERE supplier_id = $1`, [req.params.id]);
     }
     await client.query('SAVEPOINT supplier_row');
     try { await client.query('DELETE FROM suppliers WHERE id = $1', [req.params.id]); }
