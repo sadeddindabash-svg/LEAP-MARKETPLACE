@@ -4581,7 +4581,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   // The minimum name lengths set in All Products > Product requirements (English, Arabic): the reviewed names follow them.
   const [nameMins, setNameMins] = useState({ en: 15, ar: 15 });
   useEffect(() => {
-    fetchProductRequirements().then((r) => { setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 }); setVideoReq({ required: r.videoRequired !== false, max: Number(r.maxVideoDurationSeconds) || 8 }); }).catch(() => {});      // patch-admin-product-video: + the video rules
+    fetchProductRequirements().then((r) => { setNameMins({ en: r.nameMinEn ?? 15, ar: r.nameMinAr ?? 15 }); setVideoReq({ required: r.videoRequired !== false, max: Number(r.maxVideoDurationSeconds) || 8 }); setPhotoMax(Math.max(4, Number(r.maxPhotos) || 0, Number(r.minPhotos) || 0)); }).catch(() => {});      // patch-admin-product-video: + the video rules      // '''+M+''': + the most photos
   }, []);
   const [stockQuantity, setStockQuantity] = useState("");
   const [lowStockThreshold, setLowStockThreshold] = useState("");
@@ -4593,6 +4593,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const [videoUrl, setVideoUrl] = useState(null);      // patch-admin-product-video
   const [videoMuted, setVideoMuted] = useState(true);      // patch-buyer-video-muted
   const [videoReq, setVideoReq] = useState({ required: true, max: 8 });
+  const [photoMax, setPhotoMax] = useState(4);      // patch-admin-photo-limit: the same most a supplier may add
   const [fitment, setFitment] = useState([]);
 
   const [categories, setCategories] = useState([]);
@@ -4733,7 +4734,9 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
 
   const handleUploadPhoto = async (e) => {
     const file = e.target.files?.[0];
+    if (e.target) e.target.value = "";      // patch-admin-photo-limit: the same file can be picked again after removing it
     if (!file) return;
+    if (images.length >= photoMax) { setErrorMessage(`At most ${photoMax} photos per product. Remove one first, or use Replace on a photo.`); return; }
     setIsUploadingPhoto(true);
     setErrorMessage(null);
     try {
@@ -4977,11 +4980,16 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
         {/* ---------------- left: photos, names, fitment ---------------- */}
         <div style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
           <div style={panel}>
-            {sectionTitle(`Photos (${images.length})`,
+            {sectionTitle(`Photos (${images.length} of ${photoMax})`,      // patch-admin-photo-limit
+              images.length >= photoMax ? (
+                <span style={{ ...body, fontSize: 12, fontWeight: 700, color: images.length > photoMax ? C.red : C.muted }}>
+                  {images.length > photoMax ? `${images.length - photoMax} over the limit · remove ${images.length - photoMax === 1 ? "one" : "some"}` : "Full · replace or remove a photo"}
+                </span>
+              ) : (
               <label style={{ ...body, fontSize: 12.5, fontWeight: 800, color: C.onSignal, background: C.signal, border: `1px solid ${C.signalDark}`, borderRadius: 8, padding: "6px 12px", cursor: isUploadingPhoto ? "default" : "pointer" }}>
                 {isUploadingPhoto ? "Uploading…" : "+ Add photo"}
                 <input type="file" accept="image/*" onChange={handleUploadPhoto} disabled={isUploadingPhoto} style={{ display: "none" }} />
-              </label>)}
+              </label>))}
             {images.length === 0 ? (
               <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: "36px 12px", border: `1px dashed ${C.lineStrong}`, borderRadius: 12 }}>No photos yet. Add the first one.</div>
             ) : (

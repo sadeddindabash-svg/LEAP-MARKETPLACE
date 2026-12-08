@@ -1428,6 +1428,14 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
       if (images.length < minPhotos) {
         return res.status(400).json({ error: `At least ${minPhotos} photo${minPhotos === 1 ? '' : 's'} required` });
       }
+      // patch-admin-photo-limit: the same most a supplier may add (4, or the "Photos required" number when higher). A product that already has more (from
+      // before this limit) can still be saved, but not given more.
+      if (!Array.isArray(images) || images.some((u) => typeof u !== 'string' || !u.trim())) return res.status(400).json({ error: 'images must be a list of photo links' });
+      const maxPhotos = Math.max(4, Number(rules && rules.min_photos) || 0);
+      if (images.length > maxPhotos) {
+        const { rows: [had] } = await db.query('SELECT COUNT(*)::int AS n FROM product_images WHERE product_id = $1', [req.params.id]);
+        if (images.length > Math.max(maxPhotos, had ? had.n : 0)) return res.status(400).json({ error: `At most ${maxPhotos} photos per product` });
+      }
     }
     if (fitment !== undefined && fitment.length === 0) {
       return res.status(400).json({ error: 'At least one vehicle fitment entry is required -- an empty list would make this product unsearchable' });
