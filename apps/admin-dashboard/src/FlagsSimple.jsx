@@ -172,7 +172,7 @@ export function FlagRulesCard({ onSessionExpired }) {
         </div>
         <aside style={{ position: "sticky", top: 12, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
           <div style={{ ...body, fontWeight: 800, fontSize: 14 }}>In plain words</div>
-          <ol style={{ ...body, paddingLeft: 18, margin: "6px 0", fontSize: 13 }}>{plain.map((t) => <li key={t} style={{ margin: "4px 0" }}>{t}</li>)}</ol>
+          <ol style={{ ...body, paddingLeft: 18, margin: "6px 0", fontSize: 13 }}>{plain.map((t, i) => <li key={i} style={{ margin: "4px 0" }}>{t}</li>)}{/* patch-admin-launch-ready */}</ol>
           <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Longest wait before a decision: <b style={{ color: C.ink }}>{r.onNoAnswer === "ask" ? "until you decide" : `${hours} hours`}</b></div>
           <button type="button" disabled={!changed || saving} onClick={save} style={{ ...body, width: "100%", marginTop: 10, minHeight: 42, borderRadius: 10, border: "none", fontWeight: 800, fontSize: 13.5, cursor: changed && !saving ? "pointer" : "default", background: changed && !saving ? C.signal : "#E4E6EA", color: changed && !saving ? C.onSignal : C.muted }}>{saving ? "Saving…" : "Save"}</button>
           <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{saved.updatedAt ? `Last saved ${new Date(saved.updatedAt).toLocaleString("en-GB")}` : "Not changed yet (defaults)"}</div>

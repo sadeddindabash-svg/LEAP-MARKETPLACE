@@ -63,8 +63,18 @@ async function authedMutate(method, path, token, body) {
 }
 
 // Admins see every order (server-side scoping — see services/api/src/modules/order/routes.js).
-export function fetchOrders(token) {
-  return authedGet("/order", token);
+// patch-admin-launch-ready: read every 5 seconds by the Orders page and the Overview: one shared copy, and the API answers 204 when nothing changed
+let ordersCache = null;      // { token, version, data }
+export async function fetchOrders(token) {
+  const have = ordersCache && ordersCache.token === token ? ordersCache : null;
+  const response = await fetch(`${API_BASE_URL}/order${have ? `?v=${encodeURIComponent(have.version)}` : ""}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  if (response.status === 204 && have) return have.data;
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  const version = response.headers.get("X-Orders-Version");
+  ordersCache = version ? { token, version, data } : null;
+  return data;
 }
 
 export function fetchOrderById(token, orderId) {

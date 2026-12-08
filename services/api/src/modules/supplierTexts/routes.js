@@ -1,6 +1,8 @@
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole } = require('../auth/middleware');
+const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../auth/middleware');
+// patch-admin-launch-ready: the admin routes here also need the Settings page (before, any admin could change the supplier portal's texts)
+const requireRole = adminRoleWithPages(roleOnly, ['settings']);
 const { logAdminAction } = require('../audit/helpers');
 const store = require('./store');
 

@@ -182,9 +182,12 @@ function requireRole(...allowedRoles) {
 async function hasPageAccess(userId, pageId) {
   const { rows } = await db.query('SELECT is_owner FROM users WHERE id = $1', [userId]);
   if (rows.length > 0 && rows[0].is_owner) return true;
+  // patch-admin-launch-ready: the menu calls some pages differently from the API they use: "All Products" (allProducts) uses products; "Countries &
+  // Currencies" (markets) and "Payment Providers" (paymentProviders) use paymentMethods.
+  const ALIASES = { products: ['products', 'allProducts'], paymentMethods: ['paymentMethods', 'markets', 'paymentProviders'] };
   const { rows: permRows } = await db.query(
-    'SELECT 1 FROM admin_page_permissions WHERE user_id = $1 AND page_id = $2',
-    [userId, pageId]
+    'SELECT 1 FROM admin_page_permissions WHERE user_id = $1 AND page_id = ANY($2::text[])',
+    [userId, ALIASES[pageId] || [pageId]]
   );
   return permRows.length > 0;
 }

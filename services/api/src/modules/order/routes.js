@@ -851,6 +851,54 @@ async function partsDeliveredOf(orderId) {
   return { partsDelivered: r ? r.delivered : 0, partsTotal: r ? r.total : 0 };
 }
 
+// patch-admin-launch-ready: the same three answers as computeDisplayStatus, partsDeliveredOf and computeHubStatus, for a whole list in 2 queries.
+// The Orders page (and the Overview) read every order every 5 seconds: it was 5 queries per order, all at once (5,000 orders -> 25,000).
+// (FAULT_HUB is declared above)
+function displayStatusFrom(orderStatus, subOrders, hasReturn) {
+  if (orderStatus === 'to_pay') return 'to_pay';
+  if (orderStatus === 'cancelled' || (subOrders.length > 0 && subOrders.every((so) => so.status === 'cancelled'))) return 'cancelled';
+  if (hasReturn) return 'returns';
+  { const live = subOrders.filter((so) => so.status !== 'cancelled'); if (live.length > 0 && live.every((so) => so.hub_status === 'delivered')) return 'delivered'; }
+  if (subOrders.some((so) => FAULT_HUB.includes(so.hub_status) && !so.flag_resolved_at)) return 'dispute';
+  if (subOrders.some((so) => FAULT_HUB.includes(so.hub_status) && so.flag_resolved_at)) return 'returns';
+  return subOrders.some((so) => ['shipped_to_buyer', 'delivered'].includes(so.hub_status)) ? 'shipped' : 'to_ship';
+}
+function hubStatusFrom(subOrders) {
+  const rows = subOrders.filter((so) => so.has_hub).map((so) => ({ status: FAULT_HUB.includes(so.hub_status) && so.flag_resolved_at ? 'closed' : so.hub_status }));
+  if (rows.length === 0) return null;
+  let least = null; let leastIdx = Infinity;
+  for (const row of rows) {
+    const idx = STATUS_ORDER.indexOf(row.status);
+    const eff = idx === -1 ? STATUS_ORDER.length : idx;
+    if (eff < leastIdx) { leastIdx = eff; least = row.status; }
+  }
+  return least;
+}
+async function batchOrderStatuses(orders) {
+  const out = new Map();
+  if (!orders.length) return out;
+  const ids = orders.map((o) => String(o.id));
+  const [{ rows: subs }, { rows: rets }] = await Promise.all([
+    db.query(
+      `SELECT so.order_id, so.status, hs.status AS hub_status, hs.resolved_at AS flag_resolved_at, (hs.id IS NOT NULL) AS has_hub
+       FROM supplier_sub_orders so LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
+       WHERE so.order_id::text = ANY($1::text[])`, [ids]),
+    db.query("SELECT DISTINCT order_id FROM return_cases WHERE order_id::text = ANY($1::text[]) AND status <> 'cancelled'", [ids]),
+  ]);
+  const subsOf = new Map(); subs.forEach((s) => { const k = String(s.order_id); if (!subsOf.has(k)) subsOf.set(k, []); subsOf.get(k).push(s); });
+  const withReturn = new Set(rets.map((r) => String(r.order_id)));
+  for (const o of orders) {
+    const list = subsOf.get(String(o.id)) || [];
+    const live = list.filter((so) => so.status !== 'cancelled');
+    out.set(String(o.id), {
+      displayStatus: displayStatusFrom(o.status, list, withReturn.has(String(o.id))),
+      parts: { partsDelivered: live.filter((so) => so.hub_status === 'delivered').length, partsTotal: live.length },
+      hubStatus: hubStatusFrom(list),
+    });
+  }
+  return out;
+}
+
 async function computeDisplayStatus(orderId) {
   // Confirmed via a real, systematic audit: the previous version here
   // checked supplier_sub_orders.status directly, but nothing in the
@@ -1112,6 +1160,7 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
       for (const a of addrRows) deliveryByOrder[a.order_id] = { country: a.country || null, city: a.city || null, isoCode: flagIso(a.country) };
     }
     const endingsByOrder = await faultEndingsByOrder(orderIds);      // patch-orders-fault-done
+    const statusOf = await batchOrderStatuses(rows);      // patch-admin-launch-ready: 2 queries for the whole list
     const withDisplayStatus = await Promise.all(rows.map(async (o) => {
       const suppliers = suppliersByOrder[o.id] || [];
       // Real per-order anonymization (new) -- scoped to THIS order's
@@ -1124,9 +1173,9 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
         userId: o.buyer_id,
         guestEmail: o.guest_email,
         status: o.status,
-        displayStatus: buyerSafeDisplayStatus(await computeDisplayStatus(o.id), isAdmin),
-        ...(await partsDeliveredOf(o.id)),      // patch-photo-progress
-        hubStatus: isAdmin ? await computeHubStatus(o.id) : null,
+        displayStatus: buyerSafeDisplayStatus(statusOf.get(String(o.id)).displayStatus, isAdmin),      // patch-admin-launch-ready
+        ...statusOf.get(String(o.id)).parts,      // patch-photo-progress      // patch-admin-launch-ready
+        hubStatus: isAdmin ? statusOf.get(String(o.id)).hubStatus : null,      // patch-admin-launch-ready
         total: Number(o.total),
         currencyCode: o.currency_code,
         placedAt: o.placed_at,
@@ -1150,6 +1199,10 @@ router.get('/', requireAuth, requirePageAccessIfAdmin('orders'), async (req, res
     // unfiltered, same as no filter at all.
     const { status } = req.query;
     const filtered = status ? withDisplayStatus.filter((o) => o.displayStatus === status) : withDisplayStatus;
+    // patch-admin-launch-ready: the admin reloads every 5 seconds: the same list as last time -> 204, nothing sent
+    const version = require('crypto').createHash('md5').update(JSON.stringify(filtered)).digest('hex');
+    res.set('X-Orders-Version', version);
+    if (req.query.v && req.query.v === version) return res.status(204).end();
     res.json(filtered);
   } catch (err) {
     next(err);

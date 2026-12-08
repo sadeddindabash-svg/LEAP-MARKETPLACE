@@ -2074,7 +2074,7 @@ router.get('/categories/:id/visibility', requireAuth, requireRole('admin'), requ
   try { res.json(await require('./visibility').categoryVisibility(req.params.id, canPriceForBuyers)); } catch (err) { next(err); }
 });
 // GET /catalog/visibility/unpriced -> { hidden, parts: [{ categoryId, category, part, count }] }: approved products buyers can't see (Overview)
-router.get('/visibility/unpriced', requireAuth, requireRole('admin'), async (req, res, next) => {
+router.get('/visibility/unpriced', requireAuth, requireRole('admin'), require('../auth/middleware').requireAnyPageAccess('overview', 'categories'), async (req, res, next) => {      // patch-admin-launch-ready
   try { res.json(await require('./visibility').unpricedSummary(canPriceForBuyers, { fresh: req.query.fresh === '1' })); } catch (err) { next(err); }
 });
 // POST /catalog/categories/:id/parts/:partId/fix-spelling -> { fixed }: this part's products written with other capitals or spaces get its exact name
