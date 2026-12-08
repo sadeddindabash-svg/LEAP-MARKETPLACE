@@ -197,8 +197,18 @@ export function bulkUpdateProducts(token, payload) {
   return authedMutate("PATCH", "/supplier/me/products/bulk-update", token, payload);
 }
 
-export function fetchMyOrders(token) {
-  return authedGet("/supplier/me/orders", token);
+// patch-supplier-lists-light: reloaded every 5 seconds; with the last version the API answers 204 when nothing changed, and the same list is returned again
+let ordersCache = null;      // { token, version, data }
+export async function fetchMyOrders(token) {
+  const have = ordersCache && ordersCache.token === token ? ordersCache : null;
+  const response = await fetch(`${API_BASE_URL}/supplier/me/orders${have ? `?v=${encodeURIComponent(have.version)}` : ""}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  if (response.status === 204 && have) return have.data;
+  const data = await response.json();
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  const version = response.headers.get("X-Orders-Version");
+  ordersCache = version ? { token, version, data } : null;
+  return data;
 }
 
 export function fetchMyOverview(token) {

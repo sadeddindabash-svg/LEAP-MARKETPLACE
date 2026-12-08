@@ -94,7 +94,7 @@ app.set('etag', false);
 const corsOrigins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
 // patch-cors-preflight-cache: browsers remember the "this portal may call the API" answer for 2 hours (Chrome's longest) instead of asking before every call:
 // each call from China (suppliers, hub) was two trips to the server, now one. Who may call the API is unchanged.
-app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After', 'X-Products-Version'], origin: corsOrigins.length ? (origin, cb) => cb(null, !origin || corsOrigins.includes(origin)) : true }));
+app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After', 'X-Products-Version', 'X-Orders-Version' /* patch-supplier-lists-light */], origin: corsOrigins.length ? (origin, cb) => cb(null, !origin || corsOrigins.includes(origin)) : true }));
 // The `verify` callback captures the exact real raw bytes of every
 // request body into req.rawBody, alongside express.json()'s normal
 // parsed req.body -- needed for real webhook signature verification

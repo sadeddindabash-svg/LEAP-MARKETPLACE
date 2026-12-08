@@ -470,6 +470,8 @@ async function attachManyImagesAndFitment(dtos) {
   return dtos.map((d, i) => ({
     ...d, weightKg: num(shipped[i].weight_kg), lengthCm: num(shipped[i].length_cm), widthCm: num(shipped[i].width_cm), heightCm: num(shipped[i].height_cm),
     shippingSource: shipped[i].shipping_source, images: images.get(d.id) || [], fitment: fitment.get(d.id) || [],
+    // patch-supplier-lists-light: approved, but buyers can't see it until Leap sets the weight and size of its part (it can't be priced)
+    hiddenFromBuyers: d.status === 'active' && !shipped[i].shipping_source,
   }));
 }
 
@@ -482,7 +484,8 @@ async function productsVersion(supplierId) {
        coalesce((SELECT string_agg(pi.product_id || ':' || pi.url || ':' || pi.sort_order, ',' ORDER BY pi.product_id, pi.sort_order, pi.url)
                  FROM product_images pi JOIN products p ON p.id = pi.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '') || '|' ||
        coalesce((SELECT string_agg(md5(pfe::text), '' ORDER BY md5(pfe::text))
-                 FROM product_fitment_entries pfe JOIN products p ON p.id = pfe.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '')
+                 FROM product_fitment_entries pfe JOIN products p ON p.id = pfe.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '') || '|' ||
+       coalesce((SELECT string_agg(cp.id || ':' || coalesce(cp.weight_kg::text, '') || coalesce(cp.length_cm::text, '') || coalesce(cp.width_cm::text, '') || coalesce(cp.height_cm::text, ''), ',' ORDER BY cp.id) FROM category_parts cp), '')      -- patch-supplier-lists-light: a part's new weight and size
      ) AS v`,
     [supplierId]
   );
@@ -1326,8 +1329,9 @@ router.get('/me/products/drafts', requireAuth, requireRole('supplier'), async (r
        ORDER BY COALESCE(p.rejected_at, p.created_at) DESC`,
       [req.user.supplierId]
     );
-    const dtos = await Promise.all(rows.map(async (row) => {
-      const dto = await attachImagesAndFitment(toProductDto(row));
+    const withAll = await attachManyImagesAndFitment(rows.map(toProductDto));      // patch-supplier-lists-light: 3 queries, not 3 per draft
+    const dtos = await Promise.all(rows.map(async (row, idx) => {
+      const dto = withAll[idx];
       if (row.rejected_at) return { ...dto, missing: [] };      // rejected by Leap: it shows its reasons instead
       const missing = [];
       if (!row.category) missing.push('category');
@@ -1730,15 +1734,20 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
     // the answer time from admin > Orders > Rules, for the portal's countdown (24 hours when the rules are not there yet)
     let answerWindowHours = 24;
     try { answerWindowHours = (await require('../orderResponse/noAnswer').getRules()).waitHours || 24; } catch (err) { /* rules not installed: 24 h */ }
+    // patch-supplier-lists-light: the lines of every order, and their cars, in 2 queries (it was 2 queries per order, one after another, every 5 seconds)
+    const { rows: allLines } = subOrders.length ? await db.query(
+      `SELECT oli.sub_order_id, oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name, p.name_zh AS name_zh
+       FROM order_line_items oli JOIN products p ON p.id = oli.product_id
+       WHERE oli.sub_order_id = ANY($1)
+       ORDER BY oli.id`,
+      [subOrders.map((so) => so.id)]
+    ) : { rows: [] };
+    const linesOf = new Map();
+    allLines.forEach((l) => { const k = String(l.sub_order_id); if (!linesOf.has(k)) linesOf.set(k, []); linesOf.get(k).push(l); });
+    const productCars = await loadProductCars(db, allLines.map((i) => i.product_id));      // the part's photo and the car(s) it is listed for: never the buyer's car
     const result = [];
     for (const so of subOrders) {
-      const { rows: items } = await db.query(
-        `SELECT oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name, p.name_zh AS name_zh
-         FROM order_line_items oli JOIN products p ON p.id = oli.product_id
-         WHERE oli.sub_order_id = $1`,
-        [so.id]
-      );
-      const productCars = await loadProductCars(db, items.map((i) => i.product_id));      // the part's photo and the car(s) it is listed for: never the buyer's car
+      const items = linesOf.get(String(so.id)) || [];
       result.push({
         subOrderId: so.id,
         orderId: so.order_id,
@@ -1771,6 +1780,10 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
           items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
+    // patch-supplier-lists-light: the portal reloads every 5 seconds: the same list as last time -> 204, nothing sent
+    const version = crypto.createHash('md5').update(JSON.stringify(result)).digest('hex');
+    res.set('X-Orders-Version', version);
+    if (req.query.v && req.query.v === version) return res.status(204).end();
     res.json(result);
   } catch (err) {
     next(err);
