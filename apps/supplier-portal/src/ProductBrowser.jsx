@@ -33,6 +33,16 @@ const TEXT = withLangs({
 });
 
 // patch-supplier-more-fixes: products buyers can see carry a green "Live" badge
+/** patch-supplier-badges-angled: a thin band at 45 degrees across the photo's top corner (corner: "left" | "right"); the photo box must clip (overflow hidden). */
+export function CornerRibbon({ text, color, corner = "left", testId }) {
+  const left = corner === "left";
+  return (
+    <span data-testid={testId} style={{ position: "absolute", top: 0, [left ? "left" : "right"]: 0, width: 84, height: 84, overflow: "hidden", pointerEvents: "none", zIndex: 2 }}>
+      <span style={{ position: "absolute", top: 16, [left ? "left" : "right"]: -30, width: 120, transform: `rotate(${left ? -45 : 45}deg)`, textAlign: "center", background: color, color: "#fff",
+        fontSize: 11, fontWeight: 800, lineHeight: "14px", padding: "3px 0", whiteSpace: "nowrap", boxShadow: "0 2px 4px rgba(0,0,0,0.25)" }}>{text}</span>
+    </span>
+  );
+}
 const LIVE_TEXT = { zh: "在售", en: "Live", tr: "Yayında", ar: "معروض" };
 const STATUS_LOOK = {
   active: [C.gaugeInk, C.gaugeBg], translating: [C.amberInk, C.amberBg], rejected: [C.redInk, C.redBg], inactive: [C.muted, "#EEF0F3"],
@@ -218,7 +228,9 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
             <div key={p.id} data-testid="supplier-product-card" onClick={selectable ? () => toggle(p.id) : undefined} style={{ cursor: selectable ? "pointer" : undefined, position: "relative", display: "flex", flexDirection: "column", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, color: "#C9D6E0", borderRadius: 14, border: `1px solid ${picked ? C.signal : C.navyDeep}`, boxShadow: picked ? `0 0 0 2px ${C.signal}, 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)` : "0 1px 3px rgba(11,49,70,0.12), 0 3px 6px rgba(11,49,70,0.2), 0 10px 24px rgba(11,49,70,0.18)" }}>      {/* patch-product-cards-navy: the Overview boxes' navy */}
               <div style={{ position: "relative", aspectRatio: "1 / 1", background: C.canvas, borderRadius: 10, margin: "10px 10px 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {img ? <img src={img.startsWith("http") ? img : `${apiBase}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={28} color={C.muted} />}
-                <span style={{ position: "absolute", insetInlineStart: 10, bottom: 8 }} title={p.hiddenFromBuyers ? (L.notVisibleWhy || "Leap is setting the shipping size for this part.") : undefined} data-testid={p.hiddenFromBuyers ? "not-visible-yet" : undefined}>{p.hiddenFromBuyers ? pill(L.notVisible || "Approved · not visible yet", "#8A5A12", "#FDF3E1") : st === "active" ? <span data-testid="live-badge" style={{ fontSize: 11, fontWeight: 800, color: "#fff", background: "#1E9D6B", borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}>● {LIVE_TEXT[lang] || LIVE_TEXT.en}</span> : pill(L.statuses[st] || st, look[0], look[1])}</span>      {/* patch-supplier-lists-light */}
+                <span style={{ position: "absolute", insetInlineStart: 10, bottom: 8 }} title={p.hiddenFromBuyers ? (L.notVisibleWhy || "Leap is setting the shipping size for this part.") : undefined} data-testid={p.hiddenFromBuyers ? "not-visible-yet" : undefined}>{p.hiddenFromBuyers ? pill(L.notVisible || "Approved · not visible yet", "#8A5A12", "#FDF3E1") : st === "active" ? null : pill(L.statuses[st] || st, look[0], look[1])}</span>      {/* patch-supplier-lists-light */}
+                {/* patch-supplier-badges-angled: Live is a green band across the photo's top corner (the other corner when the card has a tick box there) */}
+                {st === "active" && !p.hiddenFromBuyers && <CornerRibbon testId="live-badge" text={LIVE_TEXT[lang] || LIVE_TEXT.en} color="#1E9D6B" corner={(lang === "ar") === Boolean(selectable) ? "left" : "right"} />}
                 {p.oemNumber && <span style={{ ...mono, position: "absolute", insetInlineEnd: 10, bottom: 8, maxWidth: "58%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.72)", borderRadius: 6, padding: "2px 7px" }}>{p.oemNumber}</span>}
               </div>
               {selectable && <label title={nameOf(p)} onClick={(e) => e.stopPropagation()} style={{ position: "absolute", insetInlineStart: 18, top: 18, width: 22, height: 22, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}`, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}>

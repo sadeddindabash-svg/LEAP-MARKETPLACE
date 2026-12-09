@@ -54,7 +54,8 @@ import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
 import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides, setEnabledLangs, chosenLang } from "./i18n";
-import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
+import ProductBrowser, { CornerRibbon } from "./ProductBrowser";      // patch-supplier-badges-angled: CornerRibbon
+//      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: which device (Suppliers > Devices in the admin portal). patch-supplier-responsive: the "better on a computer" card and tips are gone
@@ -2907,7 +2908,7 @@ function DraftsPanel({ onCancel }) {
                   <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                       : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                    <span style={{ ...font, position: 'absolute', insetInlineStart: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: '#fff', background: '#C8372D', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} data-testid="draft-badge">{d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : cascadeLabel('草稿', 'Draft')}</span>
+                    <CornerRibbon testId="draft-badge" color="#C8372D" corner={lang === "ar" ? "right" : "left"} text={d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : cascadeLabel('草稿', 'Draft')} />{/* patch-supplier-badges-angled */}
                   </div>
                   <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
