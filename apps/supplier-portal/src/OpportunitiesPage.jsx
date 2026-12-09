@@ -229,13 +229,14 @@ function KindPill({ lang, m, small = false }) {
 
 // patch-tab-names-brand-logos: the Main brands as logo squares, the same as in the Overview box
 // patch-main-categories: the supplier's Main categories as photo squares (Leap's categories, with their photos); no photo = the first two letters
+// patch-supplier-tabs-order: the main categories are circles
 function MainCategoryPhotos({ data, lang }) {
   if (!data.ownCategories || !(data.categories || []).length) return null;
   return (
     <>
       {data.categories.map((c) => c.photoUrl
-        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "90%", height: "90%", objectFit: "contain" }} /></span>
-        : <span key={c.id} title={catName(lang, c)} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
+        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" data-cat-tile="" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: "50%", overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "78%", height: "78%", objectFit: "contain" }} /></span>
+        : <span key={c.id} title={catName(lang, c)} data-cat-tile="" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: "50%", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
     </>
   );
 }

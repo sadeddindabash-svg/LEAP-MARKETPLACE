@@ -207,4 +207,6 @@ ${P} [data-pb-bar-sort] select { max-width: 110px !important; }
 ${P} [data-premises] > button { flex-direction: column; height: auto !important; padding: 10px 4px !important; gap: 4px !important; font-size: 12.5px !important; text-align: center; }
 /* patch-supplier-nav-counts: no empty band under the header tabs on a phone */
 ${P} [data-leap-header]:has([data-leap-tabbar]), ${P} [data-leap-header] [data-leap-tabbar] { padding-bottom: 0 !important; }
+/* patch-supplier-tabs-order: the main categories stay circles on a phone */
+${P} [data-opp-tiles] > [data-cat-tile] { border-radius: 50% !important; }
 `;

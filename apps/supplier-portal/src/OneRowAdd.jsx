@@ -144,7 +144,7 @@ export default function OneRowAdd({ onCreated, onDetailed }) {
       <style>{CSS}</style>
       <div style={{ background: `linear-gradient(120deg, ${N.deep}, ${N.navy} 60%, #1F5574)`, color: "#fff", padding: "12px 16px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <b style={{ fontSize: 15 }}>{L("添加单个商品", "Add single product")}</b>
-        <span style={{ color: "#B9CAD6", fontSize: 12.5, flex: 1 }}>{L("一行 = 一个商品 · 与 Excel 模板的列相同", "One row = one product · the same columns as the Excel template")}</span>
+        <span style={{ flex: 1 }} />{/* patch-supplier-tabs-order: only the title here (no description) */}
         {onDetailed && <button type="button" onClick={onDetailed} style={{ background: "none", border: "1px solid rgba(255,255,255,0.3)", color: "#fff", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{L("只适配部分版本/发动机？使用详细表单", "Only some versions or an engine? Detailed form")}</button>}
       </div>
       <div className="orw-scroll"><div className="orw">

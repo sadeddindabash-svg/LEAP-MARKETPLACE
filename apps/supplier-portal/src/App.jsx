@@ -3181,10 +3181,10 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const sayTab = (zh, en, trS, arS) => (lang === "tr" ? trS : lang === "ar" ? arS : tx(lang, zh, en));      // patch-tab-names-brand-logos
   const productTabs = [
     { id: "all", label: ready ? `${t.products.filterAll} (${products.length})` : t.products.filterAll },
-    { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },
     // patch-tab-names-brand-logos: clearer tab names, in every language
     { id: "add", label: sayTab("添加单个商品", "Add single product", "Tek ürün ekle", "إضافة منتج واحد") },
     { id: "bulk", label: sayTab("批量添加商品", "Add bulk products", "Toplu ürün ekle", "إضافة منتجات بالجملة") },
+    { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },      // patch-supplier-tabs-order: after the two Add tabs
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
     { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
     { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
