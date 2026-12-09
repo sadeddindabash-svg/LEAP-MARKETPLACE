@@ -57,7 +57,9 @@ import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, 
 import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
-import { DeviceNudge, DeviceTip, useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: better on a computer
+import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: which device (Suppliers > Devices in the admin portal). patch-supplier-responsive: the "better on a computer" card and tips are gone
+import { useScreen, RESPONSIVE_CSS } from "./responsive";      // patch-supplier-responsive
+import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
@@ -404,7 +406,7 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
         <div style={{ ...font, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: "#fff" }}>{title}</div>
         {subtitle && <div style={{ ...font, fontSize: 13, lineHeight: "19px", color: C.onNavyMuted, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
+      <div data-leap-header-tools="" style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
         <SupplierSearch />
         <button
           type="button"
@@ -426,7 +428,7 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
       </div>
     </div>
     {tabs && tabs.tabs.length > 0
-      ? (tabsAside ? <div style={{ position: "relative", display: "flex", alignItems: "flex-end", gap: 12 }}><div style={{ flex: 1, minWidth: 0 }}><FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} /></div>{tabsAside}</div>      /* patch-products-layout: something beside the tabs (the Products search) */
+      ? (tabsAside ? <div data-leap-tabs-row="" style={{ position: "relative", display: "flex", alignItems: "flex-end", gap: 12 }}><div style={{ flex: 1, minWidth: 0 }}><FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} /></div>{tabsAside}</div>      /* patch-products-layout: something beside the tabs (the Products search) */
         : <FolderTabs dark label={tabs.label} tabs={tabs.tabs} activeId={tabs.activeId} onSelect={tabs.onSelect} maxVisible={tabs.maxVisible || 7} />)
       : pageTab && <FolderTabs dark label={pageTab.label} tabs={pageTab.tabs} activeId={pageTab.activeId} onSelect={pageTab.onSelect} />}
     </div>
@@ -1044,8 +1046,6 @@ function OverviewPage({ onSessionExpired }) {
         {/* patch-overview-70: the boxes are 70% of their old height (row 1 230 px, row 2 245 px); a long list scrolls inside its box */}
         <style>{"[data-testid=overview-row-1]>div{height:230px;overflow-y:auto}[data-testid=overview-row-2]>div{height:245px;overflow-y:auto}[data-testid=overview-row-1]>div,[data-testid=overview-row-2]>div{scrollbar-width:thin}"}</style>
         {/* patch-supplier-gaps: "Leap is looking for": the top gaps in the supplier's main brands (opens Opportunities) */}
-        {/* patch-supplier-devices: on a phone or tablet, "Faster on a computer" (never blocks) */}
-        <DeviceNudge />
         <OpportunitiesBox onOpen={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "opportunities" }))} onPickBrands={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "settings:verification" }))} />
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -3234,9 +3234,9 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   };
 
   if (mode === "add" && !addDetailed && !addFor) return <div>{header}<div style={{ padding: 24 }}><OneRowAdd onCreated={load} onDetailed={() => setAddDetailed(true)} /></div></div>;      // patch-pick-lists
-  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
+  if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
-  if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><DeviceTip style={{ marginBottom: 16 }} /><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
+  if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
     const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
@@ -3836,6 +3836,7 @@ const ORDERS_NAVY_CSS = "[data-orders-navy] thead th{background:#EEF3F7!importan
   + "[data-orders-navy] tbody tr:hover td{background:rgba(31,85,116,.05)}";
 
 function OrdersPage({ onOpen }) {
+  const screen = useScreen();      // patch-supplier-responsive: on a phone the orders are cards
   const [orders, setOrders] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -3901,7 +3902,8 @@ function OrdersPage({ onOpen }) {
           <Download size={13} /> {t.orders.export}
         </button>
             </div>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            {screen === "phone" ? <OrderCards orders={filtered} onOpen={onOpen} /> : (
+            <table data-leap-orders-table="" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><Th>{t.orders.thId}</Th><Th>{t.orders.thItems}</Th><Th>{carHeader(lang)}</Th><Th align="right">{t.orders.thAmount}</Th><Th>{t.orders.thStatus}</Th><Th>{COUNTDOWN_TEXT[lang].head}</Th><Th></Th></tr></thead>
               <tbody>
                 {filtered.length === 0 && (
@@ -3923,9 +3925,42 @@ function OrdersPage({ onOpen }) {
                 })}
               </tbody>
             </table>
+            )}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// patch-supplier-responsive: the orders on a phone, one card each: the order number, the time left to answer, the parts, the amount and the status.
+// A tap opens the order (accept, refuse, ship: the same order page as on a computer).
+function OrderCards({ orders, onOpen }) {
+  const { t, lang } = useLang();
+  const font = useBodyFont();
+  if (orders.length === 0) return <div style={{ ...font, padding: 32, textAlign: "center", color: C.muted, fontSize: 13 }}>{tx(lang, "暂无订单", "No orders yet.")}</div>;
+  return (
+    <div data-testid="order-cards" style={{ display: "flex", flexDirection: "column", gap: 10, padding: 10, background: C.canvas }}>
+      {orders.map((o) => {
+        const amount = o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0);
+        const pending = o.status === "pending";
+        return (
+          <button key={o.subOrderId} type="button" data-testid="order-card" onClick={() => onOpen(o)}
+            style={{ ...font, display: "flex", flexDirection: "column", gap: 6, width: "100%", textAlign: "start", padding: "12px 14px", borderRadius: 12, border: "none", cursor: "pointer", color: C.ink,
+              background: pending ? "#FFFBF0" : "#fff", boxShadow: `${pending ? `inset 4px 0 0 ${C.signal}, ` : ""}0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)` }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "2px 7px" }}>{o.orderId}</span>
+              <span style={{ marginInlineStart: "auto" }}><AnswerCountdownChip order={o} /></span>
+            </span>
+            <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
+              <OrderRowStatus o={o} label={t.statusOrder[o.status] || o.status} />
+              <span style={{ marginInlineStart: "auto", fontSize: 15, fontWeight: 800, color: C.navy, fontVariantNumeric: "tabular-nums" }}>{cny(amount)}</span>
+            </span>
+            {pending && <span style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 44, borderRadius: 10, background: C.signal, color: C.onSignal, fontSize: 14, fontWeight: 800 }}>{tx(lang, "接单或拒绝", "Accept or refuse")}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -5103,7 +5138,6 @@ function FinancePage({ focusPayout = false } = {}) {
       <style>{FIN_NAVY_CSS}</style>
       <TopBar title={fi.title} subtitle={finance ? fi.subtitle(finance.returnWindowDays) : ""} />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
-        <DeviceTip />      {/* patch-supplier-devices */}
         <PayoutReceipts />      {/* patch-china-payouts: paid by bank transfer or Alipay, with the reference and the receipt */}
         {financeError && (
           <div style={{ ...font, fontSize: 12.5, color: C.red, background: C.redBg, borderRadius: 8, padding: 12 }}>{fi.loadError}{financeError}</div>
@@ -5326,7 +5360,7 @@ function SettingsPage({ startTab = null } = {}) {
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
       <div style={{ padding: 24, display: "flex", gap: 16, maxWidth: tab === "verification" ? 1290 : 820 }}>
-        {tab === "verification" && <div style={{ flex: 1, minWidth: 0 }}><DeviceTip style={{ marginBottom: 16 }} /><VerificationPage /></div>}      {/* patch-supplier-devices */}
+        {tab === "verification" && <div style={{ flex: 1, minWidth: 0 }}><VerificationPage /></div>}
         {tab === "company" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
             {/* Real profile data only. A business license number and a "main categories" list used to
@@ -5435,7 +5469,10 @@ function PortalShell() {
   const { profile, currentUser, onLogout } = outerSupplierContext;
   const font = useBodyFont();
   // The side menu can be collapsed to icons only; the choice is remembered in this browser.
-  const [menuCollapsed, setMenuCollapsed] = useState(() => { try { return localStorage.getItem("leap_supplier_menu_collapsed") === "1"; } catch { return false; } });
+  const [menuCollapsedSaved, setMenuCollapsed] = useState(() => { try { return localStorage.getItem("leap_supplier_menu_collapsed") === "1"; } catch { return false; } });
+  // patch-supplier-responsive: a tablet always shows the menu as icons; a phone has no side menu (the bottom bar, PhoneNav)
+  const screen = useScreen();
+  const menuCollapsed = screen === "computer" ? menuCollapsedSaved : true;
   const toggleMenu = () => setMenuCollapsed((v) => { const next = !v; try { localStorage.setItem("leap_supplier_menu_collapsed", next ? "1" : "0"); } catch { /* not kept: fine */ } return next; });
 
   const isLeapSupplier = currentUser?.supplierId === "supplier_leap";
@@ -5530,13 +5567,14 @@ function PortalShell() {
   }, [pageKey]);
 
   return (
-    <div style={{ display: "flex", height: "100%", minHeight: 700, background: MENU.bg, ...font }}>
+    <div data-leap-screen={screen} style={{ display: "flex", height: "100%", minHeight: screen === "phone" ? 0 : 700, background: MENU.bg, ...font }}>
       <style>{FONT_IMPORT}</style>
       <style>{`tbody tr:hover { background: ${C.surfaceHigh}; }`}</style>
       <style>{MENU_CSS}</style>
       <style>{PAGE_CSS}</style>
+      <style>{RESPONSIVE_CSS}</style>
       {/* the menu stays in view while a long page scrolls, so the name and Log out at its bottom are always there */}
-      <nav aria-label={tx(lang, "主菜单", "Main menu")} style={{ width: menuCollapsed ? MENU.collapsed : MENU.expanded, transition: "width 160ms ease", background: MENU.bg, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 0, height: "100vh", minHeight: 600, alignSelf: "flex-start", zIndex: 5 }}>
+      <nav data-leap-side="" aria-label={tx(lang, "主菜单", "Main menu")} style={{ width: menuCollapsed ? MENU.collapsed : MENU.expanded, transition: "width 160ms ease", background: MENU.bg, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 0, height: "100vh", minHeight: 600, alignSelf: "flex-start", zIndex: 5 }}>
         <div style={menuCollapsed ? { display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "16px 0 10px" } : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "16px 12px 10px 18px" }}>
           {/* the company: logo, name, and which portal this is (follows the language switch) */}
           {menuCollapsed
@@ -5548,7 +5586,7 @@ function PortalShell() {
                   <div style={{ ...font, fontSize: 10.5, fontWeight: 800, color: C.signal, marginTop: 3, letterSpacing: "0.08em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.portalName}</div>
                 </div>
               </div>}
-          <button type="button" onClick={toggleMenu} aria-expanded={!menuCollapsed}
+          <button type="button" data-leap-menu-toggle="" onClick={toggleMenu} aria-expanded={!menuCollapsed}
             aria-label={menuCollapsed ? (tx(lang, "展开菜单", "Expand the menu")) : (tx(lang, "收起菜单", "Collapse the menu"))}
             title={menuCollapsed ? (tx(lang, "展开菜单", "Expand the menu")) : (tx(lang, "收起菜单", "Collapse the menu"))}
             style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${MENU.line}`, background: "transparent", color: MENU.text, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>
@@ -5676,6 +5714,9 @@ function PortalShell() {
           </div>
         </div>
       </main>
+      {/* patch-supplier-responsive: on a phone, the menu is a bar at the bottom of the screen */}
+      {screen === "phone" && <PhoneNav items={navOrder} activeId={openOrder ? "orders" : page} label={navLabel} iconFor={(id) => NAV_ICONS[id]} badgeFor={(id) => menuBadge(menuCounts, id, lang)}
+        onGo={(id) => { setPage(id); setOpenOrder(null); setAddGo((g) => ({ ...g, brandId: null, modelId: null })); }} langToggle={<LangToggle />} profileName={profile ? profile.name : ""} onLogout={onLogout} />}
     </div>
   );
 }
