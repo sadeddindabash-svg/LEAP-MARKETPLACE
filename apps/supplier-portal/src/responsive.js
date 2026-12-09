@@ -186,4 +186,21 @@ ${P} [data-testid=opportunities-card] [data-testid^=car-photo] { zoom: 0.72; }
 ${P} [data-testid=opportunities-card] [style*="font-size: 15px"] { font-size: 14px !important; }
 ${P} [data-testid=opportunities-card] button { height: 28px !important; font-size: 11.5px !important; }
 ${P} [data-testid=opportunities-see-all] { height: 30px !important; font-size: 12px !important; }
+/* patch-supplier-phone-header-filters: phone header: the photo beside the title, search and bell below, no subtitle; no "buyers want them" line; product filters behind one button */
+${P} [data-leap-header] > div:nth-child(2) { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px !important; row-gap: 10px !important; align-items: center !important; }
+${P} [data-leap-header] > div:nth-child(2) > div:first-child { grid-column: 1; grid-row: 1; }
+${P} [data-leap-header] > div:nth-child(2) > div:first-child > div:nth-child(3) { display: none !important; }
+${P} [data-leap-header-tools] { display: contents !important; }
+${P} [data-leap-header-tools] > :first-child { grid-column: 1; grid-row: 2; width: 100%; justify-self: stretch; }
+${P} [data-leap-header-tools] > :first-child > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }
+${P} [data-leap-header-tools] > :nth-child(2) { grid-column: 2; grid-row: 2; }
+${P} [data-leap-header-tools] > :last-child { grid-column: 2; grid-row: 1; justify-self: end; }
+${P} [data-opp-text] { display: none !important; }
+${P} [data-pb-filters=closed] { display: none !important; }
+${P} [data-pb-filters=open] { position: fixed; inset: 0; z-index: 1000; margin: 0 !important; border: none !important; border-radius: 0 !important; padding: 0 16px 12px !important; overflow-y: auto; display: flex; flex-direction: column; }
+${P} [data-pb-filters=open] > [data-pb-search] { display: none !important; }
+${P} [data-pb-filters=open] > [data-pb-segs], ${P} [data-pb-filters=open] > [data-pb-picks] { margin-top: 12px !important; padding-top: 12px !important; }
+${P} [data-pb-filters=open] > [data-pb-sheet-foot] { margin-top: auto !important; }
+${P} [data-pb-bar-sort] label { height: 40px !important; }
+${P} [data-pb-bar-sort] select { max-width: 110px !important; }
 `;

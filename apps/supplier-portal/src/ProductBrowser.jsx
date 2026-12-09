@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Search, Check, X, AlertTriangle, Store } from "lucide-react";
+import { Search, Check, X, AlertTriangle, Store, SlidersHorizontal } from "lucide-react";      // patch-supplier-phone-header-filters: SlidersHorizontal
+import { useScreen } from "./responsive";      // patch-supplier-phone-header-filters
 import { C, mono } from "./theme";
 
 const SYMBOLS = { CNY: "¥", SAR: "SAR ", TRY: "₺" };      // patch-supplier-currency: the price in the supplier's own currency
@@ -110,6 +111,8 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
   const [sort, setSort] = useState("newest");
   const [status, setStatus] = useState("all");
   const [stock, setStock] = useState("all");
+  const phone = useScreen() === "phone";      // patch-supplier-phone-header-filters: on a phone the filters open as their own screen
+  const [sheet, setSheet] = useState(false);
   const [category, setCategory] = useState("");
   const [part, setPart] = useState("");
   const [brand, setBrand] = useState("");
@@ -164,9 +167,39 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
 
   return (
     <div data-testid="supplier-product-browser">
-      <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
+      {phone && (() => {      /* patch-supplier-phone-header-filters: one row: (own search) + Filter (with how many are on) + Sort */
+        const F = { zh: ["筛选", "筛选商品", "显示", "个商品", "清除全部"], en: ["Filter", "Filter products", "Show", "products", "Clear all"], tr: ["Filtre", "Ürünleri filtrele", "Göster:", "ürün", "Tümünü temizle"], ar: ["تصفية", "تصفية المنتجات", "عرض", "منتج", "مسح الكل"] }[lang] || null;
+        const on = [status !== "all", stock !== "all", Boolean(category), Boolean(part), Boolean(brand), priceMin !== "" || priceMax !== ""].filter(Boolean).length;
+        return (
+          <div data-testid="pb-filter-bar" style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            {query == null && (
+              <span style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, height: 40, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", background: "#fff", flex: 1, minWidth: 0 }}>
+                <Search size={14} color={C.muted} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", width: "100%", minWidth: 0, color: C.ink }} />
+              </span>
+            )}
+            <button type="button" data-testid="pb-filter-open" onClick={() => setSheet(true)} aria-label={(F || ["Filter"])[0]}
+              style={{ ...font, flex: "none", display: "inline-flex", alignItems: "center", gap: 6, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${on ? C.navy : C.line}`, background: on ? C.navy : "#fff", color: on ? "#fff" : C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
+              <SlidersHorizontal size={16} />{(F || ["Filter"])[0]}
+              {on > 0 && <b style={{ minWidth: 18, height: 18, borderRadius: 999, background: C.signal, color: C.navy, fontSize: 11, display: "inline-grid", placeItems: "center", padding: "0 5px", boxSizing: "border-box" }}>{on}</b>}
+            </button>
+            {query != null && (
+              <span data-pb-bar-sort="" style={{ marginInlineStart: "auto", minWidth: 0 }}>
+                <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest} options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
+              </span>
+            )}
+          </div>
+        );
+      })()}
+      <div data-pb-filters={phone ? (sheet ? "open" : "closed") : undefined} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
+        {phone && sheet && (
+          <div data-pb-sheet-head="" style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 10, padding: "14px 0", margin: "0 0 4px", background: "#fff", borderBottom: `1px solid ${C.line}` }}>
+            <b style={{ ...font, flex: 1, fontSize: 18, fontWeight: 900, color: C.ink }}>{({ zh: "筛选商品", tr: "Ürünleri filtrele", ar: "تصفية المنتجات" })[lang] || "Filter products"}</b>
+            <button type="button" aria-label="×" onClick={() => setSheet(false)} style={{ width: 36, height: 36, border: "none", background: C.canvas, borderRadius: 10, display: "grid", placeItems: "center", cursor: "pointer" }}><X size={18} color={C.ink} /></button>
+          </div>
+        )}
         {query == null && (
-        <div style={row}>
+        <div data-pb-search="" style={row}>
           <span style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 360, maxWidth: "100%" }}>
             <Search size={14} color={C.muted} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: C.ink }} />
@@ -196,6 +229,12 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
               options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
           </span>
         </div>
+        {phone && sheet && (
+          <div data-pb-sheet-foot="" style={{ position: "sticky", bottom: 0, display: "flex", flexWrap: "nowrap", gap: 8, padding: "12px 0 4px", marginTop: 14, background: "#fff", borderTop: `1px solid ${C.line}` }}>
+            <button type="button" onClick={clear} style={{ ...font, flex: 1, height: 46, borderRadius: 10, border: `1.5px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>{({ zh: "清除全部", tr: "Tümünü temizle", ar: "مسح الكل" })[lang] || "Clear all"}</button>
+            <button type="button" data-testid="pb-filter-apply" onClick={() => setSheet(false)} style={{ ...font, flex: 2, height: 46, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>{({ zh: `显示 ${shown.length} 个商品`, tr: `${shown.length} ürünü göster`, ar: `عرض ${shown.length} منتج` })[lang] || `Show ${shown.length} products`}</button>
+          </div>
+        )}
       </div>
       {belowFilters && <div data-testid="products-below-filters" style={{ marginBottom: 12 }}>{belowFilters}</div>}      {/* patch-filters-first: the filter box is always the first box */}
 
