@@ -148,9 +148,11 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             <span style={{ fontFamily: "'JetBrains Mono', monospace", color: C.signal }}>{n}</span>{" "}
             {say(lang, "个您品牌的车型需要配件", `car model${n === 1 ? "" : "s"} in your brands need${n === 1 ? "s" : ""} parts`, "markalarınızdaki araç modeli parça bekliyor", "موديل سيارة في ماركاتك يحتاج إلى قطع")}
           </div>
-          <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span>{say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")} · {say(lang, "根据您的主营品牌：", "based on your Main brands:", "Ana markalarınıza göre:", "حسب ماركاتك الرئيسية:")}</span>
+          <div data-opp-who="" style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-supplier-phone-fixes: on a phone, rows */}
+            <span data-opp-text="">{say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")}<span data-opp-desk=""> · {say(lang, "根据您的主营品牌：", "based on your Main brands:", "Ana markalarınıza göre:", "حسب ماركاتك الرئيسية:")}</span></span>
+            <span data-opp-label="" style={{ display: "none" }}>{say(lang, "您的主营品牌", "Your main brands", "Ana markalarınız", "ماركاتك الرئيسية")}</span>
             {/* patch-brand-logo-row: the Main brands as their logos (faster to recognise); a brand without a logo shows its name */}
+            <span data-opp-tiles="" style={{ display: "contents" }}>
             {data.mainBrands.map((name) => {
               const br = data.brands.find((x) => String(x.name).trim().toLowerCase() === String(name).trim().toLowerCase());
               return br && br.photoUrl
@@ -158,10 +160,11 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
                 ? <span key={name} title={name} data-testid="main-brand-logo" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(br.photoUrl)} alt={name} style={{ width: "90%", height: "90%", objectFit: "contain" }} /></span>
                 : <span key={name} title={name} style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 9, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(name).trim().slice(0, 2).toUpperCase()}</span>;
             })}
+            </span>
           </div>
           {data.ownCategories && (
-            <div style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
-              <span>{say(lang, "您的主营类目：", "Your main categories:", "Ana kategorileriniz:", "فئاتك الرئيسية:")}</span><MainCategoryPhotos data={data} lang={lang} />
+            <div data-opp-who="" style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
+              <span data-opp-cap="">{say(lang, "您的主营类目：", "Your main categories:", "Ana kategorileriniz:", "فئاتك الرئيسية:")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainCategoryPhotos data={data} lang={lang} /></span>
             </div>
           )}
         </div>
@@ -185,7 +188,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
                   {m.years && <div style={{ fontSize: 11.5, color: ON_NAVY }}>{m.years}</div>}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: ON_NAVY }}>
+              <div data-opp-stats="" style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: ON_NAVY }}>
                 {stat(m.demand.garage, say(lang, "位买家", "buyers", "alıcı", "مشترٍ"))}
                 {stat(m.demand.searches, say(lang, "次搜索", "searches", "arama", "بحث"))}
                 {stat(m.demand.quotes, say(lang, "次询价", "quotes", "teklif", "طلب سعر"))}
@@ -309,16 +312,16 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
         {t.models === 0 ? say(lang, "您的品牌目前没有空缺：每个车型都有供应商。", "No gaps in your brands right now: every model has suppliers.", "Markalarınızda şu an boşluk yok: her modelin tedarikçisi var.", "لا توجد فجوات في ماركاتك الآن: لكل موديل موردون.")
           : say(lang, `您的品牌中有 ${t.models} 个车型需要更多配件`, `${t.models} models in your brands need more parts on Leap`, `Markalarınızda ${t.models} model için Leap'te daha fazla parça gerekiyor`, `${t.models} موديلاً في ماركاتك تحتاج قطعاً أكثر على Leap`)}
       </div>
-      <div style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-tab-names-brand-logos */}
-        <span>{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><MainBrandLogos data={data} />
+      <div data-opp-who="" style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-tab-names-brand-logos */}
+        <span data-opp-cap="">{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainBrandLogos data={data} /></span>
         {data.unmatched.length > 0 && <span> · {say(lang, `未在 Leap 车型库中找到：${data.unmatched.join("、")}`, `not in Leap's vehicle list: ${data.unmatched.join(", ")}`, `Leap araç listesinde yok: ${data.unmatched.join(", ")}`, `غير موجودة في قائمة سيارات Leap: ${data.unmatched.join("، ")}`)}</span>}
       </div>
       {data.ownCategories && (
-        <div style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
-          <span>{say(lang, "您的主营类目：", "Your main categories: ", "Ana kategorileriniz: ", "فئاتك الرئيسية: ")}</span><MainCategoryPhotos data={data} lang={lang} />
+        <div data-opp-who="" style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
+          <span data-opp-cap="">{say(lang, "您的主营类目：", "Your main categories: ", "Ana kategorileriniz: ", "فئاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainCategoryPhotos data={data} lang={lang} /></span>
         </div>
       )}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+      <div data-opp-sum="" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>      {/* patch-supplier-phone-fixes: 4 in a row on a phone */}
         {[[t.none, say(lang, "暂无供应商", "no supplier", "tedarikçi yok", "بلا مورد")], [t.few + t.cat, say(lang, "配件少或缺类别", "few parts or categories", "az parça / kategori", "قطع أو فئات قليلة")], [t.buyers.toLocaleString(), say(lang, "位买家拥有这些车", "buyers with these cars", "bu araçlara sahip alıcı", "مشترٍ يملكون هذه السيارات")], [t.hiring, say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف")]].map(([n, l]) => (
           <div key={l} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 10, padding: "7px 12px" }}>
             <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 18, fontWeight: 800 }}>{n}</div>

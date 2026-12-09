@@ -79,7 +79,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
           {children || null}
           {!cascade.selectedYear && <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{tx(lang, "选择品牌、车型和年份后，可在此选择车型版本。", "Choose the brand, model and year first; the versions show here.")}</div>}
         </div>
-        <div style={{ minWidth: 0 }}>
+        <div data-vp-photo="" style={{ minWidth: 0 }}>      {/* patch-supplier-phone-fixes */}
           <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 10 }}>{t.carPhoto}</div>
           <div style={{ position: "relative", width: photoBox, height: 200, maxWidth: "100%", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
             {src ? <img src={src} alt={caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={36} color={C.muted} aria-hidden="true" />}
@@ -99,7 +99,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
   return (
     <div style={{ display: "grid", gridTemplateColumns: `minmax(0, 1fr) ${photoSize}px`, gap: compact ? 16 : 28, alignItems: "start" }}>
       {/* Full size: Brand, Model and Year side by side, the versions (children) under them; this side is as tall as the photo beside it, and the versions scroll when there are many. */}
-      <div style={compact ? undefined : { height: photoSize + 24, display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div data-vp-fields="" style={compact ? undefined : { height: photoSize + 24, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {!compact && <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 10 }}>{t.carDetails}</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: compact ? 10 : 14, ...(compact ? {} : { flex: 1, minHeight: 0 }) }}>
           <div style={compact ? { display: "flex", flexDirection: "column", gap: 10 } : { display: "flex", gap: 12 }}>
@@ -136,7 +136,7 @@ export default function VehiclePicker({ cascade, compact = false, idPrefix = "ve
           {children && <div data-testid="picker-versions" style={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>{children}</div>}
         </div>
       </div>
-      <div>
+      <div data-vp-photo="">      {/* patch-supplier-phone-fixes */}
         {!compact && <div style={{ ...font, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 10 }}>{t.carPhoto}</div>}
         <div style={{ position: "relative", width: photoSize, height: photoSize, maxWidth: "100%", boxSizing: "border-box", borderRadius: 10, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           {src ? <img src={src} alt={caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Car size={compact ? 28 : 36} color={C.muted} aria-hidden="true" />}

@@ -45,7 +45,7 @@ import {
 } from "./auth";
 import { setMoneyCurrency, fixMoneyDeep, moneySymbol, moneyCurrency } from "./money";
 import { vehicleSummary } from "./vehicleLabels";
-import OrderVehicle, { OrderVehicleCell, carHeader } from "./OrderVehicle";
+import OrderVehicle, { OrderVehicleCell, carHeader, carTitle, versionInfo } from "./OrderVehicle";      // patch-supplier-phone-fixes: carTitle, versionInfo
 import VehiclePicker from "./VehiclePicker";
 import VersionsStep from "./VersionsStep";
 import PartShippingBlock from "./PartShippingBlock";
@@ -934,7 +934,7 @@ function AnswerBlock({ order, onUpdated }) {
       <AnswerCountdownBig order={order} />
       {!refusing && (
         <>
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <div data-answer-buttons="" style={{ display: "flex", gap: 8, marginTop: 10 }}>      {/* patch-supplier-phone-fixes: on a phone, fixed above the bottom bar */}
             <button data-testid="answer-accept" disabled={busy} onClick={() => run(() => acceptSubOrder(getStoredToken(), order.subOrderId))} style={{ ...font, flex: 1, padding: 10, borderRadius: 8, border: "none", background: busy ? "#D1D5DB" : C.gauge, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer" }}>{a.accept}</button>
             <button data-testid="answer-refuse" disabled={busy} onClick={() => setRefusing(true)} style={{ ...font, flex: 1, padding: 10, borderRadius: 8, border: `1.5px solid ${C.red}`, background: "#fff", color: C.red, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{a.refuse}</button>
           </div>
@@ -1577,7 +1577,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
             <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={`${photoRuleText(lang, requirements)}${say4("，最短边 800 像素", ", min 800px", ", en az 800 px", "، 800 بكسل على الأقل")}`} />
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div data-photo-slots="" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>      {/* patch-supplier-phone-fixes: 4 in a row on a phone */}
               {/* patch-photo-progress-pie: the photos uploaded, then the ones uploading (a pie with its % inside), then the empty places */}
               {photos.map((p) => (
                 <div key={p.url} style={{ position: "relative", width: 72, height: 72 }}>
@@ -1720,7 +1720,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         </div>
       </div>
       {/* patch-addform-layout: the result (saved, please fill in, an upload problem) right above the submit bar, where the button was pressed */}
-      <div style={{ margin: "0 20px 20px" }}>
+      <div data-form-savebar="" style={{ margin: "0 20px 20px" }}>      {/* patch-supplier-phone-fixes: stays at the bottom of a phone screen */}
       {(error || saveSuccess) && (
         <div role={error ? "alert" : "status"} data-testid="submit-message" style={{ ...font, fontSize: 13, fontWeight: 600, padding: "10px 16px", borderRadius: "14px 14px 0 0", borderBottom: "none", ...(error ? { background: "#FBE7E5", color: "#B42318", border: "1px solid #F4C7C1" } : { background: "#EAF7EE", color: "#1E7A34", border: "1px solid #B7E4C4" }) }}>
           {error ? `⚠ ${error}` : `✓ ${f.savedKeepFitment}`}
@@ -2177,7 +2177,6 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const L = (zh, en) => tx(lang, zh, en);
 
   const [step, setStep] = useState('setup'); // 'setup' | 'preview' | 'results'
-  const [nameLanguage, setNameLanguage] = useState('zh');
   const [stockEach, setStockEach] = useState(10);      // patch-supplier-mass-ready: the stock of every row that has none in the file (1 to 100)
   const [error, setError] = useState(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -2336,7 +2335,6 @@ function BulkUploadPanel({ onCancel, onImported }) {
       const fitment = selectedGenerationId && selectedYear ? { generationId: selectedGenerationId, year: Number(selectedYear), ...(versionChoice.mode === 'some' ? { versionIds: versionChoice.ids } : {}) } : undefined;      // patch-supplier-bulk-cars
       const data = await bulkImportProducts(getStoredToken(), {
         fitment,
-        nameLanguage,
         items: rows.map((r) => ({ oemNumber: r.oemNumber, itemName: r.itemName, price: r.price, stockQuantity: r.stock ?? stockEach, car: r.car || undefined, category: r.category || undefined, part: r.part || undefined, position: r.position || undefined, images: r.images, videoUrl: r.video ? r.video.url : null })),
       });
       setResults(data.results);
@@ -2422,22 +2420,10 @@ function BulkUploadPanel({ onCancel, onImported }) {
             </div>
 
             {/* patch-bulk-like-add: the name language and the file side by side (as Photos and Video on Add product); the template is inside the file step */}
-            <div data-testid="bulk-lang-file-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2fr)', gap: 16, alignItems: 'stretch', marginBottom: 16 }}>
+            {/* patch-supplier-phone-fixes: no "Item name language" step: the server tells it from each name (Chinese characters = Chinese) */}
+            <div data-testid="bulk-lang-file-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'stretch', marginBottom: 16 }}>
             <div style={{ ...box, marginBottom: 0 }}>
-            <NavyStep n={2} title={L('商品名称语言', 'Item name language')} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-              <label style={{ ...font, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
-                <input type="radio" checked={nameLanguage === 'zh'} onChange={() => setNameLanguage('zh')} /> {L('中文', 'Chinese')}
-              </label>
-              <label style={{ ...font, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
-                <input type="radio" checked={nameLanguage === 'en'} onChange={() => setNameLanguage('en')} /> {L('英文', 'English')}
-              </label>
-            </div>
-            <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 8 }}>{L('文件中"商品名称"一列使用的语言。', 'The language of the Item Name column in your file.')}</div>
-            </div>
-
-            <div style={{ ...box, marginBottom: 0 }}>
-            <NavyStep n={3} title={L('上传文件', 'Upload the file')} note=".xlsx" />
+            <NavyStep n={2} title={L('上传文件', 'Upload the file')} note=".xlsx" />
             <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, marginBottom: 12, flexWrap: 'wrap' }}>
               <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={20} color={C.signal} /></span>
               <div style={{ flex: '1 1 220px' }}>
@@ -2460,7 +2446,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
         {step === 'preview' && (
           <div style={box}>
-            <NavyStep n={4} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
+            <NavyStep n={3} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
             {xlsPhotos && (      /* patch-bulk-photo-columns */
               <div data-testid="bulk-xls-photos" style={{ ...font, display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
                 background: xlsPhotos.running ? '#EEF3F7' : xlsPhotos.failed ? '#FFF1D6' : '#DDF5EA', color: xlsPhotos.running ? C.navy : xlsPhotos.failed ? '#8A5A00' : '#0F6B47' }}>
@@ -3548,6 +3534,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   const inputStyle = useInputStyle();
   const o = t.orders;
   const labelRef = useRef(null);
+  const screen = useScreen();      // patch-supplier-phone-fixes
 
   const handleUpdate = async (updates) => {
     setIsSaving(true);
@@ -3657,13 +3644,14 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
         <div style={{ ...font, fontSize: 18, fontWeight: 900, color: C.ink }}>{o.detailTitle}</div>
         <PlateChip>{order.orderId}</PlateChip>
         <Badge label={t.statusOrder[order.status] || order.status} statusKey={order.status} />
+        {screen === "phone" && order.canAccept && <span style={{ flexBasis: "100%" }}><AnswerCountdownChip order={order} /></span>}      {/* patch-supplier-phone-fixes: the time left at the top */}
       </div>
-      <div style={{ padding: 24, display: "flex", gap: 16 }}>
+      <div data-order-cols="" style={{ padding: 24, display: "flex", gap: 16 }}>
         <div style={{ flex: 2, display: "flex", flexDirection: "column", gap: 16 }}>
           {/* patch-supplier-order-stack: straight to the buyer, the box for the step the supplier is on comes first: a new order shows its items,
               an accepted one the photo check, an approved one the shipping box (then the photo check, then the items). Hub orders as before. */}
           {(() => {
-            const itemsCard = (
+            const itemsCard = screen === "phone" ? <OrderItemsPhone order={order} title={o.itemsTitle} /> : (      // patch-supplier-phone-fixes
                   <Card title={o.itemsTitle}>
                     <div style={{ padding: 6 }}>
                       {order.items.map((it, i) => (
@@ -3831,6 +3819,68 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
 function orderItemName(item, lang) {
   if (!item) return "";
   return lang === "zh" ? (item.nameZh || item.name || "") : (item.name || item.nameZh || "");
+}
+
+// patch-supplier-phone-fixes: the order's items on a phone: one row each (photo place, name, car, x pieces, price each, line total), then the order total
+function OrderItemsPhone({ order, title }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const [open, setOpen] = useState(null);
+  const s4 = (zh, en, tr, ar) => (lang === "zh" ? zh : lang === "tr" ? tr : lang === "ar" ? ar : en);
+  const items = order.items || [];
+  const pieces = items.reduce((s, x) => s + Number(x.quantity || 0), 0);
+  const priced = items.length > 0 && items.every((it) => it.unitPriceCny != null);
+  const total = items.reduce((s, it) => s + Number(it.unitPriceCny || 0) * Number(it.quantity || 0), 0);
+  const imgSrc = (u) => (!u ? null : /^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+  const carLine = (v) => {
+    const car = v && v.cars && v.cars[0];
+    if (!car) return "";
+    const info = versionInfo(car, lang);
+    return carTitle(car, lang) + (info.kind === "some" ? ` (${info.names.join(", ")})` : "");
+  };
+  return (
+    <Card title={title} action={<span data-testid="items-total-pieces" style={{ ...font, fontSize: 12, fontWeight: 800, background: "#0B3146", color: "#F9B317", borderRadius: 999, padding: "3px 10px", whiteSpace: "nowrap" }}>{s4(`${items.length} 种 · 共 ${pieces} 件`, `${items.length} item${items.length === 1 ? "" : "s"} · ${pieces} pcs`, `${items.length} ürün · ${pieces} adet`, `${items.length} منتجات · ${pieces} قطعة`)}</span>}>
+      <div data-testid="order-items-phone">
+        {items.map((it, i) => {
+          const photo = imgSrc(it.vehicle && it.vehicle.partPhotoUrl);
+          const car = carLine(it.vehicle);
+          return (
+          <div key={i} data-testid="order-item-row" style={{ padding: "12px 14px", borderBottom: i < items.length - 1 ? `1px solid ${C.line}` : "none" }}>
+            <div style={{ display: "flex", flexWrap: "nowrap", gap: 12, alignItems: "flex-start" }}>
+              <span aria-hidden="true" style={{ width: 56, height: 56, flex: "none", borderRadius: 10, background: C.canvas, border: `1px solid ${C.line}`, display: "grid", placeItems: "center", overflow: "hidden" }}>
+                {photo ? <img src={photo} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <RaPackageIcon size={22} color={C.muted} />}
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.3, overflowWrap: "anywhere" }}>{orderItemName(it, lang)}</div>
+                {car && <div style={{ ...font, fontSize: 12, color: C.muted, marginTop: 2, lineHeight: 1.4, overflowWrap: "anywhere" }}>{car}</div>}
+                <div style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, marginTop: 8 }}>
+                  <span data-testid="item-qty" style={{ ...font, background: "#F9B317", color: "#241A05", borderRadius: 8, padding: "2px 10px", fontSize: 15, fontWeight: 900, whiteSpace: "nowrap" }}>×{it.quantity}</span>
+                  {it.unitPriceCny != null && <span style={{ ...font, fontSize: 12, color: C.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{tx(lang, tt`每件 ${cny(it.unitPriceCny)}`, tt`${cny(it.unitPriceCny)} each`)}</span>}
+                  <b style={{ ...font, marginInlineStart: "auto", fontSize: 15, fontWeight: 900, color: C.ink, whiteSpace: "nowrap" }}>{it.unitPriceCny == null ? "—" : cny(Number(it.unitPriceCny) * Number(it.quantity || 0))}</b>
+                </div>
+              </div>
+            </div>
+            {it.vehicle && (
+              <>
+                <button type="button" data-testid="order-item-car-toggle" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}
+                  style={{ ...font, marginTop: 8, marginInlineStart: 68, border: "none", background: "none", padding: 0, color: C.torque, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+                  {open === i ? s4("收起车辆详情 ▲", "Hide car details ▲", "Araç ayrıntılarını gizle ▲", "إخفاء تفاصيل السيارة ▲") : s4("车辆详情 ▼", "Car details ▼", "Araç ayrıntıları ▼", "تفاصيل السيارة ▼")}
+                </button>
+                {open === i && <OrderVehicle vehicle={it.vehicle} />}
+              </>
+            )}
+          </div>
+          );
+        })}
+      </div>
+      {priced && (
+        <div data-testid="order-items-total" style={{ display: "flex", flexWrap: "nowrap", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "11px 14px", background: "#FAFBFC", borderTop: `1px solid ${C.line}` }}>
+          <span style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{s4("订单金额", "Order total", "Sipariş toplamı", "إجمالي الطلب")}</span>
+          <b style={{ ...font, fontSize: 17, fontWeight: 900, color: C.navy, whiteSpace: "nowrap" }}>{cny(total)}</b>
+        </div>
+      )}
+    </Card>
+  );
 }
 const ORDERS_NAVY_CSS = "[data-orders-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;font-size:11px!important;font-weight:800!important;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #D9E3EB!important}"
   + "[data-orders-navy] tbody tr:hover td{background:rgba(31,85,116,.05)}";

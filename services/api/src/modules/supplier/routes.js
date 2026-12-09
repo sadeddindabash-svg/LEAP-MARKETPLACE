@@ -817,7 +817,7 @@ router.get('/me/products', requireAuth, requireRole('supplier'), async (req, res
 // A fixed, real list rather than free text — "Position" in the SRS
 // cascade (Brand -> ... -> Category -> Part -> Position -> OEM Number)
 // means where on the vehicle the part sits, not a free-form description.
-const { ALLOWED_POSITIONS, MIN_PRODUCT_PHOTOS, validateSupplierNameLength, validateSupplierName, supplierNameMinimums, validateProductAttributes } = require('../shared/productValidation');
+const { ALLOWED_POSITIONS, MIN_PRODUCT_PHOTOS, validateSupplierNameLength, validateSupplierName, supplierNameMinimums, validateProductAttributes, nameLanguageOf } = require('../shared/productValidation');      // patch-supplier-phone-fixes: nameLanguageOf
 
 router.post('/me/products', requireAuth, requireRole('supplier'), async (req, res, next) => {
   const {
@@ -1147,7 +1147,8 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
     if (!fitment && !everyRowHasCar) {
       return res.status(400).json({ error: 'fitment is required' });
     }
-    if (!['zh', 'en'].includes(nameLanguage)) {
+    // patch-supplier-phone-fixes: the portal no longer asks; an older page may still send it (zh or en), but each row's language comes from its name
+    if (nameLanguage != null && !['zh', 'en'].includes(nameLanguage)) {
       return res.status(400).json({ error: "nameLanguage must be 'zh' or 'en'" });
     }
     if (!Array.isArray(items) || items.length === 0) {
@@ -1259,7 +1260,7 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
             price, currency_code, status, weight_kg, length_cm, width_cm, height_cm, video_url, stock_quantity)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT currency_code FROM suppliers WHERE id = $2), $10, $11, $12, $13, $14, $15, $16)`,      // patch-supplier-mass-ready: + stock      // patch-supplier-currency: the supplier's own currency
         [
-          id, req.user.supplierId, itemName, nameLanguage === 'zh' ? itemName : null,
+          id, req.user.supplierId, itemName, nameLanguageOf(String(itemName)) === 'zh' ? itemName : null,      // patch-supplier-phone-fixes
           category, part, position, oemNumber, price, status,
           dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl, stock,
         ]

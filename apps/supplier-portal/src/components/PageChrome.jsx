@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, u
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
 import { ChevronDown } from "lucide-react";
 import { C, useBodyFont } from "../theme";
+import { useScreen } from "../responsive";      // patch-supplier-phone-fixes
 
 /**
  * The common page design of the supplier portal (the same as the admin portal's, in the supplier portal's own color):
@@ -168,6 +169,13 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
   }, [menuOpen]);
   const listRef = useRef(null);
   const barRef = useRef(null);
+  const screen = useScreen();      // patch-supplier-phone-fixes: a phone shows every tab, and the chosen one is scrolled into view
+  useEffect(() => {
+    if (screen !== "phone" || !listRef.current || !barRef.current) return;
+    const el = listRef.current.querySelector('[role="tab"][aria-selected="true"]');
+    const bar = barRef.current;
+    if (el && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, el.offsetLeft - 24);
+  }, [screen, activeId]);
   const tabsKey = (tabs || []).map((t) => `${t.id}:${t.label}:${t.count}`).join("|");
   const mark = useSlidingMark(listRef, '[role="tab"][aria-selected="true"]', [activeId, tabsKey], `tabs:${label}`);
   // what the tab shows fades in when another tab is clicked
@@ -178,10 +186,11 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
     fadeInAfter(barRef.current);
   }, [activeId]);
   if (!tabs || tabs.length === 0) return null;
-  let visible = tabs.slice(0, maxVisible);
-  if (tabs.length > maxVisible && !visible.some((t) => t.id === activeId)) {
+  const most = screen === "phone" ? tabs.length : maxVisible;      // patch-supplier-phone-fixes
+  let visible = tabs.slice(0, most);
+  if (tabs.length > most && !visible.some((t) => t.id === activeId)) {
     const chosen = tabs.find((t) => t.id === activeId);
-    if (chosen) visible = [...visible.slice(0, maxVisible - 1), chosen];
+    if (chosen) visible = [...visible.slice(0, most - 1), chosen];
   }
   const shown = new Set(visible.map((t) => t.id));
   const rest = tabs.filter((t) => !shown.has(t.id));

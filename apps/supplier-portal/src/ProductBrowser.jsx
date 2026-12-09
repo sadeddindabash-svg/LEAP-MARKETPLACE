@@ -60,7 +60,7 @@ const pill = (label, color, bg) => <span style={{ fontSize: 11, fontWeight: 800,
 
 function Seg({ label, value, options, onChange, font }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+    <span data-pb-seg="" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>      {/* patch-supplier-phone-fixes */}
       <span style={{ ...font, fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.05em", textTransform: "uppercase" }}>{label}</span>
       <span role="group" aria-label={label} style={{ display: "inline-flex", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 999, padding: 3, gap: 2 }}>
         {options.map(([id, text, count]) => (
@@ -165,21 +165,21 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           </span>
         </div>
         )}
-        <div style={query == null ? sep : row}>
+        <div data-pb-segs="" style={query == null ? sep : row}>
           <Seg label={L.status} value={status} onChange={setStatus} font={font}
             options={[["all", L.statuses.all, base.length], ...["active", "translating", "rejected", "inactive"].map((s) => [s, L.statuses[s], count(s)])]} />
           <Seg label={L.stock} value={stock} onChange={setStock} font={font} options={["all", "in", "low", "out"].map((s) => [s, L.stocks[s]])} />
           {bulkAction && <span style={{ marginInlineStart: "auto" }}>{bulkAction}</span>}
         </div>
-        <div style={sep}>
+        <div data-pb-picks="" style={sep}>
           <Pick label={L.category} value={category} onChange={(v) => { setCategory(v); setPart(""); }} options={categories} font={font} allText={L.all} />
           <Pick label={L.part} value={part} onChange={setPart} options={parts} font={font} allText={L.all} />
           <Pick label={L.car} value={brand} onChange={setBrand} options={brands} font={font} allText={L.all} />
-          <span style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, height: 34, boxSizing: "border-box", padding: "0 8px 0 12px", borderRadius: 999, border: `1px solid ${priceMin !== "" || priceMax !== "" ? C.navy : C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink }}>
+          <span data-pb-price="" style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, height: 34, boxSizing: "border-box", padding: "0 8px 0 12px", borderRadius: 999, border: `1px solid ${priceMin !== "" || priceMax !== "" ? C.navy : C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, color: C.ink }}>
             {L.price} {priceInput(priceMin, setPriceMin, L.min)} – {priceInput(priceMax, setPriceMax, L.max)}
           </span>
           {filtered && <button type="button" onClick={clear} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", color: C.torque, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}><X size={13} /> {L.clear}</button>}
-          <span style={{ marginInlineStart: "auto" }}>      {/* patch-products-layout: Sort beside the filters */}
+          <span data-pb-sort="" style={{ marginInlineStart: "auto" }}>      {/* patch-products-layout: Sort beside the filters */}
             <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest}
               options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
           </span>
