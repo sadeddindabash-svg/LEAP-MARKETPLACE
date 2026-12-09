@@ -6,7 +6,44 @@
 // one device turns it off on every device of that person, phone pushes included.
 import React, { useEffect, useRef, useState } from "react";
 
+// patch-notify-sound-phone: phones (iPhone Safari, Android Chrome) allow sound only after a real tap (touchend / click, not just a
+// touch-down), and an iPhone mutes Web Audio when its ring switch is on silent. So the two chimes are made once as small sound files
+// (WAV, made here in code) and played with <audio>, unlocked by the first tap; Web Audio stays as the fallback.
 const KEY = "leap_notify_sound";
+function wavUrl(notes) {
+  const rate = 22050;
+  const len = Math.ceil(rate * Math.max(...notes.map(([, at, dur]) => at + dur + 0.05)));
+  const data = new Float32Array(len);
+  for (const [freq, at, dur, vol] of notes) {
+    const s0 = Math.floor(at * rate);
+    const n = Math.floor(dur * rate);
+    for (let i = 0; i < n && s0 + i < len; i++) {
+      const t = i / rate;
+      const env = Math.min(1, t / 0.015) * Math.exp(-4.2 * t / dur);
+      data[s0 + i] += Math.sin(2 * Math.PI * freq * t) * vol * env;
+    }
+  }
+  const buf = new ArrayBuffer(44 + len * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+const STRONG = [[784, 0, 0.32, 0.55], [1047, 0.14, 0.32, 0.55], [1319, 0.28, 0.6, 0.6]];
+const SOFT = [[880, 0, 0.3, 0.35], [1175, 0.12, 0.45, 0.3]];
+let els = null;
+function elements() {
+  if (els) return els;
+  try {
+    if (typeof Audio === "undefined") return null;
+    els = { strong: new Audio(wavUrl(STRONG)), soft: new Audio(wavUrl(SOFT)), unlocked: false };
+    Object.values(els).forEach((a) => { if (a && a.preload !== undefined) { a.preload = "auto"; a.setAttribute("playsinline", ""); } });
+  } catch { els = null; }
+  return els;
+}
 let ctx = null;
 function audio() {
   try {
@@ -15,13 +52,27 @@ function audio() {
       if (!A) return null;
       ctx = new A();
     }
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     return ctx;
   } catch { return null; }
 }
+/** Called inside a tap or a click: unlocks both ways of playing sound. */
+function unlock() {
+  audio();
+  const e = elements();
+  if (!e || e.unlocked) return;
+  [e.strong, e.soft].forEach((a) => {
+    try {
+      a.muted = true;
+      const p = a.play();
+      const done = () => { try { a.pause(); a.currentTime = 0; a.muted = false; } catch { /* nothing */ } };
+      if (p && p.then) p.then(() => { done(); e.unlocked = true; }).catch(done); else { done(); e.unlocked = true; }
+    } catch { /* nothing */ }
+  });
+}
 if (typeof window !== "undefined") {
-  const wake = () => { audio(); };
-  ["pointerdown", "keydown", "touchstart"].forEach((e) => window.addEventListener(e, wake, { passive: true, capture: true }));
+  ["touchend", "pointerup", "click", "keydown"].forEach((ev) => window.addEventListener(ev, unlock, { passive: true, capture: true }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ctx && ctx.state !== "running") ctx.resume().catch(() => {}); });
 }
 function note(c, freq, start, dur, vol) {
   const o = c.createOscillator();
@@ -36,19 +87,29 @@ function note(c, freq, start, dur, vol) {
   o.start(start);
   o.stop(start + dur + 0.05);
 }
-/** Plays the chime now (true when it could play). */
-export function playChime(strong) {
+function playWebAudio(strong) {
   const c = audio();
-  if (!c || c.state !== "running") return false;
-  const t = c.currentTime + 0.02;
-  if (strong) {
-    note(c, 784, t, 0.32, 0.32);
-    note(c, 1047, t + 0.14, 0.32, 0.32);
-    note(c, 1319, t + 0.28, 0.6, 0.34);
-  } else {
-    note(c, 880, t, 0.3, 0.16);
-    note(c, 1175, t + 0.12, 0.45, 0.14);
+  if (!c) return;
+  const go = () => {
+    const t = c.currentTime + 0.02;
+    (strong ? STRONG : SOFT).forEach(([f, at, dur, vol]) => note(c, f, t + at, dur, vol * 0.6));
+  };
+  if (c.state === "running") go(); else c.resume().then(() => { if (c.state === "running") go(); }).catch(() => {});
+}
+/** Plays the chime now: the sound file first (works on phones), Web Audio if the file cannot play. */
+export function playChime(strong) {
+  const e = elements();
+  const a = e && (strong ? e.strong : e.soft);
+  if (a) {
+    try {
+      a.muted = false;
+      a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => playWebAudio(strong));
+      return true;
+    } catch { /* fall back */ }
   }
+  playWebAudio(strong);
   return true;
 }
 
@@ -73,7 +134,7 @@ export function useSoundSetting(apiBase, token) {
   }, [apiBase, token]);
   const change = (v) => {
     setLocal(v);
-    if (v) { audio(); setTimeout(() => playChime(false), 60); }
+    if (v) playChime(false);      // patch-notify-sound-phone: played inside the tap, so a phone allows it
     if (token) {
       fetch(`${apiBase}/notifications/me/sound`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ sound: v }) }).catch(() => {});
     }
