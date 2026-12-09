@@ -981,4 +981,9 @@ export default {
   "Edit payout account": "Ödeme hesabını düzenle",
   // patch-supplier-phone-compact
   "Total": "Toplam",
+  // patch-supplier-info-tips
+  "Replacements": "Değişimler",
+  "Back to replacements": "Değişimlere dön",
+  "No replacement requests.": "Değişim talebi yok.",
+  "${0} replacement requests": "${0} değişim talebi",
 };

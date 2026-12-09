@@ -4,6 +4,7 @@ import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken } from "./auth";
 import { tx, localeOf } from "./i18n";
 import { createPortal } from "react-dom";      // patch-car-photo-zoom
+import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
 
 // patch-supplier-gaps (migration 175): "Leap is hiring". The car models of the supplier's Main brands that buyers want and nobody (or almost
 // nobody) sells on Leap: no supplier yet · few parts · missing categories, plus the models Leap marks as hiring. With the demand behind each
@@ -156,7 +157,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             {say(lang, "个您品牌的车型需要配件", `car model${n === 1 ? "" : "s"} in your brands need${n === 1 ? "s" : ""} parts`, "markalarınızdaki araç modeli parça bekliyor", "موديل سيارة في ماركاتك يحتاج إلى قطع")}
           </div>
           <div data-opp-who="" style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-supplier-phone-fixes: on a phone, rows */}
-            <span data-opp-text="">{say(lang, "买家需要，而 Leap 上还没有人销售", "Buyers want them and nobody sells them yet", "Alıcılar istiyor ve henüz kimse satmıyor", "يريدها المشترون ولا أحد يبيعها بعد")}<span data-opp-desk=""> · {say(lang, "根据您的主营品牌：", "based on your Main brands:", "Ana markalarınıza göre:", "حسب ماركاتك الرئيسية:")}</span></span>
+            <span data-opp-text=""><span data-opp-desk="">{say(lang, "根据您的主营品牌：", "based on your Main brands:", "Ana markalarınıza göre:", "حسب ماركاتك الرئيسية:")}</span></span>
             <span data-opp-label="" style={{ display: "none" }}>{say(lang, "您的主营品牌", "Your main brands", "Ana markalarınız", "ماركاتك الرئيسية")}</span>
             {/* patch-brand-logo-row: the Main brands as their logos (faster to recognise); a brand without a logo shows its name */}
             <span data-opp-tiles="" style={{ display: "contents" }}>
@@ -291,12 +292,10 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
     <div data-testid="bonus-box" style={{ border: `2px dashed ${C.signal}`, background: "#FFF8E5", borderRadius: 14, padding: "14px 16px", display: "flex", gap: 16, flexWrap: "wrap" }}>
       {bonusOffered && (
         <div style={{ flex: "1 1 340px" }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: C.ink }}>⭐ {say(lang, "首位供应商奖励", "First supplier bonus", "İlk tedarikçi ödülü", "مكافأة أول مورد")}</div>
-          <div style={{ fontSize: 13, color: C.ink, marginTop: 4, lineHeight: 1.6 }}>{say(lang, "在带有 ⭐ 的车型上第一个上架配件，您的该车型配件将在一段时间内优先展示给买家（在搜索结果和该车型的配件列表中排在最前）。",
+          <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, display: "flex", alignItems: "center", gap: 8 }}>⭐ {say(lang, "首位供应商奖励", "First supplier bonus", "İlk tedarikçi ödülü", "مكافأة أول مورد")} <InfoTip text={`${say(lang, "在带有 ⭐ 的车型上第一个上架配件，您的该车型配件将在一段时间内优先展示给买家（在搜索结果和该车型的配件列表中排在最前）。",
             "Be the first to put a live part on a model marked ⭐, and your parts for that model are shown first to buyers for a while (at the top of searches and of that car's parts).",
             "⭐ işaretli bir modelde ilk canlı parçayı siz koyun; o modeldeki parçalarınız bir süre alıcılara önce gösterilsin (aramaların ve o aracın parçalarının en üstünde).",
-            "كن أول من يضع قطعة متاحة لموديل عليه ⭐، فتُعرض قطعك لهذا الموديل أولاً للمشترين لفترة (في أعلى نتائج البحث وقطع تلك السيارة).")}</div>
-          <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>{say(lang, "每个车型只有一位获奖者。从您的第一件配件上架开始计算。", "One winner per model. It starts when your first part goes live.", "Model başına bir kazanan. İlk parçanız yayına girdiğinde başlar.", "فائز واحد لكل موديل. تبدأ عند نشر أول قطعة لك.")}</div>
+            "كن أول من يضع قطعة متاحة لموديل عليه ⭐، فتُعرض قطعك لهذا الموديل أولاً للمشترين لفترة (في أعلى نتائج البحث وقطع تلك السيارة).")}\n${say(lang, "每个车型只有一位获奖者。从您的第一件配件上架开始计算。", "One winner per model. It starts when your first part goes live.", "Model başına bir kazanan. İlk parçanız yayına girdiğinde başlar.", "فائز واحد لكل موديل. تبدأ عند نشر أول قطعة لك.")}`} /></div>      {/* patch-supplier-info-tips: the explanation is behind the "i" */}
         </div>
       )}
       {(data.bonusesWon || []).length > 0 && (

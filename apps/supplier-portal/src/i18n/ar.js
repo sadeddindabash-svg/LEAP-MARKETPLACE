@@ -984,4 +984,9 @@ export default {
   "Edit payout account": "تعديل حساب الدفع",
   // patch-supplier-phone-compact
   "Total": "الإجمالي",
+  // patch-supplier-info-tips
+  "Replacements": "الاستبدالات",
+  "Back to replacements": "العودة إلى الاستبدالات",
+  "No replacement requests.": "لا توجد طلبات استبدال.",
+  "${0} replacement requests": "${0} طلبات استبدال",
 };

@@ -61,6 +61,7 @@ import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      
 import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: which device (Suppliers > Devices in the admin portal). patch-supplier-responsive: the "better on a computer" card and tips are gone
 import { useScreen, RESPONSIVE_CSS } from "./responsive";      // patch-supplier-responsive
 import { createPortal } from "react-dom";      // patch-supplier-more-fixes: the payout account window
+import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
 import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
@@ -405,8 +406,7 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
     <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 320px", minWidth: 0 }}>
         <div style={{ ...font, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal, marginBottom: 6 }}>{tx(lang, "LEAP 供应商", "LEAP supplier")}</div>
-        <div style={{ ...font, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: "#fff" }}>{title}</div>
-        {subtitle && <div style={{ ...font, fontSize: 13, lineHeight: "19px", color: C.onNavyMuted, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
+        <div style={{ ...font, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: "#fff", display: "flex", alignItems: "center", gap: 10 }}>{title}{subtitle && subtitle !== "…" && <InfoTip dark size={20} text={subtitle} testId="page-info" />}</div>      {/* patch-supplier-info-tips: the page description is behind the "i" */}
       </div>
       <div data-leap-header-tools="" style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
         <SupplierSearch />
@@ -1208,7 +1208,7 @@ function NavyStep({ n, title, note }) {
     <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, margin: "-18px -18px 16px", padding: "12px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
       <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: C.signal, color: C.onSignal, fontWeight: 900, fontSize: 13.5, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</span>
       <b style={{ fontSize: 15 }}>{title}</b>
-      {note && <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.onNavyMuted, textAlign: "end" }}>{note}</span>}
+      {note && <span style={{ marginInlineStart: "auto", display: "inline-flex" }}><InfoTip dark text={note} /></span>}      {/* patch-supplier-info-tips */}
     </div>
   );
 }
@@ -3191,14 +3191,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "priceStock", label: sayTab("价格库存文件", "Price & stock file", "Fiyat ve stok dosyası", "ملف السعر والمخزون") },      // patch-supplier-bulk-cars
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
-    tabsAside={(tab === "all" || tab === "lowStock") ? (
-      <span style={{ display: "flex", alignItems: "center", gap: 8, height: 36, boxSizing: "border-box", width: 280, maxWidth: "40vw", flexShrink: 0, marginBottom: 6, borderRadius: 10, padding: "0 12px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)" }}>
-        <Search size={14} color={C.onNavyMuted} />
-        <input data-testid="products-search" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} placeholder={tx(lang, "按名称或 OEM 编号搜索…", "Search by name or OEM number…")} aria-label={tx(lang, "按名称或 OEM 编号搜索", "Search by name or OEM number")}
-          style={{ border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%", color: "#fff", fontFamily: "inherit" }} />
-        {productQuery && <button type="button" aria-label={tx(lang, "清除", "Clear")} onClick={() => setProductQuery("")} style={{ border: "none", background: "none", color: C.onNavyMuted, cursor: "pointer", fontSize: 15, padding: 0 }}>×</button>}
-      </span>
-    ) : null} />;
+    tabsAside={null} />;      // patch-supplier-info-tips: no "Search by name or OEM number" box (the search at the top finds products)
   // Export: every field of the products chosen (all, or the low-stock ones): sheet 1 the products with their first photo, sheet 2 the cars they fit.
   const runExport = async (list) => {
     setIsExporting(true);
@@ -4201,8 +4194,9 @@ function ReplacementCard({ faultCase, onAnswered }) {
 
 // "Replacement requests": the questions Leap has sent this supplier about faulty items. Renders nothing at all for a
 // supplier with none, so most suppliers see no change to the Returns page.
-function ReplacementRequests() {
-  const { t } = useLang();
+function ReplacementRequests({ hidden = false, onCount = null } = {}) {      // patch-supplier-info-tips: a list; a request opens on its own screen
+  const { t, lang } = useLang();
+  const [openId, setOpenId] = useState(null);
   const { onSessionExpired } = useSupplier();
   const font = useBodyFont();
   const [cases, setCases] = useState(null);
@@ -4217,18 +4211,49 @@ function ReplacementRequests() {
       });
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (onCount) onCount(cases ? cases.length : 0); }, [cases]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (hidden) return null;
 
   if (error) {
     return <div style={{ padding: "16px 24px 0" }}><div style={{ ...font, fontSize: 12.5, color: C.red }}>{t.replacement.loadError}{error}</div></div>;
   }
-  if (!cases || cases.length === 0) return null;
-  return (
-    <div style={{ padding: "16px 24px 0" }}>
-      <div style={{ ...font, fontSize: 15, fontWeight: 700, color: C.ink }}>{t.replacement.title}</div>
-      <div style={{ ...font, fontSize: 12.5, color: C.muted, margin: "2px 0 12px" }}>{t.replacement.subtitle}</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {cases.map((c) => <ReplacementCard key={c.id} faultCase={c} onAnswered={load} />)}
+  if (!cases) return <div style={{ ...font, padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div>;
+  const r = t.replacement;
+  const open = openId != null ? cases.find((c) => c.id === openId) : null;
+  if (open) {
+    return (
+      <div data-testid="replacement-detail" style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button type="button" data-testid="replacement-back" onClick={() => setOpenId(null)} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", cursor: "pointer", color: C.ink, fontSize: 13.5, fontWeight: 800, padding: 0 }}><ChevronLeft size={18} />{tx(lang, "返回换货列表", "Back to replacements")}</button>
+        </div>
+        <ReplacementCard faultCase={open} onAnswered={load} />
       </div>
+    );
+  }
+  return (
+    <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ ...font, display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: C.muted }}>{tx(lang, tt`${cases.length} 个换货请求`, tt`${cases.length} replacement requests`)}<InfoTip text={r.subtitle} /></div>
+      {cases.length === 0 ? (
+        <Card><div style={{ ...font, padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "暂无换货请求", "No replacement requests.")}</div></Card>
+      ) : (
+        <div data-testid="replacements-list" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
+          {cases.map((c, i) => {
+            const waiting = c.status === "awaiting_supplier";
+            return (
+              <button key={c.id} type="button" data-testid={`replacement-row-${c.id}`} onClick={() => { setOpenId(c.id); try { window.scrollTo(0, 0); } catch { /* nothing */ } }}
+                style={{ ...font, width: "100%", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 12, padding: "12px 14px", border: "none", borderBottom: i < cases.length - 1 ? `1px solid ${C.line}` : "none", textAlign: "start", cursor: "pointer", color: C.ink,
+                  background: waiting ? "#FFFBEF" : "#fff", boxShadow: waiting ? `inset 3px 0 0 ${C.signal}` : "none" }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ display: "block", fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(c.items || []).map((x) => `${x.name || x.productId} ×${x.quantity}`).join(tx(lang, "，", ", ")) || "—"}</b>
+                  <span style={{ display: "block", fontSize: 11.5, color: C.muted, marginTop: 2 }}>{r.orderLabel(c.orderId)}{c.createdAt ? ` · ${new Date(c.createdAt).toLocaleDateString(uiLocale())}` : ""}</span>
+                </span>
+                <Badge label={r.statusLabels[c.status] || c.status} statusKey={c.status === "completed" ? "active" : "pending"} />
+                <span aria-hidden="true" style={{ color: C.muted, fontSize: 15 }}>›</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -4491,6 +4516,8 @@ function ReturnsPage({ startCaseId = null } = {}) {
   const [expanded, setExpanded] = useState(null);      // patch-flags-simple: the row opened below
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState("returns");      // patch-supplier-info-tips: Returns | Replacements
+  const [replCount, setReplCount] = useState(null);
   const { t, lang } = useLang();
   const x = SUPPLIER_RETURN_TEXT[lang] || SUPPLIER_RETURN_TEXT.en;
   const { onSessionExpired } = useSupplier();
@@ -4574,9 +4601,10 @@ function ReturnsPage({ startCaseId = null } = {}) {
 
   return (
     <div>
-      <TopBar title={t.returns.title} subtitle={t.returns.subtitle} />
-      <ReplacementRequests />
-      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
+      <TopBar title={t.returns.title} subtitle={t.returns.subtitle} tabs={{ label: t.returns.title, activeId: tab, onSelect: (id) => { setTab(id); setExpanded(null); },
+        tabs: [{ id: "returns", label: tx(lang, "退货", "Returns"), count: loadState === "ready" ? cases.length : undefined }, { id: "replacements", label: tx(lang, "换货", "Replacements"), count: replCount == null ? undefined : replCount }] }} />      {/* patch-supplier-info-tips: two tabs */}
+      <ReplacementRequests hidden={tab !== "replacements"} onCount={setReplCount} />
+      {tab === "returns" && <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
         {waiting > 0 && !expanded && (
           <div role="status" style={{ ...font, fontSize: 13, fontWeight: 700, color: C.amberInk, background: C.amberBg, border: `1px solid ${C.signalDark}`, borderRadius: 12, padding: "11px 16px" }}>{x.needAnswer(waiting)}</div>
         )}
@@ -4736,7 +4764,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
         })}
         </div>
         )}
-      </div>
+      </div>}
       {bigPhoto && (
         <div onClick={() => setBigPhoto(null)} role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: 24, cursor: "zoom-out" }}>
           <img src={bigPhoto} alt="" style={{ maxWidth: "92vw", maxHeight: "88vh", borderRadius: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.4)", background: "#fff" }} />

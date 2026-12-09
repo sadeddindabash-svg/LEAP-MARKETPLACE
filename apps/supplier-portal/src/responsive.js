@@ -203,4 +203,6 @@ ${P} [data-pb-filters=open] > [data-pb-segs], ${P} [data-pb-filters=open] > [dat
 ${P} [data-pb-filters=open] > [data-pb-sheet-foot] { margin-top: auto !important; }
 ${P} [data-pb-bar-sort] label { height: 40px !important; }
 ${P} [data-pb-bar-sort] select { max-width: 110px !important; }
+/* patch-supplier-info-tips: the 3 premises choices in one row on a phone (icon above the name) */
+${P} [data-premises] > button { flex-direction: column; height: auto !important; padding: 10px 4px !important; gap: 4px !important; font-size: 12.5px !important; text-align: center; }
 `;

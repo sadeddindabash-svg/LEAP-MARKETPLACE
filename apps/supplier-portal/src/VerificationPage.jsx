@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { BadgeCheck, Building2, Camera, MapPin, Phone, Store, Warehouse, X, Plus, LocateFixed, FileText, Check } from "lucide-react";
 import { C, disp, mono, SHADOW, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
+import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
 import { API_BASE_URL, getStoredToken, uploadProductImage, fetchMyVerification, saveMyVerification } from "./auth";
 
 import { tx, tt, withLangs, localeOf } from "./i18n";
@@ -318,10 +319,11 @@ export default function VerificationPage() {
   const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, boxShadow: SHADOW.card, padding: 18 };
   const label = { ...font, display: "block", fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 5 };
   const input = { ...font, width: "100%", boxSizing: "border-box", height: 40, border: `1px solid ${C.lineStrong}`, borderRadius: 10, padding: "0 12px", fontSize: 13.5, color: C.ink, background: "#fff" };
-  const head = (Icon, title, req) => (
+  const head = (Icon, title, req, info = null) => (
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
       <span style={{ width: 34, height: 34, borderRadius: 10, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={17} color={C.signal} /></span>
       <span style={{ ...disp, fontSize: 15.5, fontWeight: 800, color: C.ink }}>{title}</span>
+      {info && <InfoTip text={info} />}      {/* patch-supplier-info-tips */}
       <span style={{ ...font, fontSize: 11, fontWeight: 800, color: req ? C.amberInk : C.muted, background: req ? C.amberBg : "#EEF0F3", borderRadius: 999, padding: "2px 9px" }}>{req ? t.required : t.optional}</span>
     </div>
   );
@@ -377,8 +379,7 @@ export default function VerificationPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft} 140%)` }}>
           <BadgeCheck size={26} color={C.signal} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff" }}>{sentN === keys.length ? t.complete : t.progress(sentN, keys.length)}</div>
-            <div style={{ ...font, fontSize: 12.5, color: C.onNavyMuted, marginTop: 2 }}>{t.intro}</div>
+            <div style={{ ...disp, fontSize: 16, fontWeight: 800, color: "#fff", display: "flex", alignItems: "center", gap: 8 }}>{sentN === keys.length ? t.complete : t.progress(sentN, keys.length)}<InfoTip dark text={t.intro} /></div>      {/* patch-supplier-info-tips */}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "12px 18px" }}>
@@ -396,10 +397,10 @@ export default function VerificationPage() {
           {/* the premises type */}
           <div style={card}>
             <span style={label}>{t.premises}</span>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div data-premises="" style={{ display: "flex", gap: 10, flexWrap: "nowrap" }}>      {/* patch-supplier-info-tips: the 3 choices in one row */}
               {[["shop", t.shop, Store], ["warehouse", t.warehouse, Warehouse], ["both", t.both, Building2]].map(([v, text, Icon]) => (
                 <button key={v} type="button" aria-pressed={form.premisesType === v} onClick={() => { setSavedAt(null); setForm((f) => ({ ...f, premisesType: v })); }}
-                  style={{ ...font, display: "inline-flex", alignItems: "center", gap: 8, height: 42, padding: "0 16px", borderRadius: 12, border: `1.5px solid ${form.premisesType === v ? C.signal : C.line}`, background: form.premisesType === v ? C.goldTint : "#fff", color: C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
+                  style={{ ...font, flex: "1 1 0", minWidth: 0, maxWidth: 220, justifyContent: "center", display: "inline-flex", alignItems: "center", gap: 8, height: 42, padding: "0 16px", borderRadius: 12, border: `1.5px solid ${form.premisesType === v ? C.signal : C.line}`, background: form.premisesType === v ? C.goldTint : "#fff", color: C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
                   <Icon size={16} color={C.navy} /> {text}
                 </button>
               ))}
@@ -408,7 +409,7 @@ export default function VerificationPage() {
 
           {/* the license */}
           <div style={card}>
-            {head(FileText, t.licenseTitle, true)}
+            {head(FileText, t.licenseTitle, true, `${t.licenseHint}\n${t.licenseExpiryHint}`)}
             <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
               <div>
                 <span style={label}>{t.licensePhoto}</span>
@@ -421,7 +422,6 @@ export default function VerificationPage() {
                     </label>
                   )}
                 </div>
-                <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6, maxWidth: 260 }}>{t.licenseHint}</div>
               </div>
               <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: 12 }}>
                 <label style={{ display: "block" }}>
@@ -455,7 +455,6 @@ export default function VerificationPage() {
                     <input type="checkbox" checked={Boolean(form.licenseNoExpiry)} onChange={(e) => { const on = e.target.checked; setSavedAt(null); setForm((f) => ({ ...f, licenseNoExpiry: on })); }} style={{ width: 16, height: 16, accentColor: C.navy }} />
                     {t.noExpiry}
                   </label>
-                  <span style={{ ...font, display: "block", fontSize: 11.5, marginTop: 4, color: C.muted }}>{t.licenseExpiryHint}</span>
                 </div>
               </div>
             </div>
@@ -482,9 +481,10 @@ export default function VerificationPage() {
             {head(Camera, t.photosTitle, true)}
             {[["outside", t.outside, t.outsideHint], ["inside", t.inside, t.insideHint]].map(([kind, title, hint]) => (
               <div key={kind} style={{ marginBottom: kind === "outside" ? 16 : 0 }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ ...font, fontSize: 13.5, fontWeight: 800, color: C.ink }}>{title}</span>
-                  <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{hint} · {t.max(MAX_PHOTOS)}</span>
+                  <InfoTip text={hint} />
+                  <span style={{ ...font, fontSize: 11.5, color: C.muted }}>{t.max(MAX_PHOTOS)}</span>
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
                   {form.photos[kind].map((url, i) => photoTile(url, approvedPhoto(url) ? null : () => removePhoto(kind, i)))}      {/* patch-supplier-lock: approved photos stay */}
@@ -528,13 +528,12 @@ export default function VerificationPage() {
 
       {/* patch-verify-swap-boxes: the contact person, the width of both columns (where the business details were) */}
       <div data-testid="contact-person" style={card}>
-        {head(Phone, t.contactTitle, true)}      {/* patch-verify-contact-required */}
+        {head(Phone, t.contactTitle, true, t.phoneHint)}      {/* patch-verify-contact-required */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           {field("contactName", t.contactName, "")}
           {field("contactRole", t.contactRole, "")}
           {field("contactPhone", t.contactPhone, "+86 138 0000 0000", { inputMode: "tel" })}
         </div>
-        <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>{t.phoneHint}</div>
       </div>
 
       {/* save */}
