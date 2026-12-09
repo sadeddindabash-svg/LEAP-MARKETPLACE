@@ -67,7 +67,7 @@ import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holida
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
-import { fetchMenuCounts, markMenuMessagesRead, menuBadge } from "./menuCounts";      // the numbers beside Orders, Returns and Messages in the side menu
+import { fetchMenuCounts, markMenuMessagesRead, markMenuPayoutsSeen, menuBadge } from "./menuCounts";      // patch-supplier-nav-counts      // the numbers beside Orders, Returns and Messages in the side menu
 
 /* ============================================================
    LEAP 供应商门户 / Supplier Portal — bilingual (中文 / English)
@@ -5633,7 +5633,7 @@ function PortalShell() {
   // the side menu's numbers: reloaded with the page and every few seconds; while Messages is open, Leap's messages count as read
   const refreshMenuCounts = () => {
     const token = getStoredToken();
-    return (page === "messages" ? markMenuMessagesRead(token) : fetchMenuCounts(token)).then((c) => setMenuCounts((cur) => (sameData(cur, c) ? cur : c))).catch(() => {});      // non-critical: the numbers stay as they are
+    return (page === "messages" ? markMenuMessagesRead(token) : page === "finance" ? markMenuPayoutsSeen(token) : fetchMenuCounts(token)).then((c) => setMenuCounts((cur) => (sameData(cur, c) ? cur : c))).catch(() => {});      // non-critical: the numbers stay as they are
   };
   useEffect(() => { refreshMenuCounts(); }, [page, Boolean(openOrder)]);
   useAutoRefresh(refreshMenuCounts);

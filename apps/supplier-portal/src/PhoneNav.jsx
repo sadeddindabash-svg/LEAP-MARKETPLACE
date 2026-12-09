@@ -17,7 +17,9 @@ export default function PhoneNav({ items, activeId, label, iconFor, badgeFor, on
   const bar = BAR.filter((id) => items.includes(id));
   const rest = items.filter((id) => !bar.includes(id));
   const moreActive = rest.includes(activeId);
-  const moreBadge = rest.some((id) => badgeFor(id));
+  // patch-supplier-nav-counts: "More" shows the total of the numbers of the pages under it (returns, finance, ...)
+  const moreN = rest.reduce((s, id) => { const b = badgeFor(id); return s + (b ? parseInt(b.text, 10) || 0 : 0); }, 0);
+  const moreBadge = moreN > 0 ? { text: moreN > 99 ? "99+" : String(moreN), late: rest.some((id) => { const b = badgeFor(id); return b && b.late; }), tip: "" } : null;
   useEffect(() => {
     if (!open) return undefined;
     const esc = (e) => { if (e.key === "Escape") setOpen(false); };
@@ -37,7 +39,7 @@ export default function PhoneNav({ items, activeId, label, iconFor, badgeFor, on
     <>
       <nav aria-label={tx(lang, "主菜单", "Main menu")} data-leap-phone-nav="" style={{ position: "fixed", insetInline: 0, bottom: 0, zIndex: 900, display: "flex", height: 64, paddingBottom: "env(safe-area-inset-bottom, 0px)", background: "#fff", borderTop: `1px solid ${C.line}`, boxShadow: "0 -4px 16px rgba(11,49,70,0.06)" }}>
         {bar.map((id) => tab(id, (SHORT[lang] && SHORT[lang][id]) || label(id), iconFor(id), activeId === id && !open, badgeFor(id), () => go(id), `phone-nav-${id}`))}
-        {tab("more", tx(lang, "更多", "More"), MoreHorizontal, moreActive || open, moreBadge ? { text: "", dot: true, tip: "" } : null, () => setOpen((v) => !v), "phone-nav-more")}
+        {tab("more", tx(lang, "更多", "More"), MoreHorizontal, moreActive || open, moreBadge, () => setOpen((v) => !v), "phone-nav-more")}
       </nav>
       {open && (
         <div role="dialog" aria-modal="true" aria-label={tx(lang, "更多", "More")} data-leap-phone-sheet="" onClick={() => setOpen(false)}

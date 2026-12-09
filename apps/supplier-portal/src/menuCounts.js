@@ -12,6 +12,7 @@ async function call(method, url, token) {
 }
 export const fetchMenuCounts = (token) => call("GET", "/supplier-counts/me", token);
 export const markMenuMessagesRead = (token) => call("POST", "/supplier-counts/me/messages-read", token);
+export const markMenuPayoutsSeen = (token) => call("POST", "/supplier-counts/me/payouts-seen", token);      // patch-supplier-nav-counts
 
 /** The number (and its colour and hover text) for one menu item, or null when nothing is waiting. */
 export function menuBadge(counts, id, lang) {
@@ -29,6 +30,9 @@ export function menuBadge(counts, id, lang) {
   } else if (id === "messages") {
     n = counts.messages || 0;
     tip = tx(lang, tt`${n} 条来自 Leap 的新消息`, tt`${n} new ${n === 1 ? "message" : "messages"} from Leap`);
+  } else if (id === "finance") {      // patch-supplier-nav-counts: payouts made since Finance was last opened
+    n = counts.payouts || 0;
+    tip = tx(lang, tt`${n} 笔新结算款已付`, tt`${n} new ${n === 1 ? "payout" : "payouts"} paid`);
   } else return null;
   if (!n) return null;
   return { text: n > 99 ? "99+" : String(n), late: late > 0, tip };
