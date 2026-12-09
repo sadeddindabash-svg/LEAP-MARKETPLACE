@@ -1,0 +1,32 @@
+# patch-go-live-domain: old Odoo shop links -> the new storefront (imported by the leapautoparts.com block in /etc/caddy/Caddyfile).
+# deploy/go-live-domain.py copies this file to /etc/caddy/odoo-redirects.caddy. Only Odoo-only paths are listed, so no page of the
+# new site is ever redirected. Pages that kept their Odoo name (/about-us, /contact, /privecy-policy, /refund-policy...) need nothing.
+route {
+	# Odoo's Arabic pages (/ar/... or /ar_001/...) go to the Arabic version of the new site
+	@odoo_ar001 path_regexp odoo_ar001 ^/ar_[A-Z0-9]+(/.*)?$
+	redir @odoo_ar001 /ar{re.odoo_ar001.1} permanent
+
+	# shop: cart, checkout, wishlist, then products and categories (no id matches between Odoo and LEAP, so they open the search)
+	@odoo_cart path_regexp odoo_cart ^(/ar)?/shop/(cart|checkout|payment|address|confirmation)(/.*)?$
+	redir @odoo_cart {re.odoo_cart.1}/cart permanent
+	@odoo_wish path_regexp odoo_wish ^(/ar)?/shop/wishlist/?$
+	redir @odoo_wish {re.odoo_wish.1}/wishlist permanent
+	@odoo_shop path_regexp odoo_shop ^(/ar)?/shop(/.*)?$
+	redir @odoo_shop {re.odoo_shop.1}/search permanent
+
+	# brand pages such as /byd-models: the search for that brand
+	@odoo_models path_regexp odoo_models ^(/ar)?/([a-z0-9]+)-models/?$
+	redir @odoo_models {re.odoo_models.1}/search?q={re.odoo_models.2} permanent
+
+	# Odoo's own pages and its customer portal
+	@odoo_login path /web/login /web/signup /web/reset_password
+	redir @odoo_login /login permanent
+	@odoo_contact path_regexp odoo_contact ^(/ar)?/contactus(-thank-you)?/?$
+	redir @odoo_contact {re.odoo_contact.1}/contact permanent
+	@odoo_about path_regexp odoo_about ^(/ar)?/aboutus/?$
+	redir @odoo_about {re.odoo_about.1}/about-us permanent
+	@odoo_portal path_regexp odoo_portal ^(/ar)?/my(/.*)?$
+	redir @odoo_portal {re.odoo_portal.1}/account permanent
+	@odoo_misc path /web /web/* /odoo /odoo/* /website/* /blog /blog/* /event /event/* /slides /slides/* /forum /forum/* /page/* /helpdesk /helpdesk/*
+	redir @odoo_misc / permanent
+}

@@ -19,6 +19,10 @@ echo "== API libraries"
 ( cd services/api && npm ci --omit=dev --no-audit --no-fund )
 
 echo "== storefront"
+# patch-go-live-domain: on launch day deploy/go-live-domain.py sets STOREFRONT_HOST=leapautoparts.com in /etc/leap/api.env; the build uses it
+if [ -z "${STOREFRONT_HOST:-}" ] && [ -r /etc/leap/api.env ]; then
+  STOREFRONT_HOST="$(sed -n 's/^STOREFRONT_HOST=//p' /etc/leap/api.env | tail -1 | tr -d '\r" ')"
+fi
 ( cd apps/web-storefront && npm ci --no-audit --no-fund && NEXT_PUBLIC_API_BASE_URL="https://api.$DOMAIN" NEXT_PUBLIC_SITE_URL="https://${STOREFRONT_HOST:-beta.$DOMAIN}" npm run build )
 
 for p in admin-dashboard supplier-portal hub-portal; do
