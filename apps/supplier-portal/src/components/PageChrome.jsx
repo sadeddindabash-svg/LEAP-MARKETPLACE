@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 // LEAP portals design, the same as the admin portal (patch-portals-redesign)
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";      // patch-supplier-more-fixes
 import { C, useBodyFont } from "../theme";
 import { useScreen } from "../responsive";      // patch-supplier-phone-fixes
 
@@ -171,11 +171,31 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
   const barRef = useRef(null);
   const screen = useScreen();      // patch-supplier-phone-fixes: a phone shows every tab, and the chosen one is scrolled into view
   useEffect(() => {
-    if (screen !== "phone" || !listRef.current || !barRef.current) return;
+    if (screen === "computer" || !listRef.current || !barRef.current) return;
     const el = listRef.current.querySelector('[role="tab"][aria-selected="true"]');
     const bar = barRef.current;
-    if (el && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, el.offsetLeft - 24);
+    if (el && bar.scrollWidth > bar.clientWidth) { const b = bar.getBoundingClientRect(); const r = el.getBoundingClientRect(); if (r.left < b.left + 40 || r.right > b.right - 40) bar.scrollLeft += r.left - b.left - (b.width - r.width) / 2; }
   }, [screen, activeId]);
+  // patch-supplier-more-fixes: which sides have tabs out of sight (phone and tablet), so an arrow can show there
+  const [edge, setEdge] = useState({ l: false, r: false });
+  useEffect(() => {
+    const bar = barRef.current;
+    if (screen === "computer" || !bar) { setEdge((e) => (e.l || e.r ? { l: false, r: false } : e)); return undefined; }
+    const check = () => {
+      const max = bar.scrollWidth - bar.clientWidth;
+      const rtl = getComputedStyle(bar).direction === "rtl";
+      const sl = Math.abs(bar.scrollLeft);
+      const atStart = sl <= 4, atEnd = sl >= max - 4;
+      const next = max <= 4 ? { l: false, r: false } : { l: rtl ? !atEnd : !atStart, r: rtl ? !atStart : !atEnd };
+      setEdge((e) => (e.l === next.l && e.r === next.r ? e : next));
+    };
+    check();
+    bar.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(check) : null;
+    if (ro) { ro.observe(bar); if (listRef.current) ro.observe(listRef.current); }
+    return () => { bar.removeEventListener("scroll", check); window.removeEventListener("resize", check); if (ro) ro.disconnect(); };
+  }, [screen, (tabs || []).length]);
   const tabsKey = (tabs || []).map((t) => `${t.id}:${t.label}:${t.count}`).join("|");
   const mark = useSlidingMark(listRef, '[role="tab"][aria-selected="true"]', [activeId, tabsKey], `tabs:${label}`);
   // what the tab shows fades in when another tab is clicked
@@ -186,7 +206,7 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
     fadeInAfter(barRef.current);
   }, [activeId]);
   if (!tabs || tabs.length === 0) return null;
-  const most = screen === "phone" ? tabs.length : maxVisible;      // patch-supplier-phone-fixes
+  const most = screen !== "computer" ? tabs.length : maxVisible;      // patch-supplier-phone-fixes
   let visible = tabs.slice(0, most);
   if (tabs.length > most && !visible.some((t) => t.id === activeId)) {
     const chosen = tabs.find((t) => t.id === activeId);
@@ -195,7 +215,7 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
   const shown = new Set(visible.map((t) => t.id));
   const rest = tabs.filter((t) => !shown.has(t.id));
   const pick = (id) => { setMenuOpen(false); onSelect(id); };
-  return (
+  const bar = (
     <div ref={barRef} data-leap-tabbar="" style={dark
       ? { position: "relative", display: "flex", alignItems: "flex-end", gap: 4, padding: "18px 0 0", background: "transparent", borderBottom: "none", flexWrap: "wrap" }
       : { display: "flex", alignItems: "center", gap: 8, padding: "18px 24px 2px", background: "transparent", borderBottom: "none", flexWrap: "wrap" }}>
@@ -236,6 +256,20 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
       )}
     </div>
   );
+  if (screen === "computer") return bar;
+  // patch-supplier-more-fixes: the arrows: a tap slides the tabs most of a screen that way
+  const slide = (dir) => { const b = barRef.current; if (b) b.scrollBy({ left: dir * Math.max(120, b.clientWidth * 0.7), behavior: "smooth" }); };
+  const fade = dark ? ["rgba(11,49,70,0)", "#0E3850"] : ["rgba(245,246,248,0)", C.canvas];
+  const arrow = (side) => (
+    <button type="button" data-testid={`tabs-more-${side === "l" ? "left" : "right"}`} aria-label={side === "l" ? "‹" : "›"} onClick={() => slide(side === "l" ? -1 : 1)}
+      style={{ position: "absolute", [side === "l" ? "left" : "right"]: 0, top: 18, bottom: 0, width: 52, zIndex: 3, border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center",
+        justifyContent: side === "l" ? "flex-start" : "flex-end", background: `linear-gradient(${side === "l" ? "270deg" : "90deg"}, ${fade[0]}, ${fade[1]} 55%)` }}>
+      <span style={{ width: 28, height: 28, margin: "0 6px", borderRadius: "50%", background: C.signal, color: C.navy, display: "grid", placeItems: "center", boxShadow: "0 2px 6px rgba(0,0,0,0.3)" }}>
+        {side === "l" ? <ChevronLeft size={16} strokeWidth={2.6} /> : <ChevronRight size={16} strokeWidth={2.6} />}
+      </span>
+    </button>
+  );
+  return <div data-leap-tabwrap="" style={{ position: "relative" }}>{bar}{edge.l && arrow("l")}{edge.r && arrow("r")}</div>;
 }
 
 /** The main tabs of the page's group (from the shell), for the header to show under itself. */

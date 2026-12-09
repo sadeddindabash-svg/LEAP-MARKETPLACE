@@ -67,6 +67,13 @@ function Photo({ url, width, height, label, Icon, zoom = width >= 90 ? 360 : 220
     window.addEventListener("scroll", close, true);
     return () => window.removeEventListener("scroll", close, true);
   }, [at]);
+  const selfRef = React.useRef(null);
+  React.useEffect(() => {      // patch-supplier-more-fixes: a tap or click anywhere else closes it
+    if (!at) return undefined;
+    const away = (e) => { if (selfRef.current && selfRef.current.contains(e.target)) return; setAt(null); };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [at]);
   const open = (e) => {
     if (!address || !zoom) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -78,9 +85,11 @@ function Photo({ url, width, height, label, Icon, zoom = width >= 90 ? 360 : 220
   };
   return (
     <div
+      ref={selfRef}
       data-testid="zoomable-photo"
-      onMouseEnter={open}
-      onMouseLeave={() => setAt(null)}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") open(e); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") setAt(null); }}
+      onClick={(e) => { if (e.nativeEvent && e.nativeEvent.pointerType === "mouse") return; if (at) setAt(null); else open(e); }}
       style={{ width, height, borderRadius: 6, border: `1px solid ${C.line}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0, cursor: address ? "zoom-in" : "default" }}
     >
       {address ? <img src={address} alt={label} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Icon size={Math.round(height / 2.2)} color={C.muted} aria-hidden="true" />}

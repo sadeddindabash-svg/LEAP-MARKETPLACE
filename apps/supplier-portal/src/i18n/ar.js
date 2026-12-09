@@ -977,4 +977,9 @@ export default {
   "Cancel this holiday?": "إلغاء هذه الإجازة؟",
   "Yes": "نعم",
   "No": "لا",
+  // patch-supplier-more-fixes
+  "Draft": "مسودة",
+  "Draft · rejected": "مسودة · مرفوضة",
+  "Back to returns": "العودة إلى المرتجعات",
+  "Edit payout account": "تعديل حساب الدفع",
 };

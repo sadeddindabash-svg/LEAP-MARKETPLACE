@@ -135,4 +135,34 @@ ${P} [data-answer-buttons] > button { padding: 13px !important; font-size: 15px 
 ${P}:has([data-answer-buttons]) > main { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
 ${P} [data-testid=order-items-phone] [data-testid=vehicle-details] { flex-basis: 100% !important; }
 ${P} [data-testid=order-items-phone] [data-testid=vehicle-details] > div[style*="display: grid"] { grid-template-columns: 88px minmax(0, 1fr) !important; }
+/* patch-supplier-more-fixes */
+${P} [data-leap-tabwrap] { margin: 0 -16px; }
+${P} [data-leap-tabwrap] > [data-leap-tabbar] { margin: 0 !important; }
+${T} [data-leap-tabbar], ${T} [data-leap-tabbar] [role=tablist] { flex-wrap: nowrap !important; }
+${T} [data-leap-tabbar] { overflow-x: auto; scrollbar-width: none; }
+${T} [data-leap-tabbar]::-webkit-scrollbar { display: none; }
+${T} [data-leap-tabbar] > *, ${T} [data-leap-tabbar] [role=tablist] > * { flex: none !important; }
+${T} [data-leap-tabbar] [role=tab] { white-space: nowrap; }
+${PT("[data-fin-list]")} { display: block !important; overflow: visible !important; }
+${PT("[data-fin-list] thead")} { display: none; }
+${PT("[data-fin-list] tbody")} { display: block; }
+${PT("[data-fin-list] tr")} { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px 10px; padding: 11px 14px; border-bottom: 1px solid #E4E6EA; }
+${PT("[data-fin-list] tr:last-child")} { border-bottom: none; }
+${PT("[data-fin-list] tbody tr td")} { display: block; padding: 0 !important; border: none !important; min-width: 0 !important; text-align: start !important; }
+${PT("[data-fin-list] td:nth-child(1)")} { grid-column: 1 / 3; grid-row: 1; }
+${PT("[data-fin-list] td:nth-child(2)")} { grid-column: 1; grid-row: 2; }
+${PT("[data-fin-list] td:nth-child(3)")} { grid-column: 2; grid-row: 2; font-size: 12px; }
+${PT("[data-fin-list] td:nth-child(4)")} { grid-column: 3; grid-row: 1 / 3; text-align: end !important; font-size: 14px; }
+${PT("[data-fin-list=payouts] td:nth-child(2)")} { font-size: 12px; color: #636B78; }
+${PT("[data-fin-list=payouts] td:nth-child(3)")} { grid-column: 3; grid-row: 1 / 3; text-align: end !important; font-size: 14px; }
+${PT("[data-fin-list=payouts] td:nth-child(4)")} { grid-column: 2; grid-row: 2; font-size: 12px; }
+${PT("[data-fin-cap]")} { display: inline !important; }
+${PT("[data-fin-list] tbody tr td")} { background: transparent !important; box-shadow: none !important; }
+${P} div[data-rr-grid] { display: none !important; }
+${P} button[data-rr-grid] { grid-template-columns: minmax(0, 1fr) auto 14px !important; row-gap: 3px !important; padding: 10px 14px !important; }
+${P} button[data-rr-grid] > :nth-child(4) { grid-column: 1; grid-row: 1; }
+${P} button[data-rr-grid] > :nth-child(7) { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+${P} button[data-rr-grid] > :nth-child(8) { grid-column: 3; grid-row: 1 / 4; align-self: center; }
+${P} button[data-rr-grid] > :nth-child(1) { grid-column: 1; grid-row: 2; font-size: 11.5px !important; padding-inline-start: 42px; }
+${P} button[data-rr-grid] > :nth-child(6) { display: block !important; grid-column: 1; grid-row: 3; font-size: 11.5px !important; padding-inline-start: 42px; }
 `;

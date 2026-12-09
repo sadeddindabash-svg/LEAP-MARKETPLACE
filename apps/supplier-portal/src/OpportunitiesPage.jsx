@@ -60,6 +60,13 @@ export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96, title = "",
     window.addEventListener("scroll", close, true);
     return () => window.removeEventListener("scroll", close, true);
   }, [zoom]);
+  const selfRef = React.useRef(null);
+  useEffect(() => {      // patch-supplier-more-fixes: a tap or click anywhere else closes it
+    if (!zoom) return undefined;
+    const away = (e) => { if (selfRef.current && selfRef.current.contains(e.target)) return; setZoom(null); };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [zoom]);
   if (!photo || bad) {
     // patch-car-photo-zoom: the brand logo twice as big in the same white box
     return (
@@ -79,7 +86,7 @@ export function CarPhoto({ photo, brandPhoto, brandLabel, size = 96, title = "",
     setZoom({ left, top, origin: right ? "top left" : "top right" });
   };
   return (
-    <span data-testid="car-photo" data-pop={pop ? "1" : "0"}
+    <span ref={selfRef} data-testid="car-photo" data-pop={pop ? "1" : "0"}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") open(e.currentTarget); }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") setZoom(null); }}
       onClick={(e) => { if (zoom && e.nativeEvent && e.nativeEvent.pointerType === "mouse") return; e.stopPropagation(); if (zoom) setZoom(null); else open(e.currentTarget); }}

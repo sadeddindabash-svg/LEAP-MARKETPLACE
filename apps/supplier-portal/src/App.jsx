@@ -59,6 +59,7 @@ import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: which device (Suppliers > Devices in the admin portal). patch-supplier-responsive: the "better on a computer" card and tips are gone
 import { useScreen, RESPONSIVE_CSS } from "./responsive";      // patch-supplier-responsive
+import { createPortal } from "react-dom";      // patch-supplier-more-fixes: the payout account window
 import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
@@ -2906,7 +2907,7 @@ function DraftsPanel({ onCancel }) {
                   <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                       : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                    <span style={{ ...font, position: 'absolute', insetInlineStart: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: d.rejected ? C.redInk : C.amberInk, background: d.rejected ? C.redBg : C.amberBg }}>{d.rejected ? cascadeLabel('已拒绝', 'Rejected') : cascadeLabel('待完善', 'Needs completion')}</span>
+                    <span style={{ ...font, position: 'absolute', insetInlineStart: 10, bottom: 8, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap', color: '#fff', background: '#C8372D', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} data-testid="draft-badge">{d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : cascadeLabel('草稿', 'Draft')}</span>
                   </div>
                   <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
@@ -4560,7 +4561,7 @@ function ReturnsPage({ startCaseId = null } = {}) {
       <TopBar title={t.returns.title} subtitle={t.returns.subtitle} />
       <ReplacementRequests />
       <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-        {waiting > 0 && (
+        {waiting > 0 && !expanded && (
           <div role="status" style={{ ...font, fontSize: 13, fontWeight: 700, color: C.amberInk, background: C.amberBg, border: `1px solid ${C.signalDark}`, borderRadius: 12, padding: "11px 16px" }}>{x.needAnswer(waiting)}</div>
         )}
         {errorMessage && loadState === "ready" && <div role="alert" style={{ ...font, fontSize: 13, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "10px 14px" }}>{errorMessage}</div>}
@@ -4569,11 +4570,11 @@ function ReturnsPage({ startCaseId = null } = {}) {
         {loadState === "ready" && cases.length === 0 && (
           <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{x.empty}</div></Card>
         )}
-        {loadState === "ready" && cases.length > 0 && <ReturnsToolbar cases={cases} filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} />}
+        {loadState === "ready" && cases.length > 0 && !expanded && <ReturnsToolbar cases={cases} filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} />}
         {loadState === "ready" && cases.length > 0 && (
         <div data-testid="returns-table" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
-        <ReturnsHeader />
-        {shown.length === 0 && <div style={{ ...font, padding: 24, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "没有符合条件的退货。", "No returns match.")}</div>}
+        {!expanded && <ReturnsHeader />}      {/* patch-supplier-more-fixes: a return opens on its own page (the list is hidden, Back returns to it) */}
+        {shown.length === 0 && !expanded && <div style={{ ...font, padding: 24, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "没有符合条件的退货。", "No returns match.")}</div>}
         {shown.map((c) => {
           const open = openId === c.id;
           const detail = detailCache[c.id];
@@ -4581,9 +4582,15 @@ function ReturnsPage({ startCaseId = null } = {}) {
           const photos = c.photos || [];
           const form = answering && answering.id === c.id ? answering : null;
           const isOpen = expanded === c.id;
+          if (expanded && !isOpen) return null;      // patch-supplier-more-fixes
           return (
             <React.Fragment key={c.id}>
-            <ReturnRow c={c} open={isOpen} onToggle={() => setExpanded(isOpen ? null : c.id)} />
+            {isOpen ? (
+              <div data-testid="return-back" style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderBottom: `1px solid ${C.line}`, background: "#fff" }}>
+                <button type="button" onClick={() => setExpanded(null)} style={{ ...font, display: "inline-flex", alignItems: "center", gap: 4, border: "none", background: "none", cursor: "pointer", color: C.ink, fontSize: 13.5, fontWeight: 800, padding: 0 }}><ChevronLeft size={18} />{tx(lang, "返回退货列表", "Back to returns")}</button>
+                <span style={{ marginInlineStart: "auto" }}><PlateChip small>{c.id}</PlateChip></span>
+              </div>
+            ) : <ReturnRow c={c} open={false} onToggle={() => { setExpanded(c.id); try { window.scrollTo(0, 0); const pg = document.querySelector("[data-leap-page]"); if (pg && pg.parentElement) pg.parentElement.scrollTop = 0; } catch { /* nothing */ } }} />}
             {isOpen && <div style={{ padding: "8px 12px 14px", background: C.canvas, borderBottom: `1px solid ${C.line}` }}>
             <Card>
               <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -4992,6 +4999,48 @@ function MessagesPage() {
 }
 // patch-finance-navy: the Finance page's boxes and title bars in the portal's navy
 const FIN_NAVY_CSS = "[data-finance-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;border-bottom:1px solid #D9E3EB!important}";
+// patch-supplier-more-fixes: editing a saved payout account: a window on a computer or tablet, a full page on a phone. The first account (none saved yet)
+// is still filled in inside the card.
+function PayoutEditShell({ windowed, onClose, children }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const screen = useScreen();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!windowed) return undefined;
+    const key = (e) => { if (e.key === "Escape") closeRef.current(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [windowed]);
+  if (!windowed) return children;
+  const title = tx(lang, "编辑收款账户", "Edit payout account");
+  const phone = screen === "phone";
+  return createPortal(
+    <div data-testid="payout-edit-window" data-payout-edit={phone ? "phone" : "window"} role="dialog" aria-modal="true" aria-label={title}
+      onMouseDown={(e) => { if (!phone && e.target === e.currentTarget) onClose(); }}
+      style={phone ? { ...font, position: "fixed", inset: 0, zIndex: 1200, background: C.canvas, display: "flex", flexDirection: "column", color: C.ink }
+        : { ...font, position: "fixed", inset: 0, zIndex: 1200, background: "rgba(7,32,47,0.45)", display: "grid", placeItems: "center", padding: 16, color: C.ink }}>
+      <style>{"[data-payout-edit] input, [data-payout-edit] select { min-height: 40px; box-sizing: border-box; } [data-payout-edit=phone] input, [data-payout-edit=phone] select { font-size: 16px !important; min-height: 44px; }"}</style>
+      <div style={phone ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 } : { width: 560, maxWidth: "100%", maxHeight: "calc(100vh - 32px)", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
+        {phone ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 12px", background: "#fff", borderBottom: `1px solid ${C.line}` }}>
+            <button type="button" aria-label={tx(lang, "返回", "Back")} onClick={onClose} style={{ width: 36, height: 36, border: "none", background: "none", display: "grid", placeItems: "center", cursor: "pointer", padding: 0 }}><ChevronLeft size={22} color={C.ink} /></button>
+            <b style={{ fontSize: 18, fontWeight: 900 }}>{title}</b>
+          </div>
+        ) : (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
+            <b style={{ fontSize: 16 }}>{title}</b>
+            <button type="button" aria-label={tx(lang, "关闭", "Close")} onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}><X size={18} color="#fff" /></button>
+          </div>
+        )}
+        <div style={phone ? { flex: 1, overflowY: "auto", margin: 12, padding: 16, background: "#fff", borderRadius: 14, alignSelf: "stretch" } : { padding: 18, overflowY: "auto" }}>{children}</div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function FinanceKpi({ navy = false, label, value, sub, icon: Icon, tone = null }) {
   const font = useBodyFont();
   return (
@@ -5151,6 +5200,7 @@ function FinancePage({ focusPayout = false } = {}) {
         </div>
       )}
       {payoutMethod !== undefined && isEditing && (
+        <PayoutEditShell windowed={Boolean(payoutMethod)} onClose={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setCn(pickCn(payoutMethod)); setErrorMessage(null); }}>      {/* patch-supplier-more-fixes: editing a saved account opens its own window */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: "100%" }}>
           <div style={{ fontSize: 11.5, color: C.muted }}>
             {tx(lang, "请输入用于接收付款的银行账户信息。", "Enter the bank account details payouts should be sent to.")}
@@ -5178,6 +5228,7 @@ function FinancePage({ focusPayout = false } = {}) {
             )}
           </div>
         </div>
+        </PayoutEditShell>
       )}
     </div>
     </div>
@@ -5234,7 +5285,7 @@ function FinancePage({ focusPayout = false } = {}) {
                   <div style={{ flex: "3 1 480px", minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <Card style={{ flex: 1 }}>
                     <FinanceCardHead title={fi.ordersTitle} />
-                    <table data-testid="finance-orders" style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <table data-testid="finance-orders" data-fin-list="orders" style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead><tr><Th>{fi.thOrder}</Th><Th>{fi.thState}</Th><Th>{fi.thDue}</Th><Th align="right">{fi.thAmount}</Th></tr></thead>
                       <tbody>
                         {finance.orders.map((o) => (
@@ -5259,13 +5310,13 @@ function FinancePage({ focusPayout = false } = {}) {
               {finance.payouts.length === 0 ? (
                 <div style={{ ...font, padding: 22, fontSize: 13, color: C.muted, textAlign: "center" }}>{fi.emptyRecords}</div>
               ) : (
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <table data-fin-list="payouts" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead><tr><Th>{fi.thDate}</Th><Th align="right">{fi.thOrders}</Th><Th align="right">{fi.thPayout}</Th><Th>{fi.thNotes}</Th></tr></thead>
                   <tbody>
                     {finance.payouts.map((p) => (
                       <tr key={p.id}>
                         <Td style={{ fontWeight: 600 }}>{new Date(p.paidAt).toLocaleDateString(uiLocale())}</Td>
-                        <Td align="right">{p.orderCount}</Td>
+                        <Td align="right"><span data-fin-cap="" style={{ display: "none" }}>{fi.thOrders}: </span>{p.orderCount}</Td>
                         <Td align="right" style={{ fontWeight: 700 }}>{p.currencyCode !== "USD" ? cny(p.amount) : `$${Number(p.amount).toFixed(2)} USD`}</Td>
                         <Td style={{ color: C.muted }}>{p.notes || ""}</Td>
                       </tr>

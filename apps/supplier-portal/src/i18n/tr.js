@@ -974,4 +974,9 @@ export default {
   "Cancel this holiday?": "Bu tatil iptal edilsin mi?",
   "Yes": "Evet",
   "No": "Hayır",
+  // patch-supplier-more-fixes
+  "Draft": "Taslak",
+  "Draft · rejected": "Taslak · reddedildi",
+  "Back to returns": "İadelere dön",
+  "Edit payout account": "Ödeme hesabını düzenle",
 };
