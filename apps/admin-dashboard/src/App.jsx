@@ -2155,6 +2155,12 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
     <SupplierDossier supplier={supplier} supplierId={supplierId} onBack={onBack} onSessionExpired={onSessionExpired} errorMessage={errorMessage}
       onOpenOrder={pageNav && pageNav.onOpenOrder ? (orderId) => pageNav.onOpenOrder(orderId) : null}
       actions={<>
+        {pageNav && pageNav.onMessageSupplier && (      /* patch-admin-message-any-supplier */
+          <button type="button" data-testid="message-this-supplier" onClick={() => pageNav.onMessageSupplier(supplier.id || supplierId, supplier.name)}
+            style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 14px", borderRadius: 9, border: "none", background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised }}>
+            <MessageSquare size={15} /> Message
+          </button>
+        )}
         <SupplierDetailActions supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onDeleted={onBack} onSessionExpired={onSessionExpired} />
         <SupplierCurrencyControl supplier={supplier} onChanged={(c) => setSupplier((cur) => ({ ...cur, ...c }))} onSessionExpired={onSessionExpired} />
       </>}
@@ -9599,12 +9605,64 @@ function CategoryPartsPage({ category, onBack, onSessionExpired }) {
 // buyer Support Tickets page -- that system exists specifically to
 // enforce buyers never contacting suppliers directly; this is a
 // genuinely different relationship.
+// patch-admin-message-any-supplier: the list of every supplier, to start (or open) a conversation. Search by name, country or email; Esc or a click outside closes it.
+function SupplierPicker({ inbox, onPick, onClose, onSessionExpired }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    fetchSuppliers(getStoredToken()).then(setList).catch((err) => { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); });
+    const key = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const has = new Set((inbox || []).map((e) => e.supplierId));
+  const n = q.trim().toLowerCase();
+  const shown = (list || []).filter((s) => !n || [s.name, s.country, s.contactEmail].some((v) => v && String(v).toLowerCase().includes(n)))
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  return (
+    <div role="dialog" aria-modal="true" aria-label="New message" data-testid="supplier-picker" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ position: "fixed", inset: 0, zIndex: 1200, background: "rgba(7,32,47,0.45)", display: "grid", placeItems: "center", padding: 16 }}>
+      <div style={{ width: 460, maxWidth: "100%", maxHeight: "calc(100vh - 32px)", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff" }}>
+          <b style={{ ...body, fontSize: 16 }}>New message: choose a supplier</b>
+          <button type="button" aria-label="Close" onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", color: "#fff", display: "grid", placeItems: "center", padding: 0 }}><X size={18} /></button>
+        </div>
+        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${C.line}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 40, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px" }}>
+            <Search size={14} color={C.muted} />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, country or email…" aria-label="Search suppliers" data-leap-plain=""
+              style={{ ...body, fontSize: 13, border: "none", outline: "none", background: "none", width: "100%" }} />
+          </div>
+        </div>
+        <div style={{ overflowY: "auto", flex: 1, minHeight: 120 }}>
+          {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, padding: 16 }}>{error}</div>}
+          {!list && !error && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 16 }}>Loading…</div>}
+          {list && shown.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 16, textAlign: "center" }}>No supplier matches.</div>}
+          {shown.map((s, i) => (
+            <button key={s.id} type="button" data-testid="picker-supplier" onClick={() => onPick(s)}
+              style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "11px 16px", border: "none", borderTop: i ? `1px solid ${C.line}` : "none", background: "#fff", textAlign: "left", cursor: "pointer", color: C.ink }}>
+              <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: C.navy, color: C.signal, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 13, flex: "none" }}>{String(s.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ display: "block", fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</b>
+                <span style={{ display: "block", fontSize: 11.5, color: C.muted }}>{s.country ? <><CountryFlag country={s.country} /> {s.country}</> : "—"}</span>
+              </span>
+              {has.has(s.id) && <span style={{ fontSize: 11, fontWeight: 800, color: C.amberInk, background: C.amberBg, borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>Has messages</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
   const [inbox, setInbox] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [openSupplier, setOpenSupplier] = useState(initialSupplier || null); // {supplierId, supplierName}
   const [inboxQuery, setInboxQuery] = useState(""); const [inboxFilter, setInboxFilter] = useState("all");      // patch-suppliers-redesign
+  const [picking, setPicking] = useState(false);      // patch-admin-message-any-supplier: the "New message" supplier list
   // patch-admin-messages-chat: the chat opens beside the list (no separate page); the list refreshes quietly (unread numbers)
   const msgNav = useContext(NavigationContext);
   const refreshInbox = () => fetchSupplierMessagesInbox(getStoredToken()).then((data) => setInbox(data)).catch(() => {});
@@ -9644,6 +9702,14 @@ function SupplierMessagesPage({ onSessionExpired, initialSupplier }) {
         <div style={{ width: 360, maxWidth: "100%", flex: "none", height: "calc(100vh - 150px)", minHeight: 460, overflowY: "auto" }}>
         {errorMessage && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 10, padding: "9px 12px", marginBottom: 16 }}>{errorMessage}</div>}
         {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
+        {loadState === "ready" && (      /* patch-admin-message-any-supplier: write to any supplier, with or without an order or an earlier message */
+          <button type="button" data-testid="new-supplier-message" onClick={() => setPicking(true)}
+            style={{ ...body, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 42, marginBottom: 14, borderRadius: 10, border: "none", background: C.signal, color: C.onSignal, fontSize: 13.5, fontWeight: 800, cursor: "pointer", boxShadow: SHADOW.goldRaised }}>
+            <Plus size={16} /> New message
+          </button>
+        )}
+        {picking && <SupplierPicker inbox={inbox} onClose={() => setPicking(false)} onSessionExpired={onSessionExpired}
+          onPick={(s) => { setPicking(false); setOpenSupplier({ supplierId: s.id, supplierName: s.name }); }} />}
         {loadState === "ready" && inbox.length === 0 && (
           <div style={{ background: "#fff", border: `1px dashed ${C.lineStrong}`, borderRadius: 14, padding: 40, textAlign: "center" }}>
             <MessageSquare size={26} color={C.muted} />
@@ -12943,6 +13009,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
       onOpenTicket: setOpenTicket,
       onOpenCase: setOpenCase,
       onOpenSupplier: setOpenSupplier,
+      onMessageSupplier: (supplierId, supplierName) => { setOpenSupplier(null); setOpenOrder(null); setMessageSupplier({ supplierId, supplierName }); setPage("supplierMessages"); },      // patch-admin-message-any-supplier
       onNavigateToPage: (p) => { setPage(p); setOpenOrder(null); setOpenTicket(null); setOpenCase(null); setOpenSupplier(null); setMessageSupplier(null); },
       pendingCounts,
       flaggedCount,
