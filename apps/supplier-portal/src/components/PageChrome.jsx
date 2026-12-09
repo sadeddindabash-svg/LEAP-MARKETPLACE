@@ -206,6 +206,7 @@ export function FolderTabs({ label, tabs, activeId, onSelect, maxVisible = 7, da
     fadeInAfter(barRef.current);
   }, [activeId]);
   if (!tabs || tabs.length === 0) return null;
+  if (screen === "phone" && tabs.length === 1) return null;      // patch-supplier-phone-compact: a lone tab repeats the page title
   const most = screen !== "computer" ? tabs.length : maxVisible;      // patch-supplier-phone-fixes
   let visible = tabs.slice(0, most);
   if (tabs.length > most && !visible.some((t) => t.id === activeId)) {

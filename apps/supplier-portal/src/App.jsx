@@ -3999,16 +3999,31 @@ function OrderCards({ orders, onOpen }) {
           <button key={o.subOrderId} type="button" data-testid="order-card" onClick={() => onOpen(o)}
             style={{ ...font, display: "flex", flexDirection: "column", gap: 6, width: "100%", textAlign: "start", padding: "12px 14px", borderRadius: 12, border: "none", cursor: "pointer", color: C.ink,
               background: pending ? "#FFFBF0" : "#fff", boxShadow: `${pending ? `inset 4px 0 0 ${C.signal}, ` : ""}0 1px 2px rgba(11,49,70,0.06), 0 4px 12px rgba(11,49,70,0.06)` }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
-              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "2px 7px" }}>{o.orderId}</span>
-              <span style={{ marginInlineStart: "auto" }}><AnswerCountdownChip order={o} /></span>
+            {/* patch-supplier-phone-compact: the order number and its status on top; then each product with its price on one line; the total when there are several */}
+            <span style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, width: "100%" }}>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, fontWeight: 700, background: C.navy, color: "#fff", borderRadius: 6, padding: "2px 7px", whiteSpace: "nowrap" }}>{o.orderId}</span>
+              <span style={{ marginInlineStart: "auto" }}><OrderRowStatus o={o} label={t.statusOrder[o.status] || o.status} /></span>
             </span>
-            <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}>{o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", "))}</span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
-              <OrderRowStatus o={o} label={t.statusOrder[o.status] || o.status} />
-              <span style={{ marginInlineStart: "auto", fontSize: 15, fontWeight: 800, color: C.navy, fontVariantNumeric: "tabular-nums" }}>{cny(amount)}</span>
+            <span data-testid="order-card-items" style={{ display: "flex", flexDirection: "column", gap: 4, width: "100%" }}>
+              {o.items.map((i, k) => (
+                <span key={k} data-testid="order-card-item" style={{ display: "flex", flexWrap: "nowrap", alignItems: "baseline", gap: 10, width: "100%" }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, lineHeight: 1.35, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{orderItemName(i, lang)} <span style={{ color: C.muted, fontWeight: 800 }}>×{i.quantity}</span></span>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: C.navy, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{i.unitPriceCny == null ? "—" : cny(Number(i.unitPriceCny) * Number(i.quantity || 0))}</span>
+                </span>
+              ))}
+              {o.items.length > 1 && (
+                <span data-testid="order-card-total" style={{ display: "flex", flexWrap: "nowrap", alignItems: "baseline", gap: 10, width: "100%", borderTop: `1px dashed ${C.line}`, paddingTop: 5, marginTop: 1 }}>
+                  <span style={{ flex: 1, fontSize: 12.5, fontWeight: 700, color: C.muted }}>{tx(lang, "合计", "Total")}</span>
+                  <span style={{ fontSize: 15, fontWeight: 900, color: C.navy, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{cny(amount)}</span>
+                </span>
+              )}
             </span>
-            {pending && <span style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 44, borderRadius: 10, background: C.signal, color: C.onSignal, fontSize: 14, fontWeight: 800 }}>{tx(lang, "接单或拒绝", "Accept or refuse")}</span>}
+            {pending && (
+              <span style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 10, width: "100%" }}>
+                <AnswerCountdownChip order={o} />
+                <span style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", height: 40, borderRadius: 10, background: C.signal, color: C.onSignal, fontSize: 14, fontWeight: 800 }}>{tx(lang, "接单或拒绝", "Accept or refuse")}</span>
+              </span>
+            )}
           </button>
         );
       })}

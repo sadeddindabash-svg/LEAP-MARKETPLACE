@@ -979,4 +979,6 @@ export default {
   "Draft · rejected": "Taslak · reddedildi",
   "Back to returns": "İadelere dön",
   "Edit payout account": "Ödeme hesabını düzenle",
+  // patch-supplier-phone-compact
+  "Total": "Toplam",
 };

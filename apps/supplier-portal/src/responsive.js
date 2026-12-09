@@ -165,4 +165,25 @@ ${P} button[data-rr-grid] > :nth-child(7) { grid-column: 2; grid-row: 1 / 4; ali
 ${P} button[data-rr-grid] > :nth-child(8) { grid-column: 3; grid-row: 1 / 4; align-self: center; }
 ${P} button[data-rr-grid] > :nth-child(1) { grid-column: 1; grid-row: 2; font-size: 11.5px !important; padding-inline-start: 42px; }
 ${P} button[data-rr-grid] > :nth-child(6) { display: block !important; grid-column: 1; grid-row: 3; font-size: 11.5px !important; padding-inline-start: 42px; }
+/* patch-supplier-phone-compact: every overview box as tall as what it holds (phone and tablet); a compact header and "Leap is looking for" on a phone */
+${PT("[data-testid=overview-row-1] > div")}, ${PT("[data-testid=overview-row-2] > div")} { height: auto !important; overflow: visible !important; }
+${P} [data-ov-navy], ${P} [data-ov-navy] [data-testid=overview-row-1], ${P} [data-ov-navy] [data-testid=overview-row-2] { gap: 12px !important; }
+${P} [data-leap-page] [data-testid=outcomes-pie] [data-testid^=outcome-][style*="grid-template-columns"] { grid-template-columns: 11px minmax(0, 1fr) auto !important; }
+${P} [data-leap-header] { padding-top: 12px !important; }
+${P} [data-leap-header]:not(:has([data-leap-tabbar])) { padding-bottom: 12px !important; }
+${P} [data-leap-header] > div:nth-child(2) { gap: 8px !important; }
+${P} [data-leap-header] > div:nth-child(2) > div:first-child > div:first-child { margin-bottom: 2px !important; }
+${P} [data-leap-header] > div:nth-child(2) > div:first-child > div:nth-child(2) { font-size: 20px !important; line-height: 26px !important; }
+${P} [data-leap-header] > div:nth-child(2) > div:first-child > div:nth-child(3) { font-size: 11.5px !important; line-height: 16px !important; margin-top: 2px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+${P} [data-testid=opportunities-box] { padding: 14px !important; }
+${P} [data-testid=opportunities-box] [style*="font-size: 21px"] { font-size: 17px !important; line-height: 1.3 !important; }
+${P} [data-opp-tiles] > * { width: 44px !important; height: 44px !important; border-radius: 9px !important; }
+${P} [data-testid=opportunities-box] [data-opp-who] { gap: 4px !important; }
+${P} [data-testid=opportunities-box] > div:last-child { gap: 8px !important; margin-top: 12px !important; }
+${P} [data-testid=opportunities-card] { padding: 10px 12px !important; gap: 6px !important; }
+${P} [data-testid=opportunities-card] > div:first-child { margin-bottom: 0 !important; gap: 10px !important; }
+${P} [data-testid=opportunities-card] [data-testid^=car-photo] { zoom: 0.72; }
+${P} [data-testid=opportunities-card] [style*="font-size: 15px"] { font-size: 14px !important; }
+${P} [data-testid=opportunities-card] button { height: 28px !important; font-size: 11.5px !important; }
+${P} [data-testid=opportunities-see-all] { height: 30px !important; font-size: 12px !important; }
 `;

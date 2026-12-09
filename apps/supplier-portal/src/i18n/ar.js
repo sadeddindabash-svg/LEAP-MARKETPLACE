@@ -982,4 +982,6 @@ export default {
   "Draft · rejected": "مسودة · مرفوضة",
   "Back to returns": "العودة إلى المرتجعات",
   "Edit payout account": "تعديل حساب الدفع",
+  // patch-supplier-phone-compact
+  "Total": "الإجمالي",
 };
