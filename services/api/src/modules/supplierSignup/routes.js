@@ -27,7 +27,7 @@ const langOf = (v) => (LANGS.includes(v) ? v : 'en');
  * Until the email is confirmed the account cannot sign in; signing up again with the same unconfirmed email replaces it.
  */
 const router = express.Router();
-const AGREEMENT_VERSION = '2026-12';      // patch-agreement-shipping: prices include local shipping fees
+const AGREEMENT_VERSION = '2027-01';      // patch-agreement-2027-01: fake parts, prices and stock, holidays, changes (2026-12: prices include local shipping fees)
 const CODE_MINUTES = 30;
 const MAX_TRIES = 5;
 
