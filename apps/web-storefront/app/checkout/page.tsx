@@ -12,6 +12,7 @@ import { Price } from "@/components/Price";
 import { ShippingRow } from "@/components/FreeShipping";
 import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
 import { useLocRouter } from "@/components/useLocRouter";
+import { track } from "@/lib/analytics";      // patch-seo-launch
 import {
   createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
 } from "@/lib/api";
@@ -72,6 +73,7 @@ export default function CheckoutPage() {
     if (lockedOnce.current || !cart || cart.items.length === 0) return;
     lockedOnce.current = true;
     lockPrices();
+    track("begin_checkout", { currency: cart.items[0]?.currencyCode, value: cart.items.reduce((s, i) => s + i.price * i.quantity, 0), items: cart.items.map((i) => ({ item_id: i.productId, item_name: i.name, price: i.price, quantity: i.quantity })) });      // patch-seo-launch
   }, [cart, lockPrices]);
 
   // a signed-in buyer's saved addresses (the default one is picked)
@@ -180,6 +182,7 @@ export default function CheckoutPage() {
       // a new address typed by a signed-in buyer is kept for next time (best effort: the order is already placed)
       const token = getAuthToken();
       if (user && showForm && saveNew && token && payload) await createAddress(token, { ...payload, label: payload.label || t("address_fallback_label") }).catch(() => {});
+      track("purchase", { transaction_id: order.id, value: order.total, currency: order.currencyCode, items: cart.items.map((i) => ({ item_id: i.productId, item_name: i.name, price: i.price, quantity: i.quantity })) });      // patch-seo-launch
       clearAfterOrder(items.map((i) => i.productId));
       router.push(`/checkout/confirmation?orderId=${encodeURIComponent(order.id)}${user ? "" : `&guestEmail=${encodeURIComponent(guestEmail.trim())}`}`);
     } catch (err) {

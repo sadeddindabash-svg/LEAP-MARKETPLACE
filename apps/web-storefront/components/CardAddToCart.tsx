@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useOptionalCart } from "@/components/CartProvider";
 import { useT } from "@/components/LangProvider";
 import { flyToCart } from "@/lib/flyToCart";
+import { track } from "@/lib/analytics";      // patch-seo-launch
 
 const CART = <><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>;
 const Svg = ({ children }: { children: React.ReactNode }) => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
@@ -27,7 +28,7 @@ export default function CardAddToCart({ productId, name, inStock }: { productId:
     // "Fly to cart": this card's photo (data-fly-photo) flies to the cart in the header while the cart is updated; with no photo, a chip from this button.
     flyToCart(button.current?.closest("li")?.querySelector("[data-fly-photo]") ?? button.current);
     setStatus("adding");
-    try { await cart.addItem(productId, 1); setStatus("added"); } catch { setStatus("error"); }
+    try { await cart.addItem(productId, 1); track("add_to_cart", { items: [{ item_id: productId, quantity: 1 }] }); setStatus("added"); }      /* patch-seo-launch */ catch { setStatus("error"); }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setStatus("idle"), 1600);
   };

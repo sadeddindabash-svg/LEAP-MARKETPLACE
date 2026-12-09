@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Analytics from "@/components/Analytics";      // patch-seo-launch
 import { FONT_BASE, SITE_FONTS_HREF, SITE_FONT_VARS } from "@/lib/siteFonts";      // patch-fonts-self-hosted
 import { CartProvider } from "@/components/CartProvider";
 import { CurrencyProvider } from "@/components/CurrencyProvider";
@@ -13,7 +14,7 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import { isRtl, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
-import { SITE_NAME, siteUrl } from "@/lib/seo";
+import { indexingOff, SITE_NAME, siteUrl } from "@/lib/seo";      // patch-seo-launch
 import "./globals.css";
 import { cookies } from "next/headers";
 
@@ -41,6 +42,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: { siteName: SITE_NAME, type: "website", locale: lang === "ar" ? "ar_AR" : "en_US" },
     title: { default: t(lang, "site_title"), template: lang === "ar" ? "%s | ليب لقطع السيارات" : "%s | Leap Auto Parts" },
     description: t(lang, "site_description"),
+    ...(indexingOff() ? { robots: { index: false, follow: false } } : {}),      // patch-seo-launch
   };
 }
 
@@ -70,6 +72,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <SiteFooter lang={lang} />
                   <BackToTop />
                   <PhotoProgress />
+                  <Analytics />{/* patch-seo-launch */}
                 </CartProvider>
               </CurrencyProvider>
             </GarageProvider>

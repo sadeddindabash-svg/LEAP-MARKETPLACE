@@ -7,6 +7,20 @@ import { languageAlternates, localizePath, t, type Lang } from "./i18n";
 
 export const SITE_NAME = "Leap Auto Parts";
 
+/** patch-seo-launch: SITE_INDEXING=off (in the storefront's settings) keeps this address out of search engines: robots.txt refuses every crawler and every page
+ *  says noindex. For a test or beta address, so its pages never compete with the real shop. Anything else (or not set): indexed as before. */
+export function indexingOff(): boolean {
+  return /^(off|false|0|no)$/i.test((process.env.SITE_INDEXING || "").trim());
+}
+
+/** patch-seo-launch: a page's own robots rule, unless the whole address is switched off (then nothing is indexed or followed). */
+export function robotsFor(index: boolean): { index: boolean; follow: boolean } {
+  return indexingOff() ? { index: false, follow: false } : { index, follow: true };
+}
+
+/** patch-seo-launch: how many days a buyer has to return a part (the admin's setting is 3 to 7, default 7); RETURN_WINDOW_DAYS when it is changed. */
+export const RETURN_WINDOW_DAYS = Math.min(Math.max(Number(process.env.RETURN_WINDOW_DAYS) || 7, 1), 30);
+
 /** The public address of this storefront (set NEXT_PUBLIC_SITE_URL in production: https, the real domain). */
 export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3001").replace(/\/+$/, "");
@@ -128,6 +142,16 @@ export function productJsonLd(p: ProductDetail, reviews: ReviewsSummary, opts: {
       priceCurrency: p.currencyCode,
       price: p.price.toFixed(2),
       availability: p.stockQuantity > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      // patch-seo-launch: what Google asks for to show a product with its price and returns
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: SITE_NAME },
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "SA",
+        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: RETURN_WINDOW_DAYS,
+        returnMethod: "https://schema.org/ReturnByMail",
+      },
     },
     aggregateRating: hasReviews ? { "@type": "AggregateRating", ratingValue: Number((reviews.averageRating as number).toFixed(1)), reviewCount: reviews.reviewCount, bestRating: 5, worstRating: 1 } : undefined,
   };

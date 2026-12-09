@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { fetchCategories, fetchProducts } from "@/lib/api";
 import { languageAlternates } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
+import { allParts, categorySlug, partSlug as partSlugOf } from "@/lib/landing";      // patch-seo-launch
+import { productPath, slugify } from "@/lib/slug";
 
 // Google reads at most this many URLs from one sitemap file. (When the catalog outgrows it, split it with generateSitemaps: see the Next.js docs.)
 const MAX_URLS = 50000;
@@ -23,20 +25,39 @@ function bothLanguages(path: string): MetadataRoute.Sitemap {
   return [{ url: alt.en, alternates: { languages } }, { url: alt.ar, alternates: { languages } }];
 }
 
+// patch-seo-launch: the clean addresses: /parts/<category>, /parts/<category>/<part>, /cars/<brand>/<model>, /cars/<brand>/<model>/<part> (each only
+// when parts are sold for it) and /products/<id>/<name>. Products come first in the room left (a sitemap file holds 50,000 addresses).
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, categories] = await Promise.all([fetchProducts(), fetchCategories()]);
+  const [products, categories, parts] = await Promise.all([fetchProducts(), fetchCategories(), allParts()]);
 
-  const withProducts = new Set(products.map((p) => p.category));
-  const fixed: MetadataRoute.Sitemap = [
-    ...bothLanguages("/"),
-    ...bothLanguages("/search"),
-    ...categories.filter((c) => withProducts.has(c.id)).flatMap((c) => bothLanguages(`/search?category=${encodeURIComponent(c.id)}`)),
-  ];
-  // (each product is two entries, so the room is counted in entries, not products)
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  // a product's part counts only when it is one of its category's parts (compared as the API's part filter does: case and spaces ignored)
+  const key = (categoryId: string, name: string | null | undefined) => `${categoryId}|${String(name ?? "").trim().toLowerCase()}`;
+  const realPart = new Map(parts.map((x) => [key(x.category.id, x.part.nameEn), x.part]));
+  const pages = new Set<string>();
+  for (const p of products) {
+    const c = byId.get(p.category);
+    const part = c ? realPart.get(key(c.id, p.part)) : undefined;
+    const partSlug = part ? partSlugOf(part) : "";
+    if (c) {
+      pages.add(`/parts/${categorySlug(c)}`);
+      if (partSlug) pages.add(`/parts/${categorySlug(c)}/${partSlug}`);
+    }
+    // the car the part is listed for (its first fitment, in English): its car page and its "part for this car" page
+    const car = p as { brand?: string | null; model?: string | null };
+    const b = slugify(car.brand), m = slugify(car.model);
+    if (b && m) {
+      pages.add(`/cars/${b}/${m}`);
+      if (partSlug) pages.add(`/cars/${b}/${m}/${partSlug}`);
+    }
+  }
+  const fixed: MetadataRoute.Sitemap = [...bothLanguages("/"), ...bothLanguages("/search")];
+  const productEntries = products.map((p) => productPath(p.id, p.name));
   const room = Math.max(MAX_URLS - fixed.length, 0);
   const capacity = Math.floor(room / 2);
-  if (products.length > capacity) {
-    console.warn(`[sitemap] ${products.length} products but a sitemap file holds ${MAX_URLS} URLs (two per product, one per language): the last ${products.length - capacity} are left out. Split the sitemap.`);
+  const paths = [...productEntries, ...[...pages].sort()];
+  if (paths.length > capacity) {
+    console.warn(`[sitemap] ${paths.length} pages but a sitemap file holds ${MAX_URLS} URLs (two per page, one per language): the last ${paths.length - capacity} are left out. Split the sitemap.`);
   }
-  return [...fixed, ...products.slice(0, capacity).flatMap((p) => bothLanguages(`/products/${p.id}`))];
+  return [...fixed, ...paths.slice(0, capacity).flatMap((path) => bothLanguages(path))];
 }

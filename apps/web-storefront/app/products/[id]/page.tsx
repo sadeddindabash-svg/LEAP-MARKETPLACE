@@ -27,6 +27,9 @@ import {
 import { pickName, localizePath, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { SITE_NAME, absoluteUrl, alternatesFor, breadcrumbJsonLd, productDescription, productJsonLd, productTitle } from "@/lib/seo";
+import { productPath } from "@/lib/slug";      // patch-seo-launch
+import { categoryPath } from "@/lib/landing";
+import TrackEvent from "@/components/TrackEvent";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -61,11 +64,14 @@ export async function generateMetadata({
   const description = productDescription(product, lang);
   // patch-leap-decides-share: the link preview's photo (WhatsApp, Telegram...): a 480 px JPEG copy of the first photo (big photos and WebP are often skipped)
   const images = product.images[0] ? [previewPhoto(resolveImageUrl(product.images[0]))] : undefined;
+  // patch-seo-launch: the one address of this product: /products/<id>/<English name> (the Arabic page: the same under /ar)
+  const english = lang === "ar" ? await fetchProductById(id, "en") : product;
+  const path = productPath(product.id, english?.name ?? null);
   return {
     title,
     description,
-    alternates: alternatesFor(lang, `/products/${product.id}`),
-    openGraph: { title, description, url: absoluteUrl(localizePath(lang, `/products/${product.id}`)), siteName: SITE_NAME, type: "website", images, locale: lang === "ar" ? "ar_AR" : "en_US" },
+    alternates: alternatesFor(lang, path),
+    openGraph: { title, description, url: absoluteUrl(localizePath(lang, path)), siteName: SITE_NAME, type: "website", images, locale: lang === "ar" ? "ar_AR" : "en_US" },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }
@@ -86,16 +92,19 @@ export default async function ProductPage({ params }: PageProps) {
 
   const found = categories.find((c) => c.id === product.category);
   const categoryName = found ? pickName(lang, found.nameEn, found.nameAr) : undefined;
-  const productUrl = absoluteUrl(localizePath(lang, `/products/${product.id}`));
+  // patch-seo-launch: the same address as the metadata, the category crumb to its clean address, and the view_item event
+  const english = lang === "ar" ? await fetchProductById(id, "en") : product;
+  const productUrl = absoluteUrl(localizePath(lang, productPath(product.id, english?.name ?? null)));
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6">
       {/* Every space between the blocks: 12 px phone, 16 px tablet and computer, like the space between product cards (confirmed with the person via mockup). */}
       {/* Structured data: the price and stock a search result can show, the REAL review rating (only if real reviews exist), and the breadcrumb trail. */}
       <JsonLd data={productJsonLd(product, reviews, { url: productUrl, imageUrls: product.images.map(resolveImageUrl), categoryName })} />
+      <TrackEvent event="view_item" currency={product.currencyCode} value={product.price} items={[{ item_id: product.id, item_name: product.name, price: product.price, item_category: product.category }]} />{/* patch-seo-launch */}
       <JsonLd data={breadcrumbJsonLd([
         { name: t(lang, "nav_home"), path: localizePath(lang, "/") },
-        ...(categoryName ? [{ name: categoryName, path: localizePath(lang, `/search?category=${encodeURIComponent(product.category)}`) }] : []),
+        ...(categoryName && found ? [{ name: categoryName, path: localizePath(lang, categoryPath(found)) }] : []),      // patch-seo-launch
         { name: product.name, path: localizePath(lang, `/products/${product.id}`) },
       ])} />
       {/* On a phone (one column) the order is: the photos, the name with the price and the buttons, then the details card (confirmed with the person).

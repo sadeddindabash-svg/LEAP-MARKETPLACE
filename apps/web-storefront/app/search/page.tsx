@@ -7,7 +7,9 @@ import { pickName, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { SearchFilters } from "@/components/SearchFilters";
 import { filterHref, readExtraFilters } from "@/lib/searchFilters";
-import { alternatesFor, categoryPageDescription, categoryPageTitle, searchIndexing } from "@/lib/seo";
+import { alternatesFor, categoryPageDescription, categoryPageTitle, robotsFor, searchIndexing } from "@/lib/seo";
+import { categoryPath } from "@/lib/landing";      // patch-seo-launch
+import { slugify } from "@/lib/slug";
 
 const PAGE_SIZE = 24;
 
@@ -26,15 +28,17 @@ export async function generateMetadata({
   const { index, canonicalPath } = searchIndexing(params);
   let title = q ? t(lang, "search_results_for", { q }) : t(lang, "search_all_parts");
   let description: string | undefined;
+  let landing: string | undefined;      // patch-seo-launch: the clean address of this category (or part) page
   if (!q && category) {
     const found = (await fetchCategories()).find((c) => c.id === category);
     if (found) {
+      landing = part ? `${categoryPath(found)}/${slugify(part)}` : categoryPath(found);
       const categoryName = pickName(lang, found.nameEn, found.nameAr);
       title = part ? `${part} — ${categoryName}` : categoryPageTitle(categoryName, lang);          // a part page is titled by its part
       description = categoryPageDescription(categoryName, lang);
     }
   }
-  return { title, description, alternates: alternatesFor(lang, canonicalPath), robots: { index, follow: true } };
+  return { title, description, alternates: alternatesFor(lang, landing ?? canonicalPath), robots: robotsFor(index && !landing) };      // patch-seo-launch: the clean address is the indexed one
 }
 
 // Real Server Component -- re-fetches real, filtered results on every

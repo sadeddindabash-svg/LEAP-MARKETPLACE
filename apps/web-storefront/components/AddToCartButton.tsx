@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useCart } from "@/components/CartProvider";
+import { track } from "@/lib/analytics";      // patch-seo-launch
 import { useCurrency } from "@/components/CurrencyProvider";
 import { useT } from "@/components/LangProvider";
 import { flyToCart } from "@/lib/flyToCart";
@@ -31,6 +32,7 @@ export function AddToCartButton({ productId, inStock, unitPrice, maxQuantity }: 
     setStatus("adding");
     try {
       await addItem(productId, quantity);
+      track("add_to_cart", { currency: "USD", value: unitPrice != null ? unitPrice * quantity : undefined, items: [{ item_id: productId, quantity, price: unitPrice ?? undefined }] });      // patch-seo-launch
       setStatus("added");
       setTimeout(() => setStatus("idle"), 2000);
     } catch {
