@@ -69,3 +69,5 @@ logs/
 *.before-patch-*
 
 *.before-*
+apps/mobile/android/app/google-services.json
+*firebase-adminsdk*.json
