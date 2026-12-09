@@ -584,6 +584,8 @@ const EN = {
   seo_cookie_text: "We use cookies to count visits and measure our ads. You can say no: the shop works the same.",
   seo_cookie_accept: "Accept",
   seo_cookie_decline: "No, thanks",
+  // patch-supplier-holidays
+  seller_holiday_note: "The seller is on holiday until {date}. The delivery date already includes these days.",
   items_before_discounts: "Items before discounts",
   parts_discount: "Discount on parts",
   you_save: "You save",
@@ -1625,6 +1627,7 @@ const AR: Record<DictKey, string> = {
   seo_cookie_text: "نستخدم ملفات تعريف الارتباط لعدّ الزيارات وقياس إعلاناتنا. يمكنك الرفض: المتجر يعمل بالشكل نفسه.",
   seo_cookie_accept: "موافق",
   seo_cookie_decline: "لا، شكراً",
+  seller_holiday_note: "البائع في إجازة حتى {date}. تاريخ التوصيل يشمل هذه الأيام.",
   items_before_discounts: "السعر قبل الخصومات",
   parts_discount: "خصم القطع",
   you_save: "وفّرت",

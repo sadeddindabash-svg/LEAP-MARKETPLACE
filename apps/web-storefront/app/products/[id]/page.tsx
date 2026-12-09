@@ -142,6 +142,10 @@ export default async function ProductPage({ params }: PageProps) {
           </div>
           {/* Like the mobile app: the stock box with the delivery date, who ships it, then the price (with the old price and the discount when there is one). The description is under the name here AND in the specifications card (with the part number). */}
           <StockBanner stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />
+          {/* patch-supplier-holidays: the seller is on holiday; the date above already includes it */}
+          {product.supplierHolidayUntil && product.stockQuantity > 0 && /^\d{4}-\d{2}-\d{2}$/.test(product.supplierHolidayUntil) ? (
+            <p data-testid="seller-holiday" className="mt-1.5 text-xs font-semibold text-[#8a5a12]">{t(lang, "seller_holiday_note", { date: new Date(`${product.supplierHolidayUntil}T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) })}</p>
+          ) : null}
           <SellerSignals isVerifiedSeller={product.isVerifiedSeller} shipsFromCountry={product.shipsFromCountry} shipsFromCountryAr={product.shipsFromCountryAr} lang={lang} />
           <PriceBlock price={product.price} originalPrice={product.originalPrice} lang={lang} />
           {/* the deal countdown, while a discount with an end is running (confirmed with the person via mockup, option B) */}

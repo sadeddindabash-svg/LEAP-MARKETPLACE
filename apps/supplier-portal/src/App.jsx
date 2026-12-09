@@ -58,6 +58,7 @@ import ProductBrowser from "./ProductBrowser";      // patch-supplier-product-ca
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { DeviceNudge, DeviceTip, useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: better on a computer
+import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
@@ -5320,7 +5321,7 @@ function SettingsPage({ startTab = null } = {}) {
   const [toggles, setToggles] = useState([true, true, true, false]);
   const [tab, setTab] = useState(startTab && startTab !== "returnAddress" ? startTab : "company");      // patch-settings-layout: the return address is now on Company information      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
-  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "notifications", label: s.notifTitle }, { id: "security", label: tx(lang, "登录安全", "Sign-in security") }];      // patch-two-step-help: + security      // patch-supplier-verification: + verification
+  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "holidays", label: tx(lang, "休假", "Holidays") }, { id: "notifications", label: s.notifTitle }, { id: "security", label: tx(lang, "登录安全", "Sign-in security") }];      // patch-two-step-help: + security      // patch-supplier-verification: + verification
   return (
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
@@ -5342,6 +5343,7 @@ function SettingsPage({ startTab = null } = {}) {
           </div>
           <ReturnAddressCard embedded />
         </Card>}
+        {tab === "holidays" && <Card style={{ flex: 1 }}><SupplierHolidays /></Card>}      {/* patch-supplier-holidays */}
         {tab === "security" && <Card style={{ flex: 1 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></Card>}      {/* patch-two-step-help */}
         {tab === "notifications" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 6 }}>

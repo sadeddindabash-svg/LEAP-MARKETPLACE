@@ -52,6 +52,8 @@ export interface ProductSummary {
   isVerifiedSeller?: boolean;
   shipsFromCountry?: string | null;
   shipsFromCountryAr?: string | null;
+  /** patch-supplier-holidays: the seller is on holiday (or starts one within 3 days) until this day (YYYY-MM-DD, its last day); the delivery days already include it. */
+  supplierHolidayUntil?: string | null;
   /** Sent when a discount applies: the price before the discount (the price above is the one to pay). */
   originalPrice?: number | null;
   /** When the discount ends (ISO time), sent only while the product page should show the countdown. */

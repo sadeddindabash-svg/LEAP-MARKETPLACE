@@ -54,6 +54,7 @@ import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import SupplierDossier from "./SupplierDossier";
 import SupplierDevices from "./SupplierDevices";      // patch-supplier-devices: Suppliers > Devices
+import SupplierHolidaysAdmin from "./SupplierHolidaysAdmin";      // patch-supplier-holidays: Suppliers > Holidays
 import ChinaPayouts from "./ChinaPayouts";      // patch-china-payouts: Payouts > China transfers (bank / Alipay)
 import CoverageGaps from "./CoverageGaps";      // patch-supplier-gaps: Suppliers > Coverage gaps (Leap is hiring)      // patch-supplier-page: the supplier page, redesigned (header, Needs you, tabs)
 import OwedSuppliersTable from "./OwedSuppliersTable";
@@ -2810,6 +2811,7 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
   const supNav = useContext(NavigationContext);
   const offerCount = (supNav && supNav.navCounts && supNav.navCounts.supplierLeads) || 0;
   const [showDevices, setShowDevices] = useState(false);      // patch-supplier-devices: the Devices view
+  const [showHolidays, setShowHolidays] = useState(false);      // patch-supplier-holidays: the Holidays view
   const [exportError, setExportError] = useState(null);
   // patch-admin-changes-waiting: the document and bank account changes waiting for approval (yellow line, filters, card chips)
   const [waitingChanges, setWaitingChanges] = useState([]);
@@ -2927,8 +2929,9 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
           })}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" data-testid="open-supplier-devices" onClick={() => { setShowDevices((v) => !v); setShowGaps(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showDevices ? C.signal : "rgba(255,255,255,0.25)"}`, background: showDevices ? C.signal : "rgba(255,255,255,0.1)", color: showDevices ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>📱 Devices</button>      {/* patch-supplier-devices */}
-          <button type="button" data-testid="open-coverage-gaps" onClick={() => { setShowGaps((v) => !v); setShowDevices(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showGaps ? C.signal : "rgba(255,255,255,0.25)"}`, background: showGaps ? C.signal : "rgba(255,255,255,0.1)", color: showGaps ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>🔍 Coverage gaps{offerCount > 0 && <span data-testid="coverage-gaps-offers" title="Open “I can supply this” offers" style={{ marginLeft: 8, background: showGaps ? C.navy : C.signal, color: showGaps ? "#fff" : C.onSignal, borderRadius: 9, padding: "1px 7px", fontSize: 11 }}>{offerCount} {offerCount === 1 ? "offer" : "offers"}</span>}</button>      {/* patch-supplier-gaps · patch-admin-supply-offers */}
+          <button type="button" data-testid="open-supplier-devices" onClick={() => { setShowDevices((v) => !v); setShowGaps(false); setShowHolidays(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showDevices ? C.signal : "rgba(255,255,255,0.25)"}`, background: showDevices ? C.signal : "rgba(255,255,255,0.1)", color: showDevices ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>📱 Devices</button>      {/* patch-supplier-devices */}
+          <button type="button" data-testid="open-supplier-holidays" onClick={() => { setShowHolidays((v) => !v); setShowDevices(false); setShowGaps(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showHolidays ? C.signal : "rgba(255,255,255,0.25)"}`, background: showHolidays ? C.signal : "rgba(255,255,255,0.1)", color: showHolidays ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>📅 Holidays</button>      {/* patch-supplier-holidays */}
+          <button type="button" data-testid="open-coverage-gaps" onClick={() => { setShowGaps((v) => !v); setShowDevices(false); setShowHolidays(false); }} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: `1px solid ${showGaps ? C.signal : "rgba(255,255,255,0.25)"}`, background: showGaps ? C.signal : "rgba(255,255,255,0.1)", color: showGaps ? C.onSignal : "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>🔍 Coverage gaps{offerCount > 0 && <span data-testid="coverage-gaps-offers" title="Open “I can supply this” offers" style={{ marginLeft: 8, background: showGaps ? C.navy : C.signal, color: showGaps ? "#fff" : C.onSignal, borderRadius: 9, padding: "1px 7px", fontSize: 11 }}>{offerCount} {offerCount === 1 ? "offer" : "offers"}</span>}</button>      {/* patch-supplier-gaps · patch-admin-supply-offers */}
           <button type="button" data-testid="open-signup-countries" onClick={() => setShowCountries(true)} style={{ ...body, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", fontSize: 12.5, fontWeight: 800, color: "#fff", cursor: "pointer", whiteSpace: "nowrap" }}>🌍 Sign-up countries</button>
           <SupplierSortControls dark suppliers={suppliers} country={supCountry} onCountry={setSupCountry} sort={supSort} onSort={setSupSort} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 34, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "0 12px", width: 250 }}>
@@ -2970,6 +2973,9 @@ function SuppliersPage({ onOpenSupplier, onSessionExpired }) {
         {/* patch-supplier-devices: the Devices view replaces the supplier list while it is open */}
         {showDevices && <style>{"[data-sup-content] > :not([data-testid=supplier-devices]) { display: none !important; }"}</style>}
         {showDevices && <SupplierDevices onClose={() => setShowDevices(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
+        {/* patch-supplier-holidays: the Holidays view replaces the supplier list while it is open */}
+        {showHolidays && <style>{"[data-sup-content] > :not([data-testid=supplier-holidays-admin]) { display: none !important; }"}</style>}
+        {showHolidays && <SupplierHolidaysAdmin suppliers={suppliers} onClose={() => setShowHolidays(false)} onOpenSupplier={onOpenSupplier} onSessionExpired={onSessionExpired} />}
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading suppliers…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load suppliers: {errorMessage}</div></Card>}
 

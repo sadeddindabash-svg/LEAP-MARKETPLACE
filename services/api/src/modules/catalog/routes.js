@@ -238,10 +238,23 @@ async function attachBuyerImages(dto, productId) {
  * leak.
  */
 async function attachSupplierSignals(dto, supplierId) {
-  if (!supplierId) return { ...dto, isVerifiedSeller: false, shipsFromCountry: null, shipsFromCountryAr: null };
-  const { rows } = await db.query('SELECT verification_status, country, country_ar FROM suppliers WHERE id = $1', [supplierId]);
-  if (rows.length === 0) return { ...dto, isVerifiedSeller: false, shipsFromCountry: null, shipsFromCountryAr: null };
-  return { ...dto, isVerifiedSeller: rows[0].verification_status === 'verified', shipsFromCountry: rows[0].country, shipsFromCountryAr: rows[0].country_ar };
+  if (!supplierId) return { ...dto, isVerifiedSeller: false, shipsFromCountry: null, shipsFromCountryAr: null, supplierHolidayUntil: null, supplierHolidayDays: 0 };
+  // patch-supplier-holidays: a holiday running now, or starting within 3 days (China days): its remaining days are added to the delivery time (attachDeliveryEstimate)
+  const { rows } = await db.query(
+    `SELECT s.verification_status, s.country, s.country_ar, hol.until, hol.extra_days
+     FROM suppliers s
+     LEFT JOIN LATERAL (
+       SELECT to_char(h.last_day, 'YYYY-MM-DD') AS until,
+              CEIL(EXTRACT(EPOCH FROM (((h.last_day + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') - GREATEST(now(), h.first_day::timestamp AT TIME ZONE 'Asia/Shanghai'))) / 86400)::int AS extra_days
+       FROM supplier_holidays h
+       WHERE h.supplier_id = s.id AND h.cancelled_at IS NULL
+         AND ((h.last_day + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') > now()
+         AND (h.first_day::timestamp AT TIME ZONE 'Asia/Shanghai') <= now() + interval '3 days'
+       ORDER BY h.first_day LIMIT 1) hol ON true
+     WHERE s.id = $1`, [supplierId]);
+  if (rows.length === 0) return { ...dto, isVerifiedSeller: false, shipsFromCountry: null, shipsFromCountryAr: null, supplierHolidayUntil: null, supplierHolidayDays: 0 };
+  return { ...dto, isVerifiedSeller: rows[0].verification_status === 'verified', shipsFromCountry: rows[0].country, shipsFromCountryAr: rows[0].country_ar,
+    supplierHolidayUntil: rows[0].until || null, supplierHolidayDays: Math.max(0, Number(rows[0].extra_days) || 0) };
 }
 
 // Real, confirmed replacement for the previous manual, supplier-typed
@@ -262,7 +275,9 @@ async function attachDeliveryEstimate(dto, destinationIsoCode) {
     destinationIsoCode,
   });
   // estimatedDeliveryDays: calendar days (null = no date shown); estimatedDeliveryRange: ± days when the date is shown as a range
-  return { ...dto, estimatedDeliveryDays: est.days, estimatedDeliveryRange: est.range };
+  // patch-supplier-holidays: the supplier's holiday days are added (the order waits for them to come back)
+  const holidayDays = Number(dto.supplierHolidayDays) || 0;
+  return { ...dto, estimatedDeliveryDays: est.days == null ? est.days : est.days + holidayDays, estimatedDeliveryRange: est.range };
 }
 
 // Real Brand/Model/Year for the product page, resolved from the

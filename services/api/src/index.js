@@ -247,6 +247,7 @@ app.use('/order-cancellations', require('./modules/order/cancellation').adminRou
 app.use('/refunds', require('./modules/payment/refundListRoutes'));      // patch-refusal-requests: Financial > Refunds, sent to the payment provider once a day      // Orders > Cancelled: every cancelled part and its refund
 app.use('/china-payouts', require('./modules/chinaPayouts/routes'));      // patch-china-payouts (migration 178): paying suppliers in China by bank or Alipay
 app.use('/supplier-devices', require('./modules/supplierDevices/routes'));      // patch-supplier-devices (migration 177): phone, tablet or computer (Suppliers > Devices)
+app.use('/supplier-holidays', require('./modules/supplierHolidays/routes'));      // patch-supplier-holidays (migration 190): Settings > Holidays, Suppliers > Holidays
 app.use('/supplier-gaps', require('./modules/supplierGaps/routes'));      // patch-supplier-gaps (migration 175): Leap is hiring (gaps per model, hiring marks, leads)
 app.use('/supplier-changes', require('./modules/supplierChanges/routes'));      // patch-supplier-lock (migration 174): documents and payout account changes wait for an admin; the 3-sheet export
 app.use('/supplier', supplierRoutes);
@@ -350,6 +351,7 @@ if (require.main === module) {
   startScheduledResponseCheck();
   require('./modules/discountHold/check').startScheduledDiscountHoldCheck();
   require('./modules/supplierGaps/alerts').startScheduledGapDigest();      // patch-supplier-gaps-2: the weekly "new gaps in your brands" email (Mondays)
+  require('./modules/supplierHolidays/helpers').startScheduledHolidayCheck();      // patch-supplier-holidays: the reminder 3 days before a holiday (every hour)
   require('./modules/supplierVerification/license').startScheduledLicenseCheck();      // patch-license-expiry: license reminders and the freeze 10 days after expiry (every 6 hours)
   require('./modules/returns/reminders').startScheduledReturnReminders();      // a supplier who has not answered a return in 48 hours (every 30 minutes)      // discount ended / ends soon / hold ended (every 15 minutes)
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6
