@@ -28,11 +28,13 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   List<dynamic>? _notifications;
   String? _errorMessage;
+  bool? _soundOn;      // patch-notify-sound: the account's Sound choice (null until loaded)
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadSound();
     _refresher.start();
   }
 
@@ -51,6 +53,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final lang = context.read<LanguageState>().language;
     final notifications = await ApiClient().fetchNotifications(token, lang: lang);
     if (mounted) setState(() => _notifications = notifications);
+  }
+
+  // patch-notify-sound
+  Future<void> _loadSound() async {
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+    try {
+      final on = await ApiClient().fetchNotificationSound(token);
+      if (mounted) setState(() => _soundOn = on);
+    } catch (_) {/* the button stays hidden */}
+  }
+
+  Future<void> _toggleSound() async {
+    final token = context.read<AuthState>().token;
+    final next = !(_soundOn ?? true);
+    if (token == null) return;
+    setState(() => _soundOn = next);
+    try {
+      final saved = await ApiClient().saveNotificationSound(token, next);
+      if (mounted) setState(() => _soundOn = saved);
+    } catch (_) {
+      if (mounted) setState(() => _soundOn = !next);
+    }
   }
 
   Future<void> _load() async {
@@ -120,6 +145,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: AppBar(
         title: Text(tr(context, 'notifications')),
         actions: [
+          if (_soundOn != null)      // patch-notify-sound: Sound on / off (every device of this account)
+            IconButton(
+              tooltip: context.watch<LanguageState>().isArabic ? (_soundOn! ? 'الصوت: مفعّل' : 'الصوت: متوقف') : (_soundOn! ? 'Sound on' : 'Sound off'),
+              icon: Icon(_soundOn! ? Icons.volume_up_outlined : Icons.volume_off_outlined),
+              onPressed: _toggleSound,
+            ),
           if ((_notifications?.any((n) => n['isRead'] != true)) ?? false)
             TextButton(onPressed: _markAllRead, child: Text(tr(context, 'mark_all_read'))),
         ],

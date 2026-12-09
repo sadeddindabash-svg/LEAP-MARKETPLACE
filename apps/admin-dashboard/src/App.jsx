@@ -93,6 +93,7 @@ import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierRes
   fetchFlaggedReviews, dismissReviewFlags,
   searchAdmin,
 } from "./auth";
+import { useSoundSetting, useNotifySound, SoundToggle } from "./notifySound";      // patch-notify-sound
 import { SHIPPING_FIELDS, emptyShipping, isShippingEmpty, parseShipping, describeShipping } from "./partShipping";
 import {
   LayoutGrid, ShoppingBag, Store, PackageSearch, Wallet, LifeBuoy, Settings,
@@ -223,6 +224,7 @@ function TopBar({ title, subtitle, tabs }) {
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
         <GlobalSearch nav={nav} />
+        <AdminSoundButton />      {/* patch-notify-sound: Sound on / off */}
         <NotificationBell nav={nav} />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ width: 38, height: 38, borderRadius: "50%", background: C.signal, color: C.onSignal, boxShadow: "0 0 0 3px rgba(249,179,23,0.25)", display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 700, fontSize: 12.5 }}>{initials}</div>
@@ -335,6 +337,12 @@ function GlobalSearch({ nav }) {
 // the sidebar badge already uses -- no new backend endpoint needed,
 // all of this data was already real and already correct, just never
 // surfaced anywhere an admin would actually notice it.
+// patch-notify-sound: the chime on or off (saved on the account)
+function AdminSoundButton() {
+  const [on, setOn] = useSoundSetting(API_BASE_URL, getStoredToken());
+  return <SoundToggle dark on={on} onChange={setOn} labelOn="Sound on: a chime when something new arrives" labelOff="Sound off" />;
+}
+
 function NotificationBell({ nav }) {
   const [isOpen, setIsOpen] = useState(false);
   const counts = nav?.pendingCounts || { pendingSuppliers: 0, openDisputes: 0, pendingModeration: 0, openTickets: 0, shippingCostsWaiting: 0 };
@@ -12892,6 +12900,10 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   const [openSupplier, setOpenSupplier] = useState(null);
   const [flaggedCount, setFlaggedCount] = useState(0);
   const [navCounts, setNavCounts] = useState(null);      // what is waiting, per page (GET /admin-counts)
+  // patch-notify-sound: a strong chime for a new order, a soft one for anything else new waiting (supplier, message, return, ticket, ...)
+  const [soundOn] = useSoundSetting(API_BASE_URL, getStoredToken());
+  useNotifySound(navCounts ? Object.entries(navCounts).reduce((s, [k, v]) => s + (k !== "orders" && typeof v === "number" ? v : 0), 0) : null,
+    navCounts && navCounts.orders ? navCounts.orders.notDelivered || 0 : null, soundOn);
   // The tab each group was last on (clicking the group in the sidebar returns to it). Kept up to date by ANY navigation: the sidebar, a tab, the bell, search, a link.
   const [lastTabByGroup, setLastTabByGroup] = useState({});
   const [productsView, setProductsView] = useState("all");

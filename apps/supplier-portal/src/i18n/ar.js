@@ -989,4 +989,6 @@ export default {
   "Back to replacements": "العودة إلى الاستبدالات",
   "No replacement requests.": "لا توجد طلبات استبدال.",
   "${0} replacement requests": "${0} طلبات استبدال",
+  // patch-notify-sound
+  "Notification sound": "صوت الإشعارات",
 };

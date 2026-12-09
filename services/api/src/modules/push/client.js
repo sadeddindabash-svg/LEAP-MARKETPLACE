@@ -112,7 +112,12 @@ async function sendPushToUser({ userId, type, title, body, titleAr, bodyAr, link
   // orders: wake the phone, banner, sound, full text on the lock screen; updates (price drops, back in stock): quiet (confirmed with the person via mockup, choice A)
   const channel = channelIdForType(type);
   const loud = channel === 'orders';
-  const androidNotification = loud ? { channelId: channel, visibility: 'public', defaultSound: true } : { channelId: channel, visibility: 'private' };
+  // patch-notify-sound: the person turned the sound off: the same notification, silent (the app's quiet channels; no iPhone sound)
+  const { rows: soundRows } = await db.query('SELECT notification_sound FROM users WHERE id = $1', [userId]).catch(() => ({ rows: [] }));
+  const muted = Boolean(soundRows[0] && soundRows[0].notification_sound === false);
+  const androidNotification = muted
+    ? { channelId: `${channel}_quiet`, visibility: loud ? 'public' : 'private', defaultSound: false }
+    : loud ? { channelId: channel, visibility: 'public', defaultSound: true } : { channelId: channel, visibility: 'private' };
 
   const admin = require('firebase-admin');
   getFirebaseApp();
@@ -135,9 +140,9 @@ async function sendPushToUser({ userId, type, title, body, titleAr, bodyAr, link
           // real channel this notification type maps to (see
           // channelIdForType's own header comment).
           android: { priority: loud ? 'high' : 'normal', notification: androidNotification },
-          apns: { headers: { 'apns-priority': loud ? '10' : '5' }, payload: { aps: loud ? { sound: 'default', 'interruption-level': 'active' } : { 'interruption-level': 'passive' } } },
+          apns: { headers: { 'apns-priority': loud ? '10' : '5' }, payload: { aps: loud && !muted ? { sound: 'default', 'interruption-level': 'active' } : { 'interruption-level': loud ? 'active' : 'passive' } } },
           // `channel` tells the app whether to show its own gold strip while it is open (orders only)
-          data: { linkType: linkType || '', linkId: linkId || '', channel },
+          data: { linkType: linkType || '', linkId: linkId || '', channel, sound: muted ? '0' : '1' },
         });
       } catch (err) {
         // A real stale/invalid token (e.g. the app was uninstalled) is

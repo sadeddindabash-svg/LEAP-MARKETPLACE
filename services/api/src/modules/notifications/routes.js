@@ -67,6 +67,22 @@ router.get('/me/unread-count', requireAuth, async (req, res, next) => {
   }
 });
 
+// patch-notify-sound: the person's "Sound" choice (every portal and the app use it; a phone push is silent when it is off)
+router.get('/me/sound', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT notification_sound FROM users WHERE id = $1', [req.user.sub]);
+    res.json({ sound: rows.length ? rows[0].notification_sound !== false : true });
+  } catch (err) { next(err); }
+});
+router.put('/me/sound', requireAuth, async (req, res, next) => {
+  try {
+    const { sound } = req.body || {};
+    if (typeof sound !== 'boolean') return res.status(400).json({ error: 'sound must be true or false' });
+    await db.query('UPDATE users SET notification_sound = $1 WHERE id = $2', [sound, req.user.sub]);
+    res.json({ sound });
+  } catch (err) { next(err); }
+});
+
 router.patch('/me/:id/read', requireAuth, async (req, res, next) => {
   try {
     const { rows } = await db.query(

@@ -986,4 +986,6 @@ export default {
   "Back to replacements": "Değişimlere dön",
   "No replacement requests.": "Değişim talebi yok.",
   "${0} replacement requests": "${0} değişim talebi",
+  // patch-notify-sound
+  "Notification sound": "Bildirim sesi",
 };

@@ -16,6 +16,8 @@ import { HubProfilePhoto, PersonLine } from "./HubProfile";      // patch-flags-
 import HubReturns, { useIncomingReturns } from "./HubReturns";
 import { useHubConversations } from "./HubConversations";      // patch-returns-conversations      // returned parts coming to this hub (patch-returns-flow)
 import { HubContext, useHub } from "./hubContext";
+import { API_BASE_URL as SOUND_API } from "./auth";
+import { useSoundSetting, useNotifySound, SoundSwitchRow } from "./notifySound";      // patch-notify-sound
 import { LangContext, useLang } from "./langContext";
 import InspectionList, { InspectionMissing } from "./InspectionList";      // the inspection list while inspecting (migration 129)
 import AddressLabelButtons from "./AddressLabelButtons";      // print / download the delivery address label (the same PDF as the hub app)
@@ -1138,6 +1140,13 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
 const WORKBENCH_FILTER = { shipments: "all", shippingCosts: "packed", flagged: "flagged", delivered: "delivered" };
 
 // patch-two-step-help: Settings -> two-step sign-in: backup codes left, new codes, move to a new phone
+// patch-notify-sound: Settings: the chime on or off (saved on the account)
+function HubSoundCard() {
+  const { lang } = useLang();
+  const [on, setOn] = useSoundSetting(SOUND_API, getStoredToken());
+  return <div style={{ background: "#fff", border: "1px solid #E4E6EA", borderRadius: 14, margin: "16px 24px", maxWidth: 640 }}><SoundSwitchRow on={on} onChange={setOn} font={body} title={lang === "zh" ? "通知提示音" : "Notification sound"} /></div>;
+}
+
 function HubTwoStepCard() {
   const { lang } = useLang();
   return <div style={{ background: "#fff", border: "1px solid #E4E6EA", borderRadius: 14, margin: "16px 24px", maxWidth: 640 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></div>;
@@ -1154,6 +1163,10 @@ function HubShell() {
   const returns = useIncomingReturns();
   const conversations = useHubConversations();
   const counts = { ...menuCounts(shipments), returns: returns.count + conversations.unread };
+  // patch-notify-sound: a strong chime for a new parcel on its way to the hub, a soft one for anything else new (returns, flags, messages)
+  const [soundOn] = useSoundSetting(SOUND_API, getStoredToken());
+  useNotifySound(Array.isArray(shipments) ? counts.shipments + counts.shippingCosts + counts.flagged + counts.returns : null,
+    Array.isArray(shipments) ? shipments.filter((s) => s.status === "awaiting_receipt").length : null, soundOn);
   const select = (id) => { setView(id); setOpenShipmentId(null); setPhoneFilter(null); };
   const [cameraSignal, setCameraSignal] = useState(0);      // patch-hub-camera-scan
   const findParcel = () => { setView("shipments"); setOpenShipmentId(null); setPhoneFilter(null); setFocusSearch((n) => n + 1); };
@@ -1168,7 +1181,7 @@ function HubShell() {
     const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
     if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onSearch={findParcel} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
     else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
-    else if (view === "settings") content = <><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;      // patch-two-step-help
+    else if (view === "settings") content = <><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;      // patch-two-step-help
     else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
     else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
     else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} cameraSignal={cameraSignal} />;
@@ -1188,7 +1201,7 @@ function HubShell() {
   } else if (view === "returns") {
     content = <HubReturns returns={returns} conversations={conversations} />;
   } else if (view === "settings") {
-    content = <><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;      // patch-two-step-help
+    content = <><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;      // patch-two-step-help
   } else {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>

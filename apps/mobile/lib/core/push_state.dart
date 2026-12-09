@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';      // patch-notify-sound: HapticFeedback
 import 'package:provider/provider.dart';
 import 'auth_state.dart';
 import 'language_state.dart';
@@ -73,6 +74,13 @@ class PushState {
       );
       await localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ordersChannel);
       await localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(updatesChannel);
+      // patch-notify-sound: the same two channels without sound, used when the person turned the sound off (the server picks them)
+      final ordersQuiet = AndroidNotificationChannel('orders_quiet', isArabic ? 'الطلبات (صامت)' : 'Orders (silent)',
+          description: isArabic ? 'حالة الطلب بدون صوت' : 'Order status, without sound', importance: Importance.high, playSound: false);
+      final updatesQuiet = AndroidNotificationChannel('updates_quiet', isArabic ? 'التحديثات (صامت)' : 'Updates (silent)',
+          description: isArabic ? 'التحديثات بدون صوت' : 'Updates, without sound', importance: Importance.defaultImportance, playSound: false);
+      await localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ordersQuiet);
+      await localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(updatesQuiet);
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission(alert: true, badge: true, sound: true);
       if (settings.authorizationStatus == AuthorizationStatus.denied) {
@@ -89,9 +97,15 @@ class PushState {
       // silently.
       messaging.onTokenRefresh.listen((newToken) => _registerToken(authToken, newToken));
       // While LEAP is open: no system banner on iPhone (Android shows none by itself); LEAP shows its own gold strip instead, for orders only (patch-push-banners)
-      await messaging.setForegroundNotificationPresentationOptions(alert: false, badge: true, sound: false);
+      // patch-notify-sound: while LEAP is open the iPhone plays the notification's sound (the server sends none when the person turned it off)
+      await messaging.setForegroundNotificationPresentationOptions(alert: false, badge: true, sound: true);
       FirebaseMessaging.onMessage.listen((message) {
         if (message.data['channel'] != 'updates') PushBanner.show(message);
+        // Android plays nothing by itself while the app is open: a short vibration and the system alert sound (where the phone has one)
+        if (message.data['sound'] != '0' && defaultTargetPlatform == TargetPlatform.android) {
+          HapticFeedback.heavyImpact();
+          SystemSound.play(SystemSoundType.alert);
+        }
       });
       // A notification tapped on the lock screen or in the notification bar opens what it is about
       FirebaseMessaging.onMessageOpenedApp.listen((message) => openPushLink(message.data));

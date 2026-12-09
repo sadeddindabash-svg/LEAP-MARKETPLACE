@@ -62,6 +62,7 @@ import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: w
 import { useScreen, RESPONSIVE_CSS } from "./responsive";      // patch-supplier-responsive
 import { createPortal } from "react-dom";      // patch-supplier-more-fixes: the payout account window
 import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
+import { useSoundSetting, useNotifySound, SoundSwitchRow } from "./notifySound";      // patch-notify-sound
 import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
@@ -5526,6 +5527,8 @@ function SettingsPage({ startTab = null } = {}) {
         {tab === "security" && <Card style={{ flex: 1 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></Card>}      {/* patch-two-step-help */}
         {tab === "notifications" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 6 }}>
+            <SupplierSoundRow />      {/* patch-notify-sound: Sound on / off */}
+            <div style={{ height: 1, background: C.line, margin: "0 12px" }} />
             {s.toggles.map((label, i) => (
               <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 12px", borderBottom: i < 3 ? `1px solid ${C.line}` : "none" }}>
                 <span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{label}</span>
@@ -5539,6 +5542,14 @@ function SettingsPage({ startTab = null } = {}) {
       </div>
     </div>
   );
+}
+
+// patch-notify-sound: Settings > Notifications: the chime on or off (saved on the account: every device, and phone pushes)
+function SupplierSoundRow() {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const [on, setOn] = useSoundSetting(API_BASE_URL, getStoredToken());
+  return <SoundSwitchRow on={on} onChange={setOn} font={font} title={tx(lang, "通知提示音", "Notification sound")} />;
 }
 
 /* ---------------- Shell ---------------- */
@@ -5609,6 +5620,10 @@ function PortalShell() {
   const [openOrder, setOpenOrder] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [menuCounts, setMenuCounts] = useState(null);      // what is waiting: orders to accept or ship (and how many are late), open returns, new messages
+  // patch-notify-sound: a strong chime for a new order to accept, a soft one for anything else new (notification, message, return, payout)
+  const [soundOn] = useSoundSetting(API_BASE_URL, getStoredToken());
+  useNotifySound(menuCounts ? unreadCount + (menuCounts.messages || 0) + (menuCounts.returns || 0) + (menuCounts.payouts || 0) : null,
+    menuCounts && menuCounts.orders ? menuCounts.orders.toAccept || 0 : null, soundOn);
   const { t, lang } = useLang();
   const outerSupplierContext = useSupplier();
   const { profile, currentUser, onLogout } = outerSupplierContext;

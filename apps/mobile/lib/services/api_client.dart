@@ -1435,6 +1435,21 @@ class ApiClient {
     return body['count'] as int;
   }
 
+  // patch-notify-sound: the person's "Sound" choice (saved on the account: every device and the portals)
+  Future<bool> fetchNotificationSound(String token) async {
+    final response = await _client.get(Uri.parse('$baseUrl/notifications/me/sound'), headers: _authHeaders(token));
+    if (response.statusCode != 200) throw ApiException('Failed to load the sound setting (${response.statusCode})');
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    return body['sound'] != false;
+  }
+
+  Future<bool> saveNotificationSound(String token, bool sound) async {
+    final response = await _client.put(Uri.parse('$baseUrl/notifications/me/sound'), headers: _authHeaders(token), body: jsonEncode({'sound': sound}));
+    if (response.statusCode != 200) throw ApiException('Failed to save the sound setting (${response.statusCode})');
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    return body['sound'] != false;
+  }
+
   Future<void> markNotificationRead(String token, int id) async {
     final response = await _client.patch(Uri.parse('$baseUrl/notifications/me/$id/read'), headers: _authHeaders(token));
     if (response.statusCode != 200) throw ApiException('Failed to mark notification read (${response.statusCode})');
