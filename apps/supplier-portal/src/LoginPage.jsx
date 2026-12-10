@@ -7,7 +7,7 @@ import { useLang } from "./langContext";
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 import { AuthPage, AuthHeader, AUTH } from "./components/AuthShell";      // patch-login-redesign
 import SignUp from "./SignUp";      // patch-supplier-signup
-import JoinWelcome from "./JoinWelcome";      // patch-supplier-join-welcome
+import JoinWelcome from "./JoinWelcomeOneScreen";      // patch-supplier-join-welcome, patch-supplier-join-one-screen
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
 const C = {
