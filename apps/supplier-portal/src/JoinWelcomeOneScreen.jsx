@@ -1,8 +1,47 @@
 // patch-supplier-join-one-screen: the page a supplier sees after scanning the invitation QR code (supplier.leapautoparts.com/?join=1):
 // LEAP's greeting first, then "Sign up" (the sign-up page) or "I already have an account" (the login page).
 // Chinese first; English with the language button. No outside fonts, images or services (works in China and inside WeChat).
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useLang } from "./langContext";
+import { API_BASE_URL } from "./auth";      // patch-supplier-join-logos: the brand logos uploaded in LEAP (GET /fitment/brands, no login needed)
+
+// patch-supplier-join-logos: the six brands shown, in this order; each uses its logo from LEAP's brand list, or its name when no logo was uploaded
+const SHOW_BRANDS = [
+  { key: "changan", zh: "长安", en: "Changan" }, { key: "haval", zh: "哈弗", en: "Haval" }, { key: "chery", zh: "奇瑞", en: "Chery" },
+  { key: "jetour", zh: "捷途", en: "Jetour" }, { key: "mg", zh: "名爵", en: "MG" }, { key: "geely", zh: "吉利", en: "Geely" },
+];
+const logoSrc = (u) => (!u ? null : /^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+function useBrandLogos() {
+  const [logos, setLogos] = useState({});
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE_URL}/fitment/brands`).then((r) => (r.ok ? r.json() : [])).then((list) => {
+      if (!alive || !Array.isArray(list)) return;
+      const found = {};
+      for (const b of SHOW_BRANDS) {
+        const hit = list.find((x) => String(x.name || "").trim().toLowerCase() === b.key)
+          || list.find((x) => String(x.name || "").toLowerCase().replace(/[^a-z]/g, "").startsWith(b.key));
+        if (hit && hit.photoUrl) found[b.key] = logoSrc(hit.photoUrl);
+      }
+      setLogos(found);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return logos;
+}
+function BrandLogo({ b, src, lang }) {
+  const [bad, setBad] = useState(false);
+  return (
+    <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, minWidth: 0 }}>
+      <span style={{ width: 40, height: 40, borderRadius: "50%", background: "#fff", border: "1.5px solid #E4E6EA", boxShadow: "0 2px 6px rgba(11,49,70,0.08)", display: "grid", placeItems: "center", overflow: "hidden" }}>
+        {src && !bad
+          ? <img src={src} alt={b.en} loading="lazy" onError={() => setBad(true)} style={{ width: "72%", height: "72%", objectFit: "contain" }} />
+          : <span style={{ fontSize: 11, fontWeight: 800, color: "#0B3146" }}>{lang === "zh" ? b.zh : b.en.slice(0, 3)}</span>}
+      </span>
+      <span style={{ fontSize: 10.5, fontWeight: 700, color: "#0B3146", whiteSpace: "nowrap" }}>{lang === "zh" ? b.zh : b.en}</span>
+    </span>
+  );
+}
 
 const NAVY = "#0B3146", DEEP = "#07202F", SOFT = "#1F5574", GOLD = "#F9B317", INK = "#14171C", MUTED = "#636B78";
 const TEXT = {
@@ -36,6 +75,7 @@ export default function JoinWelcome({ onSignUp, onLogin }) {
   const { lang, toggle, setLang } = useLang();
   const flip = () => { if (setLang) setLang(lang === "zh" ? "en" : "zh"); else toggle(); };
   const t = lang === "zh" ? TEXT.zh : TEXT.en;
+  const logos = useBrandLogos();      // patch-supplier-join-logos
   const font = { fontFamily: lang === "zh" ? "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" : "'Inter', system-ui, sans-serif" };
   // one phone screen, no scrolling: the sizes follow the screen height (vh), smallest on short phones
   const v = (min, vh, max) => `clamp(${min}px, ${vh}vh, ${max}px)`;
@@ -44,7 +84,10 @@ export default function JoinWelcome({ onSignUp, onLogin }) {
       <div style={{ background: `linear-gradient(135deg, ${DEEP} 0%, ${NAVY} 55%, ${SOFT} 100%)`, color: "#fff", padding: `${v(12, 2.2, 22)} 18px ${v(40, 7, 60)}`, flex: "none" }}>
         <div style={{ maxWidth: 560, margin: "0 auto" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 900, letterSpacing: "0.16em", color: GOLD }}>LEAP AUTO PARTS</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <img src="/brand/leap-logo-animated.svg" alt="" width={40} height={40} style={{ display: "block", flex: "none" }} />{/* patch-supplier-join-logos: the LEAP animated logo (same as the login page) */}
+              <span style={{ fontSize: 12.5, fontWeight: 900, letterSpacing: "0.16em", color: GOLD }}>LEAP AUTO PARTS</span>
+            </span>
             <button type="button" onClick={flip} data-testid="join-lang" style={{ ...font, height: 28, padding: "0 11px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{lang === "zh" ? "English" : "中文"}</button>
           </div>
           <h1 style={{ fontSize: v(22, 3.6, 32), lineHeight: 1.2, fontWeight: 900, margin: `${v(8, 1.6, 16)} 0 0` }}>{t.title1}<span style={{ color: GOLD }}>{lang === "zh" ? "" : " "}{t.title2}</span></h1>
@@ -55,8 +98,12 @@ export default function JoinWelcome({ onSignUp, onLogin }) {
           <p style={{ fontSize: v(13, 1.85, 16), lineHeight: 1.62, margin: 0 }}>
             <b>{t.hello}</b>{t.body.map(([s, strong], i) => (strong ? <b key={i} style={{ color: NAVY }}>{s}</b> : <span key={i}>{s}</span>))}
           </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: v(8, 1.3, 14) }}>
-            {t.brands.map((b, i) => <span key={b} style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "3px 10px", background: i === t.brands.length - 1 ? GOLD : NAVY, color: i === t.brands.length - 1 ? NAVY : "#fff" }}>{b}</span>)}
+          <div data-testid="join-brand-logos" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 2, marginTop: v(8, 1.4, 14), paddingTop: v(8, 1.3, 12), borderTop: "1px dashed #E4E6EA" }}>
+            {SHOW_BRANDS.map((b) => <BrandLogo key={b.key} b={b} src={logos[b.key]} lang={lang} />)}
+            <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+              <span style={{ width: 40, height: 40, borderRadius: "50%", background: GOLD, color: NAVY, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 900 }}>50+</span>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: NAVY, whiteSpace: "nowrap" }}>{lang === "zh" ? "品牌" : "brands"}</span>
+            </span>
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: v(8, 1.4, 14) }}>
