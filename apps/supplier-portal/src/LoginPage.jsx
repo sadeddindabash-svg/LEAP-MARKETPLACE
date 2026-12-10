@@ -7,6 +7,7 @@ import { useLang } from "./langContext";
 import { tx, tt, withLangs, localeOf, nextLangLabel } from "./i18n";
 import { AuthPage, AuthHeader, AUTH } from "./components/AuthShell";      // patch-login-redesign
 import SignUp from "./SignUp";      // patch-supplier-signup
+import JoinWelcome from "./JoinWelcome";      // patch-supplier-join-welcome
 import ForgotPassword from "./ForgotPassword";      // patch-supplier-forgot-password
 
 const C = {
@@ -55,6 +56,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
   const [twoStep, setTwoStep] = useState(null);      // patch-portals-mfa: { userId, ticket } after the right password, when the code is needed
   const [signUp, setSignUp] = useState(() => { try { return /[?&]signup=1\b/.test(window.location.search) ? { codeFor: null } : null; } catch { return null; } });      // patch-supplier-emails: ?signup=1 (the "we are open" email)      // patch-supplier-signup: null | { codeFor: null | { email, password } }
   const [note, setNote] = useState(null);
+  const [joinWelcome, setJoinWelcome] = useState(() => { try { return /[?&]join=1\b/.test(window.location.search); } catch { return false; } });      // patch-supplier-join-welcome: ?join=1 (the invitation QR code)
   const [forgot, setForgot] = useState(startForgot);      // patch-supplier-forgot-password
 
   const handleSubmit = async (e) => {
@@ -77,6 +79,11 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
       setError(err.message);
     }
   };
+
+  // patch-supplier-join-welcome: the invitation QR code opens LEAP's greeting first, then Sign up or Log in
+  if (joinWelcome) {
+    return <JoinWelcome onSignUp={() => { setJoinWelcome(false); setSignUp({ codeFor: null }); }} onLogin={() => setJoinWelcome(false)} />;
+  }
 
   // patch-supplier-signup: the sign-up page (or only its email code step); back here with the email filled in once it is confirmed
   if (signUp) {
