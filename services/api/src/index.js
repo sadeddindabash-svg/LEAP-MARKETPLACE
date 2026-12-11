@@ -292,6 +292,7 @@ app.use('/admin-counts', require('./modules/adminCounts/routes')); // the admin 
 app.use('/supplier-counts', require('./modules/supplierCounts/routes')); // the supplier portal side-menu numbers
 app.use('/parcel-costs', require('./modules/parcelCosts/routes')); // parcel shipping costs (migration 127)
 app.use('/profits', require('./modules/profits/routes')); // Financial -> Profits (admin)
+app.use('/visitors', require('./modules/visitors/routes'));      // patch-visitors: visit counting (store + app) and Admin > Visitors (migration 193)
 app.use('/reviews', reviewsRoutes);
 app.use('/webhooks', webhooksRoutes);
 app.use('/pricing', pricingRoutes);
@@ -356,6 +357,7 @@ if (require.main === module) {
   require('./modules/returns/reminders').startScheduledReturnReminders();      // a supplier who has not answered a return in 48 hours (every 30 minutes)      // discount ended / ends soon / hold ended (every 15 minutes)
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6
   require('./modules/payment/cardOrders').startScheduledCardPaymentCheck();      // patch-card-payments: unpaid card orders (every minute)
+  require('./modules/visitors/cleanup').startScheduledVisitCleanup();      // patch-visitors: visitor details older than 13 months are deleted (every day)
 }
 
 module.exports = app;

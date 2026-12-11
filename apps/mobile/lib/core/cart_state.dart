@@ -8,6 +8,7 @@ import '../models/cart_merge.dart';
 import 'auto_refresher.dart';
 import '../models/cart_shipping.dart';
 import '../services/api_client.dart';
+import 'visit_counter.dart';      // patch-visitors
 
 /// Holds the buyer's cart and syncs every change to services/api/cart in
 /// real time — there is no local-only cart state that later needs
@@ -271,6 +272,7 @@ class CartState extends ChangeNotifier {
     if (_cartId == null) return;
     if (_unselected.remove(productId)) _saveUnselected();          // added again: ticked again
     _applyCart(await _apiClient.addCartItem(_cartId!, productId, quantity, token: _token, lang: _language));
+    VisitCounter.instance.count('cart', productId: productId, quantity: quantity);      // patch-visitors
     _errorMessage = null;
     notifyListeners();
   }

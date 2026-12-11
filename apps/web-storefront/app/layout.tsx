@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Analytics from "@/components/Analytics";      // patch-seo-launch
+import VisitCounter from "@/components/VisitCounter";      // patch-visitors
 import { FONT_BASE, SITE_FONTS_HREF, SITE_FONT_VARS } from "@/lib/siteFonts";      // patch-fonts-self-hosted
 import { CartProvider } from "@/components/CartProvider";
 import { CurrencyProvider } from "@/components/CurrencyProvider";
@@ -73,6 +74,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <BackToTop />
                   <PhotoProgress />
                   <Analytics />{/* patch-seo-launch */}
+                  <VisitCounter />{/* patch-visitors */}
                 </CartProvider>
               </CurrencyProvider>
             </GarageProvider>

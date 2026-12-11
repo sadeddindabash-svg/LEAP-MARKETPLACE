@@ -5,6 +5,7 @@ import SafeImage from "@/components/SafeImage";
 import Link from "@/components/LocLink";
 import LoyaltyCard from "@/components/LoyaltyCard";
 import AccountTiles from "@/components/AccountTiles";      // patch-account-page
+import AboutYouCard from "@/components/AboutYouCard";      // patch-visitors: gender and age range (optional)
 import { CountUp } from "@/components/CountUp";
 import { getAuthToken, useAuth } from "@/components/AuthProvider";
 import { useT } from "@/components/LangProvider";
@@ -124,6 +125,8 @@ export default function AccountPage() {
       <LoyaltyCard />
 
       <AccountTiles />
+
+      <AboutYouCard />{/* patch-visitors */}
 
       {message && <p role={message.kind === "error" ? "alert" : "status"} className={`text-sm font-semibold ${message.kind === "error" ? "text-[#a12a21]" : "text-[#0f6b49]"}`}>{message.text}</p>}
 

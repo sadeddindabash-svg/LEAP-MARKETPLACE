@@ -20,6 +20,7 @@ import '../../widgets/premium.dart';
 import '../../services/api_client.dart';
 import 'loyalty_card.dart';
 import '../../core/api_error_text.dart';
+import '../../core/visit_counter.dart';      // patch-visitors
 import '../quotations/quotations_screens.dart';
 import 'site_pages.dart';
 
@@ -240,6 +241,7 @@ class _AccountScreenState extends State<AccountScreen> {
             onMore: () => context.go('/orders'),
           )),
           slide('services', _AcctCard(tiles: serviceTiles)),
+          if (auth.isLoggedIn) slide('about-you', const PremiumBox(margin: EdgeInsets.fromLTRB(16, 0, 16, 6), child: _AboutYouSection())),      // patch-visitors
           slide('appearance', const PremiumBox(margin: EdgeInsets.fromLTRB(16, 0, 16, 6), child: _ThemeSection())),
           if (auth.isLoggedIn) slide('app-lock', const _AppLockSection()),
           if (auth.isLoggedIn)
@@ -788,6 +790,69 @@ class _LoggedOutHeader extends StatelessWidget {
 // for how it still correctly reflects the real system default for a
 // first install (#26, an earlier batch) without needing a third,
 // explicit "system" option in this simplified UI.
+/// patch-visitors: two optional questions, gender and age range (Admin > Visitors shows them only for buyers who answered; never guessed).
+class _AboutYouSection extends StatefulWidget {
+  const _AboutYouSection();
+  @override
+  State<_AboutYouSection> createState() => _AboutYouSectionState();
+}
+
+class _AboutYouSectionState extends State<_AboutYouSection> {
+  static const _ages = ['18-24', '25-34', '35-44', '45-54', '55+'];
+  Map<String, String?>? _about;
+  String _state = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final token = context.read<AuthState>().token;
+    if (token != null) VisitCounter.fetchAbout(token).then((a) { if (mounted && a != null) setState(() => _about = a); });
+  }
+
+  Future<void> _save(String? gender, String? ageRange) async {
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+    setState(() { _about = {'gender': gender, 'ageRange': ageRange}; _state = 'saving'; });
+    final ok = await VisitCounter.saveAbout(token, gender: gender, ageRange: ageRange);
+    if (mounted) setState(() => _state = ok ? 'saved' : 'error');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _about;
+    if (a == null) return const SizedBox.shrink();
+    final muted = LeapPalette.of(context).muted;
+    DropdownMenuItem<String> item(String v, String label) => DropdownMenuItem(value: v, child: Text(label));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr(context, 'about_you_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(tr(context, 'about_you_text'), style: TextStyle(fontSize: 13, color: muted, height: 1.35)),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: a['gender'] ?? '',
+          decoration: InputDecoration(labelText: tr(context, 'about_gender'), border: const OutlineInputBorder()),
+          items: [item('', tr(context, 'about_not_set')), item('male', tr(context, 'about_male')), item('female', tr(context, 'about_female')), item('prefer_not', tr(context, 'about_prefer_not'))],
+          onChanged: (v) => _save(v == null || v.isEmpty ? null : v, a['ageRange']),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: a['ageRange'] ?? '',
+          decoration: InputDecoration(labelText: tr(context, 'about_age'), border: const OutlineInputBorder()),
+          items: [item('', tr(context, 'about_not_set')), for (final g in _ages) item(g, g.replaceAll('-', '–'))],
+          onChanged: (v) => _save(a['gender'], v == null || v.isEmpty ? null : v),
+        ),
+        if (_state == 'saved' || _state == 'error') Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(tr(context, _state == 'saved' ? 'about_saved' : 'about_save_failed'),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _state == 'saved' ? const Color(0xFF0F6B49) : const Color(0xFFA12A21))),
+        ),
+      ]),
+    );
+  }
+}
+
 class _ThemeSection extends StatelessWidget {
   const _ThemeSection();
 

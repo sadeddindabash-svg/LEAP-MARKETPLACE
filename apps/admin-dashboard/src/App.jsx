@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";      // patch-moderation-media-zoom
 // LEAP portals design on every admin page (patch-admin-all-pages)
 import ExcelJS from "exceljs";
 import MarketsPage from "./MarketsPage";      // patch-countries-currencies
+import VisitorsPage from "./VisitorsPage";      // patch-visitors: Visitors (who visits the store and the app)
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
@@ -12774,6 +12775,7 @@ function SettingsPage({ currentUser, onSessionExpired }) {
 const NAV = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "orders", label: "Orders", icon: ShoppingBag },
+  { id: "visitors", label: "Visitors", icon: Users },      // patch-visitors
   { id: "returns", label: "Returns", icon: RotateCcw },
   { id: "flagged", label: "Flagged Shipments", icon: AlertTriangle },
   { id: "allProducts", label: "All Products", icon: Package },
@@ -12809,7 +12811,7 @@ const MENU = {
 };
 // The menu's sections (a heading over each run of entries; a thin line when the menu is folded to icons).
 const MENU_SECTIONS = {
-  overview: "Operate", orders: "Operate", returns: "Operate", flagged: "Operate",
+  overview: "Operate", orders: "Operate", visitors: "Operate", returns: "Operate", flagged: "Operate",      // patch-visitors: visitors
   "group:products": "Catalog", vehicleData: "Catalog", categories: "Catalog",
   "group:suppliers": "Network", hubs: "Network", deliveryRules: "Network",
   "group:financial": "Money & care", "group:support": "Money & care",
@@ -12968,6 +12970,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   else if (page === "pricing") content = <PricingPage onSessionExpired={onLogout} />;
   else if (page === "paymentMethods") content = <PaymentMethodsPage onSessionExpired={onLogout} />;
   else if (page === "markets") content = <MarketsPage onSessionExpired={onLogout} TopBar={TopBar} />;      // patch-countries-currencies
+  else if (page === "visitors") content = <VisitorsPage onSessionExpired={onLogout} TopBar={TopBar} />;      // patch-visitors
   else if (page === "paymentProviders") content = <PaymentProvidersPage onSessionExpired={onLogout} />;
   else if (page === "flagged") content = <FlaggedShipmentsPage onOpenOrder={setOpenOrder} onSessionExpired={onLogout} onCountChange={setFlaggedCount} />;
   else if (page === "payouts") content = <PayoutsPage onSessionExpired={onLogout} />;

@@ -21,6 +21,7 @@ import '../../widgets/brand_logo_marquee.dart';
 import '../../widgets/home_search_bar.dart';
 import '../../widgets/home_banner.dart';
 import '../../widgets/leap_logo_animation.dart';
+import '../../core/visit_counter.dart';      // patch-visitors
 
 /// Real, admin-managed icon per known category id — a NEW category an
 /// admin adds via the admin dashboard's Categories page (see
@@ -101,7 +102,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     // after the very first frame so a real BuildContext is safely
     // available to show a dialog with.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) OnboardingOverlay.showIfFirstRun(context);
+      // patch-visitors: after the first-run walkthrough, the visit-counting notice (asked once)
+      if (mounted) OnboardingOverlay.showIfFirstRun(context).then((_) { if (mounted) VisitCounter.instance.askIfNeeded(context); });
     });
   }
 

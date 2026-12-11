@@ -27,6 +27,7 @@ import '../../widgets/fit_version_note.dart';
 import '../../widgets/product_title.dart';
 import '../../widgets/product_gone_view.dart';
 import '../../services/api_client.dart';
+import '../../core/visit_counter.dart';      // patch-visitors
 import '../../widgets/reviews_section.dart';
 import '../../widgets/alternatives_section.dart';
 import '../../widgets/oem_comparison_section.dart';
@@ -71,11 +72,13 @@ class _ProductScreenState extends State<ProductScreen> {
   // shown as confirmed when that real match genuinely exists, never a
   // decorative default.
   Vehicle? _defaultVehicle;
+  bool _visitCounted = false;      // patch-visitors: the product view is counted once, not again when the language changes
 
   void _ensureLoaded(String language) {
     if (_loadedForLanguage != language) {
       _loadedForLanguage = language;
       _productFuture = ApiClient().fetchProductById(widget.productId, lang: language);
+      if (!_visitCounted) { _visitCounted = true; VisitCounter.instance.count('product', productId: widget.productId); }      // patch-visitors
       // Real recently viewed products (migration 032), synced to the
       // real buyer's account -- confirmed scope: logged-in buyers
       // only, since a real guest has no account for this to sync to.
@@ -108,7 +111,7 @@ class _ProductScreenState extends State<ProductScreen> {
     try {
       final product = await _productFuture;
       if (product == null) return;
-      final url = '${AppConfig.storefrontUrl}/products/${widget.productId}';
+      final url = '${AppConfig.storefrontUrl}/products/${widget.productId}?s=sheet';      // patch-visitors: ?s= counts who opens the shared link
       // REAL BUG FOUND AND FIXED HERE: this originally called
       // SharePlus.instance.share(ShareParams(...)) -- a real, wrong
       // assumption about which share_plus API version was in use.
@@ -122,7 +125,9 @@ class _ProductScreenState extends State<ProductScreen> {
       final currency = context.read<CurrencyState>();
       final converted = currency.convert(product.price);
       final priceText = '${(converted ?? product.price).round()} ${converted == null ? 'USD' : currency.currencyCode}';
-      await Share.share('${product.name}\n$priceText · Leap Auto Parts\n$url', subject: product.name);
+      final shared = await Share.share('${product.name}\n$priceText · Leap Auto Parts\n$url', subject: product.name);
+      // patch-visitors: counted unless the share menu was closed (the app picked is known only when the phone says it)
+      if (shared.status != ShareResultStatus.dismissed) VisitCounter.instance.count('share', productId: widget.productId, channel: VisitCounter.channelOf(shared.raw));
     } catch (_) {
       // Real, honest fallback -- if the product hasn't loaded yet or
       // failed to load, there's nothing meaningful to share.

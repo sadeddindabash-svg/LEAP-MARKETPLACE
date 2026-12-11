@@ -159,7 +159,7 @@ export default async function ProductPage({ params }: PageProps) {
               <div className="min-w-0 flex-1 [&>*]:mt-0">
                 <WishlistButton productId={product.id} />
               </div>
-              <ShareButton title={product.name} boxed />
+              <ShareButton title={product.name} boxed productId={product.id} />{/* patch-visitors */}
             </div>
           </div>
         </div>

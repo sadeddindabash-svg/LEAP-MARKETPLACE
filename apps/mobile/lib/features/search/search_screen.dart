@@ -12,6 +12,7 @@ import '../../core/language_state.dart';
 import '../../core/auth_state.dart';
 import '../../models/product.dart';
 import '../../services/api_client.dart';
+import '../../core/visit_counter.dart';      // patch-visitors
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'vehicle_filter_sheet.dart';
 import 'sort_and_price_sheet.dart';
@@ -249,6 +250,7 @@ class _SearchScreenState extends State<SearchScreen> {
     // text term, not a vehicle/sort-only search with no actual typed
     // query (there's no "term" to remember in that case).
     if (query.isNotEmpty) {
+      VisitCounter.instance.count('search', query: query.length > 120 ? query.substring(0, 120) : query);      // patch-visitors
       RecentSearches.add(query).then((terms) {
         if (mounted) setState(() => _recentSearches = terms);
       });

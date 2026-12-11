@@ -5,6 +5,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'app.dart';
 import 'core/draft_order_queue.dart';
 import 'core/app_shortcuts.dart';
+import 'core/visit_counter.dart';      // patch-visitors
 
 /// Real crash reporting via Firebase Crashlytics (new).
 ///
@@ -41,6 +42,7 @@ void main() {
       debugPrint('[crashlytics] Not available yet (no real Firebase config configured): $err');
     }
     runApp(const LeapApp());
+    VisitCounter.instance.watch(appRouter);      // patch-visitors: every screen opened (sent only after the buyer accepts the notice)
     // Real, best-effort draft-order retry on app startup (#60) --
     // fire-and-forget, never blocks or delays the real app from
     // starting. A real failure (still offline) just leaves the real

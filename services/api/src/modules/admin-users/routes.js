@@ -26,6 +26,7 @@ const VALID_PAGE_IDS = [
   'payouts', 'tickets', 'settings', 'reviews',
   // patch-admin-launch-ready: the other pages of the side menu. Before, ticking them in Settings -> Team failed to save, so only the owner could use them.
   'allProducts', 'products', 'deliveryRules', 'markets', 'paymentMethods', 'paymentProviders', 'profits', 'shippingCosts', 'refunds',
+  'visitors',      // patch-visitors: Admin > Visitors
 ];
 
 const router = express.Router();

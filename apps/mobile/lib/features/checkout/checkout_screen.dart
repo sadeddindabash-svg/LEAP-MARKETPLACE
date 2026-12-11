@@ -10,6 +10,7 @@ import '../../core/config/app_config.dart';
 import '../../core/theme.dart';
 import '../../core/app_strings.dart';
 import '../../core/api_error_text.dart';
+import '../../core/visit_counter.dart';      // patch-visitors
 import '../../core/currency_state.dart';
 import '../../core/auth_state.dart';
 import '../../core/language_state.dart';
@@ -120,6 +121,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    VisitCounter.instance.count('checkout');      // patch-visitors
     // Real guest-email autofill (#20) -- device-local only, prefills
     // from a previously-used real guest email so a repeat guest
     // checkout doesn't retype it every time.
@@ -394,6 +396,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       // real local-storage write failure.
       if (!auth.isLoggedIn) {
         _secureStorage.write(key: _guestEmailStorageKey, value: _guestEmailController.text.trim()).catchError((_) {});
+      }
+      for (final item in cart.items) {
+        VisitCounter.instance.count('order', productId: item.productId, orderId: '${result['id']}');      // patch-visitors
       }
       await cart.clearAfterOrder();
       if (mounted) {

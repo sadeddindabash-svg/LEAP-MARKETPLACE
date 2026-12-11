@@ -3,6 +3,7 @@
 // Nothing at all happens until NEXT_PUBLIC_GTM_ID (e.g. GTM-ABC1234) is set when the storefront is built. The choice is kept on the device.
 import { useEffect, useState } from "react";
 import { useT } from "@/components/LangProvider";
+import { visitChoiceMade } from "@/lib/visits";      // patch-visitors
 
 const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID || "").trim();
 const VALID = /^GTM-[A-Z0-9]{4,12}$/.test(GTM_ID);
@@ -30,10 +31,11 @@ export default function Analytics() {
     document.head.appendChild(s);
   }, [choice]);
 
-  if (!VALID || choice !== null) return null;
+  if (choice !== null) return null;      // patch-visitors: asked even without Tag Manager: LEAP counts visits itself (Admin > Visitors)
   const save = (value: Choice) => {
     try { localStorage.setItem(KEY, value); } catch { /* private mode: asked again next visit */ }
     setChoice(value);
+    visitChoiceMade(value);      // patch-visitors
   };
   return (
     <div role="region" aria-label={t("seo_cookie_title")} data-testid="cookie-notice"

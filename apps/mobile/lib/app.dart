@@ -10,6 +10,7 @@ import 'core/language_state.dart';
 import 'core/app_lock_state.dart';
 import 'core/theme_state.dart';
 import 'core/garage_state.dart';
+import 'core/visit_counter.dart';      // patch-visitors
 import 'core/product_slide.dart';
 import 'widgets/app_lock_gate.dart';
 import 'widgets/force_update_gate.dart';
@@ -310,6 +311,8 @@ class LeapApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AppLockState()),
         ChangeNotifierProvider(create: (_) => ThemeState()),
         ChangeNotifierProvider(create: (_) => GarageState()),
+        // patch-visitors: keeps the visit counter's sign-in up to date, so Admin > Visitors knows which buyer it is
+        ProxyProvider<AuthState, VisitCounter>(lazy: false, update: (_, auth, __) { VisitCounter.instance.token = auth.token; return VisitCounter.instance; }),
       ],
       child: Consumer2<LanguageState, ThemeState>(
         builder: (context, languageState, themeState, _) {

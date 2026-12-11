@@ -2,16 +2,19 @@
 
 import { useState } from "react";
 import { useT } from "./LangProvider";
+import { countVisit } from "@/lib/visits";      // patch-visitors
 
 /** Shares the page: the phone's or the browser's own share sheet when there is one, otherwise the link is copied (and it says so). */
-export default function ShareButton({ title, boxed = false }: { title: string; boxed?: boolean }) {
+// patch-visitors: with productId, the share is counted (Admin > Visitors > Shared) and the link carries ?s=sheet or ?s=copy, so opening it is counted too.
+export default function ShareButton({ title, boxed = false, productId }: { title: string; boxed?: boolean; productId?: string }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const share = async () => {
-    const url = window.location.href;
+    const link = (via: string) => { if (!productId) return window.location.href; const u = new URL(window.location.href); u.searchParams.set("s", via); return u.toString(); };
     try {
-      if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
-      await navigator.clipboard.writeText(url);
+      if (typeof navigator.share === "function") { await navigator.share({ title, url: link("sheet") }); if (productId) countVisit({ kind: "share", productId, channel: "sheet" }); return; }
+      await navigator.clipboard.writeText(link("copy"));
+      if (productId) countVisit({ kind: "share", productId, channel: "copy" });
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch { /* the buyer closed the share sheet, or the browser refused: nothing to report */ }
