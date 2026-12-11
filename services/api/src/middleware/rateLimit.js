@@ -30,6 +30,8 @@ const RULES = [
   ['POST', /^\/(support|bug-reports)(\/.*)?$/, 20, 60 * MIN, 'messages', 'account'],
   ['POST', /^\/payment\/(?!aps\/(notify|return)\/?$)/, 20, 15 * MIN, 'payment', 'account'],      // the card company's answers (aps/notify, aps/return) are never limited
   ['POST', /^\/visitors\/track\/?$/, 3000, 60 * MIN, 'visit counting from one address', 'ip'],      // patch-visitors: a few things at a time; many buyers share one mobile network address
+  ['POST', /^\/auth\/me\/email\/(code|resend)\/?$/, 10, 60 * MIN, 'email change code', 'account'],      // patch-supplier-no-two-step
+  ['POST', /^\/auth\/me\/email\/confirm\/?$/, 20, 15 * MIN, 'email change', 'account'],
   ['POST', /^\/supplier-signup\/?$/, 5, 60 * MIN, 'supplier sign-up', 'email'],      // patch-supplier-signup
   ['POST', /^\/supplier-signup\/?$/, 60, 60 * MIN, 'supplier sign-up from one address', 'ip'],
   ['POST', /^\/supplier-signup\/(verify|resend)\/?$/, 20, 15 * MIN, 'email code', 'email'],

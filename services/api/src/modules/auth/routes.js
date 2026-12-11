@@ -143,7 +143,7 @@ router.post('/login', async (req, res, next) => {
     // to proceed to POST /auth/login/2fa with a real, current
     // authenticator code as the second real factor, rather than
     // completing the real session on a password alone.
-    if (user.two_factor_enabled) {
+    if (user.two_factor_enabled && user.role !== 'supplier') {      // patch-supplier-no-two-step: suppliers sign in with email and password only
       return res.json({ requiresTwoFactor: true, userId: user.id, twoFactorToken: signTwoFactorTicket(user.id) });      // patch-security-fixes: the ticket proves the password was right
     }
 
@@ -248,6 +248,7 @@ router.patch('/me/password', requireAuth, async (req, res, next) => {
     const { currentPassword, newPassword } = req.body || {};
     if (typeof currentPassword !== 'string' || currentPassword === '') return res.status(400).json({ error: 'currentPassword is required' });
     if (typeof newPassword !== 'string' || newPassword.length < 8) return res.status(400).json({ error: 'newPassword must be at least 8 characters' });
+    if (req.user.role === 'supplier' && newPassword.length < 12) return res.status(400).json({ error: 'The password needs at least 12 characters.', code: 'password_too_short' });      // patch-supplier-no-two-step: the password is a supplier's only key now
     if (newPassword.length > 200) return res.status(400).json({ error: 'newPassword is too long' });
     if (newPassword === currentPassword) return res.status(400).json({ error: 'Choose a new password that is different from the current one' });
     const { rows } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.sub]);
@@ -386,6 +387,7 @@ router.post('/me/delete', requireAuth, async (req, res, next) => {
  */
 router.post('/2fa/setup', requireAuth, async (req, res, next) => {
   try {
+    if (req.user.role === 'supplier') return res.status(403).json({ error: 'Suppliers sign in with their email and password; two-step sign-in is not used.', code: 'two_step_not_for_suppliers' });      // patch-supplier-no-two-step
     const { rows } = await db.query('SELECT email FROM users WHERE id = $1', [req.user.sub]);
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
 
@@ -649,7 +651,7 @@ router.post('/reset-password', async (req, res, next) => {
 
     // patch-supplier-forgot-password: portal accounts (supplier, hub, admin) need 12+ characters, as when they choose one in the portal
     const { rows: [owner] } = await db.query('SELECT role FROM users WHERE id = $1', [resetToken.user_id]);
-    if (owner && mfaRoles().includes(owner.role) && newPassword.length < 12) {
+    if (owner && (mfaRoles().includes(owner.role) || owner.role === 'supplier') && newPassword.length < 12) {      // patch-supplier-no-two-step: suppliers keep 12
       return res.status(400).json({ error: 'The password needs at least 12 characters.', code: 'password_too_short' });
     }
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
@@ -676,7 +678,7 @@ router.get('/reset-password/info', async (req, res, next) => {
         'SELECT u.role FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1 AND t.used_at IS NULL AND t.expires_at > now()',
         [resetCodeFingerprint(token)]
       );
-      if (rows.length > 0 && mfaRoles().includes(rows[0].role)) minLength = 12;
+      if (rows.length > 0 && (mfaRoles().includes(rows[0].role) || rows[0].role === 'supplier')) minLength = 12;      // patch-supplier-no-two-step
     }
     res.json({ minLength });
   } catch (err) {
@@ -703,6 +705,8 @@ router.patch('/me/email', requireAuth, async (req, res, next) => {
     if (!currentPassword) {
       return res.status(400).json({ error: 'currentPassword is required' });
     }
+    // patch-supplier-no-two-step: a supplier changes its email with a code sent to the new address (emailChange.js)
+    if (req.user.role === 'supplier') return res.status(400).json({ error: 'Use Settings > Account & sign-in > Change email: we send a code to the new email.', code: 'use_email_code' });
 
     const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [req.user.sub]);
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -733,5 +737,7 @@ router.patch('/me/email', requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+
+router.use(require('./emailChange'));      // patch-supplier-no-two-step: POST /auth/me/email/code | resend | confirm (suppliers)
 
 module.exports = router;

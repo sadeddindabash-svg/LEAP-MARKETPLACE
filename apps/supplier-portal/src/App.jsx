@@ -21,6 +21,7 @@ import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";
 import OneRowAdd from "./OneRowAdd";      // patch-pick-lists
+import AccountSignIn from "./AccountSignIn";      // patch-supplier-no-two-step: Settings > Account & sign-in
 import PriceStockPanel from "./PriceStock";      // patch-supplier-bulk-cars      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-signup
@@ -5501,7 +5502,7 @@ function SettingsPage({ startTab = null } = {}) {
   const [toggles, setToggles] = useState([true, true, true, false]);
   const [tab, setTab] = useState(startTab && startTab !== "returnAddress" ? startTab : "company");      // patch-settings-layout: the return address is now on Company information      // patch-banner-links: opened on the documents tab from the banner
   const font = useBodyFont();
-  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "holidays", label: tx(lang, "休假", "Holidays") }, { id: "notifications", label: s.notifTitle }, { id: "security", label: tx(lang, "登录安全", "Sign-in security") }];      // patch-two-step-help: + security      // patch-supplier-verification: + verification
+  const settingsTabs = [{ id: "company", label: s.companyTitle }, { id: "verification", label: tx(lang, "认证资料", "Verification documents") }, { id: "holidays", label: tx(lang, "休假", "Holidays") }, { id: "notifications", label: s.notifTitle }, { id: "security", label: tx(lang, "账户与登录", "Account & sign-in") }];      // patch-supplier-no-two-step: was "Sign-in security"      // patch-two-step-help: + security      // patch-supplier-verification: + verification
   return (
     <div>
       <TopBar title={s.title} subtitle={s.subtitle} tabs={{ label: s.title, tabs: settingsTabs, activeId: tab, onSelect: setTab }} />
@@ -5524,7 +5525,7 @@ function SettingsPage({ startTab = null } = {}) {
           <ReturnAddressCard embedded />
         </Card>}
         {tab === "holidays" && <Card style={{ flex: 1 }}><SupplierHolidays /></Card>}      {/* patch-supplier-holidays */}
-        {tab === "security" && <Card style={{ flex: 1 }}><TwoStepSecurityCard token={getStoredToken()} lang={lang} /></Card>}      {/* patch-two-step-help */}
+        {tab === "security" && <Card style={{ flex: 1 }}><AccountSignIn /></Card>}      {/* patch-supplier-no-two-step: email and password; no two-step sign-in for suppliers */}
         {tab === "notifications" && <Card style={{ flex: 1 }}>
           <div style={{ padding: 6 }}>
             <SupplierSoundRow />      {/* patch-notify-sound: Sound on / off */}

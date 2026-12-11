@@ -89,6 +89,35 @@ function signupCodeEmail({ lang, code, minutes }) {
   }), (langs) => `${pick(CODE, langs[0])[0]}: ${code}${langs.length > 1 ? ' · Your code' : ''}`);
 }
 
+// ---- patch-supplier-no-two-step: changing the sign-in email (the code to the NEW address, then a notice to the OLD one)
+const CHANGE_CODE = {
+  zh: ['Leap 更换邮箱验证码', '您正在把 Leap 供应商账户的登录邮箱改为这个邮箱。验证码是 {code}，{m} 分钟内有效。如果不是您本人操作，请忽略此邮件。'],
+  en: ['Your Leap email change code', 'You are changing the sign-in email of your Leap supplier account to this address. Your code is {code}. It is valid for {m} minutes. If this wasn\'t you, ignore this email.'],
+  tr: ['Leap e-posta değiştirme kodunuz', 'Leap tedarikçi hesabınızın giriş e-postasını bu adresle değiştiriyorsunuz. Kodunuz {code}. {m} dakika geçerlidir. Siz değilseniz bu e-postayı dikkate almayın.'],
+  ar: ['رمز تغيير بريدك في Leap', 'أنت تغيّر بريد تسجيل الدخول لحسابك كمورد في Leap إلى هذا العنوان. رمزك هو {code}. صالح لمدة {m} دقيقة. إذا لم تكن أنت فتجاهل هذه الرسالة.'],
+};
+function emailChangeCodeEmail({ lang, code, minutes }) {
+  const big = `<b style="font-size:22px;letter-spacing:3px">${h(code)}</b>`;
+  return compose(lang, (l) => ({
+    heading: pick(CHANGE_CODE, l)[0],
+    bodyHtml: fill(h(pick(CHANGE_CODE, l)[1]), { code: big, m: minutes }),
+    text: fill(pick(CHANGE_CODE, l)[1], { code, m: minutes }),
+  }), (langs) => `${pick(CHANGE_CODE, langs[0])[0]}: ${code}`);
+}
+const CHANGED = {
+  zh: ['您的 Leap 登录邮箱已更换', '您的 Leap 供应商账户登录邮箱已改为 {email}。以后的订单和结算邮件会发到新邮箱。如果不是您本人操作，请立即回复此邮件或联系 Leap。'],
+  en: ['Your Leap sign-in email was changed', 'The sign-in email of your Leap supplier account was changed to {email}. Order and payout emails go there from now on. If this wasn\'t you, reply to this email or contact Leap at once.'],
+  tr: ['Leap giriş e-postanız değiştirildi', 'Leap tedarikçi hesabınızın giriş e-postası {email} olarak değiştirildi. Sipariş ve ödeme e-postaları artık oraya gider. Siz değilseniz hemen bu e-postayı yanıtlayın veya Leap ile iletişime geçin.'],
+  ar: ['تم تغيير بريد تسجيل الدخول في Leap', 'تم تغيير بريد تسجيل الدخول لحسابك كمورد في Leap إلى {email}. ستصل رسائل الطلبات والمدفوعات إليه من الآن. إذا لم تكن أنت فرُدّ على هذه الرسالة أو تواصل مع Leap فوراً.'],
+};
+function emailChangedNoticeEmail({ lang, newEmail }) {
+  return compose(lang, (l) => ({
+    heading: pick(CHANGED, l)[0],
+    bodyHtml: fill(h(pick(CHANGED, l)[1]), { email: `<b>${h(newEmail)}</b>` }),
+    text: fill(pick(CHANGED, l)[1], { email: newEmail }),
+  }));
+}
+
 // ---- Leap's decision on the supplier's application, and freezing
 const VERDICT = {
   verified: {
@@ -204,4 +233,4 @@ function emailTexts() {
   return out;
 }
 
-module.exports = { emailTexts, SUPPLIER_LANGS, langForCountry, supplierEmailLang, money, signupCodeEmail, decisionEmail, weeklyDigestEmail, payoutEmail, signupsOpenEmail, VERDICT };
+module.exports = { emailTexts, SUPPLIER_LANGS, langForCountry, supplierEmailLang, money, signupCodeEmail, emailChangeCodeEmail, emailChangedNoticeEmail, decisionEmail, weeklyDigestEmail, payoutEmail, signupsOpenEmail, VERDICT };

@@ -34,11 +34,12 @@ const SESSION_ENDED = { error: 'Your session has ended. Please sign in again.', 
 // admin,supplier,hub_staff; "off" or empty = nobody; always off while the automatic tests run). Empty until the portals can set it up
 // (patch-portals-mfa turns it on by default), so nobody is locked out before that. Such an account without it can only reach its own account and the
 // two-step setup (MFA_SETUP_PATHS); everything else answers 403 { code: 'mfa_setup_required' } and the portal shows the setup screen.
-const MFA_DEFAULT_ROLES = 'admin,supplier,hub_staff';      // patch-portals-mfa: the portals can set it up now
+const MFA_DEFAULT_ROLES = 'admin,hub_staff';      // patch-portals-mfa: the portals can set it up now      // patch-supplier-no-two-step: not suppliers
 function mfaRoles() {
   if (process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return [];
   const v = (process.env.REQUIRE_MFA_ROLES || MFA_DEFAULT_ROLES).trim();
-  return v === 'off' || v === '' ? [] : v.split(',').map((s) => s.trim()).filter(Boolean);
+  // patch-supplier-no-two-step: suppliers never need two-step sign-in, even when REQUIRE_MFA_ROLES in .env still names them
+  return v === 'off' || v === '' ? [] : v.split(',').map((s) => s.trim()).filter((r) => r && r !== 'supplier');
 }
 const MFA_SETUP_PATHS = /^\/auth\/(me(\/password|\/name|\/avatar)?|2fa\/(setup|confirm))\/?(\?|$)/;
 const MFA_SETUP_REQUIRED = { error: 'Two-step sign-in is required for this account. Please turn it on to continue.', code: 'mfa_setup_required' };
