@@ -208,7 +208,7 @@ ${P} [data-premises] > button { flex-direction: column; height: auto !important;
 /* patch-supplier-nav-counts: no empty band under the header tabs on a phone */
 ${P} [data-leap-header]:has([data-leap-tabbar]), ${P} [data-leap-header] [data-leap-tabbar] { padding-bottom: 0 !important; }
 /* patch-supplier-tabs-order: the main categories stay circles on a phone */
-${P} [data-opp-tiles] > [data-cat-tile] { border-radius: 0 !important; }      /* patch-category-colour-squares: squares with sharp corners */
-/* patch-category-colour-squares: room for the white edge around the colour squares, so the first one is not cut off */
+${P} [data-opp-tiles] > [data-cat-tile] { border-radius: 0 !important; }      /* patch-category-white-squares: white squares with sharp corners */
+/* patch-category-white-squares: room for the shadow of the squares, so the first one is not cut off */
 ${P} [data-opp-tiles]:has(> [data-cat-tile]) { padding: 3px 3px 5px !important; }
 `;

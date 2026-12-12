@@ -230,24 +230,16 @@ function KindPill({ lang, m, small = false }) {
 // patch-tab-names-brand-logos: the Main brands as logo squares, the same as in the Overview box
 // patch-main-categories: the supplier's Main categories as photo squares (Leap's categories, with their photos); no photo = the first two letters
 // patch-supplier-tabs-order: the main categories are circles
-// patch-category-colour-squares: each category is a square with sharp corners in its own colour (the same colour for every supplier, from its id), with a thin
-// white edge; the photo's white background takes on the colour (multiply). No photo = the first two letters on the same colour.
-const CAT_COLOURS = ["#FFD36B", "#9EC9FF", "#8FE0BE", "#FFB3A7", "#C9B6FF", "#FFC58A"];
-function categoryColour(id) {
-  const s = String(id == null ? "" : id);
-  if (/^\d+$/.test(s)) return CAT_COLOURS[Number(s) % CAT_COLOURS.length];      // Leap's numbered categories: neighbours get different colours
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return CAT_COLOURS[h % CAT_COLOURS.length];
-}
-const CAT_SQUARE = { display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 0, overflow: "hidden", isolation: "isolate", flex: "none", boxShadow: "0 0 0 2px rgba(255,255,255,0.85), 0 2px 6px rgba(0,0,0,0.3)" };
+// patch-category-white-squares: each category is a WHITE square with sharp corners (like the brand logos beside it, but not rounded);
+// the photo at 92% inside. No photo = the first two letters on white.
+const CAT_TILE = { display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: 0, overflow: "hidden", flex: "none", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)" };
 function MainCategoryPhotos({ data, lang }) {
   if (!data.ownCategories || !(data.categories || []).length) return null;
   return (
     <>
       {data.categories.map((c) => c.photoUrl
-        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" data-cat-tile="" style={{ ...CAT_SQUARE, background: categoryColour(c.id) }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "92%", height: "92%", objectFit: "contain", mixBlendMode: "multiply" }} /></span>
-        : <span key={c.id} title={catName(lang, c)} data-cat-tile="" style={{ ...CAT_SQUARE, background: categoryColour(c.id), color: "#0B3146", fontSize: 15, fontWeight: 800 }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
+        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" data-cat-tile="" style={{ ...CAT_TILE }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "92%", height: "92%", objectFit: "contain" }} /></span>
+        : <span key={c.id} title={catName(lang, c)} data-cat-tile="" style={{ ...CAT_TILE, color: "#0B3146", fontSize: 15, fontWeight: 800 }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
     </>
   );
 }
