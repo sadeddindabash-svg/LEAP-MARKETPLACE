@@ -209,4 +209,6 @@ ${P} [data-premises] > button { flex-direction: column; height: auto !important;
 ${P} [data-leap-header]:has([data-leap-tabbar]), ${P} [data-leap-header] [data-leap-tabbar] { padding-bottom: 0 !important; }
 /* patch-supplier-tabs-order: the main categories stay circles on a phone */
 ${P} [data-opp-tiles] > [data-cat-tile] { border-radius: 50% !important; }
+/* patch-category-colour-circles: room for the white ring around the colour circles, so the first one is not cut off */
+${P} [data-opp-tiles]:has(> [data-cat-tile]) { padding: 3px 3px 5px !important; }
 `;

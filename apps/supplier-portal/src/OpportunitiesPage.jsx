@@ -230,13 +230,24 @@ function KindPill({ lang, m, small = false }) {
 // patch-tab-names-brand-logos: the Main brands as logo squares, the same as in the Overview box
 // patch-main-categories: the supplier's Main categories as photo squares (Leap's categories, with their photos); no photo = the first two letters
 // patch-supplier-tabs-order: the main categories are circles
+// patch-category-colour-circles: each category is a circle in its own colour (the same colour for every supplier, from its id), with a thin
+// white ring; the photo's white background takes on the colour (multiply). No photo = the first two letters on the same colour.
+const CAT_COLOURS = ["#FFD36B", "#9EC9FF", "#8FE0BE", "#FFB3A7", "#C9B6FF", "#FFC58A"];
+function categoryColour(id) {
+  const s = String(id == null ? "" : id);
+  if (/^\d+$/.test(s)) return CAT_COLOURS[Number(s) % CAT_COLOURS.length];      // Leap's numbered categories: neighbours get different colours
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return CAT_COLOURS[h % CAT_COLOURS.length];
+}
+const CAT_CIRCLE = { display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: "50%", overflow: "hidden", isolation: "isolate", flex: "none", boxShadow: "0 0 0 2px rgba(255,255,255,0.85), 0 2px 6px rgba(0,0,0,0.3)" };
 function MainCategoryPhotos({ data, lang }) {
   if (!data.ownCategories || !(data.categories || []).length) return null;
   return (
     <>
       {data.categories.map((c) => c.photoUrl
-        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" data-cat-tile="" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: "50%", overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.25)", flex: "none" }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "78%", height: "78%", objectFit: "contain" }} /></span>
-        : <span key={c.id} title={catName(lang, c)} data-cat-tile="" style={{ display: "inline-grid", placeItems: "center", width: 44, height: 44, borderRadius: "50%", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 15, fontWeight: 800, flex: "none" }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
+        ? <span key={c.id} title={catName(lang, c)} data-testid="main-category-photo" data-cat-tile="" style={{ ...CAT_CIRCLE, background: categoryColour(c.id) }}><img src={imgSrc(c.photoUrl)} alt={catName(lang, c)} style={{ width: "92%", height: "92%", objectFit: "contain", mixBlendMode: "multiply" }} /></span>
+        : <span key={c.id} title={catName(lang, c)} data-cat-tile="" style={{ ...CAT_CIRCLE, background: categoryColour(c.id), color: "#0B3146", fontSize: 15, fontWeight: 800 }}>{String(catName(lang, c)).trim().slice(0, 2).toUpperCase()}</span>)}
     </>
   );
 }
