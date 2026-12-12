@@ -104,6 +104,9 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   if (supplierCostCny == null || supplierCostCny <= 0) {
     throw new Error('supplierCostCny must be a positive number');
   }
+  // patch-local-sales: a supplier in a country with Local sales ON is priced with that country's numbers, in its money (never the China fees)
+  const localRule = await localRouteFor({ supplierId, warehouseCountry, destinationIsoCode });
+  if (localRule) return priceLocally(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });
 
   const { rows: components } = await db.query(
     'SELECT id, name, type, value FROM pricing_fee_components WHERE is_active = true ORDER BY sort_order ASC'
@@ -165,6 +168,67 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   };
 }
 
+// patch-local-sales (Financial > Pricing > Local sales): the supplier's country has Local sales ON. Its products are sold only to buyers in that
+// country: another country gets NotSoldHereError (the product is hidden from them, like a product that cannot be priced). With no buyer at all
+// (a background check), it is priced for a buyer in the supplier's own country, the only buyers who can order it.
+async function localRouteFor({ supplierId, warehouseCountry, destinationIsoCode }) {
+  const { enabledRuleFor } = require('../localSales/rules');
+  const from = warehouseCountry || (await warehouseCountryOf(supplierId));
+  const rule = await enabledRuleFor(from);
+  if (!rule) return null;
+  let dest = destinationIsoCode ? String(destinationIsoCode).toUpperCase() : null;
+  if (!dest) {
+    const { currentDestinationIsoCode } = require('../shared/requestContext');
+    dest = await currentDestinationIsoCode();
+  }
+  if (dest && dest !== rule.isoCode) throw new NotSoldHereError(`Sold only to buyers in ${rule.countryName} (Local sales)`);
+  return rule;
+}
+
+// US dollars to `currency` (the store's rate, fx_rates USD_<currency>): prices inside LEAP stay in dollars.
+async function usdTo(currency) {
+  const { rows } = await db.query('SELECT rate FROM fx_rates WHERE currency_pair = $1', [`USD_${currency}`]);
+  const rate = rows[0] ? Number(rows[0].rate) : 0;
+  if (!(rate > 0)) throw new MissingShippingDataError(`No exchange rate for ${currency} yet: set it in Countries & Currencies`);
+  return rate;
+}
+
+async function priceLocally(rule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm }) {
+  if (weightKg == null || lengthCm == null || widthCm == null || heightCm == null) {
+    throw new MissingShippingDataError('Cannot work out the local delivery: the product is missing weight/dimensions');
+  }
+  const { localPrice } = require('../localSales/price');
+  const { getDeliverySettings } = require('../deliveryEstimate/settings');
+  const usdToLocal = await usdTo(rule.currency);
+  // the supplier's price in the country's money: as typed when it is the same money, else at the day's rates plus the safety margin
+  const typed = Number(supplierCostCny);
+  const cur = supplierCurrency || 'CNY';
+  let supplierAmount = typed;
+  if (cur !== rule.currency) {
+    const { rates, MissingRateError } = require('../shared/supplierCurrency');
+    const { usd, margin } = await rates();
+    if (!(usd[cur] > 0)) throw new MissingShippingDataError(new MissingRateError(cur).message);
+    supplierAmount = typed * usd[cur] * usdToLocal * (1 + margin / 100);
+  }
+  const divisor = Number((await getDeliverySettings()).volumetricDivisor) || SHIPPING_VOLUMETRIC_DIVISOR;
+  const chargeableKg = Math.max(Number(weightKg), (Number(lengthCm) * Number(widthCm) * Number(heightCm)) / divisor);
+  const p = localPrice(rule, { supplierAmount, chargeableKg });
+  // the same shape as the China breakdown (amounts in the country's money): orders and free-shipping codes find the delivery by type 'shipping_volumetric'
+  let running = 0;
+  const breakdown = p.lines.map((l) => {
+    running += l.amount;
+    return { step: l.step, type: l.kind === 'shipping' ? 'shipping_volumetric' : l.kind === 'supplier' ? 'supplier' : l.kind, amountCny: l.amount, runningTotalCny: Number(running.toFixed(4)), currency: rule.currency };
+  });
+  return {
+    buyerPriceUsd: Number((p.total / usdToLocal).toFixed(4)),
+    landedCostCny: p.total,
+    fxRate: 1 / usdToLocal,      // the amounts above times this are US dollars
+    fxSource: 'local',
+    breakdown,
+    local: { isoCode: rule.isoCode, currency: rule.currency, total: p.total, supplierAmount: p.supplierAmount, delivery: p.delivery, daysMin: rule.daysMin, daysMax: rule.daysMax },
+  };
+}
+
 // The product has no weight and size to work the shipping fee from (neither its own nor its part's). Its own class, so a caller can tell "this product cannot be
 // priced" (skip it, say which one) from a real bug (fail loudly).
 class MissingShippingDataError extends Error {
@@ -175,4 +239,10 @@ class MissingShippingDataError extends Error {
   }
 }
 
-module.exports = { calculateBuyerPriceUsd, getFxRate, chargeableWeightKg, SHIPPING_VOLUMETRIC_DIVISOR, MissingShippingDataError };
+// patch-local-sales: a local supplier's product asked for from another country. A MissingShippingDataError, so every list, page, cart and order
+// already leaves it out the same way.
+class NotSoldHereError extends MissingShippingDataError {
+  constructor(message) { super(message); this.name = 'NotSoldHereError'; this.code = 'not_sold_here'; }
+}
+
+module.exports = { calculateBuyerPriceUsd, getFxRate, chargeableWeightKg, SHIPPING_VOLUMETRIC_DIVISOR, MissingShippingDataError, NotSoldHereError };

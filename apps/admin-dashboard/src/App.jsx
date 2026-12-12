@@ -17,6 +17,7 @@ import { FONT_IMPORT, C, disp, body, mono, SHADOW } from "./theme";
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
+import LocalSalesPanel from "./LocalSalesPanel";      // patch-local-sales: Pricing > Local sales
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
@@ -6893,6 +6894,7 @@ function HubsPage({ onSessionExpired }) {
 // note below on why).
 const PRICING_SECTIONS = [
   { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },
+  { id: "local", label: "Local sales" },      // patch-local-sales: supplier and buyer in the same country
   { id: "discounts", label: "Discount rules" }, { id: "loyalty", label: "Loyalty tiers" },
 ];
 // patch-supplier-currency (migration 167): the suppliers' currencies (CNY, SAR, TRY) -> USD, how many suppliers use each, and the safety
@@ -7215,6 +7217,7 @@ function PricingPage({ onSessionExpired }) {
         <div><FilterButtons label="Pricing sections" items={PRICING_SECTIONS} activeId={section} onSelect={setSection} /></div>
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>}
 
+        {section === "local" && <LocalSalesPanel onSessionExpired={onSessionExpired} />}      {/* patch-local-sales */}
         {section === "fx" && <SupplierRatesCard onSessionExpired={onSessionExpired} mode={fxRateMode} onToggleMode={handleToggleFxRateMode} savingMode={isSavingMode} onChanged={load} />}      {/* patch-supplier-currency; patch-fx-merge: the one rates card */}
 
         {section === "fees" && (<Card title="Fee components (applied in order, top to bottom)">

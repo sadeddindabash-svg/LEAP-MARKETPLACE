@@ -153,6 +153,7 @@ function toBuyerProductDto(row, lang) {
 // list down for EVERYONE: the list prices all its products together, so one such product made the whole response an error. Now it is left out of every buyer-facing
 // list and its own page says "not found", and the server log names it, so it can be fixed (set its part's weight and size, or give the product its own).
 function warnUnpriceable(row, err) {
+  if (err && err.code === 'not_sold_here') return;      // patch-local-sales: a local supplier's product for a buyer in another country: expected, not a problem
   console.error(`[catalog] product ${row.id} (${row.category} / ${row.part}) is hidden from buyers: ${err.message}. Set the weight and size of its part, or give the product its own.`);
 }
 // Builds a buyer-facing DTO for each row, skipping the rows that cannot be priced (any other error still fails loudly).
@@ -266,6 +267,11 @@ async function attachSupplierSignals(dto, supplierId) {
 // request (not per product) by the caller, via
 // resolveDestinationIsoCode(req) -- see this module's own call sites.
 async function attachDeliveryEstimate(dto, destinationIsoCode) {
+  // patch-local-sales: a local sale (Financial > Pricing > Local sales) shows that country's delivery time, and localSale for the "Local" badge
+  const localRule = await require('../localSales/rules').enabledRuleFor(dto.shipsFromCountry);
+  if (localRule && (!destinationIsoCode || String(destinationIsoCode).toUpperCase() === localRule.isoCode)) {
+    return { ...dto, estimatedDeliveryDays: localRule.daysMax + (Number(dto.supplierHolidayDays) || 0), estimatedDeliveryRange: null, localSale: true, localDaysMin: localRule.daysMin, localDaysMax: localRule.daysMax };
+  }
   const est = await estimateDelivery({
     weightKg: dto.weightKg,
     lengthCm: dto.lengthCm,

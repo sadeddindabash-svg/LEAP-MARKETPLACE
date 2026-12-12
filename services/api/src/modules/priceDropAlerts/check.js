@@ -38,6 +38,7 @@ async function checkProductForPriceDrop(product) {
       lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
       widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),
       heightCm: shipped.height_cm === null ? null : Number(shipped.height_cm),
+      supplierId: product.supplier_id,      // patch-local-sales: a local supplier's product is priced with its country's numbers
     });
     currentPriceUsd = result.buyerPriceUsd;
   }

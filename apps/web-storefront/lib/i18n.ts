@@ -504,6 +504,8 @@ const EN = {
   only_n_left: "Only {n} left",
   stock_none_now: "Currently out of stock",
   ships_from_warehouse: "Ships from {country} Warehouse",
+  local_tag: "Local",      // patch-local-sales
+  local_seller: "Local seller in your country",
   percent_off: "-{n}% off",
   deal_ends_in: "Deal ends in",
   deal_days: "days",
@@ -1558,6 +1560,8 @@ const AR: Record<DictKey, string> = {
   only_n_left: "متبقٍ {n} فقط",
   stock_none_now: "غير متوفر حاليًا",
   ships_from_warehouse: "يشحن من مستودع {country}",
+  local_tag: "محلي",
+  local_seller: "بائع محلي في بلدك",
   percent_off: "خصم {n}%",
   deal_ends_in: "ينتهي العرض خلال",
   deal_days: "يوم",

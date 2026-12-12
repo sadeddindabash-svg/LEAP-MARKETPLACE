@@ -26,6 +26,7 @@ async function basePriceUsd(p) {
     lengthCm: shipped.length_cm === null ? null : Number(shipped.length_cm),
     widthCm: shipped.width_cm === null ? null : Number(shipped.width_cm),
     heightCm: shipped.height_cm === null ? null : Number(shipped.height_cm),
+    supplierId: p.supplier_id,      // patch-local-sales: a local supplier's product is priced with its country's numbers
   });
   return r.buyerPriceUsd;
 }
@@ -34,7 +35,7 @@ async function checkBasketDiscounts(rules, now = new Date()) {
   const done = { ended: 0, reminded: 0 };
   const { rows } = await db.query(
     `SELECT ci.cart_id, ci.product_id, ci.discount_seen_pct, ci.reminded_for_end, ci.locked_price, c.buyer_id, c.checkout_locked_at, c.hold_end_told_at,
-            p.id, p.name, p.name_ar, p.price, p.currency_code, p.category, p.part, p.weight_kg, p.length_cm, p.width_cm, p.height_cm, ${CAR_COLUMNS}
+            p.id, p.name, p.name_ar, p.price, p.currency_code, p.supplier_id, p.category, p.part, p.weight_kg, p.length_cm, p.width_cm, p.height_cm, ${CAR_COLUMNS}
      FROM cart_items ci JOIN carts c ON c.id = ci.cart_id JOIN products p ON p.id = ci.product_id ${CAR_JOIN}
      WHERE c.buyer_id IS NOT NULL AND c.merged_into IS NULL AND c.updated_at > now() - interval '60 days'`
   );

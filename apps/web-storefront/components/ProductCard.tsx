@@ -44,7 +44,7 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
           <CardReviews rating={p.rating} count={p.reviewCount} lang={lang} />
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-muted max-md:contents">
             <span data-testid="stock-box" data-stock={inStock ? "in" : "out"} className={`rounded-md px-2.5 py-0.5 text-[12.5px] font-bold text-white max-md:self-center max-md:justify-self-start max-md:rounded-[5px] max-md:px-[7px] max-md:text-[11px] ${inStock ? "bg-[#0f6b49]" : "bg-[#c62f26]"}`}>{t(lang, inStock ? "in_stock" : "out_of_stock")}</span>
-            {delivery ? <span className="max-md:truncate max-md:text-[11.5px] max-md:leading-4">{delivery}</span> : <span aria-hidden="true" className="md:hidden">&nbsp;</span>}
+            {delivery ? <span className="max-md:truncate max-md:text-[11.5px] max-md:leading-4">{p.localSale && <b data-testid="local-tag" className="font-extrabold text-[#0f6b49]">{t(lang, "local_tag")} · </b>}{/* patch-local-sales */}{delivery}</span> : <span aria-hidden="true" className="md:hidden">&nbsp;</span>}
           </p>
           <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-3 pe-14 max-md:contents">
             <span className="text-[22px] font-extrabold text-navy max-md:self-center max-md:pe-10 max-md:text-base"><Price usd={p.price} /></span>

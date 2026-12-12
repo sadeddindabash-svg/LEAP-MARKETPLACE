@@ -146,7 +146,7 @@ export default async function ProductPage({ params }: PageProps) {
           {product.supplierHolidayUntil && product.stockQuantity > 0 && /^\d{4}-\d{2}-\d{2}$/.test(product.supplierHolidayUntil) ? (
             <p data-testid="seller-holiday" className="mt-1.5 text-xs font-semibold text-[#8a5a12]">{t(lang, "seller_holiday_note", { date: new Date(`${product.supplierHolidayUntil}T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) })}</p>
           ) : null}
-          <SellerSignals isVerifiedSeller={product.isVerifiedSeller} shipsFromCountry={product.shipsFromCountry} shipsFromCountryAr={product.shipsFromCountryAr} lang={lang} />
+          <SellerSignals isVerifiedSeller={product.isVerifiedSeller} shipsFromCountry={product.shipsFromCountry} shipsFromCountryAr={product.shipsFromCountryAr} lang={lang} localSale={product.localSale} />{/* patch-local-sales */}
           <PriceBlock price={product.price} originalPrice={product.originalPrice} lang={lang} />
           {/* the deal countdown, while a discount with an end is running (confirmed with the person via mockup, option B) */}
           {product.discountEndsAt && product.originalPrice != null && <DealCountdown endsAt={product.discountEndsAt} lang={lang} />}
