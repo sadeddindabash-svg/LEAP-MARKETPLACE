@@ -1006,6 +1006,9 @@ export async function markAllNotificationsRead(token: string): Promise<void> {
 // support-ticket UI at all. Now that /support/[id] is real, it
 // resolves there instead.
 export function resolveNotificationLink(n: Notification): string | null {
+  // patch-notification-links-all: a referral reward (promo_code) opens Referrals; saved searches and referrals need no id
+  if (n.linkType === "saved_search") return "/saved-searches";
+  if (n.linkType === "promo_code") return "/referrals";
   if (!n.linkType || !n.linkId) return null;
   switch (n.linkType) {
     case "order": return `/orders/${n.linkId}`;

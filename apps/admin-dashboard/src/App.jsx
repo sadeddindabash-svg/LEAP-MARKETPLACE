@@ -96,6 +96,7 @@ import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierRes
   searchAdmin,
 } from "./auth";
 import { useSoundSetting, useNotifySound, SoundToggle } from "./notifySound";      // patch-notify-sound
+import { useAdminMessages, MessagesSection } from "./AdminMessages";      // patch-notification-links-all
 import { SHIPPING_FIELDS, emptyShipping, isShippingEmpty, parseShipping, describeShipping } from "./partShipping";
 import {
   LayoutGrid, ShoppingBag, Store, PackageSearch, Wallet, LifeBuoy, Settings,
@@ -347,9 +348,22 @@ function AdminSoundButton() {
 
 function NotificationBell({ nav }) {
   const [isOpen, setIsOpen] = useState(false);
+  // patch-notification-links-all: the admin's own messages (a late supplier, a cancelled return, a local order, ...) are listed here too
+  const msgs = useAdminMessages();
+  const bellRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    msgs.load();
+    const away = (e) => { if (bellRef.current && !bellRef.current.contains(e.target)) setIsOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setIsOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [isOpen]);      // eslint-disable-line react-hooks/exhaustive-deps
   const counts = nav?.pendingCounts || { pendingSuppliers: 0, openDisputes: 0, pendingModeration: 0, openTickets: 0, shippingCostsWaiting: 0 };
   const flaggedCount = nav?.flaggedCount || 0;
-  const total = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0) + (nav?.navCounts?.supplierChanges || 0) + (nav?.navCounts?.supplierLeads || 0);      // patch-admin-changes-waiting · patch-admin-supply-offers
+  const waitingTotal = counts.pendingSuppliers + counts.openDisputes + counts.pendingModeration + counts.openTickets + flaggedCount + (counts.shippingCostsWaiting || 0) + (nav?.navCounts?.supplierChanges || 0) + (nav?.navCounts?.supplierLeads || 0);      // patch-admin-changes-waiting · patch-admin-supply-offers
+  const total = waitingTotal + msgs.unread;      // patch-notification-links-all
 
   const items = [
     { count: counts.pendingSuppliers, label: "Suppliers pending review", page: "suppliers" },
@@ -364,11 +378,11 @@ function NotificationBell({ nav }) {
   ].filter((i) => i.count > 0);
 
   return (
-    <div style={{ position: "relative" }}>
+    <div ref={bellRef} style={{ position: "relative" }}>
       <button
         onClick={() => setIsOpen((v) => !v)}
-        onBlur={() => setTimeout(() => setIsOpen(false), 150)} // real delay so a click on an item registers before the dropdown closes
         aria-label="Notifications"
+        aria-expanded={isOpen}
         style={{ position: "relative", width: 40, height: 40, boxSizing: "border-box", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}
       >
         <Bell size={17} color="#fff" />
@@ -379,18 +393,20 @@ function NotificationBell({ nav }) {
         )}
       </button>
       {isOpen && (
-        <div style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, width: 260, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,0.08)", zIndex: 20 }}>
-          {items.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 14 }}>Nothing needs your attention right now.</div>}
+        <div style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, width: 360, maxWidth: "calc(100vw - 24px)", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,0.08)", zIndex: 20, overflow: "hidden" }}>
+          <div style={{ ...body, fontSize: 11, fontWeight: 800, letterSpacing: 0.6, textTransform: "uppercase", color: C.muted, padding: "10px 14px 6px" }}>Waiting for you</div>
+          {items.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: "4px 14px 12px" }}>Nothing needs your attention right now.</div>}
           {items.map((item) => (
             <div
               key={item.key || item.page}
-              onClick={() => { if (item.order) { nav?.onOpenOrder(item.order); return; } if (item.focus) setSuppliersFocus(item.focus); nav?.onNavigateToPage(item.page); }}
-              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", cursor: "pointer", borderBottom: `1px solid ${C.line}` }}
+              onClick={() => { setIsOpen(false); if (item.order) { nav?.onOpenOrder(item.order); return; } if (item.focus) setSuppliersFocus(item.focus); nav?.onNavigateToPage(item.page); }}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", cursor: "pointer", borderTop: `1px solid ${C.line}` }}
             >
               <span style={{ ...body, fontSize: 12.5, color: C.ink }}>{item.label}</span>
               <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.onSignal, background: C.signal, borderRadius: 999, padding: "1px 8px" }}>{item.count}</span>
             </div>
           ))}
+          <MessagesSection msgs={msgs} nav={nav} divider onOpened={() => setIsOpen(false)} />
         </div>
       )}
     </div>
