@@ -4782,7 +4782,8 @@ function ReturnsPage({ startCaseId = null } = {}) {
 // TopBar (no data, no click handler) plus unused leftover mock
 // "notifications" translation strings from the original prototype,
 // never actually rendered anywhere real.
-function SupplierNotificationsPage({ onRefreshBadge }) {
+// patch-notification-links: onOpenLink(n) opens the place the notification is about (its order, return, product, settings tab...).
+function SupplierNotificationsPage({ onRefreshBadge, onOpenLink }) {
   const { t } = useLang();
   const font = useBodyFont();
   const [notifications, setNotifications] = useState(null);
@@ -4810,12 +4811,14 @@ function SupplierNotificationsPage({ onRefreshBadge }) {
     if (!n.isRead) {
       try {
         await markNotificationRead(getStoredToken(), n.id);
-        load();
         onRefreshBadge();
       } catch (err) {
         setErrorMessage(err.message);
       }
     }
+    // patch-notification-links: then go to what it is about (a notification with no place stays here)
+    if (onOpenLink && onOpenLink(n)) return;
+    load();
   };
 
   const hasUnread = (notifications || []).some((n) => !n.isRead);
@@ -4841,6 +4844,9 @@ function SupplierNotificationsPage({ onRefreshBadge }) {
             {notifications !== null && notifications.map((n, i) => (
               <div
                 key={n.id}
+                data-testid="supplier-notification"
+                role="button" tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNotification(n); } }}      // patch-notification-links
                 onClick={() => openNotification(n)}
                 style={{
                   display: "flex", alignItems: "flex-start", gap: 10, padding: "14px 12px",
@@ -5687,7 +5693,7 @@ function PortalShell() {
     if (hit.kind === "order") {
       try {
         const list = await fetchMyOrders(getStoredToken());
-        const found = Array.isArray(list) ? list.find((x) => String(x.subOrderId) === String(hit.subOrderId)) : null;
+        const found = Array.isArray(list) ? list.find((x) => (hit.subOrderId != null && String(x.subOrderId) === String(hit.subOrderId)) || (hit.orderId != null && String(x.orderId) === String(hit.orderId))) : null;      // patch-notification-links: or by the order's number
         if (found) { setOpenOrder(found); return; }
       } catch (err) { /* the orders list opens instead */ }
       setOpenOrder(null); setPage("orders"); return;
@@ -5695,6 +5701,22 @@ function PortalShell() {
     setOpenOrder(null);
     setSearchGo((g) => ({ n: g.n + 1, productId: hit.kind === "product" ? hit.id : null, caseId: hit.kind === "return" ? hit.id : null }));
     setPage(hit.kind === "product" ? "products" : "returns");
+  };
+
+  // patch-notification-links: a notification opens the place it is about (linkType / linkId from the server); true when it went somewhere
+  const openFromNotification = (n) => {
+    const id = n.linkId == null ? null : String(n.linkId);
+    switch (n.linkType) {
+      case "order": if (!id) return false; goFromSearch({ kind: "order", orderId: id }); return true;
+      case "return_case": goFromSearch({ kind: "return", id }); return true;
+      case "product": if (!id) return false; goFromSearch({ kind: "product", id }); return true;
+      case "supplier_message": setOpenOrder(null); setPage("messages"); return true;
+      case "opportunities": setOpenOrder(null); setPage("opportunities"); return true;
+      case "settings": goFromBanner(id === "finance" ? "finance:payout" : `settings:${id || "company"}`); return true;
+      case "supplier": goFromBanner("settings:verification"); return true;
+      case "page": if (["overview", "products", "opportunities", "partRequests", "orders", "returns", "messages", "finance", "settings"].includes(id)) { setOpenOrder(null); setPage(id); return true; } return false;
+      default: return false;
+    }
   };
 
   let content;
@@ -5707,8 +5729,8 @@ function PortalShell() {
   else if (page === "returns") content = <ReturnsPage key={`returns-${searchGo.n}`} startCaseId={searchGo.caseId} />;
   else if (page === "messages") content = <MessagesPage />;
   else if (page === "finance") content = <FinancePage key={`finance-${bannerGo.n}`} focusPayout={bannerGo.sub === "payout"} />;
-  else if (page === "settings") content = <SettingsPage key={`settings-${bannerGo.n}`} startTab={bannerGo.sub === "verification" ? "verification" : null} />;
-  else if (page === "notifications") content = <SupplierNotificationsPage onRefreshBadge={refreshUnreadCount} />;
+  else if (page === "settings") content = <SettingsPage key={`settings-${bannerGo.n}`} startTab={["verification", "holidays", "notifications", "security"].includes(bannerGo.sub) ? bannerGo.sub : null} />;      // patch-notification-links: + holidays, notifications, security
+  else if (page === "notifications") content = <SupplierNotificationsPage onRefreshBadge={refreshUnreadCount} onOpenLink={openFromNotification} />;      // patch-notification-links
   const tabId = openOrder ? "orders" : page;
   const tabLabel = tabId === "notifications" ? t.notifications.title : navLabel(tabId);
   const pageTab = tabLabel ? { label: tabLabel, tabs: [{ id: tabId, label: tabLabel }], activeId: tabId, onSelect: () => {} } : null;
