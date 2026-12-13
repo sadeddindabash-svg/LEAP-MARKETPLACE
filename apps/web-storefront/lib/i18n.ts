@@ -506,6 +506,7 @@ const EN = {
   ships_from_warehouse: "Ships from {country} Warehouse",
   local_tag: "Local",      // patch-local-sales
   local_seller: "Local seller in your country",
+  gulf_tag: "From Saudi Arabia",      // patch-gulf-route
   percent_off: "-{n}% off",
   deal_ends_in: "Deal ends in",
   deal_days: "days",
@@ -1562,6 +1563,7 @@ const AR: Record<DictKey, string> = {
   ships_from_warehouse: "يشحن من مستودع {country}",
   local_tag: "محلي",
   local_seller: "بائع محلي في بلدك",
+  gulf_tag: "من السعودية",      // patch-gulf-route
   percent_off: "خصم {n}%",
   deal_ends_in: "ينتهي العرض خلال",
   deal_days: "يوم",

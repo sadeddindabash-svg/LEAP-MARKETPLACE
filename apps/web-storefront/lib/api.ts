@@ -54,6 +54,8 @@ export interface ProductSummary {
   shipsFromCountryAr?: string | null;
   /** patch-local-sales: sold by a supplier in the buyer's own country (priced in local money, shipped straight to the buyer after LEAP's photo check). */
   localSale?: boolean;
+  /** patch-gulf-route: sold by a Saudi supplier to a buyer in a Gulf country (shipped from Saudi Arabia by courier after LEAP's photo check). */
+  exportSale?: boolean;
   /** patch-supplier-holidays: the seller is on holiday (or starts one within 3 days) until this day (YYYY-MM-DD, its last day); the delivery days already include it. */
   supplierHolidayUntil?: string | null;
   /** Sent when a discount applies: the price before the discount (the price above is the one to pay). */

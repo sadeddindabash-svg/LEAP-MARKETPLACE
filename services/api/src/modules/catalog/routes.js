@@ -272,6 +272,13 @@ async function attachDeliveryEstimate(dto, destinationIsoCode) {
   if (localRule && (!destinationIsoCode || String(destinationIsoCode).toUpperCase() === localRule.isoCode)) {
     return { ...dto, estimatedDeliveryDays: localRule.daysMax + (Number(dto.supplierHolidayDays) || 0), estimatedDeliveryRange: null, localSale: true, localDaysMin: localRule.daysMin, localDaysMax: localRule.daysMax };
   }
+  // patch-gulf-route: a Saudi supplier's product for a buyer in a Gulf country that is ON (Financial > Pricing > Saudi → Gulf): that country's days
+  if (localRule && destinationIsoCode) {
+    const exp = await require('../localSales/exportRoutes').enabledExportFor(localRule.isoCode, destinationIsoCode);
+    if (exp) {
+      return { ...dto, estimatedDeliveryDays: exp.country.daysMax + (Number(dto.supplierHolidayDays) || 0), estimatedDeliveryRange: null, exportSale: true, exportFromIso: localRule.isoCode, localDaysMin: exp.country.daysMin, localDaysMax: exp.country.daysMax };
+    }
+  }
   const est = await estimateDelivery({
     weightKg: dto.weightKg,
     lengthCm: dto.lengthCm,

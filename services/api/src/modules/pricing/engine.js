@@ -106,6 +106,7 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   }
   // patch-local-sales: a supplier in a country with Local sales ON is priced with that country's numbers, in its money (never the China fees)
   const localRule = await localRouteFor({ supplierId, warehouseCountry, destinationIsoCode });
+  if (localRule && localRule.exportTo) return priceForExport(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });      // patch-gulf-route
   if (localRule) return priceLocally(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });
 
   const { rows: components } = await db.query(
@@ -181,7 +182,12 @@ async function localRouteFor({ supplierId, warehouseCountry, destinationIsoCode 
     const { currentDestinationIsoCode } = require('../shared/requestContext');
     dest = await currentDestinationIsoCode();
   }
-  if (dest && dest !== rule.isoCode) throw new NotSoldHereError(`Sold only to buyers in ${rule.countryName} (Local sales)`);
+  if (dest && dest !== rule.isoCode) {
+    // patch-gulf-route: a buyer in a country this supplier country sells to (Financial > Pricing > Saudi → Gulf) gets the export price
+    const exp = await require('../localSales/exportRoutes').enabledExportFor(rule.isoCode, dest);
+    if (exp) return { ...rule, exportTo: exp };
+    throw new NotSoldHereError(`Sold only to buyers in ${rule.countryName} (Local sales)`);
+  }
   return rule;
 }
 
@@ -226,6 +232,45 @@ async function priceLocally(rule, { supplierCostCny, supplierCurrency, weightKg,
     fxSource: 'local',
     breakdown,
     local: { isoCode: rule.isoCode, currency: rule.currency, total: p.total, supplierAmount: p.supplierAmount, delivery: p.delivery, daysMin: rule.daysMin, daysMax: rule.daysMax },
+  };
+}
+
+// patch-gulf-route: the export price (Financial > Pricing > Saudi → Gulf): worked out in the supplier country's money (SAR), rounded up in the
+// buyer's money (KWD, AED...), and given in US dollars like every price inside LEAP. The breakdown is in SAR (fxRate turns it into dollars).
+async function priceForExport(rule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm }) {
+  if (weightKg == null || lengthCm == null || widthCm == null || heightCm == null) {
+    throw new MissingShippingDataError('Cannot work out the shipping: the product is missing weight/dimensions');
+  }
+  const { route, country } = rule.exportTo;
+  const { exportPrice } = require('../localSales/exportRoutes');
+  const { getDeliverySettings } = require('../deliveryEstimate/settings');
+  const usdFrom = await usdTo(route.currency);
+  const usdBuyer = await usdTo(country.currency);
+  const typed = Number(supplierCostCny);
+  const cur = supplierCurrency || 'CNY';
+  let supplierAmount = typed;
+  if (cur !== route.currency) {
+    const { rates, MissingRateError } = require('../shared/supplierCurrency');
+    const { usd, margin } = await rates();
+    if (!(usd[cur] > 0)) throw new MissingShippingDataError(new MissingRateError(cur).message);
+    supplierAmount = typed * usd[cur] * usdFrom * (1 + margin / 100);
+  }
+  const divisor = Number((await getDeliverySettings()).volumetricDivisor) || SHIPPING_VOLUMETRIC_DIVISOR;
+  const chargeableKg = Math.max(Number(weightKg), (Number(lengthCm) * Number(widthCm) * Number(heightCm)) / divisor);
+  const p = exportPrice(route, country, { supplierAmount, chargeableKg, usdFrom, usdTo: usdBuyer });
+  let running = 0;
+  const breakdown = p.lines.map((l) => {
+    running += l.amount;
+    return { step: l.step, type: l.kind === 'shipping' ? 'shipping_volumetric' : l.kind === 'supplier' ? 'supplier' : l.kind, amountCny: l.amount, runningTotalCny: Number(running.toFixed(4)), currency: route.currency };
+  });
+  return {
+    buyerPriceUsd: Number((p.totalTo / usdBuyer).toFixed(4)),
+    landedCostCny: p.totalFrom,
+    fxRate: 1 / usdFrom,      // the amounts above times this are US dollars
+    fxSource: 'export',
+    breakdown,
+    local: { isoCode: rule.isoCode, currency: route.currency, total: p.totalFrom, supplierAmount: p.net, delivery: p.shipping, daysMin: country.daysMin, daysMax: country.daysMax,
+      exportTo: country.toIso, buyerCurrency: country.currency, buyerTotal: p.totalTo },
   };
 }
 
