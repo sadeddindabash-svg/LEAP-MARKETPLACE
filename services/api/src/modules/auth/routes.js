@@ -135,6 +135,8 @@ router.post('/login', async (req, res, next) => {
     // someone who doesn't know the password.
     if (user.disabled_at) return res.status(403).json(DISABLED_ACCOUNT_ERROR);
     // patch-supplier-signup: a supplier that signed up by itself signs in once its email is confirmed (after the password, like above)
+    // patch-investors: an investor signs in only while investors are on for their warehouse and their access is active (after the password, like above)
+    if (user.role === 'investor' && !(await require('../investors/service').investorCanSignIn(user.id))) return res.status(403).json({ error: 'Investor access is off for this account. Ask the warehouse or LEAP.', code: 'investor_access_off' });
     if (user.role === 'supplier' && !user.email_verified_at) return res.status(403).json({ error: 'Please confirm your email first: enter the code we sent you.', code: 'email_not_verified', email: user.email });
 
     // Real two-factor check (migration 051) -- when enabled, the real
@@ -579,7 +581,7 @@ router.post('/forgot-password', async (req, res, next) => {
       && (await db.query("SELECT 1 FROM password_reset_tokens WHERE user_id = $1 AND expires_at > now() + make_interval(mins => $2) LIMIT 1", [rows[0].id, RESET_TOKEN_EXPIRY_MINUTES - 1])).rows.length > 0;
     if (rows.length > 0 && !sentLately) {
       const user = rows[0];
-      const forSupplierPortal = (req.body || {}).portal === 'supplier' && user.role === 'supplier';
+      const forSupplierPortal = (req.body || {}).portal === 'supplier' && (user.role === 'supplier' || user.role === 'investor');      // patch-investors
       const token = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000);
       await db.query(
@@ -651,7 +653,7 @@ router.post('/reset-password', async (req, res, next) => {
 
     // patch-supplier-forgot-password: portal accounts (supplier, hub, admin) need 12+ characters, as when they choose one in the portal
     const { rows: [owner] } = await db.query('SELECT role FROM users WHERE id = $1', [resetToken.user_id]);
-    if (owner && (mfaRoles().includes(owner.role) || owner.role === 'supplier') && newPassword.length < 12) {      // patch-supplier-no-two-step: suppliers keep 12
+    if (owner && (mfaRoles().includes(owner.role) || owner.role === 'supplier' || owner.role === 'investor') && newPassword.length < 12) {      // patch-investors: 12 too      // patch-supplier-no-two-step: suppliers keep 12
       return res.status(400).json({ error: 'The password needs at least 12 characters.', code: 'password_too_short' });
     }
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
@@ -678,7 +680,7 @@ router.get('/reset-password/info', async (req, res, next) => {
         'SELECT u.role FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1 AND t.used_at IS NULL AND t.expires_at > now()',
         [resetCodeFingerprint(token)]
       );
-      if (rows.length > 0 && (mfaRoles().includes(rows[0].role) || rows[0].role === 'supplier')) minLength = 12;      // patch-supplier-no-two-step
+      if (rows.length > 0 && (mfaRoles().includes(rows[0].role) || rows[0].role === 'supplier' || rows[0].role === 'investor')) minLength = 12;      // patch-investors      // patch-supplier-no-two-step
     }
     res.json({ minLength });
   } catch (err) {

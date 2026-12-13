@@ -67,7 +67,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
       const data = await login(email, password);
       if (data.requiresTwoFactor) { setTwoStep({ userId: data.userId, ticket: data.twoFactorToken }); setIsSubmitting(false); return; }      // patch-portals-mfa
       const { token, user } = data;
-      if (user.role !== "supplier") {
+      if (user.role !== "supplier" && user.role !== "investor") {      // patch-investors: investors sign in here too
         setError(c.wrongRole);
         setIsSubmitting(false);
         return;
@@ -102,7 +102,7 @@ export default function LoginPage({ onLoginSuccess, startForgot = false }) {
   if (twoStep) {
     return (
       <TwoStepCode userId={twoStep.userId} ticket={twoStep.ticket} lang={lang}
-        onSuccess={({ token, user }) => { setTwoStep(null); if (user.role !== "supplier") { setError(c.wrongRole); return; } onLoginSuccess(token, user); }}
+        onSuccess={({ token, user }) => { setTwoStep(null); if (user.role !== "supplier" && user.role !== "investor") { setError(c.wrongRole); return; } onLoginSuccess(token, user); }}
         onBack={(message) => { setTwoStep(null); setError(message); }} />
     );
   }

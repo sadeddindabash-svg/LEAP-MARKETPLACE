@@ -294,6 +294,7 @@ app.use('/parcel-costs', require('./modules/parcelCosts/routes')); // parcel shi
 app.use('/profits', require('./modules/profits/routes')); // Financial -> Profits (admin)
 app.use('/visitors', require('./modules/visitors/routes'));
 app.use('/local-sales', require('./modules/localSales/routes'));      // patch-local-sales: Financial > Pricing > Local sales (migration 195)      // patch-visitors: visit counting (store + app) and Admin > Visitors (migration 193)
+app.use('/investors', require('./modules/investors/routes'));      // patch-investors: investors for a supplier's warehouse (migration 198)
 app.use('/reviews', reviewsRoutes);
 app.use('/webhooks', webhooksRoutes);
 app.use('/pricing', pricingRoutes);

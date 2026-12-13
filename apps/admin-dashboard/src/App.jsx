@@ -20,6 +20,7 @@ import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import LocalSalesPanel from "./LocalSalesPanel";      // patch-local-sales: Pricing > Local sales
 import GulfRoutePanel from "./GulfRoutePanel";      // patch-gulf-route: Pricing > Saudi → Gulf
 import GulfCourierBox from "./GulfCourierBox";      // patch-gulf-courier: the order page, Gulf parts
+import SupplierInvestorsCard from "./SupplierInvestorsCard";      // patch-investors: a supplier > Investors
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
@@ -2228,7 +2229,7 @@ function SupplierDetailPage({ supplierId, onBack, onSessionExpired }) {
                 )}
               </div>
       )}
-      returnAddressCard={<SupplierReturnAddressCard supplierId={supplierId} onSessionExpired={onSessionExpired} />}
+      returnAddressCard={<><SupplierReturnAddressCard supplierId={supplierId} onSessionExpired={onSessionExpired} /><SupplierInvestorsCard supplierId={supplierId} onSessionExpired={onSessionExpired} />{/* patch-investors */}</>}
     />
   );
 }

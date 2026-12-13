@@ -68,6 +68,9 @@ import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
+import { Users as InvestorsIcon } from "lucide-react";      // patch-investors
+import InvestorsPage, { investorsOn } from "./InvestorsPage";      // patch-investors
+import InvestorApp, { InvestorAccept } from "./InvestorApp";      // patch-investors
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, markMenuPayoutsSeen, menuBadge } from "./menuCounts";      // patch-supplier-nav-counts      // the numbers beside Orders, Returns and Messages in the side menu
 
@@ -5576,7 +5579,7 @@ function SupplierSoundRow() {
 
 /* ---------------- Shell ---------------- */
 
-const NAV_ICONS = { overview: LayoutGrid, opportunities: Target, products: PackageSearch, partRequests: FileQuestion, orders: ShoppingBag, returns: RotateCcw, messages: MessageSquare, finance: Wallet, settings: Settings };
+const NAV_ICONS = { investors: InvestorsIcon, overview: LayoutGrid, opportunities: Target, products: PackageSearch, partRequests: FileQuestion, orders: ShoppingBag, returns: RotateCcw, messages: MessageSquare, finance: Wallet, settings: Settings };
 const NAV_ORDER = ["overview", "products", "opportunities", "orders", "returns", "messages", "finance", "settings"];      // patch-supplier-gaps: + Opportunities
 
 // The colors of the Orders buttons' numbers, by order status
@@ -5658,9 +5661,13 @@ function PortalShell() {
   const toggleMenu = () => setMenuCollapsed((v) => { const next = !v; try { localStorage.setItem("leap_supplier_menu_collapsed", next ? "1" : "0"); } catch { /* not kept: fine */ } return next; });
 
   const isLeapSupplier = currentUser?.supplierId === "supplier_leap";
-  const navOrder = isLeapSupplier
+  // patch-investors: "Investors" only while LEAP has turned investors on for this supplier
+  const [hasInvestors, setHasInvestors] = useState(false);
+  useEffect(() => { let on = true; investorsOn().then((v) => { if (on) setHasInvestors(v); }); return () => { on = false; }; }, []);
+  const navBase = isLeapSupplier
     ? ["overview", "products", "opportunities", "partRequests", "orders", "returns", "messages", "finance", "settings"]
     : NAV_ORDER;
+  const navOrder = hasInvestors ? [...navBase.slice(0, -1), "investors", navBase[navBase.length - 1]] : navBase;
 
   const refreshUnreadCount = () => {
     fetchUnreadNotificationCount(getStoredToken()).then(setUnreadCount).catch(() => {}); // non-critical -- badge just stays as-is
@@ -5703,7 +5710,7 @@ function PortalShell() {
   // patch-looking-for-navy: the dashboard box's "+ Add parts" opens Products > Add with the car chosen
   useEffect(() => { const on = (e) => { if (e.detail && e.detail.modelId) addPartsFor(e.detail); }; window.addEventListener("leap:add-parts", on); return () => window.removeEventListener("leap:add-parts", on); });
   useDevicePing();      // patch-supplier-devices: once per browser session, which kind of device this is
-  const navLabel = (id) => (id === "opportunities" ? ({ zh: "商机", en: "Opportunities", tr: "Fırsatlar", ar: "الفرص" }[lang] || "Opportunities") : t.nav[String(id)]);
+  const navLabel = (id) => (id === "investors" ? ({ zh: "投资人", en: "Investors", tr: "Yatırımcılar", ar: "المستثمرون" }[lang] || "Investors") : id === "opportunities" ? ({ zh: "商机", en: "Opportunities", tr: "Fırsatlar", ar: "الفرص" }[lang] || "Opportunities") : t.nav[String(id)]);
   const goFromSearch = async (hit) => {
     if (hit.kind === "order") {
       try {
@@ -5739,6 +5746,7 @@ function PortalShell() {
   else if (page === "overview") content = <OverviewPage onSessionExpired={onLogout} />;
   else if (page === "products") content = <ProductsPage key={`products-${searchGo.n}-${addGo.n}`} openProductId={searchGo.productId} addFor={addGo.modelId ? addGo : null} />;
   else if (page === "opportunities") content = <OpportunitiesPage onAddParts={addPartsFor} onPickBrands={() => goFromBanner("settings:verification")} />;      // patch-supplier-gaps
+  else if (page === "investors") content = <InvestorsPage onSessionExpired={onLogout} />;      // patch-investors
   else if (page === "partRequests") content = <PartRequestsPage onSessionExpired={onLogout} />;
   else if (page === "orders") content = <OrdersPage onOpen={setOpenOrder} />;
   else if (page === "returns") content = <ReturnsPage key={`returns-${searchGo.n}`} startCaseId={searchGo.caseId} />;
@@ -6004,6 +6012,7 @@ export default function LeapSupplierPortalApp() {
     }
     getCurrentUser(token)
       .then((user) => {
+        if (user.role === "investor") { setAuthState({ status: "loggedIn", user, profile: null }); return; }      // patch-investors: the investor's own read-only view
         if (user.role !== "supplier") {
           clearToken();
           setAuthState({ status: "loggedOut", user: null, profile: null });
@@ -6023,6 +6032,7 @@ export default function LeapSupplierPortalApp() {
 
   const handleLoginSuccess = (token, user) => {
     saveToken(token);
+    if (user && user.role === "investor") { setAuthState({ status: "loggedIn", user, profile: null }); return; }      // patch-investors
     loadProfile(token, user);
   };
 
@@ -6031,6 +6041,14 @@ export default function LeapSupplierPortalApp() {
     setAuthState({ status: "loggedOut", user: null, profile: null });
   };
 
+  // patch-investors: the invitation email opens supplier.leapautoparts.com/?investor=...: choose a password, then the investor is signed in
+  const [investorToken, setInvestorToken] = useState(() => { try { return new URLSearchParams(window.location.search).get("investor"); } catch { return null; } });
+  if (investorToken) {
+    return <InvestorAccept token={investorToken} onDone={(token, user) => {
+      try { window.history.replaceState(null, "", window.location.pathname); } catch { /* the address keeps the link */ }
+      setInvestorToken(null); setAuthState({ status: "loggedIn", user, profile: null });
+    }} />;
+  }
   if (resetToken) {
     return (
       <LangContext.Provider value={{ lang, t, toggle, setLang }}>
@@ -6060,7 +6078,8 @@ export default function LeapSupplierPortalApp() {
         <TwoStepSetup token={getStoredToken()} lang={lang} onLogout={handleLogout}
           onDone={() => { const token = getStoredToken(); getCurrentUser(token).then((user) => loadProfile(token, user)).catch(handleLogout); }} />
       )}
-      {authState.status === "loggedIn" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
+      {authState.status === "loggedIn" && authState.user.role === "investor" && <InvestorApp onLogout={handleLogout} />}{/* patch-investors */}
+      {authState.status === "loggedIn" && authState.user.role !== "investor" && !authState.user.mustChangePassword && !needsTwoStepSetup(authState.user) && (
         <SupplierContext.Provider value={{ profile: authState.profile, currentUser: authState.user, onLogout: handleLogout, onSessionExpired: handleLogout, onProfileChanged: (changes) => setAuthState((st) => ({ ...st, profile: st.profile ? { ...st.profile, ...changes } : st.profile })) }}>
           <PortalShell />
         </SupplierContext.Provider>
