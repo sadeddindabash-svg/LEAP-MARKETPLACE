@@ -387,7 +387,7 @@ export default function InvestorApp({ onLogout }) {
         <header className="inv-head">
           <div style={{ flex: 1, minWidth: 0 }}><div className="inv-hi">{t.hello}{dash && (!ar || /[\u0600-\u06FF]/.test(dash.name)) ? ` ${dash.name.split(" ")[0]}` : ""}</div>{dash && <div className="inv-title">{proj}{phone || ar || !dash.supplierName ? "" : <span className="inv-hi"> · {dash.supplierName}</span>}</div>}</div>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {screen !== "computer" && <span className="inv-chip">🔒 {t.ro}</span>}
+            {/* patch-investor-no-readonly: no "Read only" badge at the top */}
             {screen === "computer" && dash && dash.lastUpdate && <span className="inv-chip">{t.upd} {dateTxt(dash.lastUpdate)}</span>}
             <button type="button" className="inv-ib" onClick={switchLang}>{t.lang}</button>
             {!phone && <button type="button" className="inv-ib" onClick={onLogout}>{t.logout}</button>}
