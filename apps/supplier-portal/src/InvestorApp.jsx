@@ -3,30 +3,57 @@ import { API_BASE_URL, getStoredToken, saveToken } from "./auth";
 
 // patch-investors (migration 198): what an investor sees after signing in to the supplier portal. Read only, Arabic first (English switch).
 // Only the warehouse's published numbers and its sales through LEAP: never customers' details, never other investors.
+// patch-investor-screens: one view for computer, tablet and phone.
+//   computer (1024+): side menu with words, four numbers in a row, tables, the chart beside the notices;
+//   tablet (640–1023): a slim icon menu, two numbers per row, tables;
+//   phone (under 640): a bottom bar (Summary, Distributions, Sales, Reports, More); "More" opens Inventory, Purchases, Notices, Sign out;
+//   tables become cards. The summary starts with a banner (capital, shares, %, how far into the term) and a monthly sales chart.
 // InvestorAccept: the page the invitation email opens (?investor=...): choose a password, then the investor is signed in.
 const C = { navy: "#0B3146", gold: "#F9B317", ink: "#14171C", muted: "#636B78", line: "#E4E6EA", soft: "#EEF2F6", bg: "#F4F6F8", green: "#13714B", greenBg: "#E3F4EC", amber: "#8A5A12", amberBg: "#FBF0DC", red: "#C0362C", redBg: "#FBEDEC", blueBg: "#E8F0FB", blue: "#1D4E89" };
 const font = { fontFamily: "'Inter', 'Noto Sans Arabic', sans-serif" };
-const card = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
-const pill = (bg, fg) => ({ display: "inline-block", fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: bg, color: fg, whiteSpace: "nowrap" });
 
 const W = {
-  ar: { sum: "ملخص الاستثمار", purchases: "المشتريات والتكاليف", stock: "المخزون والجرد", sales: "المبيعات والتحصيل", monthly: "التقارير المالية", dist: "الأرباح والتوزيعات", docs: "الإشعارات والوثائق",
-    hello: "مرحباً", ro: "للاطلاع فقط", upd: "آخر تحديث", shares: "حصصك", cap: "رأس مالك", ofCap: "من رأس المال", ofProfit: "من صافي الربح", term: "المدة",
-    est: "تقديري (غير معتمد)", appr: "معتمد", paid: "مصروف", yours: "نصيبك", none: "لم يُنشر شيء بعد.", off: "لا يوجد وصول للمستثمرين حالياً.", offd: "تم إيقاف الوصول لهذا الحساب أو للمستودع. تواصل مع المستودع أو LEAP.",
-    part: "القطعة", qty: "الكمية", date: "التاريخ", op: "رقم العملية", amount: "المبلغ لليب", col: "التحصيل", collected: "محصّل", waiting: "بانتظار التحصيل", cancelled: "ملغى", noCust: "لا تظهر بيانات العملاء",
-    avail: "متاح", res: "محجوز", sold: "مباع", ret: "مرتجع", dmg: "تالف", val: "القيمة", age: "العمر (يوم)", invoice: "فاتورة الشراء", freight: "الشحن والتخليص", landed: "التكلفة الواصلة للقطعة", total: "الإجمالي",
+  ar: { sum: "الملخص", dist: "التوزيعات", sales: "المبيعات", monthly: "التقارير", stock: "المخزون", purchases: "المشتريات", docs: "الإشعارات", more: "المزيد",
+    hello: "مرحباً", ro: "للاطلاع فقط", upd: "آخر تحديث", cap: "رأس مالك", shares: "الحصص", ofCap: "من رأس المال", ofProfit: "من صافي الربح", term: "المدة", daysLeft: (n) => `متبقٍ ${n} يوماً`, ended: "انتهت المدة", notStarted: "لم تبدأ بعد",
+    earned: "أرباحك حتى الآن", paidW: "مصروف", estW: "تقديري", current: "الفترة الحالية", est: "تقديري · غير معتمد", appr: "معتمد", paid: "مصروف", yours: "نصيبك", lastMonth: "مبيعات آخر شهر", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% عن الشهر السابق`,
+    chart: "المبيعات الشهرية", none: "لم يُنشر شيء بعد.", off: "لا يوجد وصول للمستثمرين حالياً.", offd: "تم إيقاف الوصول لهذا الحساب أو للمستودع. تواصل مع المستودع أو LEAP.",
+    part: "القطعة", qty: "الكمية", date: "التاريخ", op: "العملية", amount: "المبلغ لليب", col: "التحصيل", collected: "محصّل", waiting: "بانتظار التحصيل", cancelled: "ملغى", noCust: "لا تظهر بيانات العملاء",
+    avail: "متاح", res: "محجوز", sold: "مباع", ret: "مرتجع", dmg: "تالف", val: "القيمة", age: "العمر", days: "يوماً", slow: "راكد", invoice: "الفاتورة", freight: "الشحن والتخليص", landed: "للقطعة", total: "الإجمالي",
     sales2: "المبيعات", cogs: "تكلفة القطع المباعة", gross: "مجمل الربح", rent: "الإيجار", salaries: "الرواتب (إجمالي)", operations: "التشغيل", equipment: "استهلاك التجهيزات", other: "مصاريف أخرى", net: "صافي النتيجة",
-    costs: "مصروفات المستودع", invPart: "نصيب المستثمرين", perShare: "نصيب الحصة", current: "الفترة الحالية", fromMonths: "من التقارير الشهرية المنشورة", logout: "تسجيل الخروج", lang: "English",
-    note: "الربح ورأس المال غير مضمونين. الأرقام التقديرية قد تتغير عند الإقفال. لا تشمل التوزيعات رد رأس المال.", published: "نُشر", kinds: { monthly: "تقرير شهري", stock: "جرد", purchases: "مشتريات", half_year: "إقفال نصف سنوي" }, distPaid: "صُرف التوزيع", loading: "جارٍ التحميل…" },
-  en: { sum: "Summary", purchases: "Purchases and costs", stock: "Inventory and counts", sales: "Sales and collection", monthly: "Financial reports", dist: "Profits and distributions", docs: "Notices and documents",
-    hello: "Hello", ro: "Read only", upd: "Last update", shares: "Your shares", cap: "Your capital", ofCap: "of the capital", ofProfit: "of the net profit", term: "Term",
-    est: "Estimated (not approved)", appr: "Approved", paid: "Paid", yours: "Yours", none: "Nothing published yet.", off: "No investor access right now.", offd: "Access is off for this account or this warehouse. Ask the warehouse or LEAP.",
+    costs: "مصروفات المستودع", invPart: "نصيب المستثمرين", perShare: "نصيب الحصة", fromMonths: "من التقارير الشهرية المنشورة", logout: "تسجيل الخروج", lang: "English",
+    note: "الربح ورأس المال غير مضمونين. الأرقام التقديرية قد تتغير عند الإقفال. لا تشمل التوزيعات رد رأس المال.", published: "نُشر", kinds: { monthly: "تقرير شهري", stock: "جرد", purchases: "مشتريات", half_year: "إقفال نصف سنوي" }, distPaid: "صُرف التوزيع", loading: "جارٍ التحميل…", sar: "ريال" },
+  en: { sum: "Summary", dist: "Distributions", sales: "Sales", monthly: "Reports", stock: "Inventory", purchases: "Purchases", docs: "Notices", more: "More",
+    hello: "Hello", ro: "Read only", upd: "Updated", cap: "Your capital", shares: "Shares", ofCap: "of the capital", ofProfit: "of the net profit", term: "Term", daysLeft: (n) => `${n} days left`, ended: "Term ended", notStarted: "Not started yet",
+    earned: "Your profit so far", paidW: "paid", estW: "estimated", current: "Current period", est: "Estimated · not approved", appr: "Approved", paid: "Paid", yours: "Yours", lastMonth: "Last month's sales", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% vs the month before`,
+    chart: "Monthly sales", none: "Nothing published yet.", off: "No investor access right now.", offd: "Access is off for this account or this warehouse. Ask the warehouse or LEAP.",
     part: "Part", qty: "Qty", date: "Date", op: "Operation", amount: "Amount to Leap", col: "Collection", collected: "Collected", waiting: "Waiting", cancelled: "Cancelled", noCust: "Customers' details are never shown",
-    avail: "Available", res: "Reserved", sold: "Sold", ret: "Returned", dmg: "Damaged", val: "Value", age: "Age (days)", invoice: "Invoice", freight: "Freight and clearing", landed: "Landed cost each", total: "Total",
+    avail: "Available", res: "Reserved", sold: "Sold", ret: "Returned", dmg: "Damaged", val: "Value", age: "Age", days: "days", slow: "slow", invoice: "Invoice", freight: "Freight and clearing", landed: "each", total: "Total",
     sales2: "Sales", cogs: "Cost of parts sold", gross: "Gross profit", rent: "Rent", salaries: "Salaries (total)", operations: "Operations", equipment: "Equipment wear", other: "Other costs", net: "Net result",
-    costs: "Warehouse costs", invPart: "Investors' part", perShare: "Per share", current: "Current period", fromMonths: "from the published monthly reports", logout: "Sign out", lang: "العربية",
-    note: "Profit and capital are not guaranteed. Estimated numbers can change at the close. Distributions do not include your capital back.", published: "Published", kinds: { monthly: "Monthly report", stock: "Stock count", purchases: "Purchases", half_year: "Half-year close" }, distPaid: "Distribution paid", loading: "Loading…" },
+    costs: "Warehouse costs", invPart: "Investors' part", perShare: "Per share", fromMonths: "from the published monthly reports", logout: "Sign out", lang: "العربية",
+    note: "Profit and capital are not guaranteed. Estimated numbers can change at the close. Distributions do not include your capital back.", published: "Published", kinds: { monthly: "Monthly report", stock: "Stock count", purchases: "Purchases", half_year: "Half-year close" }, distPaid: "Distribution paid", loading: "Loading…", sar: "SAR" },
 };
+
+const ICONS = {
+  sum: "M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z",
+  dist: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+  sales: "M3 3v18h18M7 14l4-4 4 4 5-6",
+  monthly: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
+  stock: "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8",
+  purchases: "M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0",
+  docs: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+};
+const Icon = ({ k, size = 20 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={k === "more" ? 3.5 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
+
+const ORDER = ["sum", "dist", "sales", "monthly", "stock", "purchases", "docs"];
+const BOTTOM = ["sum", "dist", "sales", "monthly"];
+
+function useScreen() {
+  const get = () => (typeof window === "undefined" ? "computer" : window.innerWidth >= 1024 ? "computer" : window.innerWidth >= 640 ? "tablet" : "phone");
+  const [s, setS] = useState(get);
+  useEffect(() => { const on = () => setS(get()); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
+  return s;
+}
 
 async function get(path) {
   const res = await fetch(`${API_BASE_URL}/investors${path}`, { headers: { Authorization: `Bearer ${getStoredToken()}` } });
@@ -35,102 +62,255 @@ async function get(path) {
   return data;
 }
 
-function Table({ cols, rows }) {
+const CSS = `
+.inv-app,.inv-app *,.inv-sheet,.inv-sheet *{box-sizing:border-box}
+.inv-app{display:flex;height:100vh;height:100dvh;overflow:hidden;background:${C.bg};color:${C.ink}}
+.inv-side{background:linear-gradient(180deg,#07202F,${C.navy});color:#C9D6E0;display:flex;flex-direction:column;flex:none;overflow-y:auto}
+.inv-logo{color:#fff;font-weight:900;letter-spacing:.05em}
+.inv-nav{display:flex;align-items:center;gap:10px;border:0;background:none;color:inherit;border-radius:10px;cursor:pointer;font-weight:700;text-align:start;width:100%;font-family:inherit}
+.inv-nav.on{background:rgba(249,179,23,.16);color:#fff}
+.inv-main{flex:1;overflow:auto;display:flex;flex-direction:column;min-width:0}
+.inv-head{display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid ${C.line};position:sticky;top:0;z-index:3}
+.inv-pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
+.inv-ib{border:1.5px solid ${C.line};background:#fff;border-radius:999px;padding:5px 12px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit;font-size:13px;min-height:34px}
+.inv-hero{background:linear-gradient(135deg,#07202F,${C.navy} 60%,#1F5574);color:#fff;border-radius:18px;padding:18px 20px;margin-bottom:14px}
+.inv-hero .k{color:#B9C6D0;font-size:12.5px;font-weight:700}
+.inv-hero .big{font-size:30px;font-weight:900;line-height:1.15}
+.inv-hero .row{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px}
+.inv-hero .row div{min-width:100px}
+.inv-hero .row b{display:block;font-size:17px}
+.inv-prog{height:8px;background:rgba(255,255,255,.15);border-radius:99px;overflow:hidden;margin-top:12px}
+.inv-prog i{display:block;height:100%;background:${C.gold}}
+.inv-grid{display:grid;gap:12px;margin-bottom:14px}
+.inv-kpi{background:#fff;border:1px solid ${C.line};border-radius:14px;padding:13px 14px}
+.inv-kpi .k{color:${C.muted};font-size:12px;font-weight:700}.inv-kpi .v{font-size:20px;font-weight:900}.inv-kpi .s{color:${C.muted};font-size:11.5px;margin-top:2px}
+.inv-card{background:#fff;border:1px solid ${C.line};border-radius:14px;padding:15px 16px;margin-bottom:14px}
+.inv-card h3{margin:0 0 8px;font-size:15.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.inv-r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed ${C.line};font-size:13.5px}
+.inv-r.t{font-weight:900;border-bottom:0}
+.inv-halves{display:grid;gap:12px}
+.inv-half{background:#fff;border:1px solid ${C.line};border-radius:14px;padding:13px 15px}
+.inv-half .y{font-size:22px;font-weight:900;margin:4px 0}
+.inv-app table{border-collapse:collapse;width:100%}
+.inv-app th,.inv-app td{padding:8px;border-bottom:1px solid ${C.line};text-align:start;font-size:13px}
+.inv-app th{color:${C.muted};font-size:11.5px;font-weight:700;white-space:nowrap}
+.inv-list .it{border:1px solid ${C.line};border-radius:12px;padding:11px 12px;margin-bottom:8px;background:#fff}
+.inv-list .t1{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:13.5px}
+.inv-list .t2{display:flex;justify-content:space-between;gap:8px;color:${C.muted};font-size:12.5px;margin-top:3px;align-items:center}
+.inv-bars{display:flex;align-items:flex-end;gap:6px;height:120px;padding-bottom:20px}
+.inv-bars div{flex:1;height:100%;background:${C.soft};border-radius:6px 6px 0 0;position:relative}
+.inv-bars i{position:absolute;inset:auto 0 0 0;background:${C.gold};border-radius:6px 6px 0 0}
+.inv-bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10.5px;color:${C.muted};white-space:nowrap;overflow:hidden}
+.inv-note{color:${C.muted};font-size:12px}
+.inv-seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.inv-seg button{border:1.5px solid ${C.line};background:#fff;border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit}
+.inv-seg button.on{background:${C.navy};border-color:${C.navy};color:#fff}
+.inv-bottom{position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid ${C.line};padding:6px 4px calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;z-index:5}
+.inv-bottom button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:700;color:${C.muted};cursor:pointer;min-width:58px;padding:4px 0;font-family:inherit}
+.inv-bottom button::before{content:"";display:block;width:26px;height:3px;border-radius:3px;margin-bottom:2px;background:transparent}
+.inv-bottom button.on{color:${C.navy}}
+.inv-bottom button.on::before{background:${C.gold}}
+.inv-sheet{position:fixed;inset:0;background:rgba(7,32,47,.4);z-index:6}
+.inv-sheet .pan{position:absolute;inset:auto 0 0 0;background:#fff;border-radius:20px 20px 0 0;padding:10px 14px calc(24px + env(safe-area-inset-bottom))}
+.inv-sheet .grab{width:40px;height:4px;border-radius:4px;background:${C.line};margin:0 auto 10px}
+.inv-sheet .inv-nav{color:${C.ink};padding:13px 10px;font-size:15px;border-bottom:1px solid ${C.line};border-radius:0}
+.inv-sheet .inv-nav.on{background:${C.soft}}
+.m-computer .inv-side{width:232px;padding:16px 12px}
+.m-computer .inv-logo{font-size:20px;padding:4px 10px 18px}
+.m-computer .inv-nav{padding:10px 12px;font-size:14px}
+.m-computer .inv-nav.on{box-shadow:inset 3px 0 0 ${C.gold}}
+[dir=rtl] .m-computer .inv-nav.on{box-shadow:inset -3px 0 0 ${C.gold}}
+.m-computer .inv-head{padding:12px 24px}
+.m-computer .inv-body{padding:20px 24px;max-width:1240px;width:100%}
+.m-computer .inv-grid{grid-template-columns:repeat(4,1fr)}
+.m-computer .inv-halves{grid-template-columns:1fr 1fr}
+.m-computer .inv-two{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+.m-tablet .inv-side{width:78px;padding:14px 8px;align-items:center}
+.m-tablet .inv-logo{font-size:15px;padding:2px 0 16px}
+.m-tablet .inv-nav{flex-direction:column;gap:4px;padding:9px 4px;font-size:10.5px;text-align:center;justify-content:center;line-height:1.2}
+.m-tablet .inv-head{padding:12px 18px}
+.m-tablet .inv-body{padding:18px}
+.m-tablet .inv-grid{grid-template-columns:repeat(2,1fr)}
+.m-tablet .inv-halves{grid-template-columns:1fr 1fr}
+.m-phone .inv-head{padding:12px 14px 10px}
+.m-phone .inv-body{padding:12px 12px 96px}
+.m-phone .inv-hero{border-radius:16px;padding:16px}
+.m-phone .inv-hero .big{font-size:26px}
+.m-phone .inv-grid{grid-template-columns:1fr 1fr;gap:10px}
+.m-phone .inv-kpi .v{font-size:17px}
+.m-phone .inv-halves{grid-template-columns:1fr}
+`;
+
+function Table({ cols, rows, phone }) {
+  if (phone) {
+    return <div className="inv-list">{rows.map((r, i) => <div className="it" key={i}><div className="t1"><span>{cols.title(r)}</span><span>{cols.value(r)}</span></div><div className="t2"><span>{cols.meta(r)}</span><span>{cols.tag ? cols.tag(r) : null}</span></div></div>)}</div>;
+  }
   return (
-    <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
-      <thead><tr>{cols.map(([, l]) => <th key={l} style={{ fontSize: 12, color: C.muted, textAlign: "start", padding: 7, borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" }}>{l}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i}>{cols.map(([f, l]) => <td key={l} style={{ fontSize: 13.5, padding: 7, borderBottom: `1px solid ${C.line}` }}>{f(r)}</td>)}</tr>)}</tbody>
+    <div style={{ overflowX: "auto" }}><table>
+      <thead><tr>{cols.full.map(([, l]) => <th key={l}>{l}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}>{cols.full.map(([f, l]) => <td key={l}>{f(r)}</td>)}</tr>)}</tbody>
     </table></div>
   );
 }
 
 export default function InvestorApp({ onLogout }) {
+  const screen = useScreen();
+  const phone = screen === "phone";
   const [lang, setLang] = useState(() => { try { return localStorage.getItem("leap_investor_lang") || "ar"; } catch { return "ar"; } });
   const t = W[lang];
-  const nf = (x, d = 2) => Number(x || 0).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { maximumFractionDigits: d });
+  const ar = lang === "ar";
+  const nf = (x, d = 2) => Number(x || 0).toLocaleString(ar ? "ar-SA" : "en-US", { maximumFractionDigits: d });
   const [tab, setTab] = useState("sum");
+  const [sheet, setSheet] = useState(false);
   const [dash, setDash] = useState(null);
   const [list, setList] = useState({});
   const [error, setError] = useState(null);
+  const load = (key, path) => { if (list[key]) return; get(path).then((d) => setList((cur) => ({ ...cur, [key]: d }))).catch((e) => { if (e.status === 401) onLogout(); else setError(e); }); };
   useEffect(() => { get("/me").then(setDash).catch((e) => { if (e.status === 401) onLogout(); else setError(e); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const path = tab === "sales" ? "/me/sales" : ["purchases", "stock", "monthly"].includes(tab) ? `/me/publications?kind=${tab}` : tab === "docs" ? "/me/publications" : null;
-    if (!path || list[tab]) return;
-    get(path).then((d) => setList((cur) => ({ ...cur, [tab]: d }))).catch((e) => { if (e.status === 401) onLogout(); else setError(e); });
+    if (tab === "sum") { load("monthly", "/me/publications?kind=monthly"); load("docs", "/me/publications"); }
+    else if (tab === "sales") load("sales", "/me/sales");
+    else if (["purchases", "stock", "monthly"].includes(tab)) load(tab, `/me/publications?kind=${tab}`);
+    else if (tab === "docs") load("docs", "/me/publications");
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
-  const switchLang = () => { const l = lang === "ar" ? "en" : "ar"; setLang(l); try { localStorage.setItem("leap_investor_lang", l); } catch { /* not kept */ } };
+  const go = (k) => { setTab(k); setSheet(false); try { document.querySelector(".inv-main").scrollTop = 0; } catch { /* fine */ } };
+  const switchLang = () => { const l = ar ? "en" : "ar"; setLang(l); try { localStorage.setItem("leap_investor_lang", l); } catch { /* not kept */ } };
   const cur = dash ? dash.program.currency : "";
-  const money = (x) => `${nf(x)} ${cur === "SAR" && lang === "ar" ? "ريال" : cur}`;
-  const r = (a, b, bold) => <div key={a} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px dashed ${C.line}`, fontSize: 13.5, fontWeight: bold ? 900 : 500 }}><span>{a}</span><span>{b}</span></div>;
-  const pubs = list[tab];
-  const latest = pubs && pubs[0];
+  const money = (x) => `${nf(x)} ${cur === "SAR" ? t.sar : cur}`;
+  const pill = (bg, fg, text) => <span className="inv-pill" style={{ background: bg, color: fg }}>{text}</span>;
+  const r = (a, b, bold) => <div key={a} className={`inv-r${bold ? " t" : ""}`}><span>{a}</span><span>{b}</span></div>;
+  const statusPill = (s) => pill(s === "collected" ? C.greenBg : s === "cancelled" ? "#EEEFF1" : C.amberBg, s === "collected" ? C.green : s === "cancelled" ? C.muted : C.amber, t[s]);
 
   let body;
-  if (error && error.status === 403) body = <div style={card}><div style={{ fontSize: 16, fontWeight: 800 }}>{t.off}</div><div style={{ color: C.muted, fontSize: 13.5 }}>{t.offd}</div></div>;
-  else if (!dash) body = <div style={{ color: C.muted }}>{error ? error.message : t.loading}</div>;
-  else if (tab === "sum" || tab === "dist") {
+  if (error && error.status === 403) body = <div className="inv-card"><h3>{t.off}</h3><div className="inv-note" style={{ fontSize: 13.5 }}>{t.offd}</div></div>;
+  else if (!dash) body = <div className="inv-note">{error ? error.message : t.loading}</div>;
+  else if (tab === "sum") {
+    const p = dash.program;
+    const start = p.startsOn ? new Date(`${p.startsOn}T00:00:00`) : null;
+    const end = p.endsOn ? new Date(`${p.endsOn}T23:59:59`) : null;
+    const now = Date.now();
+    const pct = start && end ? Math.max(0, Math.min(100, ((now - start) / (end - start)) * 100)) : 0;
+    const left = end ? Math.ceil((end - now) / 86400000) : null;
+    const termText = !start || !end ? "" : now < start ? t.notStarted : left <= 0 ? t.ended : t.daysLeft(nf(left, 0));
+    const halves = dash.halves || [];
+    const paidSum = halves.filter((h) => h.status === "paid").reduce((s, h) => s + Number(h.yours || 0), 0);
+    const apprSum = halves.reduce((s, h) => s + Number(h.yours || 0), 0);
+    const estSum = dash.estimate ? Number(dash.estimate.yours || 0) : 0;
+    const lastHalf = halves[halves.length - 1];
+    const months = (list.monthly || []).slice().sort((a, b) => String(a.periodEnd).localeCompare(String(b.periodEnd))).slice(-6);
+    const maxSales = Math.max(1, ...months.map((m) => Number((m.data || {}).sales || 0)));
+    const lastM = months[months.length - 1];
+    const prevM = months[months.length - 2];
+    const change = lastM && prevM && Number(prevM.data.sales) > 0 ? Math.round(((Number(lastM.data.sales) - Number(prevM.data.sales)) / Number(prevM.data.sales)) * 100) : null;
+    const monthName = (m) => { try { return new Date(`${m.periodEnd}T12:00:00`).toLocaleDateString(ar ? "ar-SA-u-ca-gregory" : "en-GB", { month: "short" }); } catch { return m.periodLabel; } };
+    body = <>
+      <div className="inv-hero" data-testid="investor-hero">
+        <div className="k">{t.cap}</div><div className="big">{money(dash.me.capital)}</div>
+        <div className="row">
+          <div><span className="k">{t.shares}</span><b>{nf(dash.me.shares, 0)} / {nf(p.totalShares, 0)}</b></div>
+          <div><span className="k">{t.ofCap}</span><b>{nf(dash.me.pctOfCapital)}%</b></div>
+          <div><span className="k">{t.ofProfit}</span><b>{nf(dash.me.pctOfProfit, 3)}%</b></div>
+        </div>
+        {start && end && <><div className="inv-prog"><i style={{ width: `${pct}%` }} /></div><div className="k" style={{ marginTop: 6 }}>{t.term}: {p.startsOn} → {p.endsOn}{termText ? ` · ${termText}` : ""}</div></>}
+      </div>
+      <div className="inv-grid">
+        <div className="inv-kpi"><div className="k">{t.earned}</div><div className="v">{money(apprSum + estSum)}</div><div className="s">{nf(paidSum)} {t.paidW}{estSum ? ` · ${nf(estSum)} ${t.estW}` : ""}</div></div>
+        <div className="inv-kpi"><div className="k">{lastHalf ? lastHalf.periodLabel : t.dist}</div><div className="v">{lastHalf ? money(lastHalf.yours) : "—"}</div><div className="s">{lastHalf ? (lastHalf.status === "paid" ? pill(C.greenBg, C.green, `${t.paid} ${lastHalf.paidOn}`) : pill(C.blueBg, C.blue, t.appr)) : t.none}</div></div>
+        <div className="inv-kpi"><div className="k">{t.current}</div><div className="v">{dash.estimate ? money(dash.estimate.yours) : "—"}</div><div className="s">{dash.estimate ? pill(C.amberBg, C.amber, t.est) : t.none}</div></div>
+        <div className="inv-kpi"><div className="k">{t.lastMonth}{lastM ? ` · ${lastM.periodLabel}` : ""}</div><div className="v">{lastM ? money(lastM.data.sales) : "—"}</div><div className="s">{change != null ? t.vsPrev(nf(change, 0)) : ""}</div></div>
+      </div>
+      <div className="inv-two">
+        <div className="inv-card"><h3>{t.chart}</h3>{months.length === 0 ? <div className="inv-note">{t.none}</div> : (
+          <div className="inv-bars" data-testid="investor-chart">{months.map((m) => <div key={m.id} title={`${m.periodLabel}: ${money(m.data.sales)}`}><i style={{ height: `${(Number(m.data.sales || 0) / maxSales) * 100}%` }} /><span>{monthName(m)}</span></div>)}</div>)}</div>
+        <div className="inv-card"><h3>{t.docs}</h3>{(list.docs || []).length === 0 ? <div className="inv-note">{t.none}</div> : (list.docs || []).slice(0, 3).map((d) => r(`${t.kinds[d.kind]} · ${d.periodLabel}`, <span className="inv-note">{String(d.publishedAt || "").slice(0, 10)}</span>))}</div>
+      </div>
+      <div className="inv-note">{t.note}</div>
+    </>;
+  } else if (tab === "dist") {
     const halves = dash.halves || [];
     body = <>
-      {tab === "sum" && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 14 }}>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{t.shares}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{nf(dash.me.shares, 0)}</div><div style={{ fontSize: 12, color: C.muted }}>{nf(dash.me.shares, 0)} × {money(dash.program.shareValue)}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{t.cap}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{money(dash.me.capital)}</div><div style={{ fontSize: 12, color: C.muted }}>{nf(dash.me.pctOfCapital)}% {t.ofCap}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{t.ofProfit}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{nf(dash.me.pctOfProfit, 3)}%</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{t.term}</div><div style={{ fontSize: 15, fontWeight: 900 }}>{dash.program.startsOn} – {dash.program.endsOn}</div></div>
-      </div>}
-      <div style={card} data-testid="investor-distributions">
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>{t.dist}</div>
-        {halves.length === 0 && !dash.estimate && <div style={{ color: C.muted, fontSize: 13.5 }}>{t.none}</div>}
-        {halves.map((h) => <div key={h.periodLabel} style={{ marginBottom: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0" }}><b>{h.periodLabel}</b><span style={pill(h.status === "paid" ? C.greenBg : C.blueBg, h.status === "paid" ? C.green : C.blue)}>{h.status === "paid" ? `${t.paid} · ${h.paidOn}` : t.appr}</span></div>
-          {tab === "dist" && <>{r(t.cogs, money(h.cogs))}{r(t.gross, money(h.gross))}{r(t.costs, `− ${money(h.costs)}`)}{r(t.net, money(h.net), 1)}{r(`${t.invPart} ${nf(dash.program.investorProfitPct)}%`, money(h.investorsPart))}{r(`${t.perShare} (÷ ${nf(dash.program.totalShares, 0)})`, money(h.perShare))}</>}
-          {r(`${t.yours} (${nf(dash.me.shares, 0)})`, money(h.yours), 1)}
+      {halves.length === 0 && !dash.estimate && <div className="inv-card"><h3>{t.dist}</h3><div className="inv-note">{t.none}</div></div>}
+      <div className="inv-halves" data-testid="investor-distributions">
+        {halves.map((h) => <div className="inv-half" key={h.periodLabel}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b>{h.periodLabel}</b>{h.status === "paid" ? pill(C.greenBg, C.green, `${t.paid} · ${h.paidOn}`) : pill(C.blueBg, C.blue, t.appr)}</div>
+          <div className="y">{money(h.yours)}</div>
+          {r(t.cogs, money(h.cogs))}{r(t.gross, money(h.gross))}{r(t.costs, `− ${money(h.costs)}`)}{r(t.net, money(h.net), 1)}
+          {r(`${t.invPart} ${nf(dash.program.investorProfitPct)}%`, money(h.investorsPart))}{r(`${t.perShare} (÷ ${nf(dash.program.totalShares, 0)})`, money(h.perShare))}{r(`${t.yours} (${nf(dash.me.shares, 0)})`, money(h.yours), 1)}
         </div>)}
-        {dash.estimate && <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0" }}><b>{t.current}</b><span style={pill(C.amberBg, C.amber)}>{t.est}</span></div>
-          {tab === "dist" && <>{r(`${t.net} (${t.fromMonths})`, money(dash.estimate.net))}{r(t.invPart, money(dash.estimate.investorsPart))}{r(t.perShare, money(dash.estimate.perShare))}</>}
-          {r(`${t.yours} (${nf(dash.me.shares, 0)})`, money(dash.estimate.yours), 1)}
+        {dash.estimate && <div className="inv-half">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b>{t.current}</b>{pill(C.amberBg, C.amber, t.est)}</div>
+          <div className="y">{money(dash.estimate.yours)}</div>
+          {r(`${t.net} (${t.fromMonths})`, money(dash.estimate.net))}{r(t.invPart, money(dash.estimate.investorsPart))}{r(t.perShare, money(dash.estimate.perShare))}{r(`${t.yours} (${nf(dash.me.shares, 0)})`, money(dash.estimate.yours), 1)}
         </div>}
-        <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{t.note}</div>
       </div>
+      <p className="inv-note" style={{ marginTop: 12 }}>{t.note}</p>
     </>;
-  } else if (!pubs) body = <div style={{ color: C.muted }}>{error ? error.message : t.loading}</div>;
-  else if (tab === "sales") body = <div style={card}><div style={{ fontSize: 16, fontWeight: 800 }}>{t.sales}</div><div style={{ fontSize: 12.5, color: C.muted, marginBottom: 8 }}>🔒 {t.noCust}</div>
-    {pubs.length === 0 ? <div style={{ color: C.muted }}>{t.none}</div> : <Table rows={pubs} cols={[[(x) => x.operation, t.op], [(x) => String(x.date).slice(0, 10), t.date], [(x) => x.items.map((i) => `${i.name} ×${i.qty}`).join("، "), t.part], [(x) => money(x.amount), t.amount],
-      [(x) => <span style={pill(x.status === "collected" ? C.greenBg : x.status === "cancelled" ? "#EEEFF1" : C.amberBg, x.status === "collected" ? C.green : x.status === "cancelled" ? C.muted : C.amber)}>{t[x.status]}</span>, t.col]]} />}</div>;
-  else if (tab === "docs") body = <div style={card}><div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>{t.docs}</div>
-    {pubs.length === 0 ? <div style={{ color: C.muted }}>{t.none}</div> : pubs.map((p) => <div key={p.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px dashed ${C.line}`, fontSize: 13.5 }}>
-      <span>{t.kinds[p.kind]} · {p.periodLabel}{p.paidOn ? ` · ${t.distPaid} ${p.paidOn}` : ""}</span><span style={{ color: C.muted }}>{t.published} {String(p.publishedAt || "").slice(0, 10)}</span></div>)}</div>;
-  else if (!latest) body = <div style={card}><div style={{ fontSize: 16, fontWeight: 800 }}>{t[tab]}</div><div style={{ color: C.muted, fontSize: 13.5 }}>{t.none}</div></div>;
-  else {
-    const d = latest.data || {};
-    const picker = pubs.length > 1 && <select aria-label="Period" value={latest.id} onChange={(e) => setList((c) => ({ ...c, [tab]: [c[tab].find((x) => String(x.id) === e.target.value), ...c[tab].filter((x) => String(x.id) !== e.target.value)] }))} style={{ height: 34, borderRadius: 8, border: `1.5px solid ${C.line}`, padding: "0 8px" }}>{pubs.map((p) => <option key={p.id} value={p.id}>{p.periodLabel}</option>)}</select>;
-    const head = <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}><div style={{ fontSize: 16, fontWeight: 800 }}>{t[tab]} · {latest.periodLabel}</div>{picker}</div>;
-    if (tab === "monthly") body = <div style={card}>{head}{r(t.sales2, money(d.sales))}{r(t.cogs, `− ${money(d.cogs)}`)}{r(t.gross, money(d.gross), 1)}{r(t.rent, `− ${money(d.rent)}`)}{r(t.salaries, `− ${money(d.salaries)}`)}{r(t.operations, `− ${money(d.operations)}`)}{r(t.equipment, `− ${money(d.equipment)}`)}{Number(d.other) > 0 && r(t.other, `− ${money(d.other)}`)}{r(t.net, money(d.net), 1)}{d.note && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{d.note}</div>}</div>;
-    else if (tab === "stock") body = <div style={card}>{head}<Table rows={d.rows || []} cols={[[(x) => x.part, t.part], [(x) => nf(x.available, 0), t.avail], [(x) => nf(x.reserved, 0), t.res], [(x) => nf(x.sold, 0), t.sold], [(x) => nf(x.returned, 0), t.ret], [(x) => nf(x.damaged, 0), t.dmg], [(x) => money(x.value), t.val], [(x) => (x.ageDays >= 90 ? <span style={pill(C.amberBg, C.amber)}>{nf(x.ageDays, 0)}</span> : nf(x.ageDays, 0)), t.age]]} />{r(t.total, money(d.total), 1)}{d.note && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{d.note}</div>}</div>;
-    else body = <div style={card}>{head}<Table rows={d.rows || []} cols={[[(x) => x.date, t.date], [(x) => x.part, t.part], [(x) => nf(x.qty, 0), t.qty], [(x) => money(x.invoice), t.invoice], [(x) => money(x.freight), t.freight], [(x) => money(x.landedEach), t.landed]]} />{r(t.total, money(d.total), 1)}{d.note && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{d.note}</div>}</div>;
+  } else {
+    const pubs = list[tab];
+    if (!pubs) body = <div className="inv-note">{error ? error.message : t.loading}</div>;
+    else if (tab === "sales") {
+      body = <div className="inv-card"><h3>{t.sales}{pill(C.blueBg, C.blue, `🔒 ${t.noCust}`)}</h3>
+        {pubs.length === 0 ? <div className="inv-note">{t.none}</div> : <Table phone={phone} rows={pubs} cols={{
+          title: (x) => x.items.map((i) => `${i.name} ×${i.qty}`).join(ar ? "، " : ", "), value: (x) => money(x.amount), meta: (x) => `${x.operation} · ${String(x.date).slice(0, 10)}`, tag: (x) => statusPill(x.status),
+          full: [[(x) => x.operation, t.op], [(x) => String(x.date).slice(0, 10), t.date], [(x) => x.items.map((i) => `${i.name} ×${i.qty}`).join(ar ? "، " : ", "), t.part], [(x) => money(x.amount), t.amount], [(x) => statusPill(x.status), t.col]] }} />}</div>;
+    } else if (tab === "docs") {
+      body = <div className="inv-card"><h3>{t.docs}</h3>{pubs.length === 0 ? <div className="inv-note">{t.none}</div> : pubs.map((p) => r(`${t.kinds[p.kind]} · ${p.periodLabel}${p.paidOn ? ` · ${t.distPaid} ${p.paidOn}` : ""}`, <span className="inv-note">{t.published} {String(p.publishedAt || "").slice(0, 10)}</span>))}</div>;
+    } else if (pubs.length === 0) {
+      body = <div className="inv-card"><h3>{t[tab]}</h3><div className="inv-note">{t.none}</div></div>;
+    } else {
+      const latest = pubs[0];
+      const d = latest.data || {};
+      const seg = pubs.length > 1 && <div className="inv-seg">{pubs.slice(0, 6).map((p, i) => <button type="button" key={p.id} className={i === 0 ? "on" : ""} onClick={() => setList((c) => ({ ...c, [tab]: [p, ...c[tab].filter((x) => x.id !== p.id)] }))}>{p.periodLabel}</button>)}</div>;
+      if (tab === "monthly") {
+        body = <>{seg}<div className="inv-card"><h3>{latest.periodLabel}</h3>{r(t.sales2, money(d.sales))}{r(t.cogs, `− ${money(d.cogs)}`)}{r(t.gross, money(d.gross), 1)}{r(t.rent, `− ${money(d.rent)}`)}{r(t.salaries, `− ${money(d.salaries)}`)}{r(t.operations, `− ${money(d.operations)}`)}{r(t.equipment, `− ${money(d.equipment)}`)}{Number(d.other) > 0 && r(t.other, `− ${money(d.other)}`)}{r(t.net, money(d.net), 1)}{d.note && <div className="inv-note" style={{ marginTop: 8 }}>{d.note}</div>}</div></>;
+      } else if (tab === "stock") {
+        const sum = (k) => (d.rows || []).reduce((s, x) => s + Number(x[k] || 0), 0);
+        const ageTag = (x) => (x.ageDays >= 90 ? pill(C.amberBg, C.amber, `${nf(x.ageDays, 0)} ${t.days} · ${t.slow}`) : `${nf(x.ageDays, 0)} ${t.days}`);
+        body = <>{seg}
+          <div className="inv-grid"><div className="inv-kpi"><div className="k">{t.avail}</div><div className="v">{nf(sum("available"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.res}</div><div className="v">{nf(sum("reserved"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.ret}</div><div className="v">{nf(sum("returned"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.dmg}</div><div className="v">{nf(sum("damaged"), 0)}</div></div></div>
+          <div className="inv-card"><h3>{t.stock} · {latest.periodLabel}<span>{money(d.total)}</span></h3>
+            <Table phone={phone} rows={d.rows || []} cols={{ title: (x) => x.part, value: (x) => money(x.value), meta: (x) => `${t.avail} ${nf(x.available, 0)} · ${t.sold} ${nf(x.sold, 0)}`, tag: ageTag,
+              full: [[(x) => x.part, t.part], [(x) => nf(x.available, 0), t.avail], [(x) => nf(x.reserved, 0), t.res], [(x) => nf(x.sold, 0), t.sold], [(x) => nf(x.returned, 0), t.ret], [(x) => nf(x.damaged, 0), t.dmg], [(x) => money(x.value), t.val], [ageTag, t.age]] }} />
+            {d.note && <div className="inv-note" style={{ marginTop: 8 }}>{d.note}</div>}</div></>;
+      } else {
+        body = <>{seg}<div className="inv-card"><h3>{t.purchases} · {latest.periodLabel}<span>{money(d.total)}</span></h3>
+          <Table phone={phone} rows={d.rows || []} cols={{ title: (x) => x.part, value: (x) => money(Number(x.invoice) + Number(x.freight)), meta: (x) => `${x.date} · ${t.qty} ${nf(x.qty, 0)}`, tag: (x) => `${money(x.landedEach)} ${t.landed}`,
+            full: [[(x) => x.date, t.date], [(x) => x.part, t.part], [(x) => nf(x.qty, 0), t.qty], [(x) => money(x.invoice), t.invoice], [(x) => money(x.freight), t.freight], [(x) => money(x.landedEach), t.landed]] }} />
+          {d.note && <div className="inv-note" style={{ marginTop: 8 }}>{d.note}</div>}</div></>;
+      }
+    }
   }
 
-  const tabs = ["sum", "purchases", "stock", "sales", "monthly", "dist", "docs"];
+  const moreOn = !BOTTOM.includes(tab);
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} data-testid="investor-app" style={{ ...font, minHeight: "100vh", background: C.bg, color: C.ink, display: "flex", flexWrap: "wrap" }}>
-      <nav style={{ background: `linear-gradient(180deg, #07202F, ${C.navy})`, color: "#C9D6E0", padding: "16px 10px", width: 230, minHeight: "100vh", flex: "0 0 auto" }} className="investor-nav">
-        <div style={{ color: "#fff", fontWeight: 900, fontSize: 19, letterSpacing: "0.04em", padding: "4px 12px 16px" }}>LEAP</div>
-        {tabs.map((k) => <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}
-          style={{ ...font, display: "block", width: "100%", textAlign: "start", background: tab === k ? "rgba(249,179,23,0.16)" : "none", border: 0, color: tab === k ? "#fff" : "inherit", padding: "10px 12px", borderRadius: 9, fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: tab === k ? `inset ${lang === "ar" ? "-3px" : "3px"} 0 0 ${C.gold}` : "none" }}>{t[k]}</button>)}
-      </nav>
-      <main style={{ flex: "1 1 320px", padding: "18px clamp(12px, 3vw, 28px)", minWidth: 0 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 14 }}>
-          <div><div style={{ fontSize: 19, fontWeight: 900 }}>{t.hello}{dash ? ` ${dash.name.split(" ")[0]}` : ""}</div>{dash && <div style={{ fontSize: 12.5, color: C.muted }}>{dash.program.projectName} · {dash.supplierName}</div>}</div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={pill(C.blueBg, C.blue)}>🔒 {t.ro}</span>
-            {dash && dash.lastUpdate && <span style={{ fontSize: 12, color: C.muted }}>{t.upd}: {String(dash.lastUpdate).slice(0, 10)}</span>}
-            <button type="button" onClick={switchLang} style={{ ...font, minHeight: 34, borderRadius: 999, border: `1.5px solid ${C.line}`, background: "#fff", padding: "0 12px", fontWeight: 700, cursor: "pointer" }}>{t.lang}</button>
-            <button type="button" onClick={onLogout} style={{ ...font, minHeight: 34, borderRadius: 999, border: `1.5px solid ${C.line}`, background: "#fff", padding: "0 12px", fontWeight: 700, cursor: "pointer" }}>{t.logout}</button>
+    <div className={`inv-app m-${screen}`} dir={ar ? "rtl" : "ltr"} lang={lang} data-testid="investor-app" data-screen={screen} style={font}>
+      <style>{CSS}</style>
+      {!phone && <nav className="inv-side" aria-label={t.sum}>
+        <div className="inv-logo">LEAP</div>
+        {ORDER.map((k) => <button key={k} type="button" className={`inv-nav${tab === k ? " on" : ""}`} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}><Icon k={k} size={screen === "tablet" ? 20 : 18} /><span>{t[k]}</span></button>)}
+      </nav>}
+      <div className="inv-main">
+        <header className="inv-head">
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 900, fontSize: phone ? 16 : 18 }}>{t.hello}{dash ? ` ${dash.name.split(" ")[0]}` : ""}</div>{dash && <div className="inv-note" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dash.program.projectName}{phone ? "" : ` · ${dash.supplierName}`}</div>}</div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {pill(C.blueBg, C.blue, `🔒 ${t.ro}`)}
+            {!phone && dash && dash.lastUpdate && <span className="inv-note">{t.upd} {String(dash.lastUpdate).slice(0, 10)}</span>}
+            <button type="button" className="inv-ib" onClick={switchLang}>{t.lang}</button>
+            {!phone && <button type="button" className="inv-ib" onClick={onLogout}>{t.logout}</button>}
           </div>
+        </header>
+        <div className="inv-body">{body}</div>
+      </div>
+      {phone && <nav className="inv-bottom" aria-label={t.sum}>
+        {BOTTOM.map((k) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}><Icon k={k} size={22} /><span>{t[k]}</span></button>)}
+        <button type="button" className={moreOn ? "on" : ""} data-testid="investor-more" onClick={() => setSheet(true)}><Icon k="more" size={22} /><span>{t.more}</span></button>
+      </nav>}
+      {phone && sheet && <div className="inv-sheet" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
+        <div className="pan"><div className="grab" />
+          {["stock", "purchases", "docs"].map((k) => <button key={k} type="button" className={`inv-nav${tab === k ? " on" : ""}`} onClick={() => go(k)}><Icon k={k} /><span>{t[k]}</span></button>)}
+          <button type="button" className="inv-nav" style={{ color: C.red }} onClick={onLogout}><span>{t.logout}</span></button>
         </div>
-        {body}
-      </main>
-      <style>{"@media (max-width: 760px) { .investor-nav { width: 100% !important; min-height: 0 !important; display: flex; overflow-x: auto; gap: 4px; } .investor-nav > div { display: none; } .investor-nav button { white-space: nowrap; width: auto !important; } }"}</style>
+      </div>}
     </div>
   );
 }
