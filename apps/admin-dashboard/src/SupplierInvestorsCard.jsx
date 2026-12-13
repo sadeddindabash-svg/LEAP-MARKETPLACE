@@ -20,7 +20,7 @@ const field = { ...body, height: 36, border: `1.5px solid ${C.line}`, borderRadi
 const hint = { ...body, fontSize: 12.5, color: C.muted };
 const btn = (primary) => ({ ...body, minHeight: 34, borderRadius: 9, padding: "0 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", border: primary ? "none" : `1.5px solid ${C.line}`, background: primary ? C.signal : "#fff", color: primary ? C.onSignal : C.ink });
 const pill = (bg, fg) => ({ ...body, display: "inline-block", fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: bg, color: fg, whiteSpace: "nowrap" });
-const STATUS = { invited: ["Invited", C.amberBg, C.amberInk || "#8A5A12"], active: ["Signed in", C.gaugeBg, C.gaugeInk], stopped: ["Stopped", "#EEEFF1", C.muted],
+const STATUS = { invited: ["Invited", C.amberBg, C.amberInk || "#8A5A12"], active: ["Signed in", C.gaugeBg, C.gaugeInk], stopped: ["Stopped", "#EEEFF1", C.muted], paused: ["Paused", "#E8F0FB", "#1D4E89"],      // patch-investor-manage
   submitted: ["To approve", C.amberBg, C.amberInk || "#8A5A12"], published: ["Published", C.gaugeBg, C.gaugeInk], rejected: ["Sent back", C.redBg, C.red] };
 
 export function PublicationBody({ p }) {
@@ -103,9 +103,14 @@ function Manage({ supplierId, view, setView, onClose, onSessionExpired }) {
                     <td style={{ ...body, fontSize: 12.5, padding: 6, borderBottom: `1px solid ${C.line}` }}>{x.email}</td>
                     <td style={{ padding: 6, borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" }}><input aria-label={`${x.name} shares`} type="number" value={shares[x.id] ?? x.shares} onChange={(e) => setShares({ ...shares, [x.id]: e.target.value })} style={{ ...field, width: 70, height: 32 }} />{String(shares[x.id] ?? x.shares) !== String(x.shares) && <button type="button" style={{ ...btn(true), marginLeft: 6 }} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "shares", shares: Number(shares[x.id]) }))}>Save</button>}</td>
                     <td style={{ ...body, fontSize: 12.5, padding: 6, borderBottom: `1px solid ${C.line}` }}>{fmt(x.shares * p.shareValue)} {p.currency}</td>
-                    <td style={{ padding: 6, borderBottom: `1px solid ${C.line}` }}><span style={pill(bg, fg)}>{l}</span></td>
+                    <td style={{ padding: 6, borderBottom: `1px solid ${C.line}` }}><span style={pill(bg, fg)}>{l}</span>
+                      {x.sharesRequest && <div data-testid={`shares-request-${x.id}`} style={{ marginTop: 6, background: C.amberBg, borderRadius: 8, padding: "6px 8px", ...body, fontSize: 12 }}>
+                        <b>Supplier asks: {x.shares} → {x.sharesRequest.shares} shares</b>{x.sharesRequest.reason && <div>{x.sharesRequest.reason}</div>}
+                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}><button type="button" data-testid={`approve-shares-${x.id}`} style={btn(true)} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "approve_shares" }))}>Approve</button>
+                          <button type="button" style={btn(false)} onClick={() => { const note = window.prompt("Why not? (the supplier reads this)") || ""; run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "reject_shares", note })); }}>Not approved</button></div></div>}</td>
                     <td style={{ padding: 6, borderBottom: `1px solid ${C.line}`, textAlign: "right" }}>
-                      {["invited", "active"].includes(x.status) && <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "stop" }))}>Stop access</button>}
+                      {x.status === "paused" && <button type="button" style={{ ...btn(false), marginRight: 6 }} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "resume" }))}>Resume</button>}
+                      {["invited", "active", "paused"].includes(x.status) && <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "stop" }))}>Stop access</button>}
                       {x.status === "stopped" && x.acceptedAt && <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/${supplierId}/investors/${x.id}`, { action: "restore" }))}>Give access again</button>}
                     </td>
                   </tr>); })}</tbody>
@@ -164,7 +169,7 @@ export default function SupplierInvestorsCard({ supplierId, onSessionExpired }) 
     call("GET", `/${supplierId}`).then(setView).catch((e) => { if (e instanceof SessionExpiredError) return onSessionExpired(); setError(e.message); });
   }, [supplierId]); // eslint-disable-line react-hooks/exhaustive-deps
   const p = view && view.program;
-  const waiting = view ? view.publications.filter((x) => x.status === "submitted").length : 0;
+  const waiting = view ? view.publications.filter((x) => x.status === "submitted").length + view.investors.filter((x) => x.sharesRequest).length : 0;      // patch-investor-manage: share changes to approve count too
   return (
     <div data-testid="supplier-investors-card" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "14px 16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -172,7 +177,7 @@ export default function SupplierInvestorsCard({ supplierId, onSessionExpired }) 
         {view && <span data-testid="investors-state" style={pill(p.enabled ? C.gaugeBg : "#EEEFF1", p.enabled ? C.gaugeInk : C.muted)}>{p.enabled ? "On" : "Off"}</span>}
       </div>
       {error && <div style={{ ...hint, color: C.red, marginTop: 6 }}>{error}</div>}
-      {view && <div style={{ ...hint, margin: "6px 0 10px" }}>{p.enabled ? `${view.investors.filter((x) => x.status !== "stopped").length} investors · ${view.sharesTaken} of ${p.totalShares} shares${waiting ? ` · ${waiting} report${waiting > 1 ? "s" : ""} to approve` : ""}` : "Off: nothing about investors in this supplier's portal."}</div>}
+      {view && <div style={{ ...hint, margin: "6px 0 10px" }}>{p.enabled ? `${view.investors.filter((x) => x.status !== "stopped").length} investors · ${view.sharesTaken} of ${p.totalShares} shares${waiting ? ` · ${waiting} to approve` : ""}` : "Off: nothing about investors in this supplier's portal."}</div>}
       {view && <button type="button" data-testid="manage-investors" onClick={() => setOpen(true)} style={btn(waiting > 0)}>{p.enabled ? "Manage" : "Set up"}</button>}
       {open && view && <Manage supplierId={supplierId} view={view} setView={setView} onClose={() => setOpen(false)} onSessionExpired={onSessionExpired} />}
     </div>

@@ -25,7 +25,7 @@ const W = {
   ar: { sum: "الملخص", dist: "التوزيعات", sales: "المبيعات", monthly: "التقارير", stock: "المخزون", purchases: "المشتريات", docs: "الإشعارات", more: "المزيد",
     hello: "مرحباً", ro: "للاطلاع فقط", upd: "آخر تحديث", cap: "رأس مالك", shares: "الحصص", ofCap: "من رأس المال", ofProfit: "من صافي الربح", term: "المدة", daysLeft: (n) => `متبقٍ ${n} يوماً`, ended: "انتهت المدة", notStarted: "لم تبدأ بعد", leftLbl: "يوماً متبقية", acct: "حساب المستثمر", lastN: (n) => `آخر ${n} أشهر`,
     earned: "أرباحك حتى الآن", paidW: "مصروف", estW: "تقديري", current: "الفترة الحالية", est: "تقديري · غير معتمد", appr: "معتمد", paid: "مصروف", yours: "نصيبك", lastMonth: "مبيعات آخر شهر", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% عن الشهر السابق`,
-    chart: "المبيعات الشهرية", none: "لم يُنشر شيء بعد.", off: "لا يوجد وصول للمستثمرين حالياً.", offd: "تم إيقاف الوصول لهذا الحساب أو للمستودع. تواصل مع المستودع أو LEAP.",
+    chart: "المبيعات الشهرية", none: "لم يُنشر شيء بعد.", off: "لا يوجد وصول للمستثمرين حالياً.", pausedH: "وصولك متوقف مؤقتاً", pausedD: "أوقف المستودع وصولك مؤقتاً. حصصك محفوظة. للاستفسار تواصل مع المستودع.", stoppedH: "انتهى وصولك", stoppedD: "لم يعد لديك وصول لهذا المشروع. للاستفسار تواصل مع المستودع أو LEAP.", offd: "تم إيقاف الوصول لهذا الحساب أو للمستودع. تواصل مع المستودع أو LEAP.",
     part: "القطعة", qty: "الكمية", date: "التاريخ", op: "العملية", amount: "المبلغ لليب", col: "التحصيل", collected: "محصّل", waiting: "بانتظار التحصيل", cancelled: "ملغى", noCust: "لا تظهر بيانات العملاء",
     avail: "متاح", res: "محجوز", sold: "مباع", ret: "مرتجع", dmg: "تالف", val: "القيمة", age: "العمر", days: "يوماً", slow: "راكد", invoice: "الفاتورة", freight: "الشحن والتخليص", landed: "للقطعة", total: "الإجمالي",
     sales2: "المبيعات", cogs: "تكلفة القطع المباعة", gross: "مجمل الربح", rent: "الإيجار", salaries: "الرواتب (إجمالي)", operations: "التشغيل", equipment: "استهلاك التجهيزات", other: "مصاريف أخرى", net: "صافي النتيجة",
@@ -34,7 +34,7 @@ const W = {
   en: { sum: "Summary", dist: "Distributions", sales: "Sales", monthly: "Reports", stock: "Inventory", purchases: "Purchases", docs: "Notices", more: "More",
     hello: "Hello", ro: "Read only", upd: "Updated", cap: "Your capital", shares: "Shares", ofCap: "of the capital", ofProfit: "of the net profit", term: "Term", daysLeft: (n) => `${n} days left`, ended: "Term ended", notStarted: "Not started yet", leftLbl: "days left", acct: "Investor account", lastN: (n) => `Last ${n} months`,
     earned: "Your profit so far", paidW: "paid", estW: "estimated", current: "Current period", est: "Estimated · not approved", appr: "Approved", paid: "Paid", yours: "Yours", lastMonth: "Last month's sales", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% vs the month before`,
-    chart: "Monthly sales", none: "Nothing published yet.", off: "No investor access right now.", offd: "Access is off for this account or this warehouse. Ask the warehouse or LEAP.",
+    chart: "Monthly sales", none: "Nothing published yet.", off: "No investor access right now.", pausedH: "Your access is paused", pausedD: "The warehouse has paused your access for now. Your shares are kept. Ask the warehouse if you have questions.", stoppedH: "Your access has ended", stoppedD: "You no longer have access to this project. Ask the warehouse or LEAP if you have questions.", offd: "Access is off for this account or this warehouse. Ask the warehouse or LEAP.",
     part: "Part", qty: "Qty", date: "Date", op: "Operation", amount: "Amount to Leap", col: "Collection", collected: "Collected", waiting: "Waiting", cancelled: "Cancelled", noCust: "Customers' details are never shown",
     avail: "Available", res: "Reserved", sold: "Sold", ret: "Returned", dmg: "Damaged", val: "Value", age: "Age", days: "days", slow: "slow", invoice: "Invoice", freight: "Freight and clearing", landed: "each", total: "Total",
     sales2: "Sales", cogs: "Cost of parts sold", gross: "Gross profit", rent: "Rent", salaries: "Salaries (total)", operations: "Operations", equipment: "Equipment wear", other: "Other costs", net: "Net result",
@@ -248,6 +248,8 @@ export default function InvestorApp({ onLogout }) {
   const [error, setError] = useState(null);
   const load = (key, path) => { if (list[key]) return; get(path).then((d) => setList((cur) => ({ ...cur, [key]: d }))).catch((e) => { if (e.status === 401) onLogout(); else setError(e); }); };
   useEffect(() => { get("/me").then(setDash).catch((e) => { if (e.status === 401) onLogout(); else setError(e); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // patch-investor-manage: an open page checks every minute, so a pause or a stop shows without signing in again
+  useEffect(() => { const id = setInterval(() => { if (document.hidden) return; get("/me").then(setDash).catch((e) => { if (e.status === 401) onLogout(); else if (e.status === 403) setError(e); }); }, 60000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (tab === "sum") { load("monthly", "/me/publications?kind=monthly"); load("docs", "/me/publications"); }
     else if (tab === "sales") load("sales", "/me/sales");
@@ -265,7 +267,11 @@ export default function InvestorApp({ onLogout }) {
   const statusPill = (s) => pill(s === "collected" ? C.greenBg : s === "cancelled" ? C.soft : C.amberBg, s === "collected" ? C.green : s === "cancelled" ? C.muted : C.amber, t[s]);
 
   let body;
-  if (error && error.status === 403) body = <div className="inv-card"><h3>{t.off}</h3><div className="inv-note" style={{ fontSize: 13.5 }}>{t.offd}</div></div>;
+  // patch-investor-manage: paused or ended access has its own message
+  if (error && error.status === 403) {
+    const k = error.code === "investor_paused" ? ["⏸", t.pausedH, t.pausedD] : error.code === "investor_stopped" ? ["⏹", t.stoppedH, t.stoppedD] : ["🔒", t.off, t.offd];
+    body = <div className="inv-card" data-testid="investor-access-off" style={{ textAlign: "center", maxWidth: 520, margin: "40px auto", padding: "28px 24px" }}><div style={{ fontSize: 30, marginBottom: 6 }}>{k[0]}</div><h3 style={{ justifyContent: "center", color: C.gold, fontSize: 18 }}>{k[1]}</h3><div className="inv-note" style={{ fontSize: 13.5 }}>{k[2]}</div><button type="button" className="inv-ib" style={{ marginTop: 16 }} onClick={onLogout}>{t.logout}</button></div>;
+  }
   else if (!dash) body = <div className="inv-note">{error ? error.message : t.loading}</div>;
   else if (tab === "sum") {
     const p = dash.program;

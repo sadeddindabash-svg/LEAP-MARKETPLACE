@@ -136,7 +136,10 @@ router.post('/login', async (req, res, next) => {
     if (user.disabled_at) return res.status(403).json(DISABLED_ACCOUNT_ERROR);
     // patch-supplier-signup: a supplier that signed up by itself signs in once its email is confirmed (after the password, like above)
     // patch-investors: an investor signs in only while investors are on for their warehouse and their access is active (after the password, like above)
-    if (user.role === 'investor' && !(await require('../investors/service').investorCanSignIn(user.id))) return res.status(403).json({ error: 'Investor access is off for this account. Ask the warehouse or LEAP.', code: 'investor_access_off' });
+    if (user.role === 'investor') {      // patch-investor-manage: says whether access is paused or ended
+      const problem = await require('../investors/service').investorSignInProblem(user.id);
+      if (problem) return res.status(403).json(problem);
+    }
     if (user.role === 'supplier' && !user.email_verified_at) return res.status(403).json({ error: 'Please confirm your email first: enter the code we sent you.', code: 'email_not_verified', email: user.email });
 
     // Real two-factor check (migration 051) -- when enabled, the real

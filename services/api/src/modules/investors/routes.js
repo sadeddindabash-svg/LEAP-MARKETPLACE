@@ -32,7 +32,7 @@ router.post('/admin/:supplierId/publications/:id', ...admin, wrap((req) => svc.a
 
 router.get('/supplier', ...supplier, wrap((req) => svc.supplierView(sid(req))));
 router.post('/supplier/invite', ...supplier, wrap((req) => svc.invite(sid(req), req.body, req.user.sub)));
-router.post('/supplier/investors/:id', ...supplier, wrap((req) => svc.supplierChangeInvite(sid(req), Number(req.params.id) || 0, (req.body || {}).action, req.user.sub)));
+router.post('/supplier/investors/:id', ...supplier, wrap((req) => svc.supplierChangeInvestor(sid(req), Number(req.params.id) || 0, req.body, req.user.sub)));      // patch-investor-manage: edit, shares, pause, resume, stop, restore, remove
 router.post('/supplier/publications', ...supplier, wrap((req) => svc.saveDraft(sid(req), req.body, req.user.sub)));
 router.post('/supplier/publications/:id', ...supplier, wrap((req) => svc.supplierPublicationAction(sid(req), Number(req.params.id) || 0, (req.body || {}).action, req.user.sub)));
 router.get('/supplier/stock-fill', ...supplier, wrap(async (req) => ({ rows: await svc.stockFill(sid(req)) })));

@@ -1,5 +1,7 @@
 // patch-investors (migration 198): investors for a supplier's warehouse.
 // patch-investor-arabic (migration 199): the project's Arabic name, Arabic part names (typed, or taken from the supplier's products).
+// patch-investor-manage (migration 200): the supplier edits an investor, asks LEAP to change shares (LEAP approves), pauses access (shares kept),
+//   stops access (shares freed), gives access again, or removes a test or a mistake (sign-in closed, record kept). Each investor's history.
 //   Admin: turn it on for a supplier (OFF by default), the terms (shares, share value, 5–30 shares each, investors' % of the net profit, term),
 //          change an investor's shares or stop their access, publish or send back what the supplier sends, mark a half-year as paid.
 //   Supplier (only while it is on): invite investors by email, cancel an invitation, write drafts (monthly report, stock count, purchases,
@@ -35,16 +37,18 @@ async function event(client, { supplierId, investorId = null, publicationId = nu
     [supplierId, investorId, publicationId, actorId, kind, String(detail).slice(0, 1000)]);
 }
 async function sharesTaken(supplierId, client = db, exceptId = null) {
-  const { rows } = await client.query("SELECT COALESCE(SUM(shares), 0)::int AS n FROM investors WHERE supplier_id = $1 AND status IN ('invited', 'active') AND id IS DISTINCT FROM $2", [supplierId, exceptId]);
+  const { rows } = await client.query("SELECT COALESCE(SUM(shares), 0)::int AS n FROM investors WHERE supplier_id = $1 AND status IN ('invited', 'active', 'paused') AND id IS DISTINCT FROM $2", [supplierId, exceptId]);
   return rows[0].n;
 }
 
 const toInvestor = (r, { full = true } = {}) => ({
   id: r.id, name: r.name, email: full ? r.email : maskEmail(r.email), shares: Number(r.shares), status: r.status,
   invitedAt: r.invited_at, acceptedAt: r.accepted_at || null, stoppedAt: r.stopped_at || null, inviteExpired: r.status === 'invited' && r.invite_expires_at && new Date(r.invite_expires_at) < new Date(),
+  pausedAt: r.paused_at || null, signedIn: Boolean(r.user_id),
+  sharesRequest: r.shares_request ? { shares: Number(r.shares_request), reason: r.shares_request_reason || '', at: r.shares_request_at || null } : null,
 });
 async function listInvestors(supplierId, opts) {
-  const { rows } = await db.query("SELECT * FROM investors WHERE supplier_id = $1 AND status <> 'cancelled' ORDER BY status = 'stopped', invited_at", [supplierId]);
+  const { rows } = await db.query("SELECT * FROM investors WHERE supplier_id = $1 AND status NOT IN ('cancelled', 'removed') ORDER BY status = 'stopped', invited_at", [supplierId]);
   return rows.map((r) => toInvestor(r, opts));
 }
 
@@ -163,8 +167,8 @@ async function adminChangeInvestor(supplierId, investorId, body, adminId) {
   const inv = rows[0];
   if (!inv) throw new InvestorError('Unknown investor.', 404);
   if (b.action === 'stop') {
-    if (!['invited', 'active'].includes(inv.status)) throw new InvestorError('Already stopped.', 409);
-    await db.query("UPDATE investors SET status = 'stopped', stopped_at = now(), invite_token_hash = NULL WHERE id = $1", [inv.id]);
+    if (!['invited', 'active', 'paused'].includes(inv.status)) throw new InvestorError('Already stopped.', 409);
+    await db.query("UPDATE investors SET status = 'stopped', stopped_at = now(), paused_at = NULL, invite_token_hash = NULL, shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1", [inv.id]);
     await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'stopped', detail: `${inv.name}: access stopped by LEAP` });
   } else if (b.action === 'restore') {
     if (inv.status !== 'stopped' || !inv.user_id) throw new InvestorError('Only a stopped investor who had signed in can be given access again.', 409);
@@ -172,12 +176,35 @@ async function adminChangeInvestor(supplierId, investorId, body, adminId) {
     if ((await sharesTaken(supplierId)) + inv.shares > program.totalShares) throw new InvestorError('Not enough shares left.', 409);
     await db.query("UPDATE investors SET status = 'active', stopped_at = NULL WHERE id = $1", [inv.id]);
     await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'restored', detail: `${inv.name}: access given again` });
+  } else if (b.action === 'resume') {      // patch-investor-manage
+    if (inv.status !== 'paused') throw new InvestorError('Only a paused investor can be resumed.', 409);
+    await db.query("UPDATE investors SET status = 'active', paused_at = NULL WHERE id = $1", [inv.id]);
+    await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'resumed', detail: `${inv.name}: access resumed by LEAP` });
+    await emailInvestor(inv, await getProgram(supplierId), 'resumed');
   } else if (b.action === 'shares') {
-    const program = await getProgram(supplierId);
+    const program = await getProgram(supplierId);      // patch-investor-manage: also clears a waiting request
     const shares = num(b.shares, 'Shares', { int: true, min: program.minShares, max: program.maxShares });
     if ((await sharesTaken(supplierId, db, inv.id)) + shares > program.totalShares) throw new InvestorError('Not enough shares left.', 409);
-    await db.query('UPDATE investors SET shares = $2 WHERE id = $1', [inv.id, shares]);
+    await db.query('UPDATE investors SET shares = $2, shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1', [inv.id, shares]);
     await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'shares', detail: `${inv.name}: ${inv.shares} → ${shares} shares (written agreement)` });
+    if (['active', 'paused'].includes(inv.status)) await emailInvestor(inv, program, 'shares', '', `${inv.shares} → ${shares}`);
+  } else if (b.action === 'approve_shares' || b.action === 'reject_shares') {      // patch-investor-manage: the supplier's request
+    if (!inv.shares_request) throw new InvestorError('There is no share change waiting.', 409);
+    const asked = Number(inv.shares_request);
+    const note = text(b.note || '', 'Note', 500);
+    if (b.action === 'approve_shares') {
+      if (!['invited', 'active', 'paused'].includes(inv.status)) throw new InvestorError('This investor is no longer current.', 409);
+      const program = await getProgram(supplierId);
+      if ((await sharesTaken(supplierId, db, inv.id)) + asked > program.totalShares) throw new InvestorError('Not enough shares left.', 409);
+      await db.query('UPDATE investors SET shares = $2, shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1', [inv.id, asked]);
+      await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'shares', detail: `${inv.name}: ${inv.shares} → ${asked} shares approved by LEAP${note ? `: ${note}` : ''}` });
+      if (['active', 'paused'].includes(inv.status)) await emailInvestor(inv, program, 'shares', inv.shares_request_reason || '', `${inv.shares} → ${asked}`);
+      await tellSupplier(supplierId, 'Share change approved', `${inv.name}: ${inv.shares} → ${asked} shares.`);
+    } else {
+      await db.query('UPDATE investors SET shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1', [inv.id]);
+      await event(db, { supplierId, investorId: inv.id, actorId: adminId, kind: 'shares_rejected', detail: `${inv.name}: ${inv.shares} → ${asked} shares not approved${note ? `: ${note}` : ''}` });
+      await tellSupplier(supplierId, 'Share change not approved', `${inv.name}: ${inv.shares} → ${asked} shares.${note ? ` LEAP: ${note}` : ''}`);
+    }
   } else throw new InvestorError('Unknown action.');
   return adminView(supplierId);
 }
@@ -216,7 +243,15 @@ async function supplierView(supplierId) {
   const program = await getProgram(supplierId);
   if (!program.enabled) return { enabled: false };
   const { rows: pubs } = await db.query('SELECT * FROM investor_publications WHERE supplier_id = $1 ORDER BY period_end DESC, id DESC LIMIT 100', [supplierId]);
-  return { enabled: true, program, sharesTaken: await sharesTaken(supplierId), investors: await listInvestors(supplierId), publications: pubs.map(toPublication) };
+  const investors = await listInvestors(supplierId);
+  // patch-investor-manage: each investor's history and the recent changes (LEAP's staff are shown as "LEAP")
+  const { rows: ev } = await db.query(
+    `SELECT e.investor_id, e.kind, e.detail, e.created_at, u.role AS actor_role, u.name AS actor_name FROM investor_events e LEFT JOIN users u ON u.id = e.actor_id
+     WHERE e.supplier_id = $1 AND e.investor_id IS NOT NULL ORDER BY e.id DESC LIMIT 300`, [supplierId]);
+  const by = (e) => (!e.actor_role ? null : ['admin', 'support', 'finance'].includes(e.actor_role) ? 'LEAP' : e.actor_role === 'investor' ? 'investor' : e.actor_name || null);
+  const item = (e) => ({ at: e.created_at, kind: e.kind, detail: e.detail, by: by(e) });
+  for (const x of investors) x.history = ev.filter((e) => e.investor_id === x.id).reverse().map(item);
+  return { enabled: true, program, sharesTaken: await sharesTaken(supplierId), investors, recent: ev.slice(0, 10).map(item), publications: pubs.map(toPublication) };
 }
 
 async function sendInvite(inv, program, supplierName, token) {
@@ -241,7 +276,7 @@ async function invite(supplierId, body, actorId) {
   const shares = num(b.shares, 'Shares', { int: true, min: program.minShares, max: program.maxShares });
   const { rows: used } = await db.query('SELECT 1 FROM users WHERE lower(email) = $1', [email]);
   if (used.length) throw new InvestorError('This email already has a LEAP account. Ask the investor for another email.', 409, 'email_in_use');
-  const { rows: open } = await db.query("SELECT 1 FROM investors WHERE supplier_id = $1 AND lower(email) = $2 AND status IN ('invited', 'active')", [supplierId, email]);
+  const { rows: open } = await db.query("SELECT 1 FROM investors WHERE supplier_id = $1 AND lower(email) = $2 AND status IN ('invited', 'active', 'paused')", [supplierId, email]);
   if (open.length) throw new InvestorError('This person is already invited.', 409, 'already_invited');
   const left = program.totalShares - (await sharesTaken(supplierId));
   if (shares > left) throw new InvestorError(`Only ${left} shares are left.`, 409, 'not_enough_shares');
@@ -255,24 +290,133 @@ async function invite(supplierId, body, actorId) {
   return supplierView(supplierId);
 }
 
-async function supplierChangeInvite(supplierId, investorId, action, actorId) {
+// patch-investor-manage: a short email to the investor (Arabic and English) when their access or shares change. Best-effort: never undoes the change.
+const NOTICE = {
+  paused: ['أوقف المستودع وصولك إلى حساب المستثمر مؤقتاً. حصصك محفوظة.', 'The warehouse has paused your access to your investor account for now. Your shares are kept.', 'وصولك متوقف مؤقتاً · Your access is paused'],
+  resumed: ['أعاد المستودع وصولك إلى حساب المستثمر. يمكنك تسجيل الدخول الآن.', 'The warehouse has given your investor account back. You can sign in again.', 'عاد وصولك · Your access is back'],
+  stopped: ['انتهى وصولك إلى حساب المستثمر في هذا المشروع.', 'Your access to the investor account for this project has ended.', 'انتهى وصولك · Your access has ended'],
+  restored: ['أعاد المستودع وصولك إلى حساب المستثمر. يمكنك تسجيل الدخول الآن.', 'The warehouse has given your investor account back. You can sign in again.', 'عاد وصولك · Your access is back'],
+  shares: ['تم تعديل عدد حصصك.', 'The number of your shares has changed.', 'تعديل الحصص · Your shares changed'],
+};
+async function emailInvestor(inv, program, kind, note = '', extra = '') {
+  const [ar, en, subject] = NOTICE[kind];
+  try {
+    const { shell, section, escapeHtml: esc } = require('../email/templates');
+    const { sendTransactionalEmail } = require('../email/client');
+    const proj = `«${program.projectNameAr || program.projectName}»`;
+    const arT = `${ar} ${proj}${extra ? ` ${extra}` : ''}${note ? `\nرسالة المستودع: ${note}` : ''}`;
+    const enT = `${en} (${program.projectName})${extra ? ` ${extra}` : ''}${note ? `\nMessage from the warehouse: ${note}` : ''}`;
+    const html = shell(section({ heading: subject, bodyHtml: `<p dir="rtl" style="margin:0 0 10px;white-space:pre-line;">${esc(arT)}</p><p style="margin:0;white-space:pre-line;">${esc(enT)}</p>`, ctaUrl: ['stopped'].includes(kind) ? undefined : PORTAL(), ctaLabel: ['stopped'].includes(kind) ? undefined : 'حسابي · My account' }));
+    await sendTransactionalEmail({ to: inv.email, subject: `${subject}: ${program.projectName}`, html, text: `${arT}\n\n${enT}`, fallbackLogLabel: `investor-${kind}` });
+  } catch (err) { console.warn('[investors] investor email (non-fatal):', err.message); }
+}
+async function tellSupplier(supplierId, title, body) {
+  try {
+    const { createNotification } = require('../notifications/helpers');
+    const { rows } = await db.query("SELECT id FROM users WHERE supplier_id = $1 AND role = 'supplier'", [supplierId]);
+    for (const u of rows) await createNotification({ userId: u.id, type: 'supplier_message', title, body, linkType: null, linkId: null });
+  } catch (err) { console.warn('[investors] supplier notice (non-fatal):', err.message); }
+}
+/** Closes an investor's sign-in for good (remove): the email is freed so the same person can be invited again later; the investor row keeps it. */
+async function closeSignIn(inv) {
+  if (!inv.user_id) return;
+  await db.query("UPDATE users SET email = $2, password_hash = NULL WHERE id = $1", [inv.user_id, `removed.${inv.user_id}@removed.invalid`]);
+}
+
+const SUPPLIER_ACTIONS = ['resend', 'cancel', 'edit', 'shares', 'withdraw_shares', 'pause', 'resume', 'stop', 'restore', 'remove'];
+async function supplierChangeInvestor(supplierId, investorId, body, actorId) {
+  const b = typeof body === 'string' ? { action: body } : (body || {});
+  const action = b.action;
+  if (!SUPPLIER_ACTIONS.includes(action)) throw new InvestorError('Unknown action.');
   const program = await requireOn(supplierId);
   const { rows } = await db.query('SELECT * FROM investors WHERE id = $1 AND supplier_id = $2', [investorId, supplierId]);
   const inv = rows[0];
-  if (!inv) throw new InvestorError('Unknown investor.', 404);
-  if (inv.status !== 'invited') throw new InvestorError('Only an invitation not yet accepted can be changed here. For anything else, ask LEAP.', 409);
+  if (!inv || ['cancelled', 'removed'].includes(inv.status)) throw new InvestorError('Unknown investor.', 404);
+  const supplierName = async () => { const { rows: s } = await db.query('SELECT name FROM suppliers WHERE id = $1', [supplierId]); return s[0] ? s[0].name : 'LEAP'; };
+  const need = (statuses, msg) => { if (!statuses.includes(inv.status)) throw new InvestorError(msg, 409, 'wrong_status'); };
+  const log = (kind, detail) => event(db, { supplierId, investorId: inv.id, actorId, kind, detail });
+  const note = text(b.message || b.reason || '', 'Message', 500);
+
   if (action === 'cancel') {
+    need(['invited'], 'Only an invitation not yet accepted can be cancelled.');
     await db.query("UPDATE investors SET status = 'cancelled', invite_token_hash = NULL WHERE id = $1", [inv.id]);
-    await event(db, { supplierId, investorId: inv.id, actorId, kind: 'cancelled', detail: `${inv.name}: invitation cancelled` });
+    await log('cancelled', `${inv.name}: invitation cancelled`);
   } else if (action === 'resend') {
+    need(['invited'], 'Only an invitation not yet accepted can be sent again.');
     const token = crypto.randomBytes(24).toString('base64url');
     await db.query('UPDATE investors SET invite_token_hash = $2, invite_expires_at = now() + make_interval(days => $3) WHERE id = $1', [inv.id, hash(token), INVITE_DAYS]);
-    await event(db, { supplierId, investorId: inv.id, actorId, kind: 'resent', detail: `${inv.name}: invitation sent again` });
-    const { rows: s } = await db.query('SELECT name FROM suppliers WHERE id = $1', [supplierId]);
-    await sendInvite(inv, program, s[0] ? s[0].name : 'LEAP', token);
-  } else throw new InvestorError('Unknown action.');
+    await log('resent', `${inv.name}: invitation sent again`);
+    await sendInvite(inv, program, await supplierName(), token);
+  } else if (action === 'edit') {
+    need(['invited', 'active', 'paused', 'stopped'], 'This investor cannot be changed.');
+    const name = text(b.name, 'Name', 120);
+    if (!name) throw new InvestorError('Write the investor\'s full name.');
+    const email = b.email == null ? inv.email : String(b.email).trim().toLowerCase();
+    const emailChanged = email !== String(inv.email).toLowerCase();
+    if (emailChanged) {
+      if (inv.status !== 'invited') throw new InvestorError('The email is the investor\'s sign-in, so it can\'t be changed after they sign in. Ask LEAP.', 409, 'email_locked');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new InvestorError('Write a valid email.');
+      const { rows: used } = await db.query('SELECT 1 FROM users WHERE lower(email) = $1', [email]);
+      if (used.length) throw new InvestorError('This email already has a LEAP account. Ask the investor for another email.', 409, 'email_in_use');
+      const { rows: open } = await db.query("SELECT 1 FROM investors WHERE supplier_id = $1 AND lower(email) = $2 AND status IN ('invited', 'active', 'paused') AND id <> $3", [supplierId, email, inv.id]);
+      if (open.length) throw new InvestorError('This person is already invited.', 409, 'already_invited');
+    }
+    if (name === inv.name && !emailChanged) return supplierView(supplierId);
+    await db.query('UPDATE investors SET name = $2, email = $3 WHERE id = $1', [inv.id, name, email]);
+    if (inv.user_id && name !== inv.name) await db.query('UPDATE users SET name = $2 WHERE id = $1', [inv.user_id, name]);
+    await log('edited', [name !== inv.name ? `name: ${inv.name} → ${name}` : '', emailChanged ? `email: ${maskEmail(inv.email)} → ${maskEmail(email)}` : ''].filter(Boolean).join('; '));
+    if (emailChanged) {
+      const token = crypto.randomBytes(24).toString('base64url');
+      await db.query('UPDATE investors SET invite_token_hash = $2, invite_expires_at = now() + make_interval(days => $3) WHERE id = $1', [inv.id, hash(token), INVITE_DAYS]);
+      await sendInvite({ ...inv, name, email }, program, await supplierName(), token);
+    }
+  } else if (action === 'shares') {
+    need(['invited', 'active', 'paused'], 'Shares can be changed only for a current investor.');
+    const shares = num(b.shares, 'Shares', { int: true, min: program.minShares, max: program.maxShares });
+    if (shares === Number(inv.shares)) throw new InvestorError('That is the number they have now.');
+    if ((await sharesTaken(supplierId, db, inv.id)) + shares > program.totalShares) throw new InvestorError('Not enough shares left.', 409, 'not_enough_shares');
+    if (note.length < 4) throw new InvestorError('Write why the shares change (LEAP and the investor read it).');
+    await db.query('UPDATE investors SET shares_request = $2, shares_request_reason = $3, shares_request_at = now(), shares_request_by = $4 WHERE id = $1', [inv.id, shares, note, actorId || null]);
+    await log('shares_requested', `${inv.name}: ${inv.shares} → ${shares} shares asked: ${note}`);
+    await tellAdmins('Investor shares to approve', `${inv.name}: ${inv.shares} → ${shares} shares. ${note}`, supplierId);
+  } else if (action === 'withdraw_shares') {
+    if (!inv.shares_request) throw new InvestorError('There is no share change waiting.', 409);
+    await db.query('UPDATE investors SET shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1', [inv.id]);
+    await log('shares_withdrawn', `${inv.name}: share change withdrawn`);
+  } else if (action === 'pause') {
+    need(['active'], 'Only an investor who has signed in can be paused.');
+    await db.query("UPDATE investors SET status = 'paused', paused_at = now() WHERE id = $1", [inv.id]);
+    await log('paused', `${inv.name}: access paused${note ? `: ${note}` : ''}`);
+    await emailInvestor(inv, program, 'paused', note);
+  } else if (action === 'resume') {
+    need(['paused'], 'Only a paused investor can be resumed.');
+    await db.query("UPDATE investors SET status = 'active', paused_at = NULL WHERE id = $1", [inv.id]);
+    await log('resumed', `${inv.name}: access resumed`);
+    await emailInvestor(inv, program, 'resumed');
+  } else if (action === 'stop') {
+    need(['active', 'paused'], 'Only an investor who has signed in can be stopped (for an invitation, use Cancel).');
+    if (note.length < 4) throw new InvestorError('Write the reason (LEAP and the investor read it).');
+    await db.query("UPDATE investors SET status = 'stopped', stopped_at = now(), paused_at = NULL, shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1", [inv.id]);
+    await log('stopped', `${inv.name}: access stopped: ${note}`);
+    await emailInvestor(inv, program, 'stopped', note);
+    await tellAdmins('Investor access stopped', `${inv.name} (${inv.shares} shares): ${note}`, supplierId);
+  } else if (action === 'restore') {
+    need(['stopped'], 'Only a stopped investor can be given access again.');
+    if (!inv.user_id) throw new InvestorError('This investor never signed in: invite them again.', 409);
+    if ((await sharesTaken(supplierId)) + Number(inv.shares) > program.totalShares) throw new InvestorError('Not enough shares left.', 409, 'not_enough_shares');
+    await db.query("UPDATE investors SET status = 'active', stopped_at = NULL WHERE id = $1", [inv.id]);
+    await log('restored', `${inv.name}: access given again`);
+    await emailInvestor(inv, program, 'restored');
+  } else if (action === 'remove') {
+    if (inv.status !== 'invited' && String(b.confirm || '').trim() !== inv.name) throw new InvestorError('Type the investor\'s name exactly to remove them.', 400, 'confirm_name');
+    await db.query("UPDATE investors SET status = 'removed', removed_at = now(), invite_token_hash = NULL, shares_request = NULL, shares_request_reason = NULL, shares_request_at = NULL, shares_request_by = NULL WHERE id = $1", [inv.id]);
+    await closeSignIn(inv);
+    await log('removed', `${inv.name}: removed (was ${inv.status}, ${inv.shares} shares)`);
+    if (inv.status !== 'invited') await tellAdmins('Investor removed', `${inv.name} (${inv.shares} shares) was removed by the supplier.`, supplierId);
+  }
   return supplierView(supplierId);
 }
+const supplierChangeInvite = (supplierId, investorId, action, actorId) => supplierChangeInvestor(supplierId, investorId, { action }, actorId);
 
 async function saveDraft(supplierId, body, actorId) {
   const b = body || {};
@@ -396,6 +540,16 @@ async function accept(token, password) {
 }
 
 /** For sign-in: an investor signs in only while the program is on and their access is active. */
+/** patch-investor-manage: why an investor can't sign in (null = they can), so the sign-in page can say "paused" or "ended". */
+async function investorSignInProblem(userId) {
+  const { rows } = await db.query(
+    `SELECT i.status, p.enabled FROM users u JOIN investors i ON i.id = u.investor_id LEFT JOIN supplier_investor_programs p ON p.supplier_id = i.supplier_id WHERE u.id = $1`, [userId]);
+  const r = rows[0];
+  if (r && r.enabled && r.status === 'active') return null;
+  if (r && r.enabled && r.status === 'paused') return { code: 'investor_paused', error: 'وصولك متوقف مؤقتاً من المستودع، وحصصك محفوظة. · Your access is paused by the warehouse; your shares are kept.' };
+  if (r && r.enabled && ['stopped', 'removed'].includes(r.status)) return { code: 'investor_stopped', error: 'انتهى وصولك لهذا المشروع. · Your access to this project has ended.' };
+  return { code: 'investor_access_off', error: 'Investor access is off for this account. Ask the warehouse or LEAP.' };
+}
 async function investorCanSignIn(userId) {
   const { rows } = await db.query(
     `SELECT 1 FROM users u JOIN investors i ON i.id = u.investor_id JOIN supplier_investor_programs p ON p.supplier_id = i.supplier_id
@@ -410,6 +564,8 @@ async function me(userId) {
   const inv = rows[0];
   if (!inv) throw new InvestorError('Not an investor account.', 403, 'not_investor');
   const program = await getProgram(inv.supplier_id);
+  if (program.enabled && inv.status === 'paused') throw new InvestorError('Your access is paused by the warehouse.', 403, 'investor_paused');      // patch-investor-manage
+  if (program.enabled && ['stopped', 'removed'].includes(inv.status)) throw new InvestorError('Your access to this project has ended.', 403, 'investor_stopped');
   if (!program.enabled || inv.status !== 'active') throw new InvestorError('Investor access is off for this account.', 403, 'investor_access_off');
   return { inv, program };
 }
@@ -457,6 +613,6 @@ async function investorSales(userId) {
 
 module.exports = {
   InvestorError, KINDS, getProgram, cleanData, adminView, adminSaveProgram, adminChangeInvestor, adminDecide,
-  supplierView, invite, supplierChangeInvite, saveDraft, supplierPublicationAction, stockFill,
-  inviteInfo, accept, investorCanSignIn, dashboard, investorPublications, investorSales,
+  supplierView, invite, supplierChangeInvite, supplierChangeInvestor, saveDraft, supplierPublicationAction, stockFill,
+  inviteInfo, accept, investorCanSignIn, investorSignInProblem, dashboard, investorPublications, investorSales,
 };

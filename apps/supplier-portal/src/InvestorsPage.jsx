@@ -6,6 +6,8 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 // patch-investor-arabic: stock and purchase lines have an optional Arabic name (investors read Arabic); left empty, LEAP takes the Arabic name of
 // the product with the same name. Invite investors by email (5–30 shares each, as LEAP set), cancel or resend an invitation, and write the reports investors see: a monthly
 // report, a stock count, purchases, a half-year close. A report is a draft until it is sent; LEAP approves it before investors see it.
+// patch-investor-manage: a ⋯ menu on each investor: edit (email only before they sign in), change shares (LEAP approves), pause and resume access,
+// stop access (shares freed), give access again, remove (a test or a mistake). Click a name for its history; recent changes under the list.
 const C = { navy: "#0B3146", gold: "#F9B317", ink: "#14171C", muted: "#636B78", line: "#E4E6EA", soft: "#EEF2F6", green: "#13714B", greenBg: "#E3F4EC", amber: "#8A5A12", amberBg: "#FBF0DC", red: "#C0362C", redBg: "#FBEDEC" };
 const font = { fontFamily: "'Inter', 'Noto Sans Arabic', 'PingFang SC', sans-serif" };
 const card = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
@@ -38,7 +40,7 @@ export default function InvestorsPage({ onSessionExpired }) {
   const { lang } = useLang();
   const L = (zh, en, ar) => (lang === "zh" ? zh : lang === "ar" ? ar : en);
   const KIND = { monthly: L("月度报告", "Monthly report", "تقرير شهري"), stock: L("库存盘点", "Stock count", "جرد المخزون"), purchases: L("采购", "Purchases", "المشتريات"), half_year: L("半年结算", "Half-year close", "إقفال نصف سنوي") };
-  const STATUS = { invited: [L("已邀请", "Invited", "تمت الدعوة"), C.amberBg, C.amber], active: [L("已登录", "Signed in", "سجّل الدخول"), C.greenBg, C.green], stopped: [L("已停止", "Stopped", "موقوف"), "#EEEFF1", C.muted],
+  const STATUS = { invited: [L("已邀请", "Invited", "تمت الدعوة"), C.amberBg, C.amber], active: [L("已登录", "Signed in", "سجّل الدخول"), C.greenBg, C.green], stopped: [L("已停止", "Stopped", "موقوف"), "#EEEFF1", C.muted], paused: [L("已暂停", "Paused", "متوقف مؤقتاً"), "#E8F0FB", "#1D4E89"],
     draft: [L("草稿", "Draft", "مسودة"), "#EEEFF1", C.muted], submitted: [L("等待 Leap 审核", "Waiting for LEAP", "بانتظار موافقة LEAP"), C.amberBg, C.amber], published: [L("已发布", "Published", "منشور"), C.greenBg, C.green], rejected: [L("已退回", "Sent back", "أُعيد للتعديل"), C.redBg, C.red] };
   const [v, setV] = useState(null);
   const [tab, setTab] = useState("investors");
@@ -46,6 +48,10 @@ export default function InvestorsPage({ onSessionExpired }) {
   const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState({ name: "", email: "", shares: "" });
   const [ed, setEd] = useState(null);
+  const [menu, setMenu] = useState(null);      // patch-investor-manage: the investor whose ⋯ menu is open
+  const [dlg, setDlg] = useState(null);        // { kind: "edit" | "shares" | "pause" | "stop" | "remove", x, ...fields }
+  const [histOf, setHistOf] = useState(null);
+  useEffect(() => { if (menu == null) return undefined; const close = () => setMenu(null); document.addEventListener("click", close); return () => document.removeEventListener("click", close); }, [menu]);
   const run = async (fn) => {
     setBusy(true); setErr(null);
     try { const r = await fn(); if (r && r.enabled !== undefined) setV(r); return r; } catch (e) { if (e instanceof SessionExpiredError) { onSessionExpired && onSessionExpired(); return null; } setErr(e.message); return null; } finally { setBusy(false); }
@@ -72,6 +78,32 @@ export default function InvestorsPage({ onSessionExpired }) {
   const setRow = (i, k, val) => setEd({ ...ed, data: { ...ed.data, rows: ed.data.rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)) } });
   const fill = async () => { const r = await run(() => call("GET", "/stock-fill")); if (r && r.rows) setEd({ ...ed, data: { ...ed.data, rows: r.rows.length ? r.rows : ed.data.rows } }); };
 
+  // patch-investor-manage: the ⋯ menu and the history
+  const act = (x, body) => run(() => call("POST", `/investors/${x.id}`, body));
+  const menuItems = (x) => {
+    const it = [];
+    it.push({ k: "edit", icon: "✎", label: L("修改姓名/邮箱", "Edit name / email", "تعديل الاسم / البريد"), hint: x.status === "invited" ? "" : L("登录后邮箱不可更改", "the email is locked after sign-in", "البريد مقفل بعد تسجيل الدخول"), go: () => setDlg({ kind: "edit", x, name: x.name, email: x.email }) });
+    if (["invited", "active", "paused"].includes(x.status)) {
+      if (x.sharesRequest) it.push({ k: "withdraw", icon: "↶", label: L("撤回份额变更", "Withdraw the share change", "سحب طلب تغيير الحصص"), hint: `${x.shares} → ${x.sharesRequest.shares}`, go: () => act(x, { action: "withdraw_shares" }) });
+      else it.push({ k: "shares", icon: "⇅", label: L("更改份额", "Change shares", "تغيير الحصص"), hint: L("需 Leap 批准", "LEAP approves", "بموافقة LEAP"), go: () => setDlg({ kind: "shares", x, shares: String(x.shares), reason: "" }) });
+    }
+    if (x.status === "invited") {
+      it.push({ k: "resend", icon: "↻", label: L("重新发送邀请", "Send the invitation again", "إعادة إرسال الدعوة"), go: () => act(x, { action: "resend" }) });
+    }
+    it.push("-");
+    if (x.status === "active") it.push({ k: "pause", icon: "⏸", label: L("暂停访问", "Pause access", "إيقاف الوصول مؤقتاً"), hint: L("份额保留", "their shares stay theirs", "تبقى حصصه له"), go: () => setDlg({ kind: "pause", x, message: "" }) });
+    if (x.status === "paused") it.push({ k: "resume", icon: "▶", label: L("恢复访问", "Resume access", "استئناف الوصول"), go: () => act(x, { action: "resume" }) });
+    if (["active", "paused"].includes(x.status)) it.push({ k: "stop", icon: "⏹", label: L("停止访问", "Stop access", "إنهاء الوصول"), hint: L("退出项目，份额释放", "they leave; their shares are freed", "يخرج من المشروع وتتحرر حصصه"), red: true, go: () => setDlg({ kind: "stop", x, reason: "" }) });
+    if (x.status === "stopped" && x.signedIn) it.push({ k: "restore", icon: "↺", label: L("重新开放访问", "Give access again", "إعادة الوصول"), go: () => act(x, { action: "restore" }) });
+    it.push({ k: "remove", icon: "🗑", label: x.status === "invited" ? L("取消并删除", "Cancel and remove", "إلغاء وحذف") : L("从列表删除", "Remove from the list", "حذف من القائمة"), hint: x.status === "invited" ? L("邀请链接失效", "the link stops working", "يتوقف رابط الدعوة") : L("用于测试或错误", "for a test or a mistake", "لتجربة أو خطأ"), red: true, go: () => setDlg({ kind: "remove", x, confirm: "" }) });
+    return it;
+  };
+  const KINDTXT = { invited: L("已邀请", "Invited", "دُعي"), resent: L("重新发送邀请", "Invitation sent again", "أُعيد إرسال الدعوة"), cancelled: L("邀请已取消", "Invitation cancelled", "أُلغيت الدعوة"), accepted: L("首次登录", "Signed in", "سجّل الدخول"),
+    edited: L("资料已修改", "Details changed", "تعديل البيانات"), shares_requested: L("申请更改份额", "Share change asked", "طلب تغيير الحصص"), shares_withdrawn: L("撤回份额变更", "Share change withdrawn", "سُحب طلب الحصص"), shares: L("份额已更改", "Shares changed", "تغيّرت الحصص"),
+    shares_rejected: L("份额变更未批准", "Share change not approved", "لم تُعتمد الحصص"), paused: L("已暂停", "Paused", "إيقاف مؤقت"), resumed: L("已恢复", "Resumed", "استئناف"), stopped: L("已停止", "Access stopped", "إنهاء الوصول"), restored: L("重新开放", "Access given again", "إعادة الوصول"), removed: L("已删除", "Removed", "حذف") };
+  const kindTxt = (k) => KINDTXT[k] || k;
+  const when = (at) => { try { return new Date(at).toLocaleDateString(lang === "zh" ? "zh-CN" : lang === "ar" ? "ar-SA-u-ca-gregory" : "en-GB", { day: "numeric", month: "short" }); } catch { return ""; } };
+
   const numField = (k, label) => (
     <label key={k} style={{ ...font, display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{label}
       <input type="number" min="0" step="0.01" aria-label={label} value={ed.data[k]} onChange={(e) => setD(k, e.target.value)} style={field} /></label>
@@ -89,7 +121,7 @@ export default function InvestorsPage({ onSessionExpired }) {
         <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("已认购份额", "Shares taken", "الحصص المخصصة")}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{v.sharesTaken} / {p.totalShares}</div>
           <div style={{ height: 8, background: C.soft, borderRadius: 99, overflow: "hidden", marginTop: 6 }}><i style={{ display: "block", height: "100%", width: `${Math.min(100, (v.sharesTaken / p.totalShares) * 100)}%`, background: C.gold }} /></div>
           <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{left} {L("份剩余", "left", "متبقية")} · {fmt(v.sharesTaken * p.shareValue)} / {fmt(p.totalShares * p.shareValue)} {p.currency}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("投资人", "Investors", "المستثمرون")}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{v.investors.filter((x) => x.status !== "stopped").length}</div><div style={{ fontSize: 12, color: C.muted }}>{v.investors.filter((x) => x.status === "active").length} {L("已登录", "signed in", "سجّلوا الدخول")} · {v.investors.filter((x) => x.status === "invited").length} {L("已邀请", "invited", "مدعوون")}</div></div>
+        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("投资人", "Investors", "المستثمرون")}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{v.investors.filter((x) => x.status !== "stopped").length}</div><div style={{ fontSize: 12, color: C.muted }}>{v.investors.filter((x) => x.status === "active").length} {L("已登录", "signed in", "سجّلوا الدخول")} · {v.investors.filter((x) => x.status === "invited").length} {L("已邀请", "invited", "مدعوون")}{v.investors.some((x) => x.status === "paused") ? ` · ${v.investors.filter((x) => x.status === "paused").length} ${L("已暂停", "paused", "متوقف مؤقتاً")}` : ""}</div></div>
         <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("期限", "Term", "المدة")}</div><div style={{ fontSize: 16, fontWeight: 900 }}>{p.startsOn} → {p.endsOn}</div><div style={{ fontSize: 12, color: C.muted }}>{p.projectName}</div></div>
         <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("最近发布", "Last published", "آخر نشر")}</div><div style={{ fontSize: 16, fontWeight: 900 }}>{lastPub ? lastPub.periodLabel : "—"}</div><div style={{ fontSize: 12, color: C.muted }}>{L("经 Leap 审核", "approved by LEAP", "بموافقة LEAP")}</div></div>
       </div>
@@ -113,20 +145,37 @@ export default function InvestorsPage({ onSessionExpired }) {
         <div style={card}>
           <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>{L("投资人", "Investors", "المستثمرون")}</div>
           {v.investors.length === 0 ? <div style={{ color: C.muted, fontSize: 13 }}>{L("还没有投资人。", "No investors yet.", "لا يوجد مستثمرون بعد.")}</div> : (
-            <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+            <div style={{ overflowX: "auto", paddingBottom: menu != null ? 230 : 0 }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 680 }}>
               <thead><tr>{[L("投资人", "Investor", "المستثمر"), L("邮箱", "Email", "البريد"), L("份额", "Shares", "الحصص"), L("资本", "Capital", "رأس المال"), L("净利润占比", "Share of net profit", "من صافي الربح"), L("状态", "Status", "الحالة"), ""].map((h, i) => <th key={i} style={{ fontSize: 12, color: C.muted, textAlign: "start", padding: 7, borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
-              <tbody>{v.investors.map((x) => { const [l, bg, fg] = STATUS[x.status]; return (
-                <tr key={x.id}><td style={{ padding: 7, borderBottom: `1px solid ${C.line}`, fontWeight: 700, fontSize: 13.5 }}>{x.name}</td><td style={{ padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13 }}>{x.email}</td>
-                  <td style={{ padding: 7, borderBottom: `1px solid ${C.line}` }}>{x.shares}</td><td style={{ padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13 }}>{fmt(x.shares * p.shareValue)} {p.currency}</td>
-                  <td style={{ padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13 }}>{((x.shares / p.totalShares) * p.investorProfitPct).toFixed(2)}%</td>
-                  <td style={{ padding: 7, borderBottom: `1px solid ${C.line}` }}><span style={pill(bg, fg)}>{l}</span>{x.inviteExpired && <span style={{ ...pill(C.redBg, C.red), marginInlineStart: 4 }}>{L("已过期", "expired", "منتهية")}</span>}</td>
-                  <td style={{ padding: 7, borderBottom: `1px solid ${C.line}`, whiteSpace: "nowrap" }}>{x.status === "invited" && <>
-                    <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/investors/${x.id}`, { action: "resend" }))}>{L("重新发送", "Send again", "إعادة الإرسال")}</button>{" "}
-                    <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/investors/${x.id}`, { action: "cancel" }))}>{L("取消", "Cancel", "إلغاء")}</button></>}</td></tr>); })}</tbody>
+              <tbody>{v.investors.map((x) => { const [l, bg, fg] = STATUS[x.status] || [x.status, "#EEEFF1", C.muted]; const td = { padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13, whiteSpace: "nowrap", color: x.status === "stopped" ? C.muted : C.ink }; return (
+                <React.Fragment key={x.id}>
+                <tr data-testid={`investor-row-${x.id}`}>
+                  <td style={{ ...td, fontWeight: 700, fontSize: 13.5 }}><button type="button" onClick={() => setHistOf(histOf === x.id ? null : x.id)} style={{ ...font, border: 0, background: "none", padding: 0, fontWeight: 800, color: "inherit", textDecoration: "underline", cursor: "pointer", fontSize: 13.5 }}>{x.name}</button></td>
+                  <td style={td}>{x.email}</td>
+                  <td style={td}>{x.shares}{x.sharesRequest && <span style={{ ...pill(C.amberBg, C.amber), marginInlineStart: 6 }} title={x.sharesRequest.reason}>→ {x.sharesRequest.shares}</span>}</td>
+                  <td style={td}>{fmt(x.shares * p.shareValue)} {p.currency}</td>
+                  <td style={td}>{((x.shares / p.totalShares) * p.investorProfitPct).toFixed(2)}%</td>
+                  <td style={td}><span style={pill(bg, fg)}>{l}</span>{x.inviteExpired && <span style={{ ...pill(C.redBg, C.red), marginInlineStart: 4 }}>{L("已过期", "expired", "منتهية")}</span>}{x.sharesRequest && <span style={{ ...pill(C.amberBg, C.amber), marginInlineStart: 4 }}>{L("份额：等待 Leap", "shares: waiting for LEAP", "الحصص: بانتظار LEAP")}</span>}</td>
+                  <td style={{ ...td, textAlign: "end", position: "relative" }}>
+                    <button type="button" aria-label={`${x.name}: ${L("操作", "actions", "إجراءات")}`} data-testid={`investor-menu-${x.id}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === x.id ? null : x.id); }} style={{ ...btn(false), minHeight: 34, width: 38, padding: 0, letterSpacing: 1 }}>⋯</button>
+                    {menu === x.id && <div role="menu" onClick={(e) => e.stopPropagation()} style={{ position: "absolute", insetInlineEnd: 7, top: 44, zIndex: 5, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 14px 36px rgba(11,49,70,.18)", minWidth: 240, padding: 6, textAlign: "start" }}>
+                      {menuItems(x).map((it, i) => it === "-" ? <hr key={i} style={{ border: 0, borderTop: `1px solid ${C.line}`, margin: "4px 0" }} /> : <button key={it.k} type="button" role="menuitem" data-testid={`do-${it.k}`} onClick={() => { setMenu(null); it.go(); }} style={{ ...font, display: "flex", gap: 10, alignItems: "flex-start", width: "100%", border: 0, background: "none", padding: "8px 10px", borderRadius: 8, cursor: "pointer", textAlign: "start", color: it.red ? C.red : C.ink, fontWeight: 700, fontSize: 13.5 }}><span style={{ width: 18 }}>{it.icon}</span><span>{it.label}{it.hint && <small style={{ display: "block", fontWeight: 400, color: C.muted, fontSize: 11.5 }}>{it.hint}</small>}</span></button>)}
+                    </div>}
+                  </td></tr>
+                {histOf === x.id && <tr><td colSpan={7} style={{ background: "#F8FAFC", padding: "8px 10px", borderBottom: `1px solid ${C.line}` }} data-testid={`investor-history-${x.id}`}>
+                  <div style={{ fontWeight: 800, fontSize: 12.5, marginBottom: 4 }}>{L("记录", "History", "السجل")}</div>
+                  {(x.history || []).map((h, i) => <div key={i} style={{ fontSize: 12.5, color: "#4A5563", padding: "2px 0" }}>{when(h.at)} · <b>{kindTxt(h.kind)}</b>{h.by ? ` (${h.by === "investor" ? L("投资人", "the investor", "المستثمر") : h.by})` : ""}<span style={{ color: C.muted }}> · {h.detail}</span></div>)}
+                </td></tr>}
+                </React.Fragment>); })}</tbody>
             </table></div>
           )}
-          <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{L("份额和资本只能按书面协议更改，请联系 Leap。", "Shares change only with the written agreement: ask LEAP.", "تتغير الحصص فقط وفق الاتفاقية المكتوبة: تواصل مع LEAP.")}</div>
+          <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{L("点击姓名查看记录。份额变更需 Leap 批准。", "Click a name for its history. A change of shares goes to LEAP to approve.", "اضغط على الاسم لرؤية السجل. تغيير الحصص يحتاج موافقة LEAP.")}</div>
         </div>
+        {(v.recent || []).length > 0 && <div style={card} data-testid="investors-recent">
+          <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6 }}>{L("最近变更", "Recent changes", "آخر التغييرات")}</div>
+          {v.recent.map((h, i) => <div key={i} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: i < v.recent.length - 1 ? `1px dashed ${C.line}` : 0, fontSize: 13 }}><i style={{ width: 8, height: 8, borderRadius: "50%", background: C.gold, marginTop: 7, flex: "none" }} /><div>{when(h.at)} · <b>{kindTxt(h.kind)}</b><span style={{ color: C.muted }}> · {h.detail}</span></div></div>)}
+        </div>}
+        {dlg && <InvestorDialog dlg={dlg} setDlg={setDlg} p={p} v={v} L={L} busy={busy} lang={lang} onDo={async (body) => { const r = await run(() => call("POST", `/investors/${dlg.x.id}`, body)); if (r) setDlg(null); }} />}
       </>}
 
       {tab === "reports" && !ed && <>
@@ -190,6 +239,79 @@ export default function InvestorsPage({ onSessionExpired }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// patch-investor-manage: the dialogs behind the ⋯ menu
+function InvestorDialog({ dlg, setDlg, p, v, L, busy, lang, onDo }) {
+  const x = dlg.x;
+  const set = (k, val) => setDlg({ ...dlg, [k]: val });
+  const box = (bg, fg, children) => <div style={{ ...font, background: bg, color: fg, borderRadius: 10, padding: "10px 12px", fontSize: 13, marginTop: 12, lineHeight: 1.5 }}>{children}</div>;
+  const lbl = { ...font, display: "grid", gap: 5, fontSize: 12.5, fontWeight: 700, marginTop: 12 };
+  const inp = { ...field, height: 40, width: "100%", boxSizing: "border-box" };
+  const area = { ...font, border: `1.5px solid ${C.line}`, borderRadius: 9, padding: "8px 10px", fontSize: 14, width: "100%", boxSizing: "border-box", resize: "vertical" };
+  const room = Math.min(p.maxShares, p.totalShares - (v.sharesTaken - x.shares));
+  let title; let content; let action; let ok = true; let danger = false; let label;
+  if (dlg.kind === "edit") {
+    const locked = x.status !== "invited";
+    title = L(`修改 ${x.name}`, `Edit ${x.name}`, `تعديل ${x.name}`);
+    content = <>
+      <label style={lbl}>{L("姓名", "Name", "الاسم")}<input aria-label="Investor name" value={dlg.name} onChange={(e) => set("name", e.target.value)} style={inp} /></label>
+      <label style={lbl}>{L("邮箱", "Email", "البريد الإلكتروني")}<input aria-label="Investor email" type="email" value={dlg.email} disabled={locked} onChange={(e) => set("email", e.target.value)} style={{ ...inp, background: locked ? "#F4F6F8" : "#fff", color: locked ? C.muted : C.ink }} /></label>
+      {locked ? box("#E8F0FB", "#1D4E89", L("此邮箱是投资人的登录账号，这里不能更改。如必须更改，请联系 Leap。", "This email is their sign-in, so it can't be changed here. Ask LEAP if it must change.", "هذا البريد هو حساب دخوله، لذلك لا يمكن تغييره هنا. تواصل مع LEAP إذا لزم تغييره."))
+        : box(C.amberBg, C.amber, L("更改邮箱会向新地址发送新的邀请，旧链接失效。", "Changing the email sends a new invitation to the new address; the old link stops working.", "تغيير البريد يرسل دعوة جديدة للعنوان الجديد ويتوقف الرابط القديم."))}
+    </>;
+    ok = dlg.name.trim().length > 0; label = L("保存", "Save", "حفظ");
+    action = () => onDo({ action: "edit", name: dlg.name.trim(), ...(locked ? {} : { email: dlg.email.trim() }) });
+  } else if (dlg.kind === "shares") {
+    const n = Number(dlg.shares);
+    const valid = Number.isInteger(n) && n >= p.minShares && n <= room;
+    title = L(`更改 ${x.name} 的份额`, `Change ${x.name}'s shares`, `تغيير حصص ${x.name}`);
+    content = <>
+      <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>{L("目前", "Now", "الآن")} {x.shares} · {fmt(x.shares * p.shareValue)} {p.currency} · {((x.shares / p.totalShares) * p.investorProfitPct).toFixed(2)}%</div>
+      <label style={lbl}>{L("新的份额", "New number of shares", "عدد الحصص الجديد")} <span style={{ fontWeight: 400, color: C.muted }}>({p.minShares}–{room})</span><input aria-label="New shares" type="number" min={p.minShares} max={room} value={dlg.shares} onChange={(e) => set("shares", e.target.value)} style={inp} /></label>
+      {box(valid ? C.greenBg : C.redBg, valid ? C.green : C.red, `${dlg.shares || 0} ${L("份", "shares", "حصة")} = ${fmt((n || 0) * p.shareValue)} ${p.currency} · ${(((n || 0) / p.totalShares) * p.investorProfitPct).toFixed(2)}% ${L("净利润", "of the net profit", "من صافي الربح")}`)}
+      <label style={lbl}>{L("原因（Leap 和投资人可见）", "Why (LEAP and the investor read this)", "السبب (يقرؤه LEAP والمستثمر)")}<textarea aria-label="Reason" rows={2} value={dlg.reason} onChange={(e) => set("reason", e.target.value)} style={area} /></label>
+      {box(C.amberBg, C.amber, L("Leap 批准前不会有任何变化。", "Nothing changes until LEAP approves.", "لا يتغير شيء حتى يوافق LEAP."))}
+    </>;
+    ok = valid && n !== x.shares && dlg.reason.trim().length >= 4; label = L("发送给 Leap", "Send to LEAP", "إرسال إلى LEAP");
+    action = () => onDo({ action: "shares", shares: n, reason: dlg.reason.trim() });
+  } else if (dlg.kind === "pause") {
+    title = L(`暂停 ${x.name} 的访问？`, `Pause ${x.name}'s access?`, `إيقاف وصول ${x.name} مؤقتاً؟`);
+    content = <>
+      {box("#E8F0FB", "#1D4E89", L(`在您恢复之前，对方无法打开投资人账户。其 ${x.shares} 份额和利润份额保留。`, `They can't open their investor account until you resume it. Their ${x.shares} shares and their share of the profit stay theirs.`, `لن يتمكن من فتح حسابه حتى تستأنف الوصول. تبقى حصصه (${x.shares}) ونصيبه من الربح له.`))}
+      <label style={lbl}>{L("给对方的留言（可选，邮件发送）", "Message to them (optional, sent by email)", "رسالة له (اختياري، تُرسل بالبريد)")}<textarea aria-label="Message" rows={2} value={dlg.message} onChange={(e) => set("message", e.target.value)} style={area} /></label>
+    </>;
+    label = L("暂停访问", "Pause access", "إيقاف مؤقت"); action = () => onDo({ action: "pause", message: dlg.message.trim() });
+  } else if (dlg.kind === "stop") {
+    title = L(`停止 ${x.name} 的访问？`, `Stop ${x.name}'s access?`, `إنهاء وصول ${x.name}؟`); danger = true;
+    content = <>
+      {box(C.redBg, C.red, L(`对方退出项目：不能再登录，其 ${x.shares} 份额释放给他人。请先在 Leap 之外与对方结清款项。`, `They leave the project: they can't sign in any more and their ${x.shares} shares become free for others. Settle their money with them first (outside LEAP).`, `يخرج من المشروع: لن يستطيع الدخول وتتحرر حصصه (${x.shares}) لغيره. سوِّ حسابه المالي معه أولاً (خارج LEAP).`))}
+      <label style={lbl}>{L("原因（Leap 和投资人可见）", "Reason (LEAP and the investor read this)", "السبب (يقرؤه LEAP والمستثمر)")}<textarea aria-label="Reason" rows={2} value={dlg.reason} onChange={(e) => set("reason", e.target.value)} style={area} /></label>
+    </>;
+    ok = dlg.reason.trim().length >= 4; label = L("停止访问", "Stop access", "إنهاء الوصول"); action = () => onDo({ action: "stop", reason: dlg.reason.trim() });
+  } else {
+    const invited = x.status === "invited";
+    title = invited ? L(`取消并删除 ${x.name}？`, `Cancel and remove ${x.name}?`, `إلغاء وحذف ${x.name}؟`) : L(`删除 ${x.name}？`, `Remove ${x.name}?`, `حذف ${x.name}؟`); danger = true;
+    content = <>
+      {box(C.redBg, C.red, invited ? L("邀请链接失效，该行消失。", "The invitation link stops working and the row disappears.", "يتوقف رابط الدعوة ويختفي السطر.")
+        : L("其登录将关闭、份额释放，并从您的列表中消失。用于测试或错误；真实投资人退出请用“停止访问”。", "Their sign-in is closed, their shares are freed and the row disappears from your list. Use this for a test or a mistake; for a real investor who leaves, use Stop access.", "يُغلق دخوله وتتحرر حصصه ويختفي من قائمتك. استخدمه لتجربة أو خطأ؛ أما المستثمر الحقيقي الذي يخرج فاستخدم «إنهاء الوصول»."))}
+      {!invited && <label style={lbl}>{L("输入姓名以确认", "Type the name to confirm", "اكتب الاسم للتأكيد")}<input aria-label="Confirm name" placeholder={x.name} value={dlg.confirm} onChange={(e) => set("confirm", e.target.value)} style={inp} /></label>}
+      <div style={{ fontSize: 12.5, color: C.muted, marginTop: 10 }}>{L("Leap 保留记录。", "LEAP keeps the record of what happened.", "يحتفظ LEAP بسجل ما حدث.")}</div>
+    </>;
+    ok = invited || dlg.confirm.trim() === x.name; label = L("删除", "Remove", "حذف"); action = () => onDo({ action: "remove", confirm: dlg.confirm.trim() });
+  }
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} data-testid="investor-dialog" onClick={(e) => { if (e.target === e.currentTarget) setDlg(null); }} style={{ position: "fixed", inset: 0, background: "rgba(11,49,70,.45)", display: "grid", placeItems: "center", padding: 16, zIndex: 50 }}>
+      <div dir={lang === "ar" ? "rtl" : "ltr"} style={{ ...font, background: "#fff", borderRadius: 16, width: "min(480px, 100%)", padding: "20px 22px", maxHeight: "92vh", overflow: "auto", boxSizing: "border-box" }}>
+        <div style={{ fontSize: 18, fontWeight: 800 }}>{title}</div>
+        {content}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 18, flexWrap: "wrap" }}>
+          <button type="button" style={btn(false)} onClick={() => setDlg(null)}>{L("取消", "Cancel", "إلغاء")}</button>
+          <button type="button" data-testid="dialog-ok" disabled={!ok || busy} onClick={action} style={{ ...btn(!danger), ...(danger ? { background: C.red, color: "#fff", border: "none" } : {}), opacity: !ok || busy ? 0.45 : 1 }}>{label}</button>
+        </div>
+      </div>
     </div>
   );
 }
