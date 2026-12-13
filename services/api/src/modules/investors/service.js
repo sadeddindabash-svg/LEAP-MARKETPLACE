@@ -1,5 +1,8 @@
 // patch-investors (migration 198): investors for a supplier's warehouse.
 // patch-investor-arabic (migration 199): the project's Arabic name, Arabic part names (typed, or taken from the supplier's products).
+// patch-investor-sales-profit (migration 201): no product costs. Monthly: sales come from LEAP orders (delivered in the month, at the warehouse's own
+//   prices, minus returns it bears); estimated profit = sales × the % LEAP sets (30% by default); actual profit = estimated profit − the costs the
+//   warehouse types. The half-year close adds up the published months. Stock is read live from the products. No stock count or purchases reports.
 // patch-investor-manage (migration 200): the supplier edits an investor, asks LEAP to change shares (LEAP approves), pauses access (shares kept),
 //   stops access (shares freed), gives access again, or removes a test or a mistake (sign-in closed, record kept). Each investor's history.
 //   Admin: turn it on for a supplier (OFF by default), the terms (shares, share value, 5–30 shares each, investors' % of the net profit, term),
@@ -15,6 +18,7 @@ const db = require('../../../db/pool');
 class InvestorError extends Error { constructor(message, status = 400, code) { super(message); this.status = status; this.code = code; } }
 const PORTAL = () => process.env.SUPPLIER_PORTAL_URL || 'https://supplier.leapautoparts.com';
 const KINDS = ['monthly', 'stock', 'purchases', 'half_year'];
+const REPORT_KINDS = ['monthly', 'half_year'];      // patch-investor-sales-profit: the only reports written and shown now
 const INVITE_DAYS = 14;
 const hash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const n2 = (x) => Math.round(Number(x) * 100) / 100;
@@ -25,8 +29,9 @@ const maskEmail = (e) => String(e || '').replace(/^(.)[^@]*@/, '$1•••@');
 const toProgram = (r, supplierId) => (r ? {
   supplierId: r.supplier_id, enabled: Boolean(r.enabled), projectName: r.project_name, projectNameAr: r.project_name_ar || '', totalShares: Number(r.total_shares), shareValue: Number(r.share_value),
   currency: r.currency_code, minShares: Number(r.min_shares), maxShares: Number(r.max_shares), investorProfitPct: Number(r.investor_profit_pct),
+  profitOnSalesPct: r.profit_on_sales_pct == null ? 30 : Number(r.profit_on_sales_pct),
   startsOn: day(r.starts_on), endsOn: day(r.ends_on), updatedAt: r.updated_at || null,
-} : { supplierId, enabled: false, projectName: '', projectNameAr: '', totalShares: 200, shareValue: 1000, currency: 'SAR', minShares: 5, maxShares: 30, investorProfitPct: 50, startsOn: null, endsOn: null, updatedAt: null });
+} : { supplierId, enabled: false, projectName: '', projectNameAr: '', totalShares: 200, shareValue: 1000, currency: 'SAR', minShares: 5, maxShares: 30, investorProfitPct: 50, profitOnSalesPct: 30, startsOn: null, endsOn: null, updatedAt: null });
 
 async function getProgram(supplierId, client = db) {
   const { rows } = await client.query('SELECT * FROM supplier_investor_programs WHERE supplier_id = $1', [supplierId]);
@@ -62,14 +67,18 @@ function num(v, label, { min = 0, max = 1e10, int = false } = {}) {
 const text = (v, label, max = 160) => { const s = String(v == null ? '' : v).trim(); if (s.length > max) throw new InvestorError(`${label}: at most ${max} characters.`); return s; };
 
 /** Checks and tidies a draft's numbers, by kind. Derived numbers (net, landed cost, per share) are worked out here. */
-function cleanData(kind, d, program) {
+function cleanData(kind, d, program, extra = {}) {
   const x = d || {};
-  if (kind === 'monthly') {
-    const v = { sales: num(x.sales, 'Sales'), cogs: num(x.cogs, 'Cost of parts sold'), rent: num(x.rent, 'Rent'), salaries: num(x.salaries, 'Salaries'),
+  if (kind === 'monthly') {      // patch-investor-sales-profit: sales are worked out by LEAP (auto), never typed
+    const auto = extra.sales || { amount: 0 };
+    const v = { sales: n2(auto.amount), salesDetail: auto, profitPct: program.profitOnSalesPct, rent: num(x.rent, 'Rent'), salaries: num(x.salaries, 'Salaries'),
       operations: num(x.operations, 'Operations'), equipment: num(x.equipment, 'Equipment wear'), other: num(x.other, 'Other costs'), note: text(x.note, 'Note', 1000) };
-    v.gross = n2(v.sales - v.cogs);
+    v.estimated = n2(v.sales * v.profitPct / 100);
     v.costs = n2(v.rent + v.salaries + v.operations + v.equipment + v.other);
-    v.net = n2(v.gross - v.costs);
+    v.net = n2(v.estimated - v.costs);
+    v.investorProfitPct = program.investorProfitPct;
+    v.investorsPart = n2(Math.max(0, v.net) * program.investorProfitPct / 100);
+    v.perShare = n2(v.investorsPart / program.totalShares);
     return v;
   }
   if (kind === 'stock' || kind === 'purchases') {
@@ -93,13 +102,61 @@ function cleanData(kind, d, program) {
     });
     return { rows: out, note: text(x.note, 'Note', 1000), total: n2(out.reduce((s, r) => s + (kind === 'stock' ? r.value : r.invoice + r.freight), 0)) };
   }
-  // half_year
-  const v = { cogs: num(x.cogs, 'Cost of parts sold'), gross: num(x.gross, 'Gross profit'), costs: num(x.costs, 'Warehouse costs'), note: text(x.note, 'Note', 1000) };
-  v.net = n2(v.gross - v.costs);
+  // half_year (patch-investor-sales-profit): the published months of the half, added up by LEAP
+  const h = extra.half || { months: [], sales: 0, estimated: 0, costs: 0 };
+  const v = { months: h.months, sales: n2(h.sales), estimated: n2(h.estimated), costs: n2(h.costs), note: text(x.note, 'Note', 1000) };
+  v.net = n2(v.estimated - v.costs);
+  v.investorProfitPct = program.investorProfitPct;
   v.investorsPart = n2(Math.max(0, v.net) * program.investorProfitPct / 100);
   v.perShare = n2(v.investorsPart / program.totalShares);
   return v;
 }
+// patch-investor-sales-profit: the month's sales from LEAP orders, at the warehouse's own prices (no VAT, no LEAP fee), in the program's currency.
+// An order part counts in the month it was delivered (Saudi time); a return the warehouse bears (approved, as in payouts) comes off in the month it was decided.
+const monthOf = (periodEnd) => { const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(periodEnd || '')); if (!m) throw new InvestorError('Give the last day of the period.'); return `${m[1]}-${m[2]}-01`; };
+async function monthSales(supplierId, periodEnd, program) {
+  const first = monthOf(periodEnd);
+  const range = "($2::date)::timestamp AT TIME ZONE 'Asia/Riyadh'";
+  const next = "(($2::date + interval '1 month')::date)::timestamp AT TIME ZONE 'Asia/Riyadh'";
+  const { rows: [d] } = await db.query(
+    `SELECT COUNT(DISTINCT so.id)::int AS orders, COALESCE(SUM(li.supplier_unit_price_cny * li.quantity), 0) AS amount
+     FROM supplier_sub_orders so JOIN order_line_items li ON li.sub_order_id = so.id
+     WHERE so.supplier_id = $1 AND so.delivered_at >= ${range} AND so.delivered_at < ${next} AND so.status <> 'cancelled' AND so.refused_at IS NULL
+       AND COALESCE(li.supplier_currency, 'CNY') = $3`, [supplierId, first, program.currency]);
+  const { rows: [o] } = await db.query(
+    `SELECT COUNT(DISTINCT so.id)::int AS n FROM supplier_sub_orders so JOIN order_line_items li ON li.sub_order_id = so.id
+     WHERE so.supplier_id = $1 AND so.delivered_at >= ${range} AND so.delivered_at < ${next} AND so.status <> 'cancelled' AND so.refused_at IS NULL
+       AND COALESCE(li.supplier_currency, 'CNY') <> $3`, [supplierId, first, program.currency]);
+  const { rows: [r] } = await db.query(
+    `SELECT COUNT(DISTINCT so.id)::int AS n, COALESCE(SUM(li.supplier_unit_price_cny * li.quantity), 0) AS amount
+     FROM supplier_sub_orders so JOIN order_line_items li ON li.sub_order_id = so.id
+     WHERE so.supplier_id = $1 AND so.delivered_at IS NOT NULL AND COALESCE(li.supplier_currency, 'CNY') = $3
+       AND (SELECT min(rc.decided_at) FROM return_cases rc WHERE rc.sub_order_id = so.id AND rc.status IN ('approved', 'completed') AND COALESCE(rc.cost_bearer, 'supplier') = 'supplier')
+           >= ${range}
+       AND (SELECT min(rc.decided_at) FROM return_cases rc WHERE rc.sub_order_id = so.id AND rc.status IN ('approved', 'completed') AND COALESCE(rc.cost_bearer, 'supplier') = 'supplier')
+           < ${next}`, [supplierId, first, program.currency]);
+  const delivered = n2(d.amount); const returns = n2(r.amount);
+  return { month: first.slice(0, 7), orders: d.orders, delivered, returnsCount: r.n, returns, amount: n2(delivered - returns), otherCurrencyOrders: o.n, countedAt: new Date().toISOString() };
+}
+/** The published monthly reports of the half that ends with periodEnd's half (January–June or July–December). */
+async function halfFromMonths(supplierId, periodEnd) {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(periodEnd || ''));
+  if (!m) throw new InvestorError('Give the last day of the period.');
+  const from = Number(m[2]) <= 6 ? `${m[1]}-01-01` : `${m[1]}-07-01`;
+  const to = Number(m[2]) <= 6 ? `${m[1]}-06-30` : `${m[1]}-12-31`;
+  const { rows } = await db.query(
+    "SELECT period_end, period_label, data FROM investor_publications WHERE supplier_id = $1 AND kind = 'monthly' AND status = 'published' AND period_end BETWEEN $2 AND $3 ORDER BY period_end", [supplierId, from, to]);
+  const val = (d, k, old) => Number(d[k] != null ? d[k] : (old ? d[old] : 0)) || 0;
+  const months = rows.map((r) => ({ periodEnd: day(r.period_end), periodLabel: r.period_label, sales: n2(val(r.data, 'sales')), estimated: n2(val(r.data, 'estimated', 'gross')), costs: n2(val(r.data, 'costs')), net: n2(val(r.data, 'net')) }));
+  return { from, to, months, sales: months.reduce((a, x) => a + x.sales, 0), estimated: months.reduce((a, x) => a + x.estimated, 0), costs: months.reduce((a, x) => a + x.costs, 0) };
+}
+async function reportPreview(supplierId, kind, periodEnd) {
+  const program = await requireOn(supplierId);
+  if (kind === 'half_year') return cleanData('half_year', {}, program, { half: await halfFromMonths(supplierId, periodEnd) });
+  return cleanData('monthly', {}, program, { sales: await monthSales(supplierId, periodEnd, program) });
+}
+const autoLabel = (kind, periodEnd) => { const d = new Date(`${periodEnd}T12:00:00Z`); if (kind === 'half_year') return `${d.getUTCMonth() < 6 ? 'First' : 'Second'} half ${d.getUTCFullYear()}`; return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+
 const toPublication = (r) => ({ id: r.id, kind: r.kind, periodLabel: r.period_label, periodEnd: day(r.period_end), data: r.data, status: r.status, paidOn: day(r.paid_on),
   createdAt: r.created_at, updatedAt: r.updated_at || null, submittedAt: r.submitted_at || null, decidedAt: r.decided_at || null, adminNote: r.admin_note || null });
 
@@ -139,6 +196,7 @@ async function adminSaveProgram(supplierId, body, adminId) {
     currency: /^[A-Z]{3}$/.test(String(b.currency || '')) ? b.currency : null,
     minShares: num(b.minShares, 'Least shares each', { int: true, min: 1 }), maxShares: num(b.maxShares, 'Most shares each', { int: true, min: 1 }),
     investorProfitPct: num(b.investorProfitPct, "Investors' part of the net profit", { max: 100 }),
+    profitOnSalesPct: b.profitOnSalesPct == null || b.profitOnSalesPct === '' ? 30 : num(b.profitOnSalesPct, 'Profit on sales', { min: 0.01, max: 90 }),      // patch-investor-sales-profit
     startsOn: /^\d{4}-\d{2}-\d{2}$/.test(String(b.startsOn || '')) ? b.startsOn : null, endsOn: /^\d{4}-\d{2}-\d{2}$/.test(String(b.endsOn || '')) ? b.endsOn : null,
   };
   if (!p.currency) throw new InvestorError('Currency: three letters, like SAR.');
@@ -150,12 +208,12 @@ async function adminSaveProgram(supplierId, body, adminId) {
   if (taken > p.totalShares) throw new InvestorError(`${taken} shares are already taken: all the shares cannot be fewer.`);
   const before = await getProgram(supplierId);
   await db.query(
-    `INSERT INTO supplier_investor_programs (supplier_id, enabled, project_name, total_shares, share_value, currency_code, min_shares, max_shares, investor_profit_pct, starts_on, ends_on, updated_at, updated_by, project_name_ar)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13)
+    `INSERT INTO supplier_investor_programs (supplier_id, enabled, project_name, total_shares, share_value, currency_code, min_shares, max_shares, investor_profit_pct, starts_on, ends_on, updated_at, updated_by, project_name_ar, profit_on_sales_pct)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13, $14)
      ON CONFLICT (supplier_id) DO UPDATE SET enabled = EXCLUDED.enabled, project_name = EXCLUDED.project_name, project_name_ar = EXCLUDED.project_name_ar, total_shares = EXCLUDED.total_shares, share_value = EXCLUDED.share_value,
        currency_code = EXCLUDED.currency_code, min_shares = EXCLUDED.min_shares, max_shares = EXCLUDED.max_shares, investor_profit_pct = EXCLUDED.investor_profit_pct,
-       starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-    [supplierId, p.enabled, p.projectName, p.totalShares, p.shareValue, p.currency, p.minShares, p.maxShares, p.investorProfitPct, p.startsOn, p.endsOn, adminId || null, p.projectNameAr]);
+       starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, updated_at = now(), updated_by = EXCLUDED.updated_by, profit_on_sales_pct = EXCLUDED.profit_on_sales_pct`,
+    [supplierId, p.enabled, p.projectName, p.totalShares, p.shareValue, p.currency, p.minShares, p.maxShares, p.investorProfitPct, p.startsOn, p.endsOn, adminId || null, p.projectNameAr, p.profitOnSalesPct]);
   const changes = Object.keys(p).filter((k) => String(p[k]) !== String(before[k])).map((k) => `${k}: ${before[k]} → ${p[k]}`);
   if (changes.length) await event(db, { supplierId, actorId: adminId, kind: 'program', detail: changes.join('; ') });
   return adminView(supplierId);
@@ -242,7 +300,7 @@ async function requireOn(supplierId, client = db) {
 async function supplierView(supplierId) {
   const program = await getProgram(supplierId);
   if (!program.enabled) return { enabled: false };
-  const { rows: pubs } = await db.query('SELECT * FROM investor_publications WHERE supplier_id = $1 ORDER BY period_end DESC, id DESC LIMIT 100', [supplierId]);
+  const { rows: pubs } = await db.query("SELECT * FROM investor_publications WHERE supplier_id = $1 AND kind IN ('monthly', 'half_year') ORDER BY period_end DESC, id DESC LIMIT 100", [supplierId]);
   const investors = await listInvestors(supplierId);
   // patch-investor-manage: each investor's history and the recent changes (LEAP's staff are shown as "LEAP")
   const { rows: ev } = await db.query(
@@ -421,12 +479,16 @@ const supplierChangeInvite = (supplierId, investorId, action, actorId) => suppli
 async function saveDraft(supplierId, body, actorId) {
   const b = body || {};
   const program = await requireOn(supplierId);
-  if (!KINDS.includes(b.kind)) throw new InvestorError('Unknown kind of report.');
-  const periodLabel = text(b.periodLabel, 'Period', 80);
-  if (!periodLabel) throw new InvestorError('Name the period (for example "December 2027").');
+  if (!REPORT_KINDS.includes(b.kind)) throw new InvestorError('Unknown kind of report.');      // patch-investor-sales-profit: monthly and half-year only
   const periodEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(b.periodEnd || '')) ? b.periodEnd : null;
   if (!periodEnd) throw new InvestorError('Give the last day of the period.');
-  const data = cleanData(b.kind, b.data, program);
+  const periodLabel = text(b.periodLabel, 'Period', 80) || autoLabel(b.kind, periodEnd);
+  let data;
+  if (b.kind === 'half_year') {
+    const half = await halfFromMonths(supplierId, periodEnd);
+    if (!half.months.length) throw new InvestorError('No published monthly report in this half yet: the half-year close adds them up.', 409, 'no_months');
+    data = cleanData('half_year', b.data, program, { half });
+  } else data = cleanData('monthly', b.data, program, { sales: await monthSales(supplierId, periodEnd, program) });
   await fillArabicNames(supplierId, data);      // patch-investor-arabic
   await translateToArabic(data);
   if (b.id) {
@@ -448,6 +510,14 @@ async function supplierPublicationAction(supplierId, pubId, action, actorId) {
   if (!p) throw new InvestorError('Unknown report.', 404);
   if (!['draft', 'rejected'].includes(p.status)) throw new InvestorError('Only a draft can be sent or deleted.', 409);
   if (action === 'submit') {
+    // patch-investor-sales-profit: counted again when sent, so LEAP approves today's numbers
+    const program = await getProgram(supplierId);
+    const extra = p.kind === 'half_year' ? { half: await halfFromMonths(supplierId, day(p.period_end)) } : p.kind === 'monthly' ? { sales: await monthSales(supplierId, day(p.period_end), program) } : null;
+    if (extra) {
+      if (extra.half && !extra.half.months.length) throw new InvestorError('No published monthly report in this half yet.', 409, 'no_months');
+      const fresh = cleanData(p.kind, p.data || {}, program, extra);
+      await db.query('UPDATE investor_publications SET data = $2 WHERE id = $1', [p.id, JSON.stringify({ ...fresh, noteAr: (p.data || {}).noteAr })]);
+    }
     await db.query("UPDATE investor_publications SET status = 'submitted', submitted_at = now() WHERE id = $1", [p.id]);
     await event(db, { supplierId, publicationId: p.id, actorId, kind: 'submitted', detail: `${p.kind} ${p.period_label}` });
     const { rows: s } = await db.query('SELECT name FROM suppliers WHERE id = $1', [supplierId]);
@@ -583,7 +653,7 @@ async function dashboard(userId) {
   const { rows: last } = await db.query("SELECT max(decided_at) AS at FROM investor_publications WHERE supplier_id = $1 AND status = 'published'", [inv.supplier_id]);
   return {
     name: inv.name, supplierName: inv.supplier_name,
-    program: { projectName: program.projectName, projectNameAr: program.projectNameAr, totalShares: program.totalShares, shareValue: program.shareValue, currency: program.currency, investorProfitPct: program.investorProfitPct, startsOn: program.startsOn, endsOn: program.endsOn },
+    program: { projectName: program.projectName, projectNameAr: program.projectNameAr, totalShares: program.totalShares, shareValue: program.shareValue, currency: program.currency, investorProfitPct: program.investorProfitPct, profitOnSalesPct: program.profitOnSalesPct, startsOn: program.startsOn, endsOn: program.endsOn },
     me: { shares, capital: n2(shares * program.shareValue), pctOfCapital: n2((shares / program.totalShares) * 100), pctOfProfit: Number(((shares / program.totalShares) * program.investorProfitPct).toFixed(3)) },
     halves: halves.map((h) => ({ periodLabel: h.period_label, periodEnd: day(h.period_end), ...h.data, yours: n2(Number(h.data.perShare || 0) * shares), status: h.paid_on ? 'paid' : 'approved', paidOn: day(h.paid_on) })),
     estimate: months.length ? { months: months.length, net: estNet, investorsPart: estPart, perShare: n2(estPart / program.totalShares), yours: n2((estPart / program.totalShares) * shares) } : null,
@@ -593,10 +663,25 @@ async function dashboard(userId) {
 
 async function investorPublications(userId, kind) {
   const { inv } = await me(userId);
-  if (kind && !KINDS.includes(kind)) throw new InvestorError('Unknown kind.');
+  if (kind && !REPORT_KINDS.includes(kind)) throw new InvestorError('Unknown kind.');      // patch-investor-sales-profit: no stock counts or purchases any more
   const { rows } = await db.query(
-    "SELECT * FROM investor_publications WHERE supplier_id = $1 AND status = 'published' AND ($2::text IS NULL OR kind = $2) ORDER BY period_end DESC, id DESC LIMIT 60", [inv.supplier_id, kind || null]);
+    "SELECT * FROM investor_publications WHERE supplier_id = $1 AND status = 'published' AND kind IN ('monthly', 'half_year') AND ($2::text IS NULL OR kind = $2) ORDER BY period_end DESC, id DESC LIMIT 60", [inv.supplier_id, kind || null]);
   return rows.map((r) => ({ id: r.id, kind: r.kind, periodLabel: r.period_label, periodEnd: day(r.period_end), data: r.data, publishedAt: r.decided_at, paidOn: day(r.paid_on) }));
+}
+
+/** patch-investor-sales-profit: the warehouse's stock now, from its products in the supplier portal (no costs). */
+async function investorStock(userId) {
+  const { inv, program } = await me(userId);
+  const { rows } = await db.query(
+    `SELECT p.id, p.name, p.name_ar, COALESCE(p.stock_quantity, 0)::int AS stock, COALESCE(p.price, 0) AS price, p.currency_code,
+            COALESCE((SELECT SUM(li.quantity) FROM order_line_items li JOIN supplier_sub_orders so ON so.id = li.sub_order_id
+                      WHERE li.product_id = p.id AND so.delivered_at IS NULL AND so.refused_at IS NULL AND so.status NOT IN ('shipped', 'delivered', 'cancelled')), 0)::int AS waiting
+     FROM products p WHERE p.supplier_id = $1 AND p.deleted_at IS NULL AND COALESCE(p.status, '') <> 'rejected'
+     ORDER BY COALESCE(p.stock_quantity, 0) DESC, p.name LIMIT 500`, [inv.supplier_id]);
+  const items = rows.map((r) => ({ id: r.id, name: r.name, nameAr: r.name_ar || '', available: r.stock, waiting: r.waiting, value: n2(r.stock * Number(r.price)), currency: r.currency_code || program.currency }));
+  const same = items.filter((x) => x.currency === program.currency);
+  return { at: new Date().toISOString(), currency: program.currency, pieces: items.reduce((a, x) => a + x.available, 0), kinds: items.length,
+    outOfStock: items.filter((x) => x.available <= 0).length, value: n2(same.reduce((a, x) => a + x.value, 0)), items };
 }
 
 /** The warehouse's sales through LEAP (its order parts): never the buyer's name, contact or address. */
@@ -612,7 +697,7 @@ async function investorSales(userId) {
 }
 
 module.exports = {
-  InvestorError, KINDS, getProgram, cleanData, adminView, adminSaveProgram, adminChangeInvestor, adminDecide,
+  InvestorError, KINDS, REPORT_KINDS, monthSales, halfFromMonths, reportPreview, investorStock, getProgram, cleanData, adminView, adminSaveProgram, adminChangeInvestor, adminDecide,
   supplierView, invite, supplierChangeInvite, supplierChangeInvestor, saveDraft, supplierPublicationAction, stockFill,
   inviteInfo, accept, investorCanSignIn, investorSignInProblem, dashboard, investorPublications, investorSales,
 };

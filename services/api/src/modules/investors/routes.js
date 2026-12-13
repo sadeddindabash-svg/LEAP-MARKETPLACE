@@ -36,6 +36,7 @@ router.post('/supplier/investors/:id', ...supplier, wrap((req) => svc.supplierCh
 router.post('/supplier/publications', ...supplier, wrap((req) => svc.saveDraft(sid(req), req.body, req.user.sub)));
 router.post('/supplier/publications/:id', ...supplier, wrap((req) => svc.supplierPublicationAction(sid(req), Number(req.params.id) || 0, (req.body || {}).action, req.user.sub)));
 router.get('/supplier/stock-fill', ...supplier, wrap(async (req) => ({ rows: await svc.stockFill(sid(req)) })));
+router.get('/supplier/preview', ...supplier, wrap((req) => svc.reportPreview(sid(req), req.query.kind === 'half_year' ? 'half_year' : 'monthly', String(req.query.periodEnd || ''))));      // patch-investor-sales-profit
 
 router.get('/invite/:token', wrap((req) => svc.inviteInfo(req.params.token)));
 router.post('/invite/:token/accept', wrap((req) => svc.accept(req.params.token, (req.body || {}).password)));
@@ -43,5 +44,6 @@ router.post('/invite/:token/accept', wrap((req) => svc.accept(req.params.token, 
 router.get('/me', ...investor, wrap((req) => svc.dashboard(req.user.sub)));
 router.get('/me/publications', ...investor, wrap((req) => svc.investorPublications(req.user.sub, req.query.kind || null)));
 router.get('/me/sales', ...investor, wrap((req) => svc.investorSales(req.user.sub)));
+router.get('/me/stock', ...investor, wrap((req) => svc.investorStock(req.user.sub)));      // patch-investor-sales-profit: live from the products
 
 module.exports = router;

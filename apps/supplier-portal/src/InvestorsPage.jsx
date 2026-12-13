@@ -6,13 +6,14 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 // patch-investor-arabic: stock and purchase lines have an optional Arabic name (investors read Arabic); left empty, LEAP takes the Arabic name of
 // the product with the same name. Invite investors by email (5–30 shares each, as LEAP set), cancel or resend an invitation, and write the reports investors see: a monthly
 // report, a stock count, purchases, a half-year close. A report is a draft until it is sent; LEAP approves it before investors see it.
+// patch-investor-sales-profit: two reports only. Monthly: sales come from LEAP orders by themselves; estimated profit = sales × the % LEAP set;
+// the warehouse types its costs; actual profit = estimated − costs. Half-year close: adds up the published months. No stock count, no purchases.
 // patch-investor-manage: a ⋯ menu on each investor: edit (email only before they sign in), change shares (LEAP approves), pause and resume access,
 // stop access (shares freed), give access again, remove (a test or a mistake). Click a name for its history; recent changes under the list.
 const C = { navy: "#0B3146", gold: "#F9B317", ink: "#14171C", muted: "#636B78", line: "#E4E6EA", soft: "#EEF2F6", green: "#13714B", greenBg: "#E3F4EC", amber: "#8A5A12", amberBg: "#FBF0DC", red: "#C0362C", redBg: "#FBEDEC" };
 const font = { fontFamily: "'Inter', 'Noto Sans Arabic', 'PingFang SC', sans-serif" };
 const card = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
 const field = { ...font, height: 38, border: `1.5px solid ${C.line}`, borderRadius: 9, padding: "0 10px", background: "#fff", fontSize: 14, minWidth: 0 };
-const small = { ...field, height: 32, fontSize: 13, padding: "0 6px", width: 84 };
 const btn = (primary) => ({ ...font, minHeight: 38, borderRadius: 10, padding: "0 14px", fontWeight: 800, fontSize: 13, cursor: "pointer", border: primary ? "none" : `1.5px solid ${C.line}`, background: primary ? C.gold : "#fff", color: primary ? C.navy : C.ink });
 const pill = (bg, fg) => ({ ...font, display: "inline-block", fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "2px 9px", background: bg, color: fg, whiteSpace: "nowrap" });
 const fmt = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -30,16 +31,14 @@ export async function investorsOn() {
 }
 
 const EMPTY = {
-  monthly: { sales: "", cogs: "", rent: "", salaries: "", operations: "", equipment: "", other: "", note: "" },
-  half_year: { cogs: "", gross: "", costs: "", note: "" },
-  stock: { rows: [{ part: "", partAr: "", available: "", reserved: "", sold: "", returned: "", damaged: "", value: "", ageDays: "" }], note: "" },
-  purchases: { rows: [{ date: "", part: "", partAr: "", qty: "", invoice: "", freight: "" }], note: "" },
+  monthly: { rent: "", salaries: "", operations: "", equipment: "", other: "", note: "" },      // patch-investor-sales-profit: sales are automatic
+  half_year: { note: "" },
 };
 
 export default function InvestorsPage({ onSessionExpired }) {
   const { lang } = useLang();
   const L = (zh, en, ar) => (lang === "zh" ? zh : lang === "ar" ? ar : en);
-  const KIND = { monthly: L("月度报告", "Monthly report", "تقرير شهري"), stock: L("库存盘点", "Stock count", "جرد المخزون"), purchases: L("采购", "Purchases", "المشتريات"), half_year: L("半年结算", "Half-year close", "إقفال نصف سنوي") };
+  const KIND = { monthly: L("月度报告", "Monthly report", "تقرير شهري"), half_year: L("半年结算", "Half-year close", "إقفال نصف سنوي") };      // patch-investor-sales-profit
   const STATUS = { invited: [L("已邀请", "Invited", "تمت الدعوة"), C.amberBg, C.amber], active: [L("已登录", "Signed in", "سجّل الدخول"), C.greenBg, C.green], stopped: [L("已停止", "Stopped", "موقوف"), "#EEEFF1", C.muted], paused: [L("已暂停", "Paused", "متوقف مؤقتاً"), "#E8F0FB", "#1D4E89"],
     draft: [L("草稿", "Draft", "مسودة"), "#EEEFF1", C.muted], submitted: [L("等待 Leap 审核", "Waiting for LEAP", "بانتظار موافقة LEAP"), C.amberBg, C.amber], published: [L("已发布", "Published", "منشور"), C.greenBg, C.green], rejected: [L("已退回", "Sent back", "أُعيد للتعديل"), C.redBg, C.red] };
   const [v, setV] = useState(null);
@@ -48,6 +47,13 @@ export default function InvestorsPage({ onSessionExpired }) {
   const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState({ name: "", email: "", shares: "" });
   const [ed, setEd] = useState(null);
+  const [preview, setPreview] = useState(null);      // patch-investor-sales-profit: what LEAP counts for the period (sales, or the half's months)
+  useEffect(() => {
+    if (!ed || !ed.periodEnd) { setPreview(null); return undefined; }
+    let live = true; setPreview(null);
+    call("GET", `/preview?kind=${ed.kind}&periodEnd=${ed.periodEnd}`).then((d) => { if (live) setPreview(d); }).catch((e) => { if (live) setPreview({ error: e.message }); });
+    return () => { live = false; };
+  }, [ed && ed.kind, ed && ed.periodEnd]); // eslint-disable-line react-hooks/exhaustive-deps
   const [menu, setMenu] = useState(null);      // patch-investor-manage: the investor whose ⋯ menu is open
   const [dlg, setDlg] = useState(null);        // { kind: "edit" | "shares" | "pause" | "stop" | "remove", x, ...fields }
   const [histOf, setHistOf] = useState(null);
@@ -67,7 +73,10 @@ export default function InvestorsPage({ onSessionExpired }) {
     const r = await run(() => call("POST", "/invite", { name: inv.name, email: inv.email, shares: Number(inv.shares) }));
     if (r) setInv({ name: "", email: "", shares: "" });
   };
-  const openEditor = (kind, pub) => setEd(pub ? { id: pub.id, kind: pub.kind, periodLabel: pub.periodLabel, periodEnd: pub.periodEnd, data: JSON.parse(JSON.stringify(pub.data)) } : { kind, periodLabel: "", periodEnd: "", data: JSON.parse(JSON.stringify(EMPTY[kind])) });
+  // patch-investor-sales-profit: a new report starts on last month (or the half it is in); the period's name is made by LEAP
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const defaultEnd = (kind) => { const d = new Date(); const y = d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); const m = d.getMonth() === 0 ? 12 : d.getMonth(); return kind === "half_year" ? (m <= 6 ? `${y}-06-30` : `${y}-12-31`) : lastDay(y, m); };
+  const openEditor = (kind, pub) => setEd(pub ? { id: pub.id, kind: pub.kind, periodLabel: "", periodEnd: pub.periodEnd, data: JSON.parse(JSON.stringify(pub.data)) } : { kind, periodLabel: "", periodEnd: defaultEnd(kind), data: JSON.parse(JSON.stringify(EMPTY[kind])) });
   const saveDraft = async (thenSubmit) => {
     const r = await run(() => call("POST", "/publications", ed));
     if (!r) return;
@@ -75,8 +84,6 @@ export default function InvestorsPage({ onSessionExpired }) {
     setEd(null);
   };
   const setD = (k, val) => setEd({ ...ed, data: { ...ed.data, [k]: val } });
-  const setRow = (i, k, val) => setEd({ ...ed, data: { ...ed.data, rows: ed.data.rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)) } });
-  const fill = async () => { const r = await run(() => call("GET", "/stock-fill")); if (r && r.rows) setEd({ ...ed, data: { ...ed.data, rows: r.rows.length ? r.rows : ed.data.rows } }); };
 
   // patch-investor-manage: the ⋯ menu and the history
   const act = (x, body) => run(() => call("POST", `/investors/${x.id}`, body));
@@ -109,11 +116,12 @@ export default function InvestorsPage({ onSessionExpired }) {
       <input type="number" min="0" step="0.01" aria-label={label} value={ed.data[k]} onChange={(e) => setD(k, e.target.value)} style={field} /></label>
   );
   const n = (x) => Number(x) || 0;
-  const mNet = ed && ed.kind === "monthly" ? n(ed.data.sales) - n(ed.data.cogs) - n(ed.data.rent) - n(ed.data.salaries) - n(ed.data.operations) - n(ed.data.equipment) - n(ed.data.other) : 0;
-  const hNet = ed && ed.kind === "half_year" ? n(ed.data.gross) - n(ed.data.costs) : 0;
-  const ROWCOLS = ed && ed.kind === "stock"
-    ? [["part", L("配件", "Part", "القطعة"), "text"], ["partAr", L("阿拉伯语名称(可选)", "Arabic name (optional)", "الاسم بالعربية (اختياري)"), "text"], ["available", L("可用", "Available", "متاح")], ["reserved", L("预留", "Reserved", "محجوز")], ["sold", L("已售", "Sold", "مباع")], ["returned", L("退货", "Returned", "مرتجع")], ["damaged", L("损坏", "Damaged", "تالف")], ["value", L("价值", "Value", "القيمة")], ["ageDays", L("库龄(天)", "Age (days)", "العمر (يوم)")]]
-    : [["date", L("日期", "Date", "التاريخ"), "date"], ["part", L("配件", "Part", "القطعة"), "text"], ["partAr", L("阿拉伯语名称(可选)", "Arabic name (optional)", "الاسم بالعربية (اختياري)"), "text"], ["qty", L("数量", "Qty", "الكمية")], ["invoice", L("采购发票", "Invoice", "فاتورة الشراء")], ["freight", L("运费与清关", "Freight and clearing", "الشحن والتخليص")]];
+  const pv = preview && !preview.error ? preview : null;
+  const mCosts = ed && ed.kind === "monthly" ? n(ed.data.rent) + n(ed.data.salaries) + n(ed.data.operations) + n(ed.data.equipment) + n(ed.data.other) : 0;
+  const mEst = pv && ed && ed.kind === "monthly" ? pv.estimated : 0;
+  const mNet = mEst - mCosts;
+  const line = (a, b, opts = {}) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: opts.last ? 0 : `1px dashed ${C.line}`, fontSize: opts.big ? 15 : 13.5, fontWeight: opts.bold ? 900 : 500, color: opts.color || C.ink }}><span>{a}</span><span>{b}</span></div>;
+  const auto = <span style={{ ...pill(C.greenBg, C.green), marginInlineStart: 6 }}>{L("自动", "automatic", "تلقائي")}</span>;
 
   return (
     <div style={{ ...font }} dir={lang === "ar" ? "rtl" : "ltr"} data-testid="investors-page">
@@ -203,34 +211,40 @@ export default function InvestorsPage({ onSessionExpired }) {
       {tab === "reports" && ed && (
         <div style={card} data-testid="report-editor">
           <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 10 }}>{KIND[ed.kind]}</div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-            <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{L("期间名称", "Period", "الفترة")}<input aria-label="Period" value={ed.periodLabel} onChange={(e) => setEd({ ...ed, periodLabel: e.target.value })} placeholder={ed.kind === "half_year" ? L("2027 上半年", "First half 2027", "النصف الأول 2027") : L("2027年12月", "December 2027", "ديسمبر 2027")} style={{ ...field, width: 220 }} /></label>
-            <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{L("期间最后一天", "Last day of the period", "آخر يوم في الفترة")}<input aria-label="Period end" type="date" value={ed.periodEnd} onChange={(e) => setEd({ ...ed, periodEnd: e.target.value })} style={field} /></label>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12, alignItems: "flex-end" }}>
+            {ed.kind === "monthly" ? <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{L("月份", "Month", "الشهر")}
+              <input aria-label="Month" type="month" value={(ed.periodEnd || "").slice(0, 7)} onChange={(e) => { const [y, m] = e.target.value.split("-").map(Number); if (y && m) setEd({ ...ed, periodEnd: lastDay(y, m) }); }} style={field} /></label>
+              : <>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{L("年份", "Year", "السنة")}<input aria-label="Year" type="number" min="2020" max="2100" value={(ed.periodEnd || "").slice(0, 4)} onChange={(e) => setEd({ ...ed, periodEnd: `${e.target.value}-${(ed.periodEnd || "").slice(5) || "06-30"}` })} style={{ ...field, width: 100 }} /></label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted }}>{L("半年", "Half", "النصف")}<select aria-label="Half" value={(ed.periodEnd || "").slice(5) === "12-31" ? "2" : "1"} onChange={(e) => setEd({ ...ed, periodEnd: `${(ed.periodEnd || "").slice(0, 4)}-${e.target.value === "2" ? "12-31" : "06-30"}` })} style={field}><option value="1">{L("上半年（1–6月）", "First half (January–June)", "النصف الأول (يناير–يونيو)")}</option><option value="2">{L("下半年（7–12月）", "Second half (July–December)", "النصف الثاني (يوليو–ديسمبر)")}</option></select></label>
+              </>}
           </div>
-          {ed.kind === "monthly" && <>
+          {preview && preview.error && <div role="alert" style={{ background: C.redBg, color: C.red, borderRadius: 10, padding: "9px 12px", fontSize: 13, marginBottom: 10 }}>{preview.error}</div>}
+          {!preview && ed.periodEnd && <div style={{ color: C.muted, fontSize: 13 }}>{L("正在计算…", "Counting…", "جارٍ الحساب…")}</div>}
+          {ed.kind === "monthly" && pv && <div data-testid="monthly-sums">
+            {line(<b>{L("销售额", "Sales", "المبيعات")}{auto}</b>, <b>{fmt(pv.sales)} {p.currency}</b>, { big: true })}
+            <details style={{ margin: "2px 0 6px" }}><summary style={{ cursor: "pointer", fontSize: 12.5, color: "#1D4E89", fontWeight: 700 }}>{L(`销售额如何计算（${pv.salesDetail.orders} 个订单）`, `How sales are counted (${pv.salesDetail.orders} orders)`, `كيف تُحسب المبيعات (${pv.salesDetail.orders} طلب)`)}</summary>
+              <div style={{ fontSize: 12.5, color: C.muted, padding: "4px 0" }}>
+                {line(L("本月已送达的 Leap 订单，按您的价格（不含增值税和 Leap 费用）", "LEAP orders delivered this month, at your own prices (no VAT, no LEAP fee)", "طلبات LEAP المسلَّمة هذا الشهر بأسعارك (بدون ضريبة ولا رسوم LEAP)"), fmt(pv.salesDetail.delivered))}
+                {line(L(`− 本月批准的退货（${pv.salesDetail.returnsCount}）`, `− Returns you bear, approved this month (${pv.salesDetail.returnsCount})`, `− المرتجعات على حسابك المعتمدة هذا الشهر (${pv.salesDetail.returnsCount})`), `−${fmt(pv.salesDetail.returns)}`, { last: true })}
+                {pv.salesDetail.otherCurrencyOrders > 0 && <div style={{ color: C.amber }}>{L(`${pv.salesDetail.otherCurrencyOrders} 个订单使用其他货币，未计入。`, `${pv.salesDetail.otherCurrencyOrders} order(s) in another currency are not counted.`, `${pv.salesDetail.otherCurrencyOrders} طلب بعملة أخرى غير محسوب.`)}</div>}
+                <div>{L("订单在送达的月份计入（沙特时间）。发送审核时会重新计算。", "An order counts in the month it was delivered (Saudi time). Counted again when you send it for approval.", "يُحسب الطلب في شهر تسليمه (بتوقيت السعودية). يُعاد الحساب عند الإرسال للموافقة.")}</div>
+              </div></details>
+            {line(`${L("预计利润 = 销售额 ×", "Estimated profit = sales ×", "الربح التقديري = المبيعات ×")} ${pv.profitPct}%`, <b>{fmt(pv.estimated)}</b>)}
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.muted, margin: "12px 0 6px" }}>{L("本月仓库费用", "The warehouse's costs this month", "مصروفات المستودع هذا الشهر")}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
-              {numField("sales", L("销售额", "Sales", "المبيعات"))}{numField("cogs", L("已售配件成本", "Cost of parts sold", "تكلفة القطع المباعة"))}{numField("rent", L("租金", "Rent", "الإيجار"))}
-              {numField("salaries", L("工资(总额)", "Salaries (total)", "الرواتب (إجمالي)"))}{numField("operations", L("运营", "Operations", "التشغيل"))}{numField("equipment", L("设备折旧", "Equipment wear", "استهلاك التجهيزات"))}{numField("other", L("其他费用", "Other costs", "مصاريف أخرى"))}
+              {numField("rent", L("租金", "Rent", "الإيجار"))}{numField("salaries", L("工资(总额)", "Salaries (total)", "الرواتب (إجمالي)"))}{numField("operations", L("运营", "Operations", "التشغيل"))}{numField("equipment", L("设备折旧", "Equipment wear", "استهلاك التجهيزات"))}{numField("other", L("其他费用", "Other costs", "مصاريف أخرى"))}
             </div>
-            <div style={{ marginTop: 10, fontWeight: 900 }}>{L("净结果", "Net result", "صافي النتيجة")}: <span style={{ color: mNet >= 0 ? C.green : C.red }}>{fmt(mNet)} {p.currency}</span></div>
-          </>}
-          {ed.kind === "half_year" && <>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
-              {numField("cogs", L("已售配件成本", "Cost of parts sold", "تكلفة القطع المباعة"))}{numField("gross", L("毛利", "Gross profit", "مجمل الربح"))}{numField("costs", L("仓库费用", "Warehouse costs", "مصروفات المستودع"))}
-            </div>
-            <div style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.7 }}>
-              {L("净利润", "Net profit", "صافي الربح")}: <b>{fmt(hNet)}</b> · {L("投资人部分", "Investors' part", "نصيب المستثمرين")} {p.investorProfitPct}%: <b>{fmt(Math.max(0, hNet) * p.investorProfitPct / 100)}</b> · {L("每份", "Per share", "نصيب الحصة")}: <b>{fmt((Math.max(0, hNet) * p.investorProfitPct / 100) / p.totalShares)}</b> {p.currency}
-            </div>
-          </>}
-          {(ed.kind === "stock" || ed.kind === "purchases") && <>
-            {ed.kind === "stock" && <button type="button" style={{ ...btn(false), marginBottom: 8 }} onClick={fill}>{L("从我的产品填入", "Fill from my products", "تعبئة من منتجاتي")}</button>}
-            <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 700 }}>
-              <thead><tr>{ROWCOLS.map(([k, l]) => <th key={k} style={{ fontSize: 11.5, color: C.muted, textAlign: "start", padding: 4 }}>{l}</th>)}<th /></tr></thead>
-              <tbody>{ed.data.rows.map((r, i) => <tr key={i}>{ROWCOLS.map(([k, l, type]) => <td key={k} style={{ padding: 3 }}><input aria-label={`${l} ${i + 1}`} type={type || "number"} dir={k === "partAr" ? "rtl" : undefined} value={r[k] ?? ""} onChange={(e) => setRow(i, k, e.target.value)} style={{ ...small, width: type === "text" ? 200 : type === "date" ? 140 : 84 }} /></td>)}
-                <td><button type="button" aria-label="Remove line" style={{ ...btn(false), minHeight: 30, padding: "0 8px" }} onClick={() => setEd({ ...ed, data: { ...ed.data, rows: ed.data.rows.filter((_, j) => j !== i) } })}>×</button></td></tr>)}</tbody>
-            </table></div>
-            <button type="button" style={{ ...btn(false), marginTop: 8 }} onClick={() => setEd({ ...ed, data: { ...ed.data, rows: [...ed.data.rows, { ...EMPTY[ed.kind].rows[0] }] } })}>+ {L("添加一行", "Add a line", "إضافة سطر")}</button>
-          </>}
+            <div style={{ marginTop: 10 }}>{line(L("实际利润 = 预计利润 − 费用", "Actual profit = estimated profit − costs", "الربح الفعلي = الربح التقديري − المصروفات"), <span data-testid="actual-profit" style={{ color: mNet >= 0 ? C.green : C.red }}>{fmt(mNet)} {p.currency}</span>, { bold: true, big: true, last: true })}</div>
+            {mNet < 0 && <div style={{ background: C.redBg, color: C.red, borderRadius: 10, padding: "8px 12px", fontSize: 12.5 }}>{L("本月亏损：投资人本月为 0；半年结算会把六个月合并计算。", "A loss this month: the investors get 0 for this month. The half-year close adds the six months together.", "خسارة هذا الشهر: نصيب المستثمرين صفر لهذا الشهر، وإقفال النصف يجمع الأشهر الستة.")}</div>}
+          </div>}
+          {ed.kind === "half_year" && pv && <div data-testid="half-sums">
+            <div style={{ fontSize: 13, color: C.muted, marginBottom: 6 }}>{L("将已发布的月度报告相加：", "Adds up the published monthly reports of this half:", "يجمع التقارير الشهرية المنشورة لهذا النصف:")} {pv.months.length ? pv.months.map((m) => m.periodLabel).join(" · ") : "—"}</div>
+            {line(L("销售额", "Sales", "المبيعات"), fmt(pv.sales))}{line(L("预计利润", "Estimated profit", "الربح التقديري"), fmt(pv.estimated))}{line(L("仓库费用", "Warehouse costs", "مصروفات المستودع"), `−${fmt(pv.costs)}`)}
+            {line(L("实际利润", "Actual profit", "الربح الفعلي"), `${fmt(pv.net)} ${p.currency}`, { bold: true })}
+            {line(`${L("投资人部分", "Investors' part", "نصيب المستثمرين")} ${p.investorProfitPct}%`, fmt(pv.investorsPart))}{line(`${L("每份", "Per share", "نصيب الحصة")} (÷ ${p.totalShares})`, `${fmt(pv.perShare)} ${p.currency}`, { bold: true, last: true })}
+            {pv.months.length < 6 && <div style={{ background: C.amberBg, color: C.amber, borderRadius: 10, padding: "8px 12px", fontSize: 12.5, marginTop: 6 }}>{L(`只有 ${pv.months.length} 个月已发布。`, `Only ${pv.months.length} of 6 months are published.`, `${pv.months.length} من ٦ أشهر منشورة فقط.`)}</div>}
+          </div>}
           <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700, color: C.muted, marginTop: 12 }}>{L("备注", "Note", "ملاحظة")}<textarea aria-label="Note" value={ed.data.note || ""} onChange={(e) => setD("note", e.target.value)} rows={2} style={{ ...field, height: "auto", padding: 8 }} /></label>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
             <button type="button" data-testid="save-draft" disabled={busy} style={btn(false)} onClick={() => saveDraft(false)}>{L("保存草稿", "Save draft", "حفظ كمسودة")}</button>

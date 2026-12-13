@@ -14,6 +14,8 @@ import "@fontsource/ibm-plex-sans-arabic/700.css";
 //   tablet (640–1023): a slim icon menu, two numbers per row, tables;
 //   phone (under 640): a bottom bar (Summary, Distributions, Sales, Reports, More); "More" opens Inventory, Purchases, Notices, Sign out;
 //   tables become cards. The summary starts with a banner (capital, shares, %, how far into the term) and a monthly sales chart.
+// patch-investor-sales-profit: reports show sales, the estimated profit (sales × the %), the costs and the actual profit (no product costs);
+//   Inventory is live from the warehouse's products; no Purchases section.
 // patch-investor-premium: dark luxury look: near-black, soft gold glow, glass cards, gold numbers, a ring for the days left in the term,
 //   a smooth line chart of monthly sales and a floating bottom bar on the phone. The invitation page matches.
 // InvestorAccept: the page the invitation email opens (?investor=...): choose a password, then the investor is signed in.
@@ -22,7 +24,7 @@ const C = { bg: "#0B0D11", panel: "#0E1116", ink: "#F1ECE2", muted: "#8D8A84", l
 const font = { fontFamily: "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif" };
 
 const W = {
-  ar: { sum: "الملخص", dist: "التوزيعات", sales: "المبيعات", monthly: "التقارير", stock: "المخزون", purchases: "المشتريات", docs: "الإشعارات", more: "المزيد",
+  ar: { sum: "الملخص", dist: "التوزيعات", sales: "المبيعات", monthly: "التقارير", stock: "المخزون", purchases: "المشتريات", estimated: (p) => `الربح التقديري (${p}٪ من المبيعات)`, actual: "الربح الفعلي", liveStock: "المخزون الآن", liveNote: "مباشر من منتجات المستودع · يتحدّث تلقائياً", pieces: "عدد القطع", kindsN: "الأصناف", valueAt: "القيمة بسعر البيع", waitingShip: "بانتظار الشحن", outStock: "نفد", valueNote: "القيمة = الكمية × سعر البيع في المستودع. لا تظهر التكاليف.", monthsOf: "من التقارير الشهرية:", docs: "الإشعارات", more: "المزيد",
     hello: "مرحباً", ro: "للاطلاع فقط", upd: "آخر تحديث", cap: "رأس مالك", shares: "الحصص", ofCap: "من رأس المال", ofProfit: "من صافي الربح", term: "المدة", daysLeft: (n) => `متبقٍ ${n} يوماً`, ended: "انتهت المدة", notStarted: "لم تبدأ بعد", leftLbl: "يوماً متبقية", acct: "حساب المستثمر", lastN: (n) => `آخر ${n} أشهر`,
     earned: "أرباحك حتى الآن", paidW: "مصروف", estW: "تقديري", current: "الفترة الحالية", est: "تقديري · غير معتمد", appr: "معتمد", paid: "مصروف", yours: "نصيبك", lastMonth: "مبيعات آخر شهر", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% عن الشهر السابق`,
     chart: "المبيعات الشهرية", none: "لم يُنشر شيء بعد.", off: "لا يوجد وصول للمستثمرين حالياً.", pausedH: "وصولك متوقف مؤقتاً", pausedD: "أوقف المستودع وصولك مؤقتاً. حصصك محفوظة. للاستفسار تواصل مع المستودع.", stoppedH: "انتهى وصولك", stoppedD: "لم يعد لديك وصول لهذا المشروع. للاستفسار تواصل مع المستودع أو LEAP.", offd: "تم إيقاف الوصول لهذا الحساب أو للمستودع. تواصل مع المستودع أو LEAP.",
@@ -31,7 +33,7 @@ const W = {
     sales2: "المبيعات", cogs: "تكلفة القطع المباعة", gross: "مجمل الربح", rent: "الإيجار", salaries: "الرواتب (إجمالي)", operations: "التشغيل", equipment: "استهلاك التجهيزات", other: "مصاريف أخرى", net: "صافي النتيجة",
     costs: "مصروفات المستودع", invPart: "نصيب المستثمرين", perShare: "نصيب الحصة", fromMonths: "من التقارير الشهرية المنشورة", logout: "تسجيل الخروج", lang: "English",
     note: "الربح ورأس المال غير مضمونين. الأرقام التقديرية قد تتغير عند الإقفال. لا تشمل التوزيعات رد رأس المال.", published: "نُشر", kinds: { monthly: "تقرير شهري", stock: "جرد", purchases: "مشتريات", half_year: "إقفال نصف سنوي" }, distPaid: "صُرف التوزيع", loading: "جارٍ التحميل…", sar: "ريال" },
-  en: { sum: "Summary", dist: "Distributions", sales: "Sales", monthly: "Reports", stock: "Inventory", purchases: "Purchases", docs: "Notices", more: "More",
+  en: { sum: "Summary", dist: "Distributions", sales: "Sales", monthly: "Reports", stock: "Inventory", purchases: "Purchases", estimated: (p) => `Estimated profit (${p}% of sales)`, actual: "Actual profit", liveStock: "Stock now", liveNote: "Live from the warehouse's products · updates by itself", pieces: "Pieces", kindsN: "Items", valueAt: "Value at selling price", waitingShip: "Waiting to ship", outStock: "out of stock", valueNote: "Value = quantity × the warehouse's selling price. No costs are shown.", monthsOf: "From the monthly reports:", docs: "Notices", more: "More",
     hello: "Hello", ro: "Read only", upd: "Updated", cap: "Your capital", shares: "Shares", ofCap: "of the capital", ofProfit: "of the net profit", term: "Term", daysLeft: (n) => `${n} days left`, ended: "Term ended", notStarted: "Not started yet", leftLbl: "days left", acct: "Investor account", lastN: (n) => `Last ${n} months`,
     earned: "Your profit so far", paidW: "paid", estW: "estimated", current: "Current period", est: "Estimated · not approved", appr: "Approved", paid: "Paid", yours: "Yours", lastMonth: "Last month's sales", vsPrev: (p) => `${p > 0 ? "+" : ""}${p}% vs the month before`,
     chart: "Monthly sales", none: "Nothing published yet.", off: "No investor access right now.", pausedH: "Your access is paused", pausedD: "The warehouse has paused your access for now. Your shares are kept. Ask the warehouse if you have questions.", stoppedH: "Your access has ended", stoppedD: "You no longer have access to this project. Ask the warehouse or LEAP if you have questions.", offd: "Access is off for this account or this warehouse. Ask the warehouse or LEAP.",
@@ -54,7 +56,7 @@ const ICONS = {
 };
 const Icon = ({ k, size = 20 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={k === "more" ? 3.5 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
 
-const ORDER = ["sum", "dist", "sales", "monthly", "stock", "purchases", "docs"];
+const ORDER = ["sum", "dist", "sales", "monthly", "stock", "docs"];      // patch-investor-sales-profit: no Purchases
 const BOTTOM = ["sum", "dist", "sales", "monthly"];
 
 function useScreen() {
@@ -253,7 +255,8 @@ export default function InvestorApp({ onLogout }) {
   useEffect(() => {
     if (tab === "sum") { load("monthly", "/me/publications?kind=monthly"); load("docs", "/me/publications"); }
     else if (tab === "sales") load("sales", "/me/sales");
-    else if (["purchases", "stock", "monthly"].includes(tab)) load(tab, `/me/publications?kind=${tab}`);
+    else if (tab === "monthly") load(tab, `/me/publications?kind=${tab}`);
+    else if (tab === "stock") get("/me/stock").then((d) => setList((c) => ({ ...c, stock: d }))).catch((e) => { if (e.status === 401) onLogout(); else setError(e); });      // patch-investor-sales-profit: fresh each time
     else if (tab === "docs") load("docs", "/me/publications");
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = (k) => { setTab(k); setSheet(false); try { document.querySelector(".inv-main").scrollTop = 0; } catch { /* fine */ } };
@@ -327,7 +330,7 @@ export default function InvestorApp({ onLogout }) {
         {halves.map((h) => <div className="inv-half" key={h.periodLabel}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b>{periodTxt(h, "half_year")}</b>{h.status === "paid" ? pill(C.greenBg, C.green, `${t.paid} · ${dateTxt(h.paidOn)}`) : pill(C.blueBg, C.blue, t.appr)}</div>
           <div className="y">{money(h.yours)}</div>
-          {r(t.cogs, money(h.cogs))}{r(t.gross, money(h.gross))}{r(t.costs, `− ${money(h.costs)}`)}{r(t.net, money(h.net), 1)}
+          {h.estimated != null ? <>{r(t.sales2, money(h.sales))}{r(t.estimated(nf(dash.program.profitOnSalesPct || 30)), money(h.estimated))}</> : <>{r(t.cogs, money(h.cogs))}{r(t.gross, money(h.gross))}</>}{r(t.costs, `− ${money(h.costs)}`)}{r(h.estimated != null ? t.actual : t.net, money(h.net), 1)}
           {r(`${t.invPart} ${nf(dash.program.investorProfitPct)}%`, money(h.investorsPart))}{r(`${t.perShare} (÷ ${nf(dash.program.totalShares, 0)})`, money(h.perShare))}{r(`${t.yours} (${nf(dash.me.shares, 0)})`, money(h.yours), 1)}
         </div>)}
         {dash.estimate && <div className="inv-half">
@@ -341,7 +344,17 @@ export default function InvestorApp({ onLogout }) {
   } else {
     const pubs = list[tab];
     if (!pubs) body = <div className="inv-note">{error ? error.message : t.loading}</div>;
-    else if (tab === "sales") {
+    else if (tab === "stock") {      // patch-investor-sales-profit: live from the products
+      const st = pubs;
+      const name = (x) => (ar && x.nameAr) || x.name;
+      const qty = (x) => <>{nf(x.available, 0)}{x.available <= 0 && <> {pill(C.redBg, C.red, t.outStock)}</>}</>;
+      body = <div data-testid="investor-stock">
+        <div className="inv-grid"><div className="inv-kpi"><div className="k">{t.pieces}</div><div className="v inv-gold">{nf(st.pieces, 0)}</div></div><div className="inv-kpi"><div className="k">{t.kindsN}</div><div className="v inv-gold">{nf(st.kinds, 0)}</div></div><div className="inv-kpi"><div className="k">{t.valueAt}</div><div className="v inv-gold">{money(st.value)}</div></div><div className="inv-kpi"><div className="k">{t.outStock}</div><div className="v inv-gold">{nf(st.outOfStock, 0)}</div></div></div>
+        <div className="inv-card"><h3>{t.liveStock}<span className="sub">{t.liveNote}</span></h3>
+          {st.items.length === 0 ? <div className="inv-note">{t.none}</div> : <Table phone={phone} rows={st.items} cols={{ title: name, value: (x) => `${nf(x.value)} ${x.currency === "SAR" ? t.sar : x.currency}`, meta: (x) => <>{t.avail} {qty(x)} · {t.waitingShip} {nf(x.waiting, 0)}</>, tag: null,
+            full: [[name, t.part], [qty, t.avail], [(x) => nf(x.waiting, 0), t.waitingShip], [(x) => `${nf(x.value)} ${x.currency === "SAR" ? t.sar : x.currency}`, t.val]] }} />}
+          <div className="inv-note" style={{ marginTop: 8 }}>{t.valueNote}</div></div></div>;
+    } else if (tab === "sales") {
       body = <div className="inv-card"><h3>{t.sales}{pill(C.blueBg, C.blue, `🔒 ${t.noCust}`)}</h3>
         {pubs.length === 0 ? <div className="inv-note">{t.none}</div> : <Table phone={phone} rows={pubs} cols={{
           title: (x) => x.items.map((i) => `${partTxt(i)} ×${nf(i.qty, 0)}`).join(ar ? "، " : ", "), value: (x) => money(x.amount), meta: (x) => `${x.operation} · ${dateTxt(x.date)}`, tag: (x) => statusPill(x.status),
@@ -355,21 +368,7 @@ export default function InvestorApp({ onLogout }) {
       const d = latest.data || {};
       const seg = pubs.length > 1 && <div className="inv-seg">{pubs.slice(0, 6).map((p, i) => <button type="button" key={p.id} className={i === 0 ? "on" : ""} onClick={() => setList((c) => ({ ...c, [tab]: [p, ...c[tab].filter((x) => x.id !== p.id)] }))}>{periodTxt(p)}</button>)}</div>;
       if (tab === "monthly") {
-        body = <>{seg}<div className="inv-card"><h3>{periodTxt(latest)}</h3>{r(t.sales2, money(d.sales))}{r(t.cogs, `− ${money(d.cogs)}`)}{r(t.gross, money(d.gross), 1)}{r(t.rent, `− ${money(d.rent)}`)}{r(t.salaries, `− ${money(d.salaries)}`)}{r(t.operations, `− ${money(d.operations)}`)}{r(t.equipment, `− ${money(d.equipment)}`)}{Number(d.other) > 0 && r(t.other, `− ${money(d.other)}`)}{r(t.net, money(d.net), 1)}{d.note && <div className="inv-note" style={{ marginTop: 8 }}>{(ar && d.noteAr) || d.note}</div>}</div></>;
-      } else if (tab === "stock") {
-        const sum = (k) => (d.rows || []).reduce((s, x) => s + Number(x[k] || 0), 0);
-        const ageTag = (x) => (x.ageDays >= 90 ? pill(C.amberBg, C.amber, `${nf(x.ageDays, 0)} ${t.days} · ${t.slow}`) : `${nf(x.ageDays, 0)} ${t.days}`);
-        body = <>{seg}
-          <div className="inv-grid"><div className="inv-kpi"><div className="k">{t.avail}</div><div className="v inv-gold">{nf(sum("available"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.res}</div><div className="v inv-gold">{nf(sum("reserved"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.ret}</div><div className="v inv-gold">{nf(sum("returned"), 0)}</div></div><div className="inv-kpi"><div className="k">{t.dmg}</div><div className="v inv-gold">{nf(sum("damaged"), 0)}</div></div></div>
-          <div className="inv-card"><h3>{t.stock} · {periodTxt(latest)}<span>{money(d.total)}</span></h3>
-            <Table phone={phone} rows={d.rows || []} cols={{ title: partTxt, value: (x) => money(x.value), meta: (x) => `${t.avail} ${nf(x.available, 0)} · ${t.sold} ${nf(x.sold, 0)}`, tag: ageTag,
-              full: [[partTxt, t.part], [(x) => nf(x.available, 0), t.avail], [(x) => nf(x.reserved, 0), t.res], [(x) => nf(x.sold, 0), t.sold], [(x) => nf(x.returned, 0), t.ret], [(x) => nf(x.damaged, 0), t.dmg], [(x) => money(x.value), t.val], [ageTag, t.age]] }} />
-            {d.note && <div className="inv-note" style={{ marginTop: 8 }}>{(ar && d.noteAr) || d.note}</div>}</div></>;
-      } else {
-        body = <>{seg}<div className="inv-card"><h3>{t.purchases} · {periodTxt(latest)}<span>{money(d.total)}</span></h3>
-          <Table phone={phone} rows={d.rows || []} cols={{ title: partTxt, value: (x) => money(Number(x.invoice) + Number(x.freight)), meta: (x) => `${dateTxt(x.date)} · ${t.qty} ${nf(x.qty, 0)}`, tag: (x) => `${money(x.landedEach)} ${t.landed}`,
-            full: [[(x) => dateTxt(x.date), t.date], [partTxt, t.part], [(x) => nf(x.qty, 0), t.qty], [(x) => money(x.invoice), t.invoice], [(x) => money(x.freight), t.freight], [(x) => money(x.landedEach), t.landed]] }} />
-          {d.note && <div className="inv-note" style={{ marginTop: 8 }}>{(ar && d.noteAr) || d.note}</div>}</div></>;
+        body = <>{seg}<div className="inv-card"><h3>{periodTxt(latest)}</h3>{r(t.sales2, money(d.sales))}{d.estimated != null ? r(t.estimated(nf(d.profitPct || 30)), money(d.estimated)) : <>{r(t.cogs, `− ${money(d.cogs)}`)}{r(t.gross, money(d.gross), 1)}</>}{r(t.rent, `− ${money(d.rent)}`)}{r(t.salaries, `− ${money(d.salaries)}`)}{r(t.operations, `− ${money(d.operations)}`)}{r(t.equipment, `− ${money(d.equipment)}`)}{Number(d.other) > 0 && r(t.other, `− ${money(d.other)}`)}{r(d.estimated != null ? t.actual : t.net, money(d.net), 1)}{d.estimated != null && <>{r(`${t.invPart} ${nf(d.investorProfitPct || dash.program.investorProfitPct)}%`, money(d.investorsPart))}{r(`${t.yours} (${nf(dash.me.shares, 0)} / ${nf(dash.program.totalShares, 0)})`, money(Number(d.perShare || 0) * Number(dash.me.shares)), 1)}</>}{d.note && <div className="inv-note" style={{ marginTop: 8 }}>{(ar && d.noteAr) || d.note}</div>}</div></>;
       }
     }
   }
@@ -401,7 +400,7 @@ export default function InvestorApp({ onLogout }) {
       </nav>}
       {phone && sheet && <div className="inv-sheet" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
         <div className="pan"><div className="grab" />
-          {["stock", "purchases", "docs"].map((k) => <button key={k} type="button" className={`inv-nav${tab === k ? " on" : ""}`} onClick={() => go(k)}><Icon k={k} /><span>{t[k]}</span></button>)}
+          {["stock", "docs"].map((k) => <button key={k} type="button" className={`inv-nav${tab === k ? " on" : ""}`} onClick={() => go(k)}><Icon k={k} /><span>{t[k]}</span></button>)}
           <button type="button" className="inv-nav" style={{ color: C.red }} onClick={onLogout}><span>{t.logout}</span></button>
         </div>
       </div>}
