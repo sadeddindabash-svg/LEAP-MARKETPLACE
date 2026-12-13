@@ -17,8 +17,9 @@ const r4 = (n) => Math.round(n * 10000) / 10000;
 function localPrice(rule, { supplierAmount, chargeableKg }) {
   const s = supplierAmount;
   const commission = s * rule.commissionPct / 100;
-  const free = rule.freeFrom > 0 && s >= rule.freeFrom - 1e-9;
-  const delivery = free ? 0 : deliveryFor(rule, chargeableKg);
+  // patch-gulf-courier: delivery inside the country is in the supplier's price, the buyer pays no delivery fee (the bands are no longer used)
+  const free = true;
+  const delivery = 0;
   const payFee = (s + commission + delivery) * rule.payFeePct / 100;
   const vat = rule.vatOnLeap ? (commission + delivery + payFee) * rule.vatPct / 100 : 0;
   let total = s + commission + delivery + payFee + vat;
@@ -27,7 +28,7 @@ function localPrice(rule, { supplierAmount, chargeableKg }) {
   const lines = [
     { step: `Supplier price (${rule.currency}, with ${rule.vatPct}% VAT)`, kind: 'supplier', amount: r4(s) },
     { step: `LEAP commission ${rule.commissionPct}%`, kind: 'percentage', amount: r4(commission) },
-    { step: free ? 'Local delivery (free)' : `Local delivery (${Number(chargeableKg.toFixed(3))} kg)`, kind: 'shipping', amount: r4(delivery) },
+    { step: free ? "Local delivery (in the supplier's price)" : `Local delivery (${Number(chargeableKg.toFixed(3))} kg)`, kind: 'shipping', amount: r4(delivery) },
     { step: `Card payment fee ${rule.payFeePct}%`, kind: 'percentage', amount: r4(payFee) },
   ];
   if (rule.vatOnLeap) lines.push({ step: `VAT ${rule.vatPct}% on LEAP's part`, kind: 'percentage', amount: r4(vat) });

@@ -1765,6 +1765,8 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
         // patch-direct-inspection: shipped straight to the buyer after Leap approves the photos
         directShip: Boolean(so.direct_ship),
         inspection: so.direct_ship ? await require('../directInspection/service').getForSupplier(so.id) : null,
+        // patch-gulf-courier: to a Gulf buyer: LEAP's courier collects it ({ toCountry, booked, courier, trackingNumber, pickupOn })
+        gulf: so.direct_ship && !['delivered', 'cancelled'].includes(so.status) ? await require('../localSales/gulfCourier').supplierView(so.id).catch(() => null) : null,
         placedAt: so.placed_at,
         respondBy: so.respond_by,
         answerWindowHours,
@@ -1850,6 +1852,17 @@ router.patch('/me/orders/:subOrderId', requireAuth, requireRole('supplier'), asy
       if (tracking.length < 4 && process.env.ALLOW_TEST_SHORTCUTS !== 'true') {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: "Enter the courier's tracking number first (at least 4 letters or digits), then mark the parcel shipped.", code: 'tracking_number_required' });
+      }
+      // patch-gulf-courier: a Gulf part is handed to LEAP's courier: "shipped" only once LEAP has booked the pickup
+      if (current.rows[0].direct_ship && current.rows[0].status !== 'shipped') {
+        const gulfPart = await require('../localSales/gulfCourier').gulfPartOf(Number(req.params.subOrderId) || 0, client);
+        if (gulfPart) {
+          const { rows: booked } = await client.query('SELECT 1 FROM gulf_shipments WHERE sub_order_id = $1', [gulfPart.subOrderId]);
+          if (!booked.length) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: "LEAP's courier collects this parcel. Keep it ready: you will see the pickup day here once LEAP books it.", code: 'gulf_courier_not_booked' });
+          }
+        }
       }
       const ownCheck = { rows: [{ hub_id: current.rows[0].hub_id }] };
       if (!ownCheck.rows[0].hub_id && !current.rows[0].direct_ship) {      // straight to the buyer: no hub (patch-direct-inspection)

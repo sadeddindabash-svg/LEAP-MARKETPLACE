@@ -18,7 +18,8 @@ async function call(method, path, payload) {
 export function localExample(rule, supplierAmount, kg) {
   const s = supplierAmount;
   const commission = (s * rule.commissionPct) / 100;
-  const free = rule.freeFrom > 0 && s >= rule.freeFrom - 1e-9;
+  // patch-gulf-courier: delivery is in the supplier's price, nothing is added for it
+  const free = true;
   let delivery = 0;
   if (!free) {
     const hit = rule.bands.find((b) => kg <= b.maxKg + 1e-9);
@@ -73,7 +74,7 @@ export default function LocalSalesPanel({ onSessionExpired }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
   const [exP, setExP] = useState(null);
-  const [exW, setExW] = useState(1.2);
+  const exW = 1.2;      // patch-gulf-courier: the weight no longer changes the price
 
   useEffect(() => {
     call("GET", "").then((d) => {
@@ -94,7 +95,6 @@ export default function LocalSalesPanel({ onSessionExpired }) {
   if (!r) return <div style={{ ...body, color: C.muted }}>Loading…</div>;
 
   const set = (k, v) => { setRules({ ...rules, [iso]: { ...r, [k]: v } }); setNote(null); };
-  const setBand = (i, k, v) => set("bands", r.bands.map((b, j) => (j === i ? { ...b, [k]: v } : b)));
   const changed = pick(r) !== saved[iso];
   const cur = r.currency;
   const save = async () => {
@@ -107,8 +107,8 @@ export default function LocalSalesPanel({ onSessionExpired }) {
   };
   const plain = [
     `A sale is local when the supplier and the buyer are both in ${r.countryName}. ${r.enabled ? `Its products are shown only to buyers in ${r.countryName}.` : "Local sales are OFF: these suppliers are sold as today."}`,
-    `The buyer pays the supplier's price (with ${r.vatPct}% VAT), plus ${r.commissionPct}% LEAP commission, plus local delivery by weight, plus ${r.payFeePct}% card fee${r.vatOnLeap ? `, plus ${r.vatPct}% VAT on LEAP's part` : ""}${r.roundStep > 0 ? `, rounded up to ${r.roundStep} ${cur}` : ""}.`,
-    Number(r.freeFrom) > 0 ? `Delivery is free when the supplier's price is ${r.freeFrom} ${cur} or more.` : "Delivery is never free.",
+    `The buyer pays the supplier's price (with ${r.vatPct}% VAT), plus ${r.commissionPct}% LEAP commission, plus ${r.payFeePct}% card fee${r.vatOnLeap ? `, plus ${r.vatPct}% VAT on LEAP's part` : ""}${r.roundStep > 0 ? `, rounded up to ${r.roundStep} ${cur}` : ""}.`,
+    `Delivery inside ${r.countryName} is in the supplier's price: the buyer pays no delivery fee.`,      // patch-gulf-courier
     "Online payment only. The supplier is paid after accepting, then sends 6 photos; when LEAP approves them, the supplier ships straight to the buyer.",
     `Buyers see "Local · ${r.daysMin}–${r.daysMax} days".`,
   ];
@@ -137,7 +137,7 @@ export default function LocalSalesPanel({ onSessionExpired }) {
           <Row label="Supplier's price"><span style={hint}>typed by the supplier, <b>with VAT</b></span><Num label="VAT" value={r.vatPct} onChange={(v) => set("vatPct", v)} min={0} max={30} step={0.5} width={70} /> <span style={hint}>% VAT in {r.countryName} (0 to 30)</span></Row>
           <Row label="+ LEAP commission" isNew><Num label="Commission" value={r.commissionPct} onChange={(v) => set("commissionPct", v)} min={0} max={50} /> % <span style={hint}>(0 to 50) of the supplier's price</span></Row>
           <Row label="+ Card payment fee" isNew><Num label="Card fee" value={r.payFeePct} onChange={(v) => set("payFeePct", v)} min={0} max={10} step={0.1} /> % <span style={hint}>(0 to 10) online payment only, no cash on delivery</span></Row>
-          <Row label="+ Local delivery" isNew><span style={hint}>from step 3, by the parcel's weight</span></Row>
+          <Row label="+ Local delivery" isNew><span style={hint}>nothing: it is in the supplier's price (step 3)</span></Row>
           <Row label="VAT on LEAP's part" isNew>
             <Chip on={r.vatOnLeap} onClick={() => set("vatOnLeap", true)}>Add {r.vatPct}% on commission, delivery and card fee</Chip><Chip on={!r.vatOnLeap} onClick={() => set("vatOnLeap", false)}>Already in the numbers</Chip>
             <div style={{ ...body, flexBasis: "100%", background: C.amberBg, color: C.amberInk || "#8A5A12", borderRadius: 10, padding: "8px 12px", fontSize: 13 }}>Ask your tax adviser before launch: in Saudi Arabia a marketplace may have to charge the VAT on sales it brings. The answer decides this setting.</div>
@@ -145,22 +145,8 @@ export default function LocalSalesPanel({ onSessionExpired }) {
           <Row label="Round the price" isNew>{[[0.5, "to 0.5"], [1, "to 1"], [0, "No rounding"]].map(([v, l]) => <Chip key={v} on={Number(r.roundStep) === v} onClick={() => set("roundStep", v)}>{l}</Chip>)}<span style={hint}>always up</span></Row>
         </Step>
 
-        <Step n={3} title="Local delivery" text="The supplier ships straight to the buyer. The buyer pays by the parcel's weight (the bigger of the real weight and its size weight).">
-          <Row label="Weight bands" isNew>
-            <div style={{ flexBasis: "100%", display: "grid", gap: 6, maxWidth: 520 }}>
-              {r.bands.map((b, i) => (
-                <div key={i} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                  <span style={{ ...hint, width: 70 }}>{i === 0 ? "up to" : `${r.bands[i - 1].maxKg} to`}</span>
-                  <Num label={`Band ${i + 1} weight`} value={b.maxKg} onChange={(v) => setBand(i, "maxKg", v)} min={0.1} width={70} /> <span style={hint}>kg</span>
-                  <Num label={`Band ${i + 1} price`} value={b.price} onChange={(v) => setBand(i, "price", v)} min={0} /> <span style={hint}>{cur}</span>
-                  {r.bands.length > 1 && <button type="button" onClick={() => set("bands", r.bands.filter((_, j) => j !== i))} style={{ ...body, border: "none", background: "none", color: C.red, cursor: "pointer", fontWeight: 700 }}>Remove</button>}
-                </div>
-              ))}
-              {r.bands.length < 8 && <button type="button" onClick={() => { const l = r.bands[r.bands.length - 1]; set("bands", [...r.bands, { maxKg: Number(l.maxKg) + 10, price: Number(l.price) }]); }} style={{ ...body, justifySelf: "start", border: `1.5px dashed ${C.line}`, background: "#fff", borderRadius: 9, padding: "6px 12px", cursor: "pointer", fontWeight: 700 }}>＋ Add a band</button>}
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}><span style={hint}>Over the last band: the last price plus</span><Num label="Each extra kg" value={r.perKg} onChange={(v) => set("perKg", v)} min={0} /> <span style={hint}>{cur} for each extra kg</span></div>
-            </div>
-          </Row>
-          <Row label="Free delivery from" isNew><Num label="Free from" value={r.freeFrom} onChange={(v) => set("freeFrom", v)} min={0} step={10} /> <span style={hint}>{cur} of the supplier's price · 0 = never free</span></Row>
+        <Step n={3} title="Local delivery" text="The supplier sends the parcel straight to the buyer. The delivery cost is in the supplier's price.">
+          <Row label="Who pays the delivery" isNew><Chip on disabled>In the supplier's price</Chip><span style={hint}>the buyer pays no delivery fee (patch-gulf-courier)</span></Row>
           <Row label="Delivery time shown" isNew><Num label="Days from" value={r.daysMin} onChange={(v) => set("daysMin", v)} min={0} max={30} step={1} width={60} /> to <Num label="Days to" value={r.daysMax} onChange={(v) => set("daysMax", v)} min={1} max={30} step={1} width={60} /> <span style={hint}>days (0 to 30) after the photos are approved</span></Row>
         </Step>
 
@@ -180,10 +166,10 @@ export default function LocalSalesPanel({ onSessionExpired }) {
       <div style={{ position: "sticky", top: 14, display: "grid", gap: 12 }}>
         <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 16 }}>
           <div style={{ ...disp, fontSize: 15, fontWeight: 800, marginBottom: 8 }}>Example</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", ...hint, marginBottom: 8 }}>Supplier price <Num label="Example price" value={exP == null ? (cur === "SAR" ? 200 : 20) : exP} onChange={setExP} min={1} step={1} width={76} /> {cur}, weight <Num label="Example weight" value={exW} onChange={setExW} min={0.1} step={0.1} width={60} /> kg</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", ...hint, marginBottom: 8 }}>Supplier price <Num label="Example price" value={exP == null ? (cur === "SAR" ? 200 : 20) : exP} onChange={setExP} min={1} step={1} width={76} /> {cur}</div>
           {example ? (
             <div data-testid="local-example" style={{ ...body, fontSize: 13.5 }}>
-              {[["Supplier price (with VAT)", example.s], [`LEAP commission ${r.commissionPct}%`, example.commission], [example.free ? "Local delivery (free)" : `Local delivery (${exW} kg)`, example.delivery], [`Card payment fee ${r.payFeePct}%`, example.payFee], ...(r.vatOnLeap ? [[`VAT ${r.vatPct}% on LEAP's part`, example.vat]] : []), ...(example.total - example.raw > 1e-9 ? [["Rounded up", example.total - example.raw]] : [])].map(([a, v]) => (
+              {[["Supplier price (with VAT)", example.s], [`LEAP commission ${r.commissionPct}%`, example.commission], ["Local delivery (in the supplier's price)", example.delivery], [`Card payment fee ${r.payFeePct}%`, example.payFee], ...(r.vatOnLeap ? [[`VAT ${r.vatPct}% on LEAP's part`, example.vat]] : []), ...(example.total - example.raw > 1e-9 ? [["Rounded up", example.total - example.raw]] : [])].map(([a, v]) => (
                 <div key={a} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "4px 0", borderBottom: `1px dashed ${C.line}` }}><span>{a}</span><b style={{ whiteSpace: "nowrap" }}>{money(v, cur)}</b></div>
               ))}
               <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, ...disp, fontSize: 17, fontWeight: 900 }}><span>Buyer pays</span><span>{money(example.total, cur)}</span></div>

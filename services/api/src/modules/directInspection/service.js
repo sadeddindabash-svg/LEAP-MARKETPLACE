@@ -24,6 +24,9 @@ class DirectError extends Error {
 const words = {
   adminPhotos: (orderId, supplierName, round) => ({ title: `Photos to check: order ${orderId}`, body: `${supplierName} sent the inspection photos${round > 1 ? ` again (round ${round})` : ''}. Open Orders > Photo check to approve them.`, titleAr: `صور للفحص: الطلب ${orderId}`, bodyAr: `أرسل ${supplierName} صور الفحص. افتح الطلبات > فحص الصور.` }),
   supplierApproved: (orderId) => ({ title: `Photos approved: ship order ${orderId}`, body: `Leap approved your photos. Print the delivery label in the order, stick it on the box and ship it to the buyer, then enter the tracking number.`, titleAr: `تمت الموافقة على الصور: اشحن الطلب ${orderId}`, bodyAr: `وافقت ليب على صورك. اطبع ملصق التوصيل من الطلب واشحنه إلى المشتري ثم أدخل رقم التتبع.` }),
+  // patch-gulf-courier
+  supplierApprovedGulf: (orderId, country) => ({ title: `Photos approved: keep order ${orderId} ready`, body: `Leap approved your photos. This parcel goes to a buyer in ${country}: do not send it yourself. Pack it and keep it ready; Leap books its courier to collect it from you and you will see the day in the order.`,
+    titleAr: `تمت الموافقة على الصور: جهّز الطلب ${orderId}`, bodyAr: `وافقت Leap على صورك. هذا الطرد لمشترٍ خارج السعودية: لا ترسله بنفسك. جهّزه واحتفظ به؛ ستحجز Leap شركة الشحن لاستلامه منك وسيظهر الموعد في الطلب.` }),
   supplierRedo: (orderId, note) => ({ title: `New photos needed: order ${orderId}`, body: `Leap needs some photos again before you ship${note ? `: ${note}` : '.'} Open the order to add them.`, titleAr: `مطلوب صور جديدة: الطلب ${orderId}`, bodyAr: `تحتاج ليب إلى بعض الصور مرة أخرى قبل الشحن${note ? `: ${note}` : '.'}` }),
   supplierRejected: (orderId, note) => ({ title: `Do not ship order ${orderId}`, body: `Leap could not accept this part from the photos: ${note}. Do not ship it; Leap will contact you.`, titleAr: `لا تشحن الطلب ${orderId}`, bodyAr: `لم تتمكن ليب من قبول القطعة من الصور: ${note}. لا تشحنها؛ ستتواصل معك ليب.` }),
 };
@@ -147,8 +150,12 @@ async function decide({ adminId, subOrderId, decision, note, slots }) {
   // after the change is saved, best-effort: the order history and the supplier's notice never undo the decision
   const done = decision === 'approve' ? 'approved' : decision === 'redo' ? 'asked for new photos' : 'rejected';
   try { await require('../orderResponse/noAnswer').recordEvent(db, { subOrderId: so.id, orderId: so.order_id, kind: `photos_${decision}`, detail: `inspection photos ${done}${text ? `: ${text}` : ''}`, byAdmin: adminId }); } catch (err) { console.warn('[direct] history (non-fatal):', err.message); }
-  const msg = decision === 'approve' ? words.supplierApproved(so.order_id) : decision === 'redo' ? words.supplierRedo(so.order_id, text) : words.supplierRejected(so.order_id, text);
+  // patch-gulf-courier: a part going to a Gulf buyer is collected by LEAP's courier: the supplier keeps it ready, the admins are told to book the pickup
+  let gulf = null;
+  if (decision === 'approve') { try { gulf = await require('../localSales/gulfCourier').gulfPartOf(so.id); } catch (err) { gulf = null; } }
+  const msg = gulf ? words.supplierApprovedGulf(so.order_id, gulf.toCountry) : decision === 'approve' ? words.supplierApproved(so.order_id) : decision === 'redo' ? words.supplierRedo(so.order_id, text) : words.supplierRejected(so.order_id, text);
   await tellSupplier(so.supplier_id, msg, so.order_id);
+  if (gulf) await require('../localSales/gulfCourier').tellAdminsToBook(gulf);
   return adminView(so.id);
 }
 

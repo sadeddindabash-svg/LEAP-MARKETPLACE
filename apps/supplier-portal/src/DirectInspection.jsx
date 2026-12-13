@@ -76,7 +76,9 @@ export function DirectInspectionCard({ order, onUpdated }) {
     if (order.status === "pending") return box("#F5F6F8", C.line, L("这个订单由您直接发给买家（不经过质检中心）。接单后，请上传 6 张照片给 Leap 审核，审核通过后即可打印快递面单并发货。", "You ship this order straight to the buyer (no inspection hub). After you accept it, send Leap 6 photos; once they are approved you print the delivery label and ship."));
     if (ins.status === "submitted") return box(C.amberBg, C.amber, L("照片已提交，正在等待 Leap 审核。审核通过后您会收到通知。", "Photos sent: waiting for Leap's check. You will be told when they are approved."));
     if (ins.status === "approved") return box(C.gaugeBg, C.gauge, <>
-      <b>{L("Leap 已审核通过 ✓", "Leap approved your photos ✓")}</b> {L("请打印快递面单贴在箱子上，交给快递，然后在下方填写运单号并标记已发货。", "Print the delivery label, stick it on the box and hand it to the courier, then enter the tracking number below and mark it shipped.")}
+      <b>{L("Leap 已审核通过 ✓", "Leap approved your photos ✓")}</b> {order.gulf      // patch-gulf-courier: to a Gulf buyer LEAP's courier collects it (see Shipping)
+        ? L("此包裹由 Leap 的快递上门取件，请看上方“发货”中的取件日期。", "LEAP's courier collects this parcel: see the pickup day under Shipping.")
+        : L("请打印快递面单贴在箱子上，交给快递，然后在下方填写运单号并标记已发货。", "Print the delivery label, stick it on the box and hand it to the courier, then enter the tracking number below and mark it shipped.")}
       {ins.adminNote && <div style={{ marginTop: 4, color: C.muted }}>{L("Leap 备注：", "Leap's note: ")}{ins.adminNote}</div>}
     </>);
     if (ins.status === "rejected") return box(C.redBg, C.red, <><b>{L("请不要发货。", "Do not ship this order.")}</b> {L("Leap 根据照片无法接受此零件：", "Leap could not accept this part from the photos: ")}{ins.adminNote} {L("Leap 会联系您。", "Leap will contact you.")}</>);

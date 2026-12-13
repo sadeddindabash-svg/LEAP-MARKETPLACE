@@ -3523,6 +3523,9 @@ const ORDER_STAGES = ["pending", "preparing", "shipped"]; // the supplier's own 
 
 function OrderDetailPanel({ order, onBack, onUpdated }) {
   const [tracking, setTracking] = useState(order.trackingNumber || "");
+  // patch-gulf-courier: to a Gulf buyer, LEAP books its courier and the tracking number is LEAP's: shown here as soon as it is booked
+  const gulfTracking = order.gulf && order.gulf.booked ? order.trackingNumber || order.gulf.trackingNumber || "" : null;
+  useEffect(() => { if (gulfTracking) setTracking(gulfTracking); }, [gulfTracking]);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
   const { t, lang } = useLang();
@@ -3588,9 +3591,10 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   // only shows it. The fallback below is for a reply without those fields: forward only.
   const stagePosition = ORDER_STAGES.indexOf(order.status);
   // straight to the buyer: "shipped" only once Leap has approved the photos (patch-direct-inspection)
-  const allowedStatuses = (Array.isArray(order.allowedStatuses) ? order.allowedStatuses : ORDER_STAGES.filter((_, i) => i > stagePosition)).filter((s) => !(order.directShip && s === "shipped" && !(order.inspection && order.inspection.status === "approved")));
+  const allowedStatuses = (Array.isArray(order.allowedStatuses) ? order.allowedStatuses : ORDER_STAGES.filter((_, i) => i > stagePosition)).filter((s) => !(order.directShip && s === "shipped" && !(order.inspection && order.inspection.status === "approved")))
+    .filter((s) => !(order.gulf && !order.gulf.booked && s === "shipped"));      // patch-gulf-courier: "shipped" once LEAP has booked its courier
   const locked = Boolean(order.locked);
-  const canEditTracking = order.canEditTracking !== undefined ? Boolean(order.canEditTracking) : !locked;
+  const canEditTracking = (order.canEditTracking !== undefined ? Boolean(order.canEditTracking) : !locked) && !order.gulf;      // patch-gulf-courier: LEAP's tracking number
   // patch-direct-tracking-lock: straight to the buyer, the tracking number can be entered only once Leap has approved the 6 photos (the server
   // refuses it before too). Until then the field and "Update tracking number" are locked, with a note that says why.
   const inspectionStatus = order.inspection && order.inspection.status ? order.inspection.status : "draft";
@@ -3607,7 +3611,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
   // and the button to print the label. The server gives only the link, never the buyer's code.
   const [deliveryQr, setDeliveryQr] = useState(null);      // { url, orderId, parcel } | { error }
   const [labelBusy, setLabelBusy] = useState(false);
-  const qrReady = Boolean(order.directShip) && (inspectionStatus === "approved" || order.status === "shipped") && order.status !== "cancelled";
+  const qrReady = Boolean(order.directShip) && !order.gulf && (inspectionStatus === "approved" || order.status === "shipped") && order.status !== "cancelled";      // patch-gulf-courier: the courier brings its own label
   useEffect(() => {
     if (!qrReady) return undefined;
     let live = true;
@@ -3715,7 +3719,18 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                   </div>
                 </div>
               )}
-              {order.directShip && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
+              {order.gulf && inspectionStatus === "approved" && order.status !== "shipped" && order.status !== "cancelled" && (      // patch-gulf-courier
+                        <div data-testid="gulf-courier" style={{ ...font, background: order.gulf.booked ? "#E8F0FB" : C.amberBg, color: order.gulf.booked ? "#123C6B" : C.amberInk || "#6E4A0E", borderRadius: 10, padding: "10px 12px", fontSize: 12.5, fontWeight: 600, lineHeight: 1.55 }}>
+                          {order.gulf.booked ? (() => {
+                            const d = order.gulf.pickupOn ? new Date(`${order.gulf.pickupOn}T12:00:00Z`) : null;
+                            const day = d ? d.toLocaleDateString(lang === "ar" ? "ar-SA-u-ca-gregory" : lang === "tr" ? "tr-TR" : lang === "en" ? "en-GB" : "zh-CN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) : "";
+                            return <><b>{say(`${order.gulf.courier} 将于 ${day} 上门取件。`, `${order.gulf.courier} collects this parcel on ${day}.`, `${order.gulf.courier} bu paketi ${day} günü teslim alacak.`, `ستستلم ${order.gulf.courier} هذا الطرد يوم ${day}.`)}</b>{" "}
+                              {say(`运单号 ${order.gulf.trackingNumber}。请在箱子上写上订单号 ${order.orderId}，交给快递员，然后点击"标记已发货"。运费由 Leap 支付。`, `Tracking number ${order.gulf.trackingNumber}. Write the order number ${order.orderId} on the box, hand it to the courier, then press "Mark as shipped". LEAP pays the courier.`, `Takip numarası ${order.gulf.trackingNumber}. Kutunun üzerine sipariş numarası ${order.orderId} yazın, kuryeye verin, sonra "Gönderildi olarak işaretle" düğmesine basın. Kargo ücretini LEAP öder.`, `رقم التتبع ${order.gulf.trackingNumber}. اكتب رقم الطلب ${order.orderId} على الصندوق وسلّمه للمندوب، ثم اضغط "تعليم كمشحون". LEAP تدفع أجرة الشحن.`)}</>;
+                          })() : <><b>{say("请勿自行发货。", "Do not send this parcel yourself.", "Bu paketi kendiniz göndermeyin.", "لا ترسل هذا الطرد بنفسك.")}</b>{" "}
+                            {say(`买家在${order.gulf.toCountry}。请打包好并准备就绪：Leap 会预约快递上门取件，取件日期会显示在这里。`, `The buyer is in ${order.gulf.toCountry}. Pack it and keep it ready: LEAP books its courier to collect it from you, and you will see the day here.`, `Alıcı ${order.gulf.toCountry} ülkesinde. Paketleyip hazır tutun: LEAP kuryesini sizden teslim alması için ayarlar, günü burada göreceksiniz.`, `المشتري في ${order.gulf.toCountry}. جهّز الطرد واحتفظ به: ستحجز LEAP شركة الشحن لاستلامه منك، وسيظهر الموعد هنا.`)}</>}
+                        </div>
+                      )}
+              {order.directShip && !order.gulf && inspectionStatus === "approved" && allowedStatuses.includes("shipped") && (
                         <div data-testid="tracking-unlocked" style={{ ...font, background: C.gaugeBg, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, color: C.gaugeInk, fontWeight: 600, lineHeight: 1.45 }}>
                           ✓ {say("Leap 已通过您的照片。请打印快递面单，将配件直接发给买家，然后填写运单号。", "Leap approved your photos. Print the delivery label, ship the part to the buyer, then enter the tracking number.", "Leap fotoğraflarınızı onayladı. Teslimat etiketini yazdırın, parçayı alıcıya gönderin ve takip numarasını girin.", "وافقت Leap على صورك. اطبع ملصق التوصيل واشحن القطعة إلى المشتري ثم أدخل رقم التتبع.")}
                         </div>

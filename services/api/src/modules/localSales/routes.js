@@ -32,6 +32,20 @@ router.put('/export/:fromIso', ...admin, async (req, res, next) => {
     next(err);
   }
 });
+// patch-gulf-courier: the Gulf courier box on the admin's order page (the "orders" permission)
+//   GET /local-sales/gulf/parts/:subOrderId   { gulf: null } for a part that does not go to a Gulf buyer
+//   PUT /local-sales/gulf/parts/:subOrderId   { courier, trackingNumber, pickupOn, costSar? }
+const gulfCourier = require('./gulfCourier');
+const orders = [requireAuth, requireRole('admin'), requirePageAccess('orders')];
+router.get('/gulf/parts/:subOrderId', ...orders, async (req, res, next) => {
+  try { res.json({ gulf: await gulfCourier.adminView(Number(req.params.subOrderId) || 0) }); } catch (err) { next(err); }
+});
+router.put('/gulf/parts/:subOrderId', ...orders, async (req, res, next) => {
+  try { res.json({ gulf: await gulfCourier.book({ adminId: req.user.sub, subOrderId: Number(req.params.subOrderId) || 0, body: req.body }) }); } catch (err) {
+    if (err instanceof gulfCourier.GulfCourierError) return res.status(err.status || 400).json({ error: err.message, code: err.code });
+    next(err);
+  }
+});
 router.put('/:isoCode', ...admin, async (req, res, next) => {
   try { res.json({ country: await saveRule(req.params.isoCode, req.body, req.user.sub) }); } catch (err) {
     if (err instanceof LocalRuleError) return res.status(err.status || 400).json({ error: err.message });

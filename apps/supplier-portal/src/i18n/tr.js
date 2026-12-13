@@ -1016,4 +1016,6 @@ export default {
   "Choose a password different from the current one.": "Mevcut şifreden farklı bir şifre seçin.",
   "You are signed out on other devices; sign in there with the new password.": "Diğer cihazlarda oturumunuz kapatıldı; orada yeni şifreyle giriş yapın.",
   "At least 12 characters, one only you know.": "En az 12 karakter, yalnızca sizin bildiğiniz bir şifre.",
+  // patch-gulf-courier
+  "LEAP's courier collects this parcel: see the pickup day under Shipping.": "Bu paketi LEAP'in kuryesi teslim alır: teslim alma gününü Kargo bölümünde görün.",
 };

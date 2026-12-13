@@ -32,7 +32,7 @@ export function gulfExample(route, country, { supplierAmount, kg, usdFrom, usdTo
   return { net, commission, free, shipping, duty, vat, clear, payFee, totalFrom, totalTo };
 }
 
-const KEYS = ["exportVatOff", "commissionPct", "payFeePct", "roundStep", "tell"];
+const KEYS = ["commissionPct", "payFeePct", "roundStep", "tell"];
 const CKEYS = ["enabled", "firstKg", "extraKg", "freeFrom", "daysMin", "daysMax", "vatPct", "dutyPct", "clearFee"];
 const pick = (r) => JSON.stringify([KEYS.map((k) => r[k]), r.countries.map((c) => CKEYS.map((k) => c[k]))]);
 const SHORT = { "United Arab Emirates": "UAE" };
@@ -113,9 +113,9 @@ export default function GulfRoutePanel({ onSessionExpired, fromIso = "SA" }) {
   const plain = [
     !route.fromEnabled ? `Local sales in ${route.fromName} are OFF (the Local sales tab), so nothing here is used yet.`
       : onList.length ? `Buyers in ${onList.map(short).join(", ")} see ${route.fromName}'s suppliers' products. Other countries do not.` : `No Gulf country is on: only buyers in ${route.fromName} see its suppliers' products.`,
-    `The price: the supplier's price${route.exportVatOff ? ` without ${route.fromName}'s ${route.fromVatPct}% VAT` : ""}, + ${route.commissionPct}% commission, + shipping, + customs and VAT there, + the clearing fee, + ${route.payFeePct}% card fee${Number(route.roundStep) > 0 ? `, rounded up to ${route.roundStep} in the buyer's money` : ""}.`,
+    `The price: the supplier's price (with VAT), + ${route.commissionPct}% commission, + shipping, + customs and VAT there, + the clearing fee, + ${route.payFeePct}% card fee${Number(route.roundStep) > 0 ? `, rounded up to ${route.roundStep} in the buyer's money` : ""}.`,
     "The buyer pays nothing at the door.",
-    "The supplier ships by courier with a tracking number, after LEAP approves the photos.",
+    "After LEAP approves the photos, LEAP's courier collects the parcel from the supplier. LEAP pays the courier; the supplier is paid their price.",
     route.tell === "every" ? "You are told about every Gulf order." : route.tell === "daily" ? "You get one summary a day at 9:00." : "You are told only when something fails.",
   ];
   const money = (v, c) => `${c} ${Number(v).toFixed(2)}`;
@@ -141,8 +141,7 @@ export default function GulfRoutePanel({ onSessionExpired, fromIso = "SA" }) {
         <Step n={2} title="The price the buyer pays" text={`Worked out in ${cur}, then shown in the buyer's money with the store's exchange rates.`}>
           <Row label="Supplier's price"><span style={hint}>typed by the supplier in {cur}, with {route.fromName}'s VAT ({route.fromVatPct}%)</span></Row>
           <Row label={`${route.fromName}'s VAT on export`}>
-            <Chip on={route.exportVatOff} onClick={() => set("exportVatOff", true)}>Take it off (export at 0%)</Chip><Chip on={!route.exportVatOff} onClick={() => set("exportVatOff", false)}>Keep it in</Chip>
-            <div style={warnBox}>Ask your tax adviser: goods sent out of {route.fromName} are usually zero-rated, but only with proof of export (the courier's papers). The answer decides this setting.</div>
+            <Chip on disabled>Kept in the price</Chip><span style={hint}>the supplier is paid exactly the price they typed, with VAT (patch-gulf-courier)</span>
           </Row>
           <Row label="+ LEAP commission"><Num label="Commission" value={route.commissionPct} onChange={(v) => set("commissionPct", v)} min={0} max={50} step={0.5} width={80} /> % <span style={hint}>(0 to 50) of the supplier's price</span></Row>
           <Row label="+ Gulf shipping"><span style={hint}>from step 3, by the parcel's weight and the country</span></Row>
@@ -152,7 +151,8 @@ export default function GulfRoutePanel({ onSessionExpired, fromIso = "SA" }) {
         </Step>
 
         <Step n={3} title="Gulf shipping" text={`The buyer pays by the parcel's weight (the bigger of the real weight and its size weight), in ${cur}.`}>
-          <Row label="Who books the courier"><Chip on>The supplier, with the tracking number</Chip><Chip disabled>LEAP's courier account</Chip><span style={hint}>LEAP's own account needs a courier connection (Aramex, SMSA…): not built yet</span></Row>
+          <Row label="Who pays the courier"><Chip on disabled>LEAP, with LEAP's courier account</Chip><span style={hint}>the courier collects the parcel from the supplier; the supplier is paid only their price</span></Row>
+          <Row label="How the pickup is booked"><span style={hint}>when the photos are approved you are told straight away; book it on the courier's website, then type the courier, tracking number, pickup day and cost on the order page</span></Row>
           <div style={{ overflowX: "auto" }}>
             <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
               <thead><tr><th style={th}>Country</th><th style={th}>First kg ({cur})</th><th style={th}>Each extra kg</th><th style={th}>Free from ({cur})</th><th style={th}>Delivery days</th></tr></thead>
@@ -187,12 +187,12 @@ export default function GulfRoutePanel({ onSessionExpired, fromIso = "SA" }) {
 
         <Step n={5} title="Before it ships: photo check" text={'The same route as Local sales: "Direct to buyer (photo check)". No hub in between.'}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", ...body, fontSize: 13 }}>
-            {["Buyer pays online", "Supplier accepts", "6 photos sent", "Admin approves", "Supplier ships by courier", "Tracked to the buyer"].map((s, i) => <React.Fragment key={s}>{i > 0 && <span style={{ color: C.muted }}>→</span>}<span style={{ background: "#EEF2F6", borderRadius: 9, padding: "6px 10px", fontWeight: 700 }}>{s}</span></React.Fragment>)}
+            {["Buyer pays online", "Supplier accepts", "6 photos sent", "Admin approves", "LEAP books its courier", "Courier collects, tracked to the buyer"].map((s, i) => <React.Fragment key={s}>{i > 0 && <span style={{ color: C.muted }}>→</span>}<span style={{ background: "#EEF2F6", borderRadius: 9, padding: "6px 10px", fontWeight: 700 }}>{s}</span></React.Fragment>)}
           </div>
           <Row label="Returns"><span style={hint}>as today: return shipping paid by LEAP when the part is wrong or faulty, by the buyer otherwise</span></Row>
         </Step>
 
-        <Step n={6} title="What you are told" text="Photo checks waiting and failed payments always reach you straight away.">
+        <Step n={6} title="What you are told" text="Photo checks waiting, failed payments and courier pickups to book always reach you straight away.">
           <Row label="Gulf orders">{[["every", "Every time"], ["daily", "Once a day (summary) at 9:00"], ["fail", "Only when something fails"]].map(([v, l]) => <Chip key={v} on={route.tell === v} onClick={() => set("tell", v)}>{l}</Chip>)}</Row>
         </Step>
       </div>

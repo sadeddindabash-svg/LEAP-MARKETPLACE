@@ -1019,4 +1019,6 @@ export default {
   "Choose a password different from the current one.": "اختر كلمة مرور مختلفة عن الحالية.",
   "You are signed out on other devices; sign in there with the new password.": "تم تسجيل خروجك من الأجهزة الأخرى؛ سجّل الدخول هناك بكلمة المرور الجديدة.",
   "At least 12 characters, one only you know.": "12 حرفاً على الأقل، ولا يعرفها غيرك.",
+  // patch-gulf-courier
+  "LEAP's courier collects this parcel: see the pickup day under Shipping.": "يستلم مندوب الشحن من LEAP هذا الطرد: راجع موعد الاستلام في قسم الشحن.",
 };

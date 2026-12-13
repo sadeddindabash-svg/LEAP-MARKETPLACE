@@ -1,3 +1,5 @@
+// patch-gulf-courier (migration 197): the supplier's VAT is always kept in the price (the supplier is paid exactly the price they typed), and the
+// customs clearing fee is a shipping line (LEAP pays it to its courier with the shipping).
 // patch-gulf-route (migration 196): Financial > Pricing > Saudi → Gulf. A supplier country with Local sales ON (Saudi Arabia) can also sell to
 // the buyers of a few nearby countries (Kuwait, UAE, Bahrain, Qatar, Oman), each turned on by itself. Read (cached a minute), saved, and the price.
 const db = require('../../../db/pool');
@@ -21,7 +23,7 @@ async function load() {
   const { rows: countries } = await db.query('SELECT * FROM export_route_countries ORDER BY sort, to_iso');
   const routes = settings.map((s) => ({
     fromIso: s.from_iso, fromName: s.from_name, fromEnabled: Boolean(s.from_enabled), currency: s.from_currency, fromVatPct: Number(s.from_vat_pct),
-    exportVatOff: Boolean(s.export_vat_off), commissionPct: Number(s.commission_pct), payFeePct: Number(s.pay_fee_pct), roundStep: Number(s.round_step), tell: s.tell,
+    exportVatOff: false, commissionPct: Number(s.commission_pct), payFeePct: Number(s.pay_fee_pct), roundStep: Number(s.round_step), tell: s.tell,
     updatedAt: s.updated_at || null, updatedByName: s.updated_by_name || null,
     countries: countries.filter((c) => c.from_iso === s.from_iso).map(toCountry),
   }));
@@ -57,7 +59,7 @@ async function saveRoute(fromIso, body, adminId) {
   const roundStep = Number(b.roundStep);
   if (!ROUND.includes(roundStep)) throw new ExportRouteError('Round the price: 0 (no rounding), 0.5 or 1.');
   if (!TELL.includes(b.tell)) throw new ExportRouteError('What you are told: every, daily or fail.');
-  const s = { exportVatOff: b.exportVatOff === true, commissionPct: num(b.commissionPct, 'LEAP commission', 0, 50), payFeePct: num(b.payFeePct, 'Card payment fee', 0, 10) };
+  const s = { exportVatOff: false, commissionPct: num(b.commissionPct, 'LEAP commission', 0, 50), payFeePct: num(b.payFeePct, 'Card payment fee', 0, 10) };
   const given = Array.isArray(b.countries) ? b.countries : [];
   const rows = route.countries.map((c) => {
     const x = given.find((g) => g && String(g.toIso).toUpperCase() === c.toIso);
@@ -116,7 +118,7 @@ function exportPrice(route, country, { supplierAmount, chargeableKg, usdFrom, us
   ];
   if (country.dutyPct > 0) lines.push({ step: `Customs duty ${country.dutyPct}%`, kind: 'percentage', amount: r4(duty) });
   if (country.vatPct > 0) lines.push({ step: `VAT in ${country.countryName} ${country.vatPct}%`, kind: 'percentage', amount: r4(vat) });
-  if (clear > 0) lines.push({ step: 'Customs clearing fee', kind: 'flat', amount: r4(clear) });
+  if (clear > 0) lines.push({ step: 'Customs clearing fee', kind: 'shipping', amount: r4(clear) });      // patch-gulf-courier: paid to the courier, like the shipping
   lines.push({ step: `Card payment fee ${route.payFeePct}%`, kind: 'percentage', amount: r4(payFee) });
   if (roundingFrom > 1e-9) lines.push({ step: `Rounded up to ${route.roundStep} ${country.currency}`, kind: 'flat', amount: r4(roundingFrom) });
   return { totalFrom: r4(totalFromRaw + roundingFrom), totalTo: r4(totalTo), lines, net: r4(net), shipping: r4(shipping), free };

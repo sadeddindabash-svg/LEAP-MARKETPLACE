@@ -19,6 +19,7 @@ import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
 import LocalSalesPanel from "./LocalSalesPanel";      // patch-local-sales: Pricing > Local sales
 import GulfRoutePanel from "./GulfRoutePanel";      // patch-gulf-route: Pricing > Saudi → Gulf
+import GulfCourierBox from "./GulfCourierBox";      // patch-gulf-courier: the order page, Gulf parts
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
@@ -2534,6 +2535,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
                   </div>
                   <div>
                     {so.directShip ? <DirectPartPanel subOrder={so} onChanged={load} onSessionExpired={onSessionExpired} /> : <HubAssignmentPanel key={so.hubId || "unassigned"} subOrder={so} onAssigned={load} onSessionExpired={onSessionExpired} />}
+                    {so.directShip && <GulfCourierBox key={`${so.subOrderId}-${so.status}`} subOrderId={so.subOrderId} onChanged={load} onSessionExpired={onSessionExpired} />}{/* patch-gulf-courier */}
                   </div>
                   {so.directShip && events.length > 0 && (      // a hub's steps show in its navy box (patch-order-hub-passport)
                     <details open={events.length <= 4} style={{ marginTop: 10, background: C.surfaceHigh, borderRadius: 10, border: `1px solid ${C.line}` }}>
