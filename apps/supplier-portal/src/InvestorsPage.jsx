@@ -3,7 +3,8 @@ import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 
 // patch-investors (migration 198): the supplier's "Investors" page. In the menu only while LEAP has turned investors on for this supplier.
-// Invite investors by email (5–30 shares each, as LEAP set), cancel or resend an invitation, and write the reports investors see: a monthly
+// patch-investor-arabic: stock and purchase lines have an optional Arabic name (investors read Arabic); left empty, LEAP takes the Arabic name of
+// the product with the same name. Invite investors by email (5–30 shares each, as LEAP set), cancel or resend an invitation, and write the reports investors see: a monthly
 // report, a stock count, purchases, a half-year close. A report is a draft until it is sent; LEAP approves it before investors see it.
 const C = { navy: "#0B3146", gold: "#F9B317", ink: "#14171C", muted: "#636B78", line: "#E4E6EA", soft: "#EEF2F6", green: "#13714B", greenBg: "#E3F4EC", amber: "#8A5A12", amberBg: "#FBF0DC", red: "#C0362C", redBg: "#FBEDEC" };
 const font = { fontFamily: "'Inter', 'Noto Sans Arabic', 'PingFang SC', sans-serif" };
@@ -29,8 +30,8 @@ export async function investorsOn() {
 const EMPTY = {
   monthly: { sales: "", cogs: "", rent: "", salaries: "", operations: "", equipment: "", other: "", note: "" },
   half_year: { cogs: "", gross: "", costs: "", note: "" },
-  stock: { rows: [{ part: "", available: "", reserved: "", sold: "", returned: "", damaged: "", value: "", ageDays: "" }], note: "" },
-  purchases: { rows: [{ date: "", part: "", qty: "", invoice: "", freight: "" }], note: "" },
+  stock: { rows: [{ part: "", partAr: "", available: "", reserved: "", sold: "", returned: "", damaged: "", value: "", ageDays: "" }], note: "" },
+  purchases: { rows: [{ date: "", part: "", partAr: "", qty: "", invoice: "", freight: "" }], note: "" },
 };
 
 export default function InvestorsPage({ onSessionExpired }) {
@@ -79,8 +80,8 @@ export default function InvestorsPage({ onSessionExpired }) {
   const mNet = ed && ed.kind === "monthly" ? n(ed.data.sales) - n(ed.data.cogs) - n(ed.data.rent) - n(ed.data.salaries) - n(ed.data.operations) - n(ed.data.equipment) - n(ed.data.other) : 0;
   const hNet = ed && ed.kind === "half_year" ? n(ed.data.gross) - n(ed.data.costs) : 0;
   const ROWCOLS = ed && ed.kind === "stock"
-    ? [["part", L("配件", "Part", "القطعة"), "text"], ["available", L("可用", "Available", "متاح")], ["reserved", L("预留", "Reserved", "محجوز")], ["sold", L("已售", "Sold", "مباع")], ["returned", L("退货", "Returned", "مرتجع")], ["damaged", L("损坏", "Damaged", "تالف")], ["value", L("价值", "Value", "القيمة")], ["ageDays", L("库龄(天)", "Age (days)", "العمر (يوم)")]]
-    : [["date", L("日期", "Date", "التاريخ"), "date"], ["part", L("配件", "Part", "القطعة"), "text"], ["qty", L("数量", "Qty", "الكمية")], ["invoice", L("采购发票", "Invoice", "فاتورة الشراء")], ["freight", L("运费与清关", "Freight and clearing", "الشحن والتخليص")]];
+    ? [["part", L("配件", "Part", "القطعة"), "text"], ["partAr", L("阿拉伯语名称(可选)", "Arabic name (optional)", "الاسم بالعربية (اختياري)"), "text"], ["available", L("可用", "Available", "متاح")], ["reserved", L("预留", "Reserved", "محجوز")], ["sold", L("已售", "Sold", "مباع")], ["returned", L("退货", "Returned", "مرتجع")], ["damaged", L("损坏", "Damaged", "تالف")], ["value", L("价值", "Value", "القيمة")], ["ageDays", L("库龄(天)", "Age (days)", "العمر (يوم)")]]
+    : [["date", L("日期", "Date", "التاريخ"), "date"], ["part", L("配件", "Part", "القطعة"), "text"], ["partAr", L("阿拉伯语名称(可选)", "Arabic name (optional)", "الاسم بالعربية (اختياري)"), "text"], ["qty", L("数量", "Qty", "الكمية")], ["invoice", L("采购发票", "Invoice", "فاتورة الشراء")], ["freight", L("运费与清关", "Freight and clearing", "الشحن والتخليص")]];
 
   return (
     <div style={{ ...font }} dir={lang === "ar" ? "rtl" : "ltr"} data-testid="investors-page">
@@ -176,7 +177,7 @@ export default function InvestorsPage({ onSessionExpired }) {
             {ed.kind === "stock" && <button type="button" style={{ ...btn(false), marginBottom: 8 }} onClick={fill}>{L("从我的产品填入", "Fill from my products", "تعبئة من منتجاتي")}</button>}
             <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 700 }}>
               <thead><tr>{ROWCOLS.map(([k, l]) => <th key={k} style={{ fontSize: 11.5, color: C.muted, textAlign: "start", padding: 4 }}>{l}</th>)}<th /></tr></thead>
-              <tbody>{ed.data.rows.map((r, i) => <tr key={i}>{ROWCOLS.map(([k, l, type]) => <td key={k} style={{ padding: 3 }}><input aria-label={`${l} ${i + 1}`} type={type || "number"} value={r[k]} onChange={(e) => setRow(i, k, e.target.value)} style={{ ...small, width: type === "text" ? 200 : type === "date" ? 140 : 84 }} /></td>)}
+              <tbody>{ed.data.rows.map((r, i) => <tr key={i}>{ROWCOLS.map(([k, l, type]) => <td key={k} style={{ padding: 3 }}><input aria-label={`${l} ${i + 1}`} type={type || "number"} dir={k === "partAr" ? "rtl" : undefined} value={r[k] ?? ""} onChange={(e) => setRow(i, k, e.target.value)} style={{ ...small, width: type === "text" ? 200 : type === "date" ? 140 : 84 }} /></td>)}
                 <td><button type="button" aria-label="Remove line" style={{ ...btn(false), minHeight: 30, padding: "0 8px" }} onClick={() => setEd({ ...ed, data: { ...ed.data, rows: ed.data.rows.filter((_, j) => j !== i) } })}>×</button></td></tr>)}</tbody>
             </table></div>
             <button type="button" style={{ ...btn(false), marginTop: 8 }} onClick={() => setEd({ ...ed, data: { ...ed.data, rows: [...ed.data.rows, { ...EMPTY[ed.kind].rows[0] }] } })}>+ {L("添加一行", "Add a line", "إضافة سطر")}</button>

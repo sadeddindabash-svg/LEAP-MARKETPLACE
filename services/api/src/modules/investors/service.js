@@ -1,4 +1,5 @@
 // patch-investors (migration 198): investors for a supplier's warehouse.
+// patch-investor-arabic (migration 199): the project's Arabic name, Arabic part names (typed, or taken from the supplier's products).
 //   Admin: turn it on for a supplier (OFF by default), the terms (shares, share value, 5–30 shares each, investors' % of the net profit, term),
 //          change an investor's shares or stop their access, publish or send back what the supplier sends, mark a half-year as paid.
 //   Supplier (only while it is on): invite investors by email, cancel an invitation, write drafts (monthly report, stock count, purchases,
@@ -20,10 +21,10 @@ const maskEmail = (e) => String(e || '').replace(/^(.)[^@]*@/, '$1•••@');
 
 // ---------- program ----------
 const toProgram = (r, supplierId) => (r ? {
-  supplierId: r.supplier_id, enabled: Boolean(r.enabled), projectName: r.project_name, totalShares: Number(r.total_shares), shareValue: Number(r.share_value),
+  supplierId: r.supplier_id, enabled: Boolean(r.enabled), projectName: r.project_name, projectNameAr: r.project_name_ar || '', totalShares: Number(r.total_shares), shareValue: Number(r.share_value),
   currency: r.currency_code, minShares: Number(r.min_shares), maxShares: Number(r.max_shares), investorProfitPct: Number(r.investor_profit_pct),
   startsOn: day(r.starts_on), endsOn: day(r.ends_on), updatedAt: r.updated_at || null,
-} : { supplierId, enabled: false, projectName: '', totalShares: 200, shareValue: 1000, currency: 'SAR', minShares: 5, maxShares: 30, investorProfitPct: 50, startsOn: null, endsOn: null, updatedAt: null });
+} : { supplierId, enabled: false, projectName: '', projectNameAr: '', totalShares: 200, shareValue: 1000, currency: 'SAR', minShares: 5, maxShares: 30, investorProfitPct: 50, startsOn: null, endsOn: null, updatedAt: null });
 
 async function getProgram(supplierId, client = db) {
   const { rows } = await client.query('SELECT * FROM supplier_investor_programs WHERE supplier_id = $1', [supplierId]);
@@ -74,8 +75,9 @@ function cleanData(kind, d, program) {
     const out = rows.map((r, i) => {
       const part = text(r.part, `Line ${i + 1}: part`);
       if (!part) throw new InvestorError(`Line ${i + 1}: the part's name is missing.`);
+      const partAr = text(r.partAr, `Line ${i + 1}: part (Arabic)`);      // patch-investor-arabic: shown to investors in Arabic
       if (kind === 'stock') {
-        return { part, available: num(r.available, `Line ${i + 1}: available`, { int: true }), reserved: num(r.reserved, `Line ${i + 1}: reserved`, { int: true }),
+        return { part, partAr, available: num(r.available, `Line ${i + 1}: available`, { int: true }), reserved: num(r.reserved, `Line ${i + 1}: reserved`, { int: true }),
           sold: num(r.sold, `Line ${i + 1}: sold`, { int: true }), returned: num(r.returned, `Line ${i + 1}: returned`, { int: true }),
           damaged: num(r.damaged, `Line ${i + 1}: damaged`, { int: true }), value: num(r.value, `Line ${i + 1}: value`), ageDays: num(r.ageDays, `Line ${i + 1}: age`, { int: true, max: 10000 }) };
       }
@@ -83,7 +85,7 @@ function cleanData(kind, d, program) {
       const invoice = num(r.invoice, `Line ${i + 1}: invoice`); const freight = num(r.freight, `Line ${i + 1}: freight and clearing`);
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? r.date : null;
       if (!date) throw new InvestorError(`Line ${i + 1}: the date is missing.`);
-      return { date, part, qty, invoice, freight, landedEach: n2((invoice + freight) / qty) };
+      return { date, part, partAr, qty, invoice, freight, landedEach: n2((invoice + freight) / qty) };
     });
     return { rows: out, note: text(x.note, 'Note', 1000), total: n2(out.reduce((s, r) => s + (kind === 'stock' ? r.value : r.invoice + r.freight), 0)) };
   }
@@ -128,7 +130,7 @@ async function adminSaveProgram(supplierId, body, adminId) {
   const { rows: s } = await db.query('SELECT id FROM suppliers WHERE id = $1', [supplierId]);
   if (!s.length) throw new InvestorError('Unknown supplier.', 404);
   const p = {
-    enabled: b.enabled === true, projectName: text(b.projectName, 'Project', 160),
+    enabled: b.enabled === true, projectName: text(b.projectName, 'Project', 160), projectNameAr: text(b.projectNameAr, 'Project (Arabic)', 160),      // patch-investor-arabic
     totalShares: num(b.totalShares, 'Shares', { int: true, min: 1, max: 100000 }), shareValue: num(b.shareValue, 'Share value', { min: 0.01 }),
     currency: /^[A-Z]{3}$/.test(String(b.currency || '')) ? b.currency : null,
     minShares: num(b.minShares, 'Least shares each', { int: true, min: 1 }), maxShares: num(b.maxShares, 'Most shares each', { int: true, min: 1 }),
@@ -144,12 +146,12 @@ async function adminSaveProgram(supplierId, body, adminId) {
   if (taken > p.totalShares) throw new InvestorError(`${taken} shares are already taken: all the shares cannot be fewer.`);
   const before = await getProgram(supplierId);
   await db.query(
-    `INSERT INTO supplier_investor_programs (supplier_id, enabled, project_name, total_shares, share_value, currency_code, min_shares, max_shares, investor_profit_pct, starts_on, ends_on, updated_at, updated_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12)
-     ON CONFLICT (supplier_id) DO UPDATE SET enabled = EXCLUDED.enabled, project_name = EXCLUDED.project_name, total_shares = EXCLUDED.total_shares, share_value = EXCLUDED.share_value,
+    `INSERT INTO supplier_investor_programs (supplier_id, enabled, project_name, total_shares, share_value, currency_code, min_shares, max_shares, investor_profit_pct, starts_on, ends_on, updated_at, updated_by, project_name_ar)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13)
+     ON CONFLICT (supplier_id) DO UPDATE SET enabled = EXCLUDED.enabled, project_name = EXCLUDED.project_name, project_name_ar = EXCLUDED.project_name_ar, total_shares = EXCLUDED.total_shares, share_value = EXCLUDED.share_value,
        currency_code = EXCLUDED.currency_code, min_shares = EXCLUDED.min_shares, max_shares = EXCLUDED.max_shares, investor_profit_pct = EXCLUDED.investor_profit_pct,
        starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-    [supplierId, p.enabled, p.projectName, p.totalShares, p.shareValue, p.currency, p.minShares, p.maxShares, p.investorProfitPct, p.startsOn, p.endsOn, adminId || null]);
+    [supplierId, p.enabled, p.projectName, p.totalShares, p.shareValue, p.currency, p.minShares, p.maxShares, p.investorProfitPct, p.startsOn, p.endsOn, adminId || null, p.projectNameAr]);
   const changes = Object.keys(p).filter((k) => String(p[k]) !== String(before[k])).map((k) => `${k}: ${before[k]} → ${p[k]}`);
   if (changes.length) await event(db, { supplierId, actorId: adminId, kind: 'program', detail: changes.join('; ') });
   return adminView(supplierId);
@@ -222,7 +224,7 @@ async function sendInvite(inv, program, supplierName, token) {
   try {
     const { shell, section, escapeHtml: esc } = require('../email/templates');
     const { sendTransactionalEmail } = require('../email/client');
-    const ar = `دعاك ${supplierName} لمتابعة مشروع «${program.projectName}» كمستثمر (${inv.shares} حصة). اضغط الزر لإنشاء كلمة المرور ثم ادخل إلى حسابك للاطلاع على بيانات المستودع. الرابط صالح ${INVITE_DAYS} يوماً.`;
+    const ar = `تمت دعوتك لمتابعة مشروع «${program.projectNameAr || program.projectName}» كمستثمر (${inv.shares} حصة). اضغط الزر لإنشاء كلمة المرور ثم ادخل إلى حسابك للاطلاع على بيانات المستودع. الرابط صالح ${INVITE_DAYS} يوماً.`;
     const en = `${supplierName} invites you to follow “${program.projectName}” as an investor (${inv.shares} shares). Press the button to choose your password, then sign in to see the warehouse's numbers. The link works for ${INVITE_DAYS} days.`;
     const html = shell(section({ heading: 'دعوة مستثمر · Investor invitation', bodyHtml: `<p dir="rtl" style="margin:0 0 10px;">${esc(ar)}</p><p style="margin:0 0 10px;">${esc(en)}</p><p style="font-size:12px;color:#6B7280;margin:0;">${esc(url)}</p>`, ctaUrl: url, ctaLabel: 'إنشاء الحساب · Create your account' }));
     await sendTransactionalEmail({ to: inv.email, subject: `دعوة مستثمر · Investor invitation: ${program.projectName}`, html, text: `${ar}\n\n${en}\n\n${url}`, fallbackLogLabel: 'investor-invite' });
@@ -281,6 +283,8 @@ async function saveDraft(supplierId, body, actorId) {
   const periodEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(b.periodEnd || '')) ? b.periodEnd : null;
   if (!periodEnd) throw new InvestorError('Give the last day of the period.');
   const data = cleanData(b.kind, b.data, program);
+  await fillArabicNames(supplierId, data);      // patch-investor-arabic
+  await translateToArabic(data);
   if (b.id) {
     const { rows } = await db.query('SELECT * FROM investor_publications WHERE id = $1 AND supplier_id = $2', [b.id, supplierId]);
     if (!rows.length) throw new InvestorError('Unknown report.', 404);
@@ -310,24 +314,54 @@ async function supplierPublicationAction(supplierId, pubId, action, actorId) {
   return supplierView(supplierId);
 }
 
+// patch-investor-arabic: a line without an Arabic name gets the Arabic name of the supplier's product with the same name, when there is one
+async function fillArabicNames(supplierId, data) {
+  const rows = (data && data.rows) || [];
+  const missing = Array.from(new Set(rows.filter((r) => !r.partAr).map((r) => r.part.toLowerCase())));
+  if (!missing.length) return;
+  const { rows: found } = await db.query(
+    "SELECT DISTINCT ON (lower(name)) lower(name) AS k, name_ar FROM products WHERE supplier_id = $1 AND deleted_at IS NULL AND COALESCE(name_ar, '') <> '' AND lower(name) = ANY($2) ORDER BY lower(name), id",
+    [supplierId, missing]);
+  const map = Object.fromEntries(found.map((f) => [f.k, f.name_ar]));
+  for (const r of rows) if (!r.partAr && map[r.part.toLowerCase()]) r.partAr = map[r.part.toLowerCase()];
+}
+
+// patch-investor-arabic: what is still only in another language (a part name, the note) is translated to Arabic once, when the draft is saved,
+// with LEAP's translation service (DeepL or Google). Best-effort: without it, or if it fails, the text stays as typed and the draft is saved.
+const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
+async function translateToArabic(data) {
+  try {
+    const mt = require('../shared/machineTranslate');
+    if (!mt.isConfigured()) return;
+    const rows = (data && data.rows) || [];
+    const need = rows.filter((r) => !r.partAr && !hasArabic(r.part));
+    const texts = need.map((r) => r.part);
+    const noteIdx = data.note && !hasArabic(data.note) ? texts.push(data.note) - 1 : -1;
+    if (!texts.length) return;
+    const out = await mt.translateMany(texts, null, 'ar');
+    need.forEach((r, i) => { if (out[i] && hasArabic(out[i])) r.partAr = String(out[i]).slice(0, 160); });
+    if (noteIdx >= 0 && out[noteIdx] && hasArabic(out[noteIdx])) data.noteAr = String(out[noteIdx]).slice(0, 1000);
+  } catch (err) { console.warn('[investors] Arabic translation skipped:', err.message); }
+}
+
 /** Stock count: the supplier's products as a starting point (name, stock, value at the supplier's price). */
 async function stockFill(supplierId) {
   await requireOn(supplierId);
   const { rows } = await db.query(
-    `SELECT name, COALESCE(stock_quantity, 0)::int AS stock, COALESCE(price, 0) AS price, created_at FROM products
+    `SELECT name, name_ar, COALESCE(stock_quantity, 0)::int AS stock, COALESCE(price, 0) AS price, created_at FROM products
      WHERE supplier_id = $1 AND deleted_at IS NULL ORDER BY name LIMIT 500`, [supplierId]);
-  return rows.map((r) => ({ part: r.name, available: r.stock, reserved: 0, sold: 0, returned: 0, damaged: 0, value: n2(r.stock * Number(r.price)), ageDays: Math.max(0, Math.round((Date.now() - new Date(r.created_at).getTime()) / 86400000)) }));
+  return rows.map((r) => ({ part: r.name, partAr: r.name_ar || '', available: r.stock, reserved: 0, sold: 0, returned: 0, damaged: 0, value: n2(r.stock * Number(r.price)), ageDays: Math.max(0, Math.round((Date.now() - new Date(r.created_at).getTime()) / 86400000)) }));
 }
 
 // ---------- invitation ----------
 async function inviteInfo(token) {
   const { rows } = await db.query(
-    `SELECT i.*, s.name AS supplier_name, p.project_name, p.enabled FROM investors i JOIN suppliers s ON s.id = i.supplier_id
+    `SELECT i.*, s.name AS supplier_name, p.project_name, p.project_name_ar, p.enabled FROM investors i JOIN suppliers s ON s.id = i.supplier_id
      LEFT JOIN supplier_investor_programs p ON p.supplier_id = i.supplier_id WHERE i.invite_token_hash = $1`, [hash(token)]);
   const r = rows[0];
   if (!r || r.status !== 'invited' || !r.enabled) throw new InvestorError('This invitation is no longer valid. Ask for a new one.', 404, 'invite_invalid');
   if (new Date(r.invite_expires_at) < new Date()) throw new InvestorError('This invitation has expired. Ask for a new one.', 410, 'invite_expired');
-  return { name: r.name, email: maskEmail(r.email), shares: Number(r.shares), supplierName: r.supplier_name, projectName: r.project_name };
+  return { name: r.name, email: maskEmail(r.email), shares: Number(r.shares), supplierName: r.supplier_name, projectName: r.project_name, projectNameAr: r.project_name_ar || '' };
 }
 
 async function accept(token, password) {
@@ -393,7 +427,7 @@ async function dashboard(userId) {
   const { rows: last } = await db.query("SELECT max(decided_at) AS at FROM investor_publications WHERE supplier_id = $1 AND status = 'published'", [inv.supplier_id]);
   return {
     name: inv.name, supplierName: inv.supplier_name,
-    program: { projectName: program.projectName, totalShares: program.totalShares, shareValue: program.shareValue, currency: program.currency, investorProfitPct: program.investorProfitPct, startsOn: program.startsOn, endsOn: program.endsOn },
+    program: { projectName: program.projectName, projectNameAr: program.projectNameAr, totalShares: program.totalShares, shareValue: program.shareValue, currency: program.currency, investorProfitPct: program.investorProfitPct, startsOn: program.startsOn, endsOn: program.endsOn },
     me: { shares, capital: n2(shares * program.shareValue), pctOfCapital: n2((shares / program.totalShares) * 100), pctOfProfit: Number(((shares / program.totalShares) * program.investorProfitPct).toFixed(3)) },
     halves: halves.map((h) => ({ periodLabel: h.period_label, periodEnd: day(h.period_end), ...h.data, yours: n2(Number(h.data.perShare || 0) * shares), status: h.paid_on ? 'paid' : 'approved', paidOn: day(h.paid_on) })),
     estimate: months.length ? { months: months.length, net: estNet, investorsPart: estPart, perShare: n2(estPart / program.totalShares), yours: n2((estPart / program.totalShares) * shares) } : null,
@@ -414,7 +448,7 @@ async function investorSales(userId) {
   const { inv } = await me(userId);
   const { rows } = await db.query(
     `SELECT so.id, so.order_id, so.status, o.placed_at AS created_at,
-            (SELECT json_agg(json_build_object('name', p.name, 'qty', li.quantity) ORDER BY li.id) FROM order_line_items li JOIN products p ON p.id = li.product_id WHERE li.sub_order_id = so.id) AS items,
+            (SELECT json_agg(json_build_object('name', p.name, 'nameAr', p.name_ar, 'qty', li.quantity) ORDER BY li.id) FROM order_line_items li JOIN products p ON p.id = li.product_id WHERE li.sub_order_id = so.id) AS items,
             (SELECT COALESCE(SUM(li.supplier_unit_price_cny * li.quantity), 0) FROM order_line_items li WHERE li.sub_order_id = so.id) AS amount,
             EXISTS (SELECT 1 FROM payout_sub_orders ps WHERE ps.sub_order_id = so.id) AS collected
      FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id WHERE so.supplier_id = $1 AND o.placed_at > now() - interval '180 days' ORDER BY o.placed_at DESC LIMIT 300`, [inv.supplier_id]);
