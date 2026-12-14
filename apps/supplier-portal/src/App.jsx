@@ -2227,6 +2227,15 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const partsOf = (categoryId) => (catalog.find((c) => c.id === categoryId) || { parts: [] }).parts;
   const partInfo = (r) => partsOf(r.category).find((p) => p.nameEn === r.part) || null;
   const photosOk = (r) => r.images.length >= photoMin(requirements) && r.images.length <= photoMax(requirements);      // patch-photos-up-to-4
+  // patch-bulk-slots-from-settings: the table offers exactly the number of photos Settings asks for (none when photos are off), and a
+  // Video column only when Settings requires a video. The columns share the screen width.
+  const bulkSlots = requirements.photosRequired ? Math.max(1, Number(requirements.minPhotos) || 0) : 0;
+  const showVideo = Boolean(requirements.videoRequired);
+  const bulkCols = (() => {
+    const ph = bulkSlots ? Math.max(7, bulkSlots * 3.4 + 2.5) : 0; const vd = showVideo ? 8 : 0;
+    const base = [11, 20, 8, 13, 11, 12]; const sum = base.reduce((a, x) => a + x, 0);
+    return base.map((x) => (x * (100 - ph - vd)) / sum).concat(ph ? [ph] : [], vd ? [vd] : []);
+  })();
   const videoOk = (r) => !requirements.videoRequired || Boolean(r.video);
   // What the row will become: the server decides in the end (weight and size are set by Leap, never asked of the supplier).
   const rowState = (r) => {
@@ -2294,7 +2303,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
         updateRow(i, { video: result });
       } else {
         const result = await uploadProductImage(getStoredToken(), file);
-        updateRow(i, (r) => ({ images: r.images.length < photoMax(requirements) ? [...r.images, result.url] : r.images }));
+        updateRow(i, (r) => ({ images: r.images.length < bulkSlots ? [...r.images, result.url] : r.images }));      // patch-bulk-slots-from-settings
       }
       return true;
     } catch (err) {
@@ -2306,6 +2315,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   };
   // patch-bulk-photo-columns: the photos found in the file are uploaded one at a time and added to their rows (a repeated OE number's are skipped)
   const importSheetPhotos = async (items, isRepeat) => {
+    if (!bulkSlots) { setXlsPhotos(null); return; }      // patch-bulk-slots-from-settings: photos are off in Settings
     const jobs = [];
     items.forEach((it, i) => { if (!isRepeat(i)) (it.photos || []).forEach((p, k) => jobs.push({ i, p, n: k + 1 })); });
     if (!jobs.length) { setXlsPhotos(null); return; }
@@ -2511,7 +2521,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
               {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行将成为草稿`, tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} will be drafts`), ...AMBER)}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1.5px dashed #9DB4D6', background: '#F4F8FD', borderRadius: 10, padding: '12px 14px', marginBottom: 12, flexWrap: 'wrap' }}>
+            {(bulkSlots > 0 || showVideo) && <div style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1.5px dashed #9DB4D6', background: '#F4F8FD', borderRadius: 10, padding: '12px 14px', marginBottom: 12, flexWrap: 'wrap' }}>
               <ImagePlus size={22} color={C.torque} />
               <div style={{ flex: '1 1 300px' }}>
                 <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('一次为多行添加照片和视频', 'Add photos and videos for many rows at once')}</div>
@@ -2521,7 +2531,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                 {L('选择文件', 'Choose files')}
                 <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={handleBulkMedia} data-testid="bulk-media-input" />
               </label>
-            </div>
+            </div>}
             {unplaced.length > 0 && (
               <div data-testid="bulk-unplaced" style={{ ...font, fontSize: 12, color: '#8A5A12', background: '#FDF3E1', borderRadius: 8, padding: 10, marginBottom: 12 }}>
                 {L('这些文件没有对应的 OE 编号，请在对应行手动添加：', 'These files match no OE number; add them on their row by hand: ')}{unplaced.join(', ')}
@@ -2538,12 +2548,12 @@ function BulkUploadPanel({ onCancel, onImported }) {
 .bulk-fit .bulk-pair td:first-child{box-shadow:inset 3px 0 0 #127A4B}`}</style>
             <div className="bulk-fit" data-testid="bulk-table">
               <table>
-                <colgroup><col style={{ width: '11%' }} /><col style={{ width: '20%' }} /><col style={{ width: '8%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /><col style={{ width: '9%' }} /></colgroup>
+                <colgroup>{bulkCols.map((w, k) => <col key={k} style={{ width: `${w}%` }} />)}</colgroup>
                 <thead><tr>
                   <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th><Th>{L('车型', 'Car')}</Th>      {/* patch-supplier-bulk-cars */}
                   <Th>{L('分类', 'Category')}</Th><Th>{L('部件类型', 'Part class')}</Th>
-                  <Th>{L('照片', 'Photos')} ({photoRuleText(lang, requirements)})</Th>
-                  <Th>{L(tt`视频（${requirements.videoRequired ? '必填' : '选填'}）`, tt`Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
+                  {bulkSlots > 0 && <Th>{L(tt`照片（需 ${bulkSlots} 张）`, tt`Photos (${bulkSlots} required)`)}</Th>}
+                  {showVideo && <Th>{L('视频（必填）', 'Video (required)')}</Th>}
                 </tr></thead>
                 <tbody>
                   {rows.map((r, i) => {
@@ -2590,9 +2600,9 @@ function BulkUploadPanel({ onCancel, onImported }) {
                             {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
                           </select>
                         </Td>
-                        <Td>
+                        {bulkSlots > 0 && <Td>
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            {Array.from({ length: photoMax(requirements) }, (_, k) => k).map((k) => (r.images[k] ? (
+                            {Array.from({ length: bulkSlots }, (_, k) => k).map((k) => (r.images[k] ? (
                               <div key={k} style={{ position: 'relative', width: 30, height: 30, flex: 'none' }}>
                                 <img src={`${API_BASE_URL}${r.images[k]}`} alt="" style={{ width: 30, height: 30, objectFit: 'cover', borderRadius: 6, border: `1px solid ${C.line}` }} />
                                 <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
@@ -2604,8 +2614,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
                               </label>
                             )))}
                           </div>
-                        </Td>
-                        <Td>
+                        </Td>}
+                        {showVideo && <Td>
                           {r.video ? (
                             <div style={{ position: 'relative', width: 44, height: 32 }}>
                               <div style={{ width: 44, height: 32, borderRadius: 6, background: '#C9D6E8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Video size={14} color={C.ink} /></div>
@@ -2617,7 +2627,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                               <input type="file" accept="video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={(e) => handleRowFiles(i, e, 'video')} />
                             </label>
                           )}
-                        </Td>
+                        </Td>}
                       </tr>
                     );
                   })}
