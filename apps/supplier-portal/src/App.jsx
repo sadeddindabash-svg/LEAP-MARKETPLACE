@@ -1768,6 +1768,9 @@ function bulkFilePick(it, catalog) {
 }
 const bulkPositionOf = (text) => { const t = bulkCellText(text); return t ? t.split(/\s*\/\s*/).pop() : ''; };
 const bulkCarKey = (car) => (car ? `|${car.brand}|${car.model}|${car.years}`.toUpperCase().replace(/\s+/g, '') : '');
+// patch-bulk-same-oe-names: the same OE number with another item name (left / right) is another product; only the same OE AND the same name
+// (any letter case, extra spaces ignored) is a repeat, or updates a product you already have.
+const bulkNameKey = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 const BULK_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
 const bulkExtOf = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'png'; };
 
@@ -2235,14 +2238,17 @@ function BulkUploadPanel({ onCancel, onImported }) {
       catch (err) { if (err instanceof SessionExpiredError) throw err; setError(L('无法根据名称识别分类，请逐行选择。', 'The category could not be found from the names; choose it on each row.')); }
       setCatalog(found.catalog || []);
       // An OE number the supplier already has updates that product's price; the same OE number again in this file is skipped (only its first row counts).
-      const haveOe = new Set(found.existingOemNumbers || []);
+      const haveOe = new Set(found.existingOeNames || []);      // patch-bulk-same-oe-names: "OE|name" you already have for this car
       const firstRowOf = new Map();
-      items.forEach((it, i) => { const k = String(it.oemNumber ?? '').trim().toUpperCase(); if (k && !firstRowOf.has(k + bulkCarKey(it.car))) firstRowOf.set(k + bulkCarKey(it.car), i); });      // patch-supplier-bulk-cars: the same OE for another car is another product
+      const rowKey = (it) => `${String(it.oemNumber ?? '').trim().toUpperCase()}|${bulkNameKey(it.itemName)}${bulkCarKey(it.car)}`;
+      items.forEach((it, i) => { const k = String(it.oemNumber ?? '').trim().toUpperCase(); if (k && !firstRowOf.has(rowKey(it))) firstRowOf.set(rowKey(it), i); });      // patch-supplier-bulk-cars: the same OE for another car is another product
       setRows(items.map((it, i) => {
         const m = (found.results || [])[i] || { state: 'none' };
         const k = String(it.oemNumber ?? '').trim().toUpperCase();
-        const first = firstRowOf.get(k + bulkCarKey(it.car));
-        return { exists: !it.car && Boolean(k) && haveOe.has(k), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, ...(() => { const fp = bulkFilePick(it, found.catalog); return { category: (fp && fp.category) || m.category || '', part: (fp && fp.category ? fp.part : '') || m.part || '', position: bulkPositionOf(it.position) }; })(),      // patch-pick-lists
+        const first = firstRowOf.get(rowKey(it));
+        // the other rows of this file with this OE number (and car) but another name: each is its own product
+        const sameOe = k && first === i ? items.map((x, j) => j).filter((j) => j !== i && firstRowOf.get(rowKey(items[j])) === j && String(items[j].oemNumber ?? '').trim().toUpperCase() === k && bulkCarKey(items[j].car) === bulkCarKey(it.car)) : [];
+        return { sameOe, exists: !it.car && Boolean(k) && haveOe.has(`${k}|${bulkNameKey(it.itemName)}`), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, ...(() => { const fp = bulkFilePick(it, found.catalog); return { category: (fp && fp.category) || m.category || '', part: (fp && fp.category ? fp.part : '') || m.part || '', position: bulkPositionOf(it.position) }; })(),      // patch-pick-lists
          match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
       }));
       setUnplaced([]);
@@ -2251,7 +2257,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       if (items.some((it) => it.car)) {
         checkBulkCars(getStoredToken(), items.map((it) => it.car)).then((checked) => setRows((prev) => prev.map((r, i) => (r.car ? { ...r, carCheck: checked[i] || null } : r)))).catch(() => {});
       }
-      importSheetPhotos(items, (i) => { const k = String(items[i].oemNumber ?? '').trim().toUpperCase(); return Boolean(k) && firstRowOf.get(k) !== i; });      // patch-bulk-photo-columns
+      importSheetPhotos(items, (i) => { const k = String(items[i].oemNumber ?? '').trim().toUpperCase(); return Boolean(k) && firstRowOf.get(rowKey(items[i])) !== i; });      // patch-bulk-photo-columns
     } catch (err) {
       setError(L('无法读取此文件，请确认它是有效的 .xlsx 文件。', "Couldn't read this file — make sure it's a valid .xlsx file."));
     } finally {
@@ -2319,7 +2325,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const handleBulkMedia = async (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
-    const byKey = new Map(rows.map((r, i) => [bulkOeKey(r.oemNumber), i]));
+    const byKey = new Map();      // patch-bulk-same-oe-names: files named by OE go to the FIRST row with that OE (not a skipped repeat)
+    rows.forEach((r, i) => { const k = bulkOeKey(r.oemNumber); if (k && !byKey.has(k) && (r.repeatOf === null || r.repeatOf === undefined)) byKey.set(k, i); });
     const jobs = [];
     const notPlaced = [];
     for (const f of files) {
@@ -2408,7 +2415,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
   const selectStyle = { ...font, width: '100%', border: `1px solid ${C.line}`, borderRadius: 6, padding: '6px 8px', fontSize: 12, background: '#fff', boxSizing: 'border-box' };
   const box = { border: `1px solid ${C.line}`, borderRadius: 14, padding: 18, marginBottom: 16, background: "#fff", overflow: "hidden", boxShadow: SHADOW.card };      // patch-add-bulk-navy
-  const slot = { width: 38, height: 38, borderRadius: 6, border: `1.5px dashed ${C.line}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.muted, cursor: 'pointer', flex: 'none' };
+  const slot = { width: 30, height: 30, borderRadius: 6,      // patch-bulk-same-oe-names: 30 px so 4 photos fit the column
+    border: `1.5px dashed ${C.line}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.muted, cursor: 'pointer', flex: 'none' };
   const busyAny = rows.some((r) => r.busy > 0);
   const counts = rows.reduce((acc, r) => { const s = rowState(r); acc[s] = (acc[s] || 0) + 1; acc[r.match] = (acc[r.match] || 0) + 1; return acc; }, {});
 
@@ -2469,6 +2477,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
               {rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length > 0 && chip(L(tt`${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} 行名称不符合字数要求（仍会导入）`, tt`${rows.filter((r) => !supplierNameRule(r.itemName, requirements).ok).length} names outside the length rule (still imported)`), ...AMBER)}
               {chip(L(tt`${counts.ready || 0} 行可提交审核`, tt`${counts.ready || 0} ready for review`), ...GREEN)}
               {(counts.update || 0) > 0 && chip(L(tt`${counts.update} 行此车型已有此 OE 编号（更新价格）`, tt`${counts.update} already yours for this car (price updated)`), '#1D4E89', '#E5EEF9')}
+              {rows.some((r) => r.sameOe && r.sameOe.length) && chip(L(tt`${rows.filter((r) => r.sameOe && r.sameOe.length).length} 行 OE 编号相同但名称不同：各为一个商品`, tt`${rows.filter((r) => r.sameOe && r.sameOe.length).length} same OE, different name: each its own product`), ...GREEN)}
               {(counts.repeated || 0) > 0 && chip(L(tt`${counts.repeated} 行在文件中重复（跳过）`, tt`${counts.repeated} repeated in this file (skipped)`), C.muted, '#EEF0F3')}
               {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行将成为草稿`, tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} will be drafts`), ...AMBER)}
             </div>
@@ -2490,14 +2499,22 @@ function BulkUploadPanel({ onCancel, onImported }) {
               </div>
             )}
 
-            <div style={{ overflowX: 'auto', maxHeight: 520, overflowY: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            {/* patch-bulk-same-oe-names: the heading row stays on top while the rows scroll; the columns share the screen width (no sideways scroll) */}
+            <style>{`.bulk-fit{max-height:560px;overflow-y:auto;overflow-x:hidden;border:1px solid ${C.line};border-radius:10px}
+.bulk-fit table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.bulk-fit thead th{position:sticky;top:0;z-index:2;background:${C.navy}!important;color:#fff!important;white-space:normal!important;padding:9px 8px!important;line-height:1.25;vertical-align:bottom}
+.bulk-fit tbody td{padding:8px!important;vertical-align:top!important;overflow-wrap:anywhere;font-size:12.5px!important}
+.bulk-fit [data-testid^=bulk-status-] > span{white-space:normal!important;max-width:100%;line-height:1.3;border-radius:8px!important}
+.bulk-fit select{width:100%!important;min-width:0!important}
+.bulk-fit .bulk-pair td:first-child{box-shadow:inset 3px 0 0 #127A4B}`}</style>
+            <div className="bulk-fit" data-testid="bulk-table">
+              <table>
+                <colgroup><col style={{ width: '11%' }} /><col style={{ width: '20%' }} /><col style={{ width: '8%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /><col style={{ width: '9%' }} /></colgroup>
                 <thead><tr>
                   <Th>OE Number</Th><Th>{L('商品名称', 'Item Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th><Th>{L('车型', 'Car')}</Th>      {/* patch-supplier-bulk-cars */}
                   <Th>{L('分类', 'Category')}</Th><Th>{L('部件类型', 'Part class')}</Th>
                   <Th>{L('照片', 'Photos')} ({photoRuleText(lang, requirements)})</Th>
                   <Th>{L(tt`视频（${requirements.videoRequired ? '必填' : '选填'}）`, tt`Video (${requirements.videoRequired ? 'required' : 'optional'})`)}</Th>
-                  <Th></Th>
                 </tr></thead>
                 <tbody>
                   {rows.map((r, i) => {
@@ -2505,31 +2522,43 @@ function BulkUploadPanel({ onCancel, onImported }) {
                     const needsChoice = !r.category || !r.part;
                     const warn = needsChoice ? { border: '1.5px solid #B26A00' } : {};
                     return (
-                      <tr key={i} data-testid={`bulk-row-${i}`}>
+                      <tr key={i} data-testid={`bulk-row-${i}`} className={(r.sameOe && r.sameOe.length) || rows.some((x) => x.sameOe && x.sameOe.includes(i)) ? 'bulk-pair' : undefined}>
                         <Td>{r.oemNumber || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
-                        <Td>{r.itemName || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
+                        <Td>
+                          <div style={{ fontWeight: 600 }}>{r.itemName || <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</div>
+                          <div style={{ marginTop: 5, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }} data-testid={`bulk-status-${i}`}>
+                          {state === 'repeated' ? chip(L(tt`与第 ${r.repeatOf + 1} 行 OE 编号和名称相同：跳过`, tt`Same OE and name as row ${r.repeatOf + 1}: skipped`), C.muted, '#EEF0F3')
+                            : state === 'update' ? chip(L('此车型已有此 OE 编号和名称：将更新价格', 'Already yours for this car: price will be updated'), '#1D4E89', '#E5EEF9')
+                            : state === 'ready' ? chip(L('可提交审核', 'Ready: goes to review'), ...GREEN)
+                            : state === 'choose' ? chip(r.match === 'many' ? L(tt`${r.candidates.length} 个可能：请选择`, tt`${r.candidates.length} possible: choose`) : L('未识别：请选择', 'Not found: choose'), ...AMBER)
+                            : chip(L(tt`草稿：缺少${missingText(state)}`, tt`Draft: ${missingText(state)} missing`), ...AMBER)}
+                          {state !== 'repeated' && ((r.sameOe && r.sameOe.length) || rows.some((x) => x.sameOe && x.sameOe.includes(i))) && <span data-testid={`bulk-same-oe-${i}`} style={{ ...font, fontSize: 11, color: '#127A4B', fontWeight: 700 }}>{L('同一 OE 编号、不同名称：独立商品', 'Same OE, other name: its own product')}</span>}
+                          {!supplierNameRule(r.itemName, requirements).ok && <div data-testid={`bulk-name-warning-${i}`} style={{ ...font, fontSize: 11, color: '#8A5A12' }}>{nameRuleText(r)}</div>}
+                          {r.rowError && <div style={{ ...font, fontSize: 11, color: C.red }}>{r.rowError}</div>}
+                          </div>
+                        </Td>
                         <Td align="right">{r.price ?? <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
-                        <Td style={{ minWidth: 150, fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? <span style={{ color: C.muted }}>{L('页面所选车型', 'the car above')}</span>
+                        <Td style={{ fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? <span style={{ color: C.muted }}>{L('页面所选车型', 'the car above')}</span>
                           : !r.carCheck ? <span style={{ color: C.muted }}>{r.car.brand} {r.car.model} {r.car.years}</span>
                           : r.carCheck.error ? <span style={{ color: C.red, fontWeight: 700 }}>⚠ {r.carCheck.error}</span>
                           : <span><span style={{ color: '#127A4B', fontWeight: 700 }}>✓</span> {r.carCheck.label}{r.carCheck.missingYears && r.carCheck.missingYears.length ? <span style={{ color: '#8A5A12' }}> · {L('不在列表中：', 'not in the list: ')}{r.carCheck.missingYears.join(', ')}</span> : null}</span>}</Td>      {/* patch-supplier-bulk-cars */}
-                        <Td style={{ minWidth: 130 }}>
+                        <Td>
                           <select aria-label={L(tt`第 ${i + 1} 行分类`, tt`Category of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value, part: '', match: 'chosen' })}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
                             {catalog.map((c) => <option key={c.id} value={c.id}>{catName(c)}</option>)}
                           </select>
                         </Td>
-                        <Td style={{ minWidth: 160 }}>
+                        <Td>
                           <select aria-label={L(tt`第 ${i + 1} 行部件类型`, tt`Part class of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.part} onChange={(e) => updateRow(i, { part: e.target.value, match: 'chosen' })} disabled={!r.category}>
                             <option value="">{L('请选择…', 'Choose…')}</option>
                             {partsOf(r.category).map((p) => <option key={p.nameEn} value={p.nameEn}>{lang === "zh" ? p.nameZh || p.nameEn : (lang === "ar" && p.nameAr) || (lang === "tr" && p.nameTr) || p.nameEn}</option>)}
                           </select>
                         </Td>
                         <Td>
-                          <div style={{ display: 'flex', gap: 5 }}>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                             {Array.from({ length: photoMax(requirements) }, (_, k) => k).map((k) => (r.images[k] ? (
-                              <div key={k} style={{ position: 'relative', width: 38, height: 38, flex: 'none' }}>
-                                <img src={`${API_BASE_URL}${r.images[k]}`} alt="" style={{ width: 38, height: 38, objectFit: 'cover', borderRadius: 6, border: `1px solid ${C.line}` }} />
+                              <div key={k} style={{ position: 'relative', width: 30, height: 30, flex: 'none' }}>
+                                <img src={`${API_BASE_URL}${r.images[k]}`} alt="" style={{ width: 30, height: 30, objectFit: 'cover', borderRadius: 6, border: `1px solid ${C.line}` }} />
                                 <button aria-label={L('删除照片', 'Remove photo')} onClick={() => updateRow(i, (row) => ({ images: row.images.filter((_, x) => x !== k) }))} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                               </div>
                             ) : (
@@ -2542,25 +2571,16 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         </Td>
                         <Td>
                           {r.video ? (
-                            <div style={{ position: 'relative', width: 52, height: 38 }}>
-                              <div style={{ width: 52, height: 38, borderRadius: 6, background: '#C9D6E8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Video size={14} color={C.ink} /></div>
+                            <div style={{ position: 'relative', width: 44, height: 32 }}>
+                              <div style={{ width: 44, height: 32, borderRadius: 6, background: '#C9D6E8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Video size={14} color={C.ink} /></div>
                               <button aria-label={L('删除视频', 'Remove video')} onClick={() => updateRow(i, { video: null })} style={{ position: 'absolute', top: -6, insetInlineEnd: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}><X size={10} /></button>
                             </div>
                           ) : (
-                            <label style={{ ...slot, width: 52 }} aria-label={L(tt`第 ${i + 1} 行添加视频`, tt`Add a video to row ${i + 1}`)}>
+                            <label style={{ ...slot, width: 44 }} aria-label={L(tt`第 ${i + 1} 行添加视频`, tt`Add a video to row ${i + 1}`)}>
                               <Video size={14} />
                               <input type="file" accept="video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={(e) => handleRowFiles(i, e, 'video')} />
                             </label>
                           )}
-                        </Td>
-                        <Td>
-                          {state === 'repeated' ? chip(L(tt`与第 ${r.repeatOf + 1} 行 OE 编号重复：跳过`, tt`Repeated in this file (row ${r.repeatOf + 1}): skipped`), C.muted, '#EEF0F3')
-                            : state === 'update' ? chip(L('此车型已有此 OE 编号：将更新价格', 'Already yours for this car: price will be updated'), '#1D4E89', '#E5EEF9')
-                            : state === 'ready' ? chip(L('可提交审核', 'Ready: goes to review'), ...GREEN)
-                            : state === 'choose' ? chip(r.match === 'many' ? L(tt`${r.candidates.length} 个可能：请选择`, tt`${r.candidates.length} possible: choose`) : L('未识别：请选择', 'Not found: choose'), ...AMBER)
-                            : chip(L(tt`草稿：缺少${missingText(state)}`, tt`Draft: ${missingText(state)} missing`), ...AMBER)}
-                          {!supplierNameRule(r.itemName, requirements).ok && <div data-testid={`bulk-name-warning-${i}`} style={{ ...font, fontSize: 11, color: '#8A5A12', marginTop: 4, maxWidth: 240 }}>{nameRuleText(r)}</div>}
-                          {r.rowError && <div style={{ ...font, fontSize: 11, color: C.red, marginTop: 4, maxWidth: 220 }}>{r.rowError}</div>}
                         </Td>
                       </tr>
                     );

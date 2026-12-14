@@ -969,10 +969,11 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
       await client.query('ROLLBACK');
       return res.status(400).json({ error: versionChoice.error });
     }
-    // One product per supplier + OE number + car: the same OE number for exactly this car (brand, model, year and versions) already exists.
-    if ((await findSameCarProducts(client, req.user.supplierId, [oemNumber], generationId, year, versionChoice.ids)).size > 0) {
+    // One product per supplier + OE number + car + name: the same OE number for exactly this car (brand, model, year and versions) with the
+    // same item name already exists (patch-bulk-same-oe-names: another name, such as left / right, is another product).
+    if ((await findSameCarProducts(client, req.user.supplierId, [oemNumber], generationId, year, versionChoice.ids, { byName: true })).has(oeNameKey(oemNumber, nameZh))) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'You already have a product with this OE number for this car (brand, model, year and versions). Change its price or stock in Products instead.', code: 'duplicate_oe_for_car' });
+      return res.status(409).json({ error: 'You already have a product with this OE number and this name for this car (brand, model, year and versions). Change its price or stock in Products instead.', code: 'duplicate_oe_for_car' });
     }
 
     // ---- Create the product. `name` starts equal to the Chinese
@@ -1039,7 +1040,7 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
 const MAX_BULK_IMPORT_ITEMS = 1000;
 
 // One product per supplier + OE number + car (brand, model, year and versions); see sameCar.js.
-const { oeKey, findSameCarProducts } = require('./sameCar');
+const { oeKey, nameKey, oeNameKey, findSameCarProducts } = require('./sameCar');      // patch-bulk-same-oe-names: + names
 const { resolveRowCar, hasCar } = require('./rowCars');      // patch-supplier-bulk-cars
 
 // POST /me/products/bulk-import/match { names: [itemName, ...] } -- before importing, each row's Category and Part class found from its
@@ -1054,11 +1055,16 @@ router.post('/me/products/bulk-import/match', requireAuth, requireRole('supplier
     // The OE numbers of the file this supplier already has for exactly this car (brand, model, year and versions): those rows will update
     // that product's price instead of adding a product. The same OE number for another car is a new product.
     let existingOemNumbers = [];
+    let existingOeNames = [];      // patch-bulk-same-oe-names: "OE|name" — only a row with the same OE AND the same name updates a price
     if (Array.isArray(oemNumbers) && fitment && fitment.generationId && fitment.year) {
       const choice = await resolveVersionChoice(db, fitment.generationId, fitment.versionIds);
-      if (!choice.error) existingOemNumbers = [...(await findSameCarProducts(db, req.user.supplierId, oemNumbers, fitment.generationId, fitment.year, choice.ids)).keys()];
+      if (!choice.error) {
+        const byName = await findSameCarProducts(db, req.user.supplierId, oemNumbers, fitment.generationId, fitment.year, choice.ids, { byName: true });
+        existingOeNames = [...byName.keys()];
+        existingOemNumbers = [...new Set(existingOeNames.map((k) => k.split('|')[0]))];
+      }
     }
-    res.json({ catalog, results: names.map((name) => matchName(name, flat)), existingOemNumbers });
+    res.json({ catalog, results: names.map((name) => matchName(name, flat)), existingOemNumbers, existingOeNames });
   } catch (err) {
     next(err);
   }
@@ -1203,11 +1209,13 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
         results.push({ index: i, success: false, error: 'No car: choose the car on the page, or fill Brand, Model and Years' });
         continue;
       }
-      // The same OE number again in this file (for the same car): only its first row counts; the others are skipped.
+      // The same OE number AND the same name again in this file (for the same car): only its first row counts; the others are skipped.
+      // patch-bulk-same-oe-names: the same OE number with another name (left / right) is another product.
       const key = oeKey(oemNumber);
-      const seenKey = rowCar ? `${key}|${rowCar.label}` : key;
+      const nk = nameKey(itemName);
+      const seenKey = rowCar ? `${key}|${nk}|${rowCar.label}` : `${key}|${nk}`;
       if (seenOe.has(seenKey)) {
-        results.push({ index: i, success: false, repeated: true, error: `Repeated in this file (same OE number as row ${seenOe.get(seenKey) + 1}): skipped` });
+        results.push({ index: i, success: false, repeated: true, error: `Repeated in this file (same OE number and name as row ${seenOe.get(seenKey) + 1}): skipped` });
         continue;
       }
       seenOe.set(seenKey, i);
@@ -1215,10 +1223,10 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       // nothing else changes. The same OE number for another car is a new product.
       const sameCar = rowCar
         ? (await client.query(
-          `SELECT DISTINCT p.id, p.oem_number FROM products p JOIN product_fitment_entries pfe ON pfe.product_id = p.id
+          `SELECT DISTINCT p.id, p.oem_number, p.name, p.name_zh, p.name_ar FROM products p JOIN product_fitment_entries pfe ON pfe.product_id = p.id
            WHERE p.supplier_id = $1 AND p.deleted_at IS NULL AND pfe.generation_id = ANY($2)`, [req.user.supplierId, rowCar.entries.map((e) => e.generationId)]
-        )).rows.filter((r) => oeKey(r.oem_number) === key).map((r) => r.id)
-        : (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids)).get(key) || [];
+        )).rows.filter((r) => oeKey(r.oem_number) === key && [r.name, r.name_zh, r.name_ar].some((n) => n && nameKey(n) === nk)).map((r) => r.id)
+        : (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids, { byName: true })).get(`${key}|${nk}`) || [];
       if (sameCar.length > 0) {
         // patch-supplier-mass-ready: and the stock, when the row has one
         if (stockGiven) await client.query('UPDATE products SET price = $1, stock_quantity = $3 WHERE id = ANY($2)', [price, sameCar, stock]);
