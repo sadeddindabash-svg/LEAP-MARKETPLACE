@@ -2205,6 +2205,22 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const cascade = useVehicleCascade({ onError: setError });
   const { selectedGenerationId, selectedYear } = cascade;
   useEffect(() => { fetchProductRequirements().then(setRequirements).catch(() => {}); }, []);
+  // patch-bulk-car-after: the car chosen for the rows without one, as text, and the "already yours" check for those rows once it is chosen
+  const pageCarText = selectedGenerationId && selectedYear ? [cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).filter(Boolean).concat(String(selectedYear)).join(' ') + (versionChoice.mode === 'some' ? L(tt`（${versionChoice.ids.length} 个版本）`, tt` (${versionChoice.ids.length} version${versionChoice.ids.length === 1 ? '' : 's'})`) : L('（所有版本）', ', all versions')) : '';
+  const versionKey = versionChoice.mode === 'some' ? versionChoice.ids.join(',') : 'all';
+  useEffect(() => {
+    if (step !== 'preview' || !selectedGenerationId || !selectedYear) return undefined;
+    const idx = rows.map((r, k) => (!r.car ? k : -1)).filter((k) => k >= 0);
+    if (!idx.length) return undefined;
+    let live = true;
+    const batchCar = { generationId: selectedGenerationId, year: Number(selectedYear), ...(versionChoice.mode === 'some' ? { versionIds: versionChoice.ids } : {}) };
+    matchBulkItemNames(getStoredToken(), idx.map((k) => rows[k].itemName), idx.map((k) => rows[k].oemNumber), batchCar).then((found) => {
+      if (!live) return;
+      const have = new Set(found.existingOeNames || []);
+      setRows((prev) => prev.map((r) => (r.car ? r : { ...r, exists: Boolean(String(r.oemNumber ?? '').trim()) && have.has(`${String(r.oemNumber ?? '').trim().toUpperCase()}|${bulkNameKey(r.itemName)}`) })));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [step, selectedGenerationId, selectedYear, versionKey, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateRow = (i, patch) => setRows((prev) => prev.map((r, k) => (k === i ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)));
   const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn);
@@ -2342,7 +2358,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   };
 
   const handleSubmitImport = async () => {
-    if ((!selectedGenerationId || !selectedYear) && rows.some((r) => !r.car)) { setError(L('请先选择适配车型（文件中没有填写车型的行使用它）', 'Choose the vehicle this batch is for first (the rows without their own car use it).')); return; }      // patch-supplier-bulk-cars
+    if ((!selectedGenerationId || !selectedYear) && rows.some((r) => !r.car)) { setError(L('请在上方黄色框中为没有车型的行选择车型', 'Choose the car for the rows without one, in the yellow box above.')); return; }      // patch-supplier-bulk-cars
     // patch-bulk-stock-shown: "Stock each" is checked only when some row uses it
     if (rows.some((r) => r.stock == null) && (!Number.isInteger(Number(stockEach)) || Number(stockEach) < 1 || Number(stockEach) > 100)) { setError(L('库存必须是 1 到 100 的整数', 'Stock must be a whole number from 1 to 100.')); return; }      // patch-supplier-mass-ready
     if (versionChoice.mode === 'some' && versionChoice.ids.length === 0) { setError(L('请至少选择一个版本，或选择"所有版本"', 'Tick at least one version, or choose "All versions".')); return; }
@@ -2431,18 +2447,13 @@ function BulkUploadPanel({ onCancel, onImported }) {
         <style>{NAVY_FORM_CSS}</style>
         {step === 'setup' && (
           <>
-            <div style={box}>
-              <NavyStep n={1} title={L('这批商品适配的车型', 'Vehicle this batch is for')} note={L('文件中填写了品牌/车型/年份的行使用自己的车型', 'rows with Brand, Model and Years in the file use their own')} />
-              <VehiclePicker cascade={cascade} idPrefix="bulk" threeCols>
-                <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
-              </VehiclePicker>
-            </div>
+            {/* patch-bulk-car-after: no vehicle step first: each row's car comes from the sheet; a car is asked after the import, only for rows without one */}
 
             {/* patch-bulk-like-add: the name language and the file side by side (as Photos and Video on Add product); the template is inside the file step */}
             {/* patch-supplier-phone-fixes: no "Item name language" step: the server tells it from each name (Chinese characters = Chinese) */}
             <div data-testid="bulk-lang-file-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'stretch', marginBottom: 16 }}>
             <div style={{ ...box, marginBottom: 0 }}>
-            <NavyStep n={2} title={L('上传文件', 'Upload the file')} note=".xlsx" />
+            <NavyStep n={1} title={L('上传文件', 'Upload the file')} note={L('每行的车型取自表格中的品牌、车型和起止年份；没有车型的行在上传后选择', "each row's car comes from its Brand, Model and From / To years in the sheet; rows without one: you choose after the upload")} />
             <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, marginBottom: 12, flexWrap: 'wrap' }}>
               <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={20} color={C.signal} /></span>
               <div style={{ flex: '1 1 220px' }}>
@@ -2465,7 +2476,21 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
         {step === 'preview' && (
           <div style={box}>
-            <NavyStep n={3} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
+            <NavyStep n={2} title={L('导入前请检查每一行', 'Check the rows before importing')} note={[cascade.selectedBrand, cascade.selectedModel].map((o) => (o ? (lang === 'zh' && o.nameZh ? o.nameZh : o.name) : null)).concat(selectedYear || null).filter(Boolean).join(' · ')} />
+            {(() => {      /* patch-bulk-car-after: the car for the rows that have none in the file */
+              const noCar = rows.map((r, k) => (!r.car && (r.repeatOf === null || r.repeatOf === undefined) ? k + 1 : null)).filter(Boolean);
+              if (!noCar.length) return null;
+              const list = noCar.length > 12 ? `${noCar.slice(0, 12).join(', ')}…` : noCar.join(', ');
+              return (
+                <div data-testid="bulk-nocar-panel" style={{ background: '#FFF9EC', border: '1.5px solid #F2C46D', borderRadius: 12, padding: '14px 16px', marginBottom: 14 }}>
+                  <div style={{ ...font, fontSize: 14.5, fontWeight: 800, color: '#7A4E0A' }}>{L(tt`文件中有 ${noCar.length} 行没有车型：请为它们选择车型`, tt`${noCar.length} row${noCar.length === 1 ? ' has' : 's have'} no car in the file: choose their car`)}</div>
+                  <div style={{ ...font, fontSize: 12.5, color: '#7A4E0A', margin: '2px 0 10px' }}>{L(tt`第 ${list} 行。其他行使用表格中的车型。`, tt`Row${noCar.length === 1 ? '' : 's'} ${list}. The other rows keep the car from the sheet.`)}</div>
+                  <VehiclePicker cascade={cascade} idPrefix="bulk" threeCols>
+                    <VersionsStep generationId={selectedGenerationId} year={selectedYear} value={versionChoice} onChange={setVersionChoice} />
+                  </VehiclePicker>
+                </div>
+              );
+            })()}
             {xlsPhotos && (      /* patch-bulk-photo-columns */
               <div data-testid="bulk-xls-photos" style={{ ...font, display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
                 background: xlsPhotos.running ? '#EEF3F7' : xlsPhotos.failed ? '#FFF1D6' : '#DDF5EA', color: xlsPhotos.running ? C.navy : xlsPhotos.failed ? '#8A5A00' : '#0F6B47' }}>
@@ -2549,7 +2574,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                               : r.stock != null ? L(tt`库存 ${r.stock}`, tt`Stock ${r.stock}`) : L(tt`库存 ${stockEach}（下方）`, tt`Stock ${stockEach} (below)`)}
                           </div>
                         </Td>
-                        <Td style={{ fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? <span style={{ color: C.muted }}>{L('页面所选车型', 'the car above')}</span>
+                        <Td style={{ fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? (pageCarText ? <span style={{ color: '#8A5A12', fontWeight: 700 }}>{L(tt`上方所选：${pageCarText}`, tt`From the choice above: ${pageCarText}`)}</span> : <span style={{ color: '#B26A00', fontWeight: 700 }}>{L('请在上方选择车型', 'Choose the car above')}</span>)
                           : !r.carCheck ? <span style={{ color: C.muted }}>{r.car.brand} {r.car.model} {r.car.years}</span>
                           : r.carCheck.error ? <span style={{ color: C.red, fontWeight: 700 }}>⚠ {r.carCheck.error}</span>
                           : <span><span style={{ color: '#127A4B', fontWeight: 700 }}>✓</span> {r.carCheck.label}{r.carCheck.missingYears && r.carCheck.missingYears.length ? <span style={{ color: '#8A5A12' }}> · {L('不在列表中：', 'not in the list: ')}{r.carCheck.missingYears.join(', ')}</span> : null}</span>}</Td>      {/* patch-supplier-bulk-cars */}
