@@ -138,14 +138,39 @@ VERDICT.unfrozen = {
 const CHINESE_SPEAKING = ['China', 'Hong Kong', 'Taiwan', 'Macau'];
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** patch-supplier-note-translated: Leap's note in the supplier's own language (Chinese, Turkish or Arabic), machine-translated.
+ *  English suppliers, no note, or translation not set up / failing: null (the note goes as written). */
+async function localNote(supplier, message) {
+  if (!message) return null;
+  const { supplierEmailLang } = require('../email/supplierEmails');
+  const lang = supplierEmailLang(supplier);
+  if (!lang || lang === 'en') return null;
+  try {
+    const { translateMany, isConfigured } = require('../shared/machineTranslate');
+    if (!isConfigured()) return null;
+    const [text] = await translateMany([message], null, lang);
+    return text && text.trim() && text.trim() !== message.trim() ? { lang, text: text.trim() } : null;
+  } catch (err) {
+    console.warn('[supplier note] translation failed (the original is sent):', err.message);
+    return null;
+  }
+}
+const NOTE_ORIGINAL = { zh: 'Leap 原文（英文）', tr: "Leap'in orijinal metni", ar: 'نص Leap الأصلي' };
+
 /** Tells the supplier's users (bell and email). Never throws: a failed notice must not undo the decision.
  *  patch-supplier-emails: in the supplier's own language (Chinese, English, Turkish or Arabic), with a short English copy under it. */
 async function tellSupplierOfDecision(supplier, status, message) {
   try {
     const { decisionEmail, supplierEmailLang } = require('../email/supplierEmails');
-    const mail = decisionEmail({ lang: supplierEmailLang(supplier), status, message });
+    // patch-supplier-note-translated: the note in the supplier's language first, Leap's original under it
+    const local = await localNote(supplier, message);
+    if (local && ['more_info', 'rejected'].includes(status)) {
+      await db.query('UPDATE suppliers SET review_message_local = $2, review_message_lang = $3 WHERE id = $1 AND review_message = $4', [supplier.id, local.text, local.lang, message]);
+    }
+    const shown = local ? `${local.text}\n\n${NOTE_ORIGINAL[local.lang] || 'Original'}: ${message}` : message;
+    const mail = decisionEmail({ lang: supplierEmailLang(supplier), status, message: shown });
     const { rows: users } = await db.query("SELECT id, email FROM users WHERE supplier_id = $1 AND role = 'supplier' AND disabled_at IS NULL", [supplier.id]);
-    const body = [mail.body, message ? `Leap: ${message}` : null].filter(Boolean).join(' | ');
+    const body = [mail.body, message ? `Leap: ${local ? local.text : message}` : null].filter(Boolean).join(' | ');
     for (const u of users) {
       try { await createNotification({ userId: u.id, type: 'supplier_verification', title: mail.subject, body }); } catch (err) { console.error('[supplier verification] notification failed (non-fatal):', err.message); }
       await sendTransactionalEmail({ to: u.email, subject: mail.subject, html: mail.html, text: mail.text, fallbackLogLabel: 'supplier-verification' });
@@ -154,6 +179,21 @@ async function tellSupplierOfDecision(supplier, status, message) {
     console.error('[supplier verification] could not tell the supplier (non-fatal):', err.message);
   }
 }
+
+// POST /supplier/:id/note-preview { message } -- patch-supplier-note-translated: what the supplier will read, before Leap sends it
+router.post('/:id/note-preview', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  try {
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 2000) : '';
+    const { rows } = await db.query('SELECT id, country, portal_language FROM suppliers WHERE id = $1', [req.params.id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
+    const { supplierEmailLang } = require('../email/supplierEmails');
+    const lang = supplierEmailLang(rows[0]);
+    const local = message ? await localNote(rows[0], message) : null;
+    res.json({ lang, text: local ? local.text : null, translated: Boolean(local) });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
   try {
@@ -164,7 +204,7 @@ router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess
     }
     if (status === 'more_info' && !message) return res.status(400).json({ error: 'Write what the supplier needs to send.' });
     const { rows } = await db.query(
-      `UPDATE suppliers SET verification_status = $1, review_message = $3, reviewed_at = now() WHERE id = $2 RETURNING *`,
+      `UPDATE suppliers SET verification_status = $1, review_message = $3, review_message_local = NULL, review_message_lang = NULL, reviewed_at = now() WHERE id = $2 RETURNING *`,      // patch-supplier-note-translated: the translation follows
       [status, req.params.id, status === 'verified' ? null : (message || null)]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
@@ -557,7 +597,7 @@ router.patch('/me/language', requireAuth, requireRole('supplier'), async (req, r
 router.get('/me/application', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {
     const { rows } = await db.query(
-      `SELECT s.verification_status, s.review_message, s.reviewed_at, s.signup_source, s.agreement_version, u.email,
+      `SELECT s.verification_status, s.review_message, s.review_message_local, s.reviewed_at, s.signup_source, s.agreement_version, u.email,
          EXISTS (SELECT 1 FROM supplier_payout_methods m WHERE m.supplier_id = s.id) AS has_payout_method,
          (SELECT COUNT(*)::int FROM products p WHERE p.supplier_id = s.id) AS product_count
        FROM suppliers s JOIN users u ON u.id = $2 WHERE s.id = $1`, [req.user.supplierId, req.user.sub]);
@@ -565,7 +605,7 @@ router.get('/me/application', requireAuth, requireRole('supplier'), async (req, 
     const r = rows[0];
     const docs = (await verification.summaries(req.user.supplierId)).get(req.user.supplierId) || null;
     res.json({
-      status: r.verification_status, reviewMessage: r.review_message, reviewedAt: r.reviewed_at, signupSource: r.signup_source, agreementVersion: r.agreement_version,
+      status: r.verification_status, reviewMessage: r.review_message, reviewMessageLocal: r.review_message_local || null, reviewedAt: r.reviewed_at,      // patch-supplier-note-translated signupSource: r.signup_source, agreementVersion: r.agreement_version,
       email: r.email, hasPayoutMethod: r.has_payout_method, productCount: r.product_count,
       documents: docs ? { sent: docs.sent, required: docs.required, missing: docs.missing } : null,
     });

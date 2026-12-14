@@ -3,6 +3,7 @@ import { Check, X } from "lucide-react";
 import { C, body, disp, mono, SHADOW } from "./theme";
 import { Badge } from "./components/ui";
 import { TrustBadge } from "./SupplierVerificationCard";
+import { API_BASE_URL, getStoredToken } from "./auth";      // patch-supplier-note-translated: the preview of the translated note
 
 // patch-supplier-applications: Admin > Suppliers > Applications. With many suppliers signing up, the waiting cards became a table:
 // Ready to review (every document sent) / Still filling in / Need more info / Rejected, the longest waiting first, 50 at a time; clicking a
@@ -43,6 +44,20 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
   // the panel follows the list: the chosen one, or the first of the list
   const open = rows.find((s) => s.id === openId) || rows[0] || null;
   useEffect(() => { setDecision(null); }, [open && open.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // patch-supplier-note-translated: what the supplier will read (in Chinese, Turkish or Arabic), a moment after typing stops
+  const [notePreview, setNotePreview] = useState(null);      // { lang, text, translated } | { loading } | null
+  const noteText = decision ? decision.text.trim() : '';
+  useEffect(() => {
+    if (!open || !noteText) { setNotePreview(null); return undefined; }
+    let live = true;
+    const timer = setTimeout(() => {
+      setNotePreview({ loading: true });
+      fetch(`${API_BASE_URL}/supplier/${open.id}/note-preview`, { method: "POST", headers: { Authorization: `Bearer ${getStoredToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ message: noteText }) })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (live) setNotePreview(d); }).catch(() => { if (live) setNotePreview(null); });
+    }, 700);
+    return () => { live = false; clearTimeout(timer); };
+  }, [open && open.id, noteText]); // eslint-disable-line react-hooks/exhaustive-deps
+  const LANG_NAME = { zh: "Chinese", tr: "Turkish", ar: "Arabic", en: "English" };
 
   const tabs = [["ready", "Ready to review"], ["filling", "Still filling in"], ["more_info", "Need more info"], ["rejected", "Rejected"]];
   const pill = (active) => ({ ...body, height: 32, padding: "0 14px", borderRadius: 999, border: `1px solid ${active ? C.navy : C.lineStrong}`, background: active ? C.navy : "#fff", color: active ? C.signal : C.ink, fontSize: 12.5, fontWeight: 800, cursor: "pointer" });
@@ -165,7 +180,15 @@ export default function SupplierApplications({ suppliers, startTab = "ready", ac
                 <textarea value={decision.text} onChange={(e) => setDecision({ ...decision, text: e.target.value })} rows={3} autoFocus maxLength={2000} aria-label="Message to the supplier"
                   placeholder={decision.status === "more_info" ? "What the supplier needs to send (e.g. a clearer business licence photo)…" : "Why it is not approved (optional, the supplier sees it)…"}
                   style={{ ...body, fontSize: 13, padding: "8px 10px", borderRadius: 10, border: `1px solid ${C.lineStrong}`, resize: "vertical" }} />
-                <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{decision.status === "rejected" ? "Rejecting takes this supplier's products off sale. " : ""}The supplier is told in the portal and by email (Chinese and English).</div>
+                {notePreview && (notePreview.loading || notePreview.lang) && (
+                  <div data-testid="note-preview" style={{ ...body, fontSize: 12.5, background: C.goldTint || "#FEF6E0", borderRadius: 10, padding: "8px 10px", color: C.ink }}>
+                    {notePreview.loading ? "Translating…"
+                      : notePreview.translated ? <><b>The supplier will read ({LANG_NAME[notePreview.lang] || notePreview.lang}):</b><div dir={notePreview.lang === "ar" ? "rtl" : "auto"} style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{notePreview.text}</div><div style={{ marginTop: 4, fontSize: 11, color: C.muted }}>Your English is shown under it.</div></>
+                      : notePreview.lang === "en" ? "This supplier reads English: your note is sent as written."
+                      : "Translation is not available right now: your note will be sent as written."}
+                  </div>
+                )}
+                <div style={{ ...body, fontSize: 11.5, color: C.muted }}>{decision.status === "rejected" ? "Rejecting takes this supplier's products off sale. " : ""}The supplier is told in the portal and by email, in their own language; your note is translated for them, with your original under it.</div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button type="button" disabled={actioningId === open.id || (decision.status === "more_info" && !decision.text.trim())}
                     onClick={() => onDecide(open.id, decision.status, decision.text.trim())}

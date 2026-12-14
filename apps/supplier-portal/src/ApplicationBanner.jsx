@@ -70,7 +70,11 @@ export default function ApplicationBanner({ status, onGo }) {
       <div role="status" style={{ background: tone.bg, border: `1px solid ${tone.line}`, borderRadius: 12, padding: "12px 16px", color: tone.ink, fontSize: 13, lineHeight: 1.55 }}>
         <b>{tone.icon} {c[state][0]}.</b> {c[state][1]}
         {app && app.reviewMessage && state !== "pending" && (
-          <div data-testid="application-message" style={{ marginTop: 8, padding: "8px 12px", background: "#fff", border: `1px solid ${tone.line}`, borderRadius: 8, color: "#14171C", whiteSpace: "pre-wrap" }}>{app.reviewMessage}</div>
+          <div data-testid="application-message" style={{ marginTop: 8, padding: "8px 12px", background: "#fff", border: `1px solid ${tone.line}`, borderRadius: 8, color: "#14171C", whiteSpace: "pre-wrap" }}>
+            {/* patch-supplier-note-translated: Leap's note in the portal's language, the original under it */}
+            {app.reviewMessageLocal || app.reviewMessage}
+            {app.reviewMessageLocal && <div data-testid="application-message-original" style={{ marginTop: 6, fontSize: 11.5, color: "#6B7280" }}>{({ zh: "Leap 原文（英文）", tr: "Leap'in orijinal metni", ar: "نص Leap الأصلي" })[lang] || "Leap's original"}: {app.reviewMessage}</div>}
+          </div>
         )}
         {state === "rejected" && <div style={{ marginTop: 8 }}><button type="button" style={btn} onClick={() => onGo("messages")}>{c.contact}</button></div>}
       </div>
