@@ -2162,7 +2162,8 @@ async function parseBulkUploadFile(file) {
       widthCm: get('widthCm') != null ? Number(get('widthCm')) : undefined,
       heightCm: get('heightCm') != null ? Number(get('heightCm')) : undefined,
       photos: rowPhotos(row, rowNumber),      // patch-bulk-photo-columns
-      stock: get('stock') != null && String(get('stock')).trim() !== '' ? Number(get('stock')) : null,      // patch-supplier-mass-ready
+      // patch-bulk-stock-shown: a Stock cell that is not a whole number from 1 to 100 is kept as text (stockBad) and the row uses "Stock each"
+      ...(() => { const v = get('stock'); const t = v != null ? bulkCellText(v) : ''; if (t === '') return { stock: null }; const n = Number(t); return Number.isInteger(n) && n >= 1 && n <= 100 ? { stock: n } : { stock: null, stockBad: t }; })(),      // patch-supplier-mass-ready
       car: bulkCarOf(get('carBrand'), get('carModel'), bulkCellText(get('carYears')) || bulkFromTo(get('carFrom'), get('carTo'))),      // patch-supplier-bulk-cars      // patch-pick-lists: or From / To
     });
   });
@@ -2249,7 +2250,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
         const first = firstRowOf.get(rowKey(it));
         // the other rows of this file with this OE number (and car) but another name: each is its own product
         const sameOe = k && first === i ? items.map((x, j) => j).filter((j) => j !== i && firstRowOf.get(rowKey(items[j])) === j && String(items[j].oemNumber ?? '').trim().toUpperCase() === k && bulkCarKey(items[j].car) === bulkCarKey(it.car)) : [];
-        return { sameOe, exists: !it.car && Boolean(k) && haveOe.has(`${k}|${bulkNameKey(it.itemName)}`), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, ...(() => { const fp = bulkFilePick(it, found.catalog); return { category: (fp && fp.category) || m.category || '', part: (fp && fp.category ? fp.part : '') || m.part || '', position: bulkPositionOf(it.position) }; })(),      // patch-pick-lists
+        return { sameOe, exists: !it.car && Boolean(k) && haveOe.has(`${k}|${bulkNameKey(it.itemName)}`), car: it.car || null, carCheck: null, repeatOf: k && first !== i ? first : null, oemNumber: it.oemNumber, itemName: it.itemName, price: it.price, stock: it.stock ?? null, stockBad: it.stockBad || null, ...(() => { const fp = bulkFilePick(it, found.catalog); return { category: (fp && fp.category) || m.category || '', part: (fp && fp.category ? fp.part : '') || m.part || '', position: bulkPositionOf(it.position) }; })(),      // patch-pick-lists
          match: m.state || 'none', candidates: m.candidates || [], images: [], video: null, busy: 0, rowError: null };
       }));
       setUnplaced([]);
@@ -2342,7 +2343,8 @@ function BulkUploadPanel({ onCancel, onImported }) {
 
   const handleSubmitImport = async () => {
     if ((!selectedGenerationId || !selectedYear) && rows.some((r) => !r.car)) { setError(L('请先选择适配车型（文件中没有填写车型的行使用它）', 'Choose the vehicle this batch is for first (the rows without their own car use it).')); return; }      // patch-supplier-bulk-cars
-    if (!Number.isInteger(Number(stockEach)) || Number(stockEach) < 1 || Number(stockEach) > 100) { setError(L('库存必须是 1 到 100 的整数', 'Stock must be a whole number from 1 to 100.')); return; }      // patch-supplier-mass-ready
+    // patch-bulk-stock-shown: "Stock each" is checked only when some row uses it
+    if (rows.some((r) => r.stock == null) && (!Number.isInteger(Number(stockEach)) || Number(stockEach) < 1 || Number(stockEach) > 100)) { setError(L('库存必须是 1 到 100 的整数', 'Stock must be a whole number from 1 to 100.')); return; }      // patch-supplier-mass-ready
     if (versionChoice.mode === 'some' && versionChoice.ids.length === 0) { setError(L('请至少选择一个版本，或选择"所有版本"', 'Tick at least one version, or choose "All versions".')); return; }
     setIsSubmitting(true);
     setError(null);
@@ -2419,6 +2421,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const slot = { width: 30, height: 30, borderRadius: 6,      // patch-bulk-same-oe-names: 30 px so 4 photos fit the column
     border: `1.5px dashed ${C.line}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: C.muted, cursor: 'pointer', flex: 'none' };
   const busyAny = rows.some((r) => r.busy > 0);
+  const stockMissing = rows.filter((r) => r.stock == null && (r.repeatOf === null || r.repeatOf === undefined)).length;      // patch-bulk-stock-shown
   const counts = rows.reduce((acc, r) => { const s = rowState(r); acc[s] = (acc[s] || 0) + 1; acc[r.match] = (acc[r.match] || 0) + 1; return acc; }, {});
 
   return (
@@ -2538,7 +2541,14 @@ function BulkUploadPanel({ onCancel, onImported }) {
                           {r.rowError && <div style={{ ...font, fontSize: 11, color: C.red }}>{r.rowError}</div>}
                           </div>
                         </Td>
-                        <Td align="right">{r.price ?? <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}</Td>
+                        <Td align="right">
+                          {r.price ?? <span style={{ color: C.red }}>{L('缺失', 'missing')}</span>}
+                          {/* patch-bulk-stock-shown: the stock that will be saved for this row */}
+                          <div data-testid={`bulk-stock-${i}`} style={{ ...font, fontSize: 11, marginTop: 4, color: r.stockBad ? '#B42318' : C.muted, fontWeight: r.stock != null ? 400 : 600 }}>
+                            {r.stockBad ? L(tt`库存“${r.stockBad}”无效（1–100）：用 ${stockEach}`, tt`Stock “${r.stockBad}” is not 1–100: uses ${stockEach}`)
+                              : r.stock != null ? L(tt`库存 ${r.stock}`, tt`Stock ${r.stock}`) : L(tt`库存 ${stockEach}（下方）`, tt`Stock ${stockEach} (below)`)}
+                          </div>
+                        </Td>
                         <Td style={{ fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? <span style={{ color: C.muted }}>{L('页面所选车型', 'the car above')}</span>
                           : !r.carCheck ? <span style={{ color: C.muted }}>{r.car.brand} {r.car.model} {r.car.years}</span>
                           : r.carCheck.error ? <span style={{ color: C.red, fontWeight: 700 }}>⚠ {r.carCheck.error}</span>
@@ -2603,12 +2613,13 @@ function BulkUploadPanel({ onCancel, onImported }) {
           {step === 'preview' ? (
             <>
               {/* patch-supplier-mass-ready: the stock of rows with none in the file */}
-              <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "#fff" }} title={L('文件中有“库存”列时，以该列为准', 'A Stock column in the file wins')}>
-                {L('每件库存', 'Stock each')}
+              {/* patch-bulk-stock-shown: only when some rows have no (valid) stock in the file, with how many */}
+              {stockMissing > 0 && <label style={{ ...font, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "#fff" }} title={L('文件中有“库存”列时，以该列为准', 'A Stock column in the file wins')}>
+                {L(tt`没有库存的 ${stockMissing} 行，每件库存`, tt`Stock for the ${stockMissing} row${stockMissing === 1 ? '' : 's'} without stock`)}
                 <input type="number" min={1} max={100} step={1} value={stockEach} data-testid="bulk-stock-each"
                   onChange={(e) => setStockEach(e.target.value === '' ? '' : Math.round(Number(e.target.value)))}
                   style={{ ...font, width: 64, padding: "7px 8px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.35)", fontSize: 13, fontWeight: 700 }} />
-              </label>
+              </label>}
               <button onClick={() => setStep('setup')} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{L('返回', 'Back')}</button>
               <button disabled={isSubmitting || busyAny} onClick={handleSubmitImport} style={{ ...font, padding: "10px 18px", borderRadius: 8, border: "none", background: isSubmitting || busyAny ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: isSubmitting || busyAny ? "not-allowed" : "pointer" }}>
                 {isSubmitting ? L('导入中…', 'Importing…') : busyAny ? L('正在上传…', 'Uploading…') : L(tt`导入 ${rows.length} 项`, tt`Import ${rows.length} items`)}
