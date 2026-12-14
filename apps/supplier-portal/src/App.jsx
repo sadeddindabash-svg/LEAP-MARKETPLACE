@@ -2051,14 +2051,13 @@ async function downloadBulkTemplate(lang) {
     sheet.getCell(`J${r}`).dataValidation = listOf(`INDIRECT("P_"&MATCH($I${r},${range('B', cats.length)},0))`, 'Part 部件');
     sheet.getCell(`K${r}`).dataValidation = listOf(range('C', positions.length), 'Position 位置');
   }
-  const b0 = brands[0]; const k0 = cats[0];
-  const sample = sheet.addRow(['34116792217', cur === 'CNY' ? '前刹车盘 300mm' : 'Front brake disc 300mm', 200, 10,
-    b0 ? both(b0.nameZh, b0.name) : '', b0 && b0.models[0] ? both(b0.models[0].nameZh, b0.models[0].name) : '', years[3] || '', years[1] || '',
-    k0 ? both(k0.nameZh, k0.nameEn) : '', k0 && k0.parts[0] ? both(k0.parts[0].nameZh, k0.parts[0].nameEn) : '', positions[0] || '']);
-  sample.eachCell((cell) => { cell.alignment = centre; });
-  sample.height = 78.6;
+  // patch-bulk-no-sample-row: no example product in the product sheet any more (it sat below the empty rows, was never deleted and was read
+  // in with every upload, with a car Leap does not have). The example is on the Help sheet instead.
 
   [
+    ['示例 / Example'],
+    ['一行 = 一个商品，例如：34116792217 · 前刹车盘 300mm · 200 · 库存 10 · 品牌、车型、年份、分类、部件从下拉列表选择。', 'One row = one product, for example: 34116792217 · Front brake disc 300mm · 200 · stock 10 · Brand, Model, years, Category and Part picked from the lists.'],
+    [''],
     ['下拉列表 / Lists'],
     ['1. 绿色列（品牌、车型、起始年、结束年、分类、部件、位置）请从下拉列表中选择，不要输入。先选品牌，车型列表才会出现；先选分类，部件列表才会出现。', '1. Pick the green columns (Brand, Model, From, To, Category, Part, Position) from their lists; don\'t type. Choose the Brand first, then the Model list appears; the Category first, then the Part list.'],
     ['2. 结束年留空 = 只适配起始年这一年。品牌、车型、年份都留空的行使用页面上选择的车型。', '2. To left empty = only the From year. A row with no Brand, Model and years uses the car chosen on the page.'],
@@ -2070,7 +2069,7 @@ async function downloadBulkTemplate(lang) {
     ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格。WPS：插入 › 图片，也可以使用「嵌入单元格」。', '2. Excel: Insert › Pictures › Place over cells, then drag it onto the row\'s photo cell. WPS: Insert › Picture, or "Place in cell".'],
     ['3. 也可以填写图片的网址（https://…），或把照片列留空，之后在页面上逐行添加照片和视频。', "3. Or type the photo's web address (https://…), or leave the photo cells empty and add photos and the video on the page, row by row."],
   ].forEach((line) => help.addRow(line));
-  help.getRow(1).font = { bold: true }; help.getRow(7).font = { bold: true };
+  help.getRow(1).font = { bold: true }; help.getRow(4).font = { bold: true }; help.getRow(10).font = { bold: true };      // patch-bulk-no-sample-row: + Example
   help.columns = [{ width: 80 }, { width: 90 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2149,6 +2148,8 @@ async function parseBulkUploadFile(file) {
     const oemNumber = get('oemNumber');
     const itemName = get('itemName');
     if (!oemNumber && !itemName) return; // a genuinely blank row, not a real item
+    // patch-bulk-no-sample-row: the example row of templates downloaded before this change is not a product: skipped quietly
+    if (String(oemNumber ?? '').trim() === '34116792217' && ['front brake disc 300mm', '前刹车盘 300mm'].includes(String(itemName ?? '').trim().toLowerCase())) return;
     items.push({
       oemNumber: oemNumber != null ? String(oemNumber).trim() : '',
       itemName: itemName != null ? String(itemName).trim() : '',
