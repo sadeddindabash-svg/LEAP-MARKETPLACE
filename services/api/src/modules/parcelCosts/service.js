@@ -82,6 +82,7 @@ function hubView(row) {
   return {
     state: row.state, mayShip: MAY_SHIP.includes(row.state), carrier: row.carrier,
     needsParcelPhoto: row.state === 'needs_photo',
+    canChange: ['waiting', 'needs_photo', 'cleared', 'approved'].includes(row.state),      // patch-parcel-cost-change: until the parcel is shipped
     adminNote: row.state === 'sent_back' || row.state === 'needs_photo' ? row.admin_note || null : null,      // patch-parcel-cost-order: the note with the photo request
   };
 }
@@ -114,13 +115,36 @@ async function hubSave(db, { shipmentId, hubId, userId, body }) {
   const photoList = (Array.isArray(body.parcelPhotos) ? body.parcelPhotos : [body.parcelPhoto])
     .filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()).slice(0, 4);
 
+  // patch-parcel-cost-change: the hub changes the amount (until shipped). Once an amount has gone to Leap, the new one goes to Leap again
+  // (never cleared by itself); a parcel never sent to Leap is checked again (within budget stays cleared, over goes to Leap).
+  if (existing && body.change === true && ['waiting', 'needs_photo', 'cleared', 'approved'].includes(existing.state)) {
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new ParcelCostError('Enter what you paid the carrier, a number above 0.', 400, 'bad_amount');
+    const currency = String(body.currency || existing.currency).toUpperCase();
+    if (!CURRENCIES.includes(currency)) throw new ParcelCostError(`currency must be one of: ${CURRENCIES.join(', ')}`, 400, 'bad_currency');
+    const why = typeof body.why === 'string' ? body.why.trim().slice(0, 200) : '';
+    if (r2(amount) === r2(existing.amount) && currency === existing.currency) throw new ParcelCostError('That is the same amount.', 400, 'same_amount');
+    const rate = await rateToUsd(db, currency);
+    const amountUsd = r2(amount * rate);
+    const planned = await plannedFor(db, shipmentId);
+    const result = classify(planned.usd, amountUsd);
+    const toAdmin = existing.went_to_admin || existing.state !== 'cleared' || result === 'over';
+    const change = { from: Number(existing.amount), fromCurrency: existing.currency, to: r2(amount), toCurrency: currency, fromUsd: Number(existing.amount_usd), toUsd: amountUsd, why: why || null, by: userId, at: new Date().toISOString() };
+    const { rows } = await db.query(
+      `UPDATE hub_parcel_costs SET amount = $2, currency = $3, rate_to_usd = $4, amount_usd = $5, planned_usd = $6, planned_estimated = $7, result = $8, state = $9,
+         went_to_admin = went_to_admin OR $10, amount_changes = COALESCE(amount_changes, '[]'::jsonb) || $11::jsonb, entered_by = $12, decided_by = NULL, decided_at = NULL
+       WHERE id = $1 RETURNING *`,
+      [existing.id, r2(amount), currency, rate, amountUsd, planned.usd, planned.estimated, result, toAdmin ? 'waiting' : 'cleared', toAdmin, JSON.stringify([change]), userId]);
+    return hubView(rows[0]);
+  }
+
   if (existing && existing.state === 'needs_photo') {
     if (photoList.length === 0) throw new ParcelCostError('Add a photo of the parcel with its size and weight written on it.', 400, 'parcel_photo_required');
     const { rows } = await db.query(`UPDATE hub_parcel_costs SET parcel_photo = $1, parcel_photos = $2::jsonb, state = 'waiting' WHERE id = $3 RETURNING *`,
       [photoList[0], JSON.stringify(photoList), existing.id]);
     return hubView(rows[0]);
   }
-  if (existing && existing.state !== 'sent_back') throw new ParcelCostError('The shipping cost of this parcel is already recorded.', 409, 'already_recorded');
+  if (existing && existing.state !== 'sent_back') throw new ParcelCostError('The shipping cost of this parcel is already recorded. Use "Change the amount".', 409, 'already_recorded');
 
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new ParcelCostError('Enter what you paid the carrier, a number above 0.', 400, 'bad_amount');
@@ -134,16 +158,19 @@ async function hubSave(db, { shipmentId, hubId, userId, body }) {
   const amountUsd = r2(amount * rate);
   const planned = await plannedFor(db, shipmentId);
   const result = classify(planned.usd, amountUsd);
-  const state = result !== 'over' ? 'cleared' : 'waiting';      // patch-parcel-cost-order: dearer -> straight to the admin
+  // patch-parcel-cost-order: dearer -> straight to the admin; patch-parcel-cost-change: after a send-back it goes to Leap again whatever it is
+  const state = result !== 'over' && !(existing && existing.went_to_admin) ? 'cleared' : 'waiting';
   const values = [shipmentId, r2(amount), currency, rate, amountUsd, planned.usd, planned.estimated, carrier, receiptPhoto, null, result, state, userId];
   const { rows } = existing
     ? await db.query(
       `UPDATE hub_parcel_costs SET amount = $2, currency = $3, rate_to_usd = $4, amount_usd = $5, planned_usd = $6, planned_estimated = $7, carrier = $8, receipt_photo = $9,
-              parcel_photo = $10, parcel_photos = NULL, photos_asked_at = NULL, result = $11, state = $12, entered_by = $13, entered_at = now(), decided_by = NULL, decided_at = NULL
+              parcel_photo = $10, parcel_photos = NULL, photos_asked_at = NULL, result = $11, state = $12, entered_by = $13, entered_at = now(), decided_by = NULL, decided_at = NULL,
+              went_to_admin = went_to_admin OR $12 = 'waiting'
        WHERE shipment_id = $1 RETURNING *`, values)
     : await db.query(
       `INSERT INTO hub_parcel_costs (shipment_id, amount, currency, rate_to_usd, amount_usd, planned_usd, planned_estimated, carrier, receipt_photo, parcel_photo, result, state, entered_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`, values);
+  if (rows[0] && rows[0].state === 'waiting' && !rows[0].went_to_admin) await db.query('UPDATE hub_parcel_costs SET went_to_admin = true WHERE id = $1', [rows[0].id]);      // patch-parcel-cost-change
   return hubView(rows[0]);
 }
 
@@ -182,6 +209,7 @@ function adminDto(row) {
     receiptPhoto: row.receipt_photo, parcelPhoto: row.parcel_photo,
     parcelPhotos: Array.isArray(row.parcel_photos) ? row.parcel_photos : typeof row.parcel_photos === 'string' ? JSON.parse(row.parcel_photos) : row.parcel_photo ? [row.parcel_photo] : [],      // patch-parcel-cost-order
     photosAskedAt: row.photos_asked_at || null,
+    amountChanges: Array.isArray(row.amount_changes) ? row.amount_changes : typeof row.amount_changes === 'string' ? JSON.parse(row.amount_changes) : [],      // patch-parcel-cost-change
     decidedBy: row.decided_by_name || row.decided_by_email || null, decidedAt: row.decided_at, adminNote: row.admin_note,
   };
 }

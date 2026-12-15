@@ -64,6 +64,10 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
   bool _uploadingParcel = false;
   bool _saving = false;
   String? _error;
+  // patch-parcel-cost-change: the hub changes the amount until the parcel is shipped
+  bool _changing = false;
+  final _newAmountController = TextEditingController();
+  final _whyController = TextEditingController();
 
   // read again every 5 seconds, so Leap's approval (or a request to enter it again) appears by itself; what is being typed is not touched
   Timer? _refreshTimer;
@@ -88,6 +92,8 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
     _refreshTimer?.cancel();
     _amountController.dispose();
     _carrierController.dispose();
+    _newAmountController.dispose();
+    _whyController.dispose();
     super.dispose();
   }
 
@@ -117,6 +123,23 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
         'amount': amount, 'currency': _currency, 'carrier': _carrierController.text.trim(),
         if (_receipt.isNotEmpty) 'receiptPhoto': _receipt.first,
       }));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _sendChange(_CostText x) async {      // patch-parcel-cost-change
+    final amount = double.tryParse(_newAmountController.text.trim().replaceAll(',', '.'));
+    if (amount == null || amount <= 0) { setState(() => _error = x.errAmount); return; }
+    setState(() { _saving = true; _error = null; });
+    try {
+      final next = await ApiClient().saveParcelCost(widget.token, widget.shipmentId, {
+        'change': true, 'amount': amount, 'currency': _currency, if (_whyController.text.trim().isNotEmpty) 'why': _whyController.text.trim(),
+      });
+      _take({'currencies': _status?['currencies'], 'lastCurrency': _status?['lastCurrency'], ...next});
+      if (mounted) setState(() { _changing = false; _newAmountController.clear(); _whyController.clear(); });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -170,6 +193,8 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
     final editing = state == 'missing' || state == 'sent_back';
     final currencies = ((status['currencies'] as List?) ?? const ['USD']).map((c) => c.toString()).toList();
     final note = status['adminNote'] as String?;
+    final canChange = status['canChange'] == true;      // patch-parcel-cost-change
+    final zh = context.watch<LanguageState>().language == 'zh';
     return Container(
       key: const Key('shipping-cost-card'),
       padding: const EdgeInsets.all(18),
@@ -243,6 +268,38 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
             _button(_saving ? x.saving : x.save, _saving ? null : () => _save(x)),
             const SizedBox(height: 8),
             Text(x.only, style: const TextStyle(fontSize: 11, color: HubColors.muted)),
+          ],
+          if (canChange && !_changing) ...[      // patch-parcel-cost-change
+            const SizedBox(height: 12),
+            OutlinedButton(key: const Key('cost-change'), onPressed: () => setState(() { _changing = true; _error = null; }), child: Text(zh ? '✎ 修改金额' : '✎ Change the amount')),
+          ],
+          if (canChange && _changing) ...[
+            const SizedBox(height: 12),
+            Text(zh ? '修改金额' : 'Change the amount', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: HubColors.ink)),
+            const SizedBox(height: 4),
+            Text(state == 'cleared'
+                ? (zh ? '如果新金额超出预算，将发送给 Leap 审核，审核通过前不能发货。' : 'If the new amount is over budget, it goes to Leap and you cannot ship until Leap approves.')
+                : (zh ? '新金额会再次发送给 Leap 审核。' : 'It goes to Leap again with the new amount. Leap sees both amounts.'),
+                style: const TextStyle(fontSize: 12.5, color: HubColors.muted)),
+            _label(zh ? '新金额' : 'New amount'),
+            Row(children: [
+              Expanded(flex: 3, child: TextField(key: const Key('cost-change-amount'), controller: _newAmountController, keyboardType: const TextInputType.numberWithOptions(decimal: true))),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: DropdownButtonFormField<String>(
+                  value: currencies.contains(_currency) ? _currency : currencies.first,
+                  items: currencies.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                  onChanged: (v) => setState(() => _currency = v ?? _currency),
+                ),
+              ),
+            ]),
+            _label(zh ? '原因（可选）' : 'Why (optional)'),
+            TextField(controller: _whyController, decoration: InputDecoration(hintText: zh ? '例如：承运商给了折扣' : 'for example: the carrier gave a discount')),
+            if (_error != null) ...[const SizedBox(height: 10), Text(_error!, style: const TextStyle(fontSize: 12.5, color: HubColors.red))],
+            const SizedBox(height: 12),
+            _button(_saving ? x.saving : (zh ? '发送新金额' : 'Send the new amount'), _saving ? null : () => _sendChange(x)),
+            TextButton(onPressed: () => setState(() { _changing = false; _error = null; }), child: Text(zh ? '取消' : 'Cancel')),
           ],
         ],
       ),

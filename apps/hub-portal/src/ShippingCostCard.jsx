@@ -21,6 +21,8 @@ const TEXT = {
     cleared: "运费已记录。可以发货。", waiting: "运费已发送给 Leap 审核。请先不要发货：审核通过后会通知您。",
     needsPhoto: "Leap 需要包裹照片：请拍摄包裹，并在包裹上写明尺寸（长×宽×高）和重量。", parcelPhoto: "包裹照片（写明尺寸和重量），1 至 4 张", sendPhoto: "发送照片",
     shipLater: "运费通过后，才会显示“已发货给买家”步骤。",
+    change: "✎ 修改金额", changeTitle: "修改金额", changeHint: "新金额会再次发送给 Leap 审核。", changeHintCleared: "如果新金额超出预算，将发送给 Leap 审核，审核通过前不能发货。",
+    newAmount: "新金额", why: "原因（可选）", whyPlaceholder: "例如：承运商给了折扣", sendChange: "发送新金额", cancel: "取消", errSame: "这是相同的金额。",
     sentBack: "Leap 要求您重新填写运费。", note: "说明：", noteFrom: "Leap 的说明：", nextShip: "下一步：点击“已发货给买家”并填写运单号。",
     errAmount: "请填写大于 0 的运费。", errCarrier: "请填写承运商。", errPhoto: "请先拍摄包裹照片。", addPhoto: "添加照片", only: "金额仅 Leap 管理员可见。",
   },
@@ -31,6 +33,8 @@ const TEXT = {
     cleared: "Cost recorded. You can ship this parcel.", waiting: "Sent to Leap to check. Do not ship this parcel yet: you will see here when you can.",
     needsPhoto: "Leap asks for photos of the parcel with its size (L×W×H) and weight written on it.", parcelPhoto: "Parcel photos (size and weight written on it), 1 to 4", sendPhoto: "Send the photos",
     shipLater: "The “Shipped to buyer” step opens once the cost is cleared.",
+    change: "✎ Change the amount", changeTitle: "Change the amount", changeHint: "It goes to Leap again with the new amount. Leap sees both amounts.", changeHintCleared: "If the new amount is over budget, it goes to Leap and you cannot ship until Leap approves.",
+    newAmount: "New amount", why: "Why (optional)", whyPlaceholder: "for example: the carrier gave a discount", sendChange: "Send the new amount", cancel: "Cancel", errSame: "That is the same amount.",
     sentBack: "Leap asked you to enter the shipping cost again.", note: "Note:", noteFrom: "Note from Leap:", nextShip: "Next: press “Shipped to buyer” and enter the tracking number.",
     errAmount: "Enter what you paid, a number above 0.", errCarrier: "Enter the carrier.", errPhoto: "Take the parcel photo first.", addPhoto: "Add photo", only: "Only Leap's admins see the amounts.",
   },
@@ -76,6 +80,10 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
   const [parcelPhotos, setParcelPhotos] = useState([]);      // patch-parcel-cost-order: 1 to 4
   const [busyPhoto, setBusyPhoto] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [changing, setChanging] = useState(false);      // patch-parcel-cost-change
+  const [newAmount, setNewAmount] = useState("");
+  const [newCurrency, setNewCurrency] = useState("");
+  const [why, setWhy] = useState("");
   const [error, setError] = useState(null);
 
   const take = (s) => { setStatus(s); onChange?.(!!s.mayShip); if (!currency) setCurrency(s.lastCurrency || "USD"); };
@@ -108,6 +116,14 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
     if (parcelPhotos.length === 0) return setError(x.errPhoto);
     setSaving(true); setError(null);
     try { take(await call(token, shipmentId, { parcelPhotos })); setParcelPhotos([]); } catch (err) { fail(err); } finally { setSaving(false); }
+  };
+
+  const sendChange = async () => {      // patch-parcel-cost-change
+    const value = Number(String(newAmount).replace(",", "."));
+    if (!(value > 0)) return setError(x.errAmount);
+    setSaving(true); setError(null);
+    try { const next = await call(token, shipmentId, { change: true, amount: value, currency: newCurrency || currency, why: why.trim() || undefined }); take({ currencies: status.currencies, lastCurrency: status.lastCurrency, ...next }); setChanging(false); setNewAmount(""); setWhy(""); }
+    catch (err) { fail(err); } finally { setSaving(false); }
   };
 
   if (!status) return null;
@@ -162,6 +178,26 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
           <button type="button" onClick={save} disabled={saving} style={{ ...body, width: "100%", marginTop: 14, padding: "12px 16px", borderRadius: 9, border: "none", background: saving ? "#D1D5DB" : "#0B3146", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>{saving ? x.saving : x.save}</button>
           <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 8 }}>{x.only}</div>
         </>
+      )}
+      {status.canChange && !changing && (      // patch-parcel-cost-change: until the parcel is shipped
+        <button type="button" data-testid="cost-change" onClick={() => { setChanging(true); setError(null); setNewCurrency(currency); }} style={{ ...body, marginTop: 12, padding: "9px 14px", borderRadius: 9, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>{x.change}</button>
+      )}
+      {status.canChange && changing && (
+        <div data-testid="cost-change-form" style={{ marginTop: 12, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, background: "#FAFAFA" }}>
+          <div style={{ ...body, fontWeight: 800, fontSize: 13.5 }}>{x.changeTitle}</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>{status.state === "cleared" ? x.changeHintCleared : x.changeHint}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1.3fr 0.8fr", gap: 10 }}>
+            <div><span style={label}>{x.newAmount.toUpperCase()}</span><input aria-label={x.newAmount} inputMode="decimal" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} style={input} /></div>
+            <div><span style={label}>{x.currency.toUpperCase()}</span>
+              <select aria-label={x.currency} value={newCurrency || currency} onChange={(e) => setNewCurrency(e.target.value)} style={input}>{(status.currencies || [currency || "USD"]).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+          </div>
+          <span style={label}>{x.why.toUpperCase()}</span><input aria-label={x.why} value={why} placeholder={x.whyPlaceholder} onChange={(e) => setWhy(e.target.value)} style={input} />
+          {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red, marginTop: 10 }}>{error}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+            <button type="button" onClick={sendChange} disabled={saving} style={{ ...body, flex: "1 1 180px", padding: "11px 14px", borderRadius: 9, border: "none", background: saving ? "#D1D5DB" : "#0B3146", color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: saving ? "default" : "pointer" }}>{saving ? x.saving : x.sendChange}</button>
+            <button type="button" onClick={() => { setChanging(false); setError(null); }} style={{ ...body, padding: "11px 14px", borderRadius: 9, border: `1px solid ${C.line}`, background: "#fff", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>{x.cancel}</button>
+          </div>
+        </div>
       )}
       {!status.mayShip && <div data-testid="shipping-cost-ship-later" style={{ ...body, fontSize: 12, color: C.muted, marginTop: 12, borderTop: `1px dashed ${C.line}`, paddingTop: 10 }}>{x.shipLater}</div>}      {/* patch-parcel-cost-order */}
     </div>

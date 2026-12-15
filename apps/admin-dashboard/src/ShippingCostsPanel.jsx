@@ -75,6 +75,11 @@ function Waiting({ p, onDecide, onAskPhotos, busy }) {
       <div><div style={{ ...small, fontSize: 11, fontWeight: 700 }}>EXTRA COST</div><div style={{ ...num, fontWeight: 800, fontSize: 15, color: C.red }}>{p.differenceUsd === null ? "—" : signed(p.differenceUsd)}</div></div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{photos.length ? photos.map((u, i) => <Photo key={u} url={u} label={`Parcel ${i + 1}`} />) : <Photo url={null} label="Parcel" />}<Photo url={p.receiptPhoto} label="Receipt" /></div>
       <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
+        {Array.isArray(p.amountChanges) && p.amountChanges.length > 0 && (      // patch-parcel-cost-change: what the hub changed, oldest first
+          <span data-testid="amount-changes" style={{ ...small, color: "#7A5300", background: C.amberBg, borderRadius: 8, padding: "6px 8px", fontWeight: 700, textAlign: "end" }}>
+            Amount changed by the hub: {p.amountChanges.map((c) => `${c.from} ${c.fromCurrency} → ${c.to} ${c.toCurrency}${c.why ? ` ("${c.why}")` : ""}`).join(", ")}
+          </span>
+        )}
         {p.state === "needs_photo" && <span style={{ ...small, color: C.amber, fontWeight: 700 }}>Photos asked{p.adminNote ? `: "${p.adminNote}"` : ""}. Waiting for the hub.</span>}
         {asking && <textarea aria-label="What the hub should photograph" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} style={{ ...body, width: "100%", boxSizing: "border-box", borderRadius: 8, border: `1px solid ${C.line}`, padding: "6px 8px", fontSize: 12.5 }} />}
         {sending && <input aria-label="Note for the hub" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the hub (optional)" style={{ ...body, width: "100%", boxSizing: "border-box", borderRadius: 8, border: `1px solid ${C.line}`, padding: "7px 10px", fontSize: 12.5 }} />}
