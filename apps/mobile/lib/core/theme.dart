@@ -225,7 +225,10 @@ class LeapTheme {
         pressElevation: 0,
         shadowColor: const Color(0x330B3146),
         selectedShadowColor: const Color(0x73E39F0C),
-        labelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700, fontSize: 12.5),
+        // patch-chip-text-dark: the chip text was white on the white chip (unreadable). Dark text, navy-on-gold when chosen.
+        labelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700, fontSize: 12.5,
+            color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? LeapColors.onSignal : LeapColors.ink)),
+        checkmarkColor: LeapColors.onSignal,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: Colors.white,
@@ -371,7 +374,10 @@ class LeapTheme {
         pressElevation: 0,
         shadowColor: const Color(0x330B3146),
         selectedShadowColor: const Color(0x73E39F0C),
-        labelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700, fontSize: 12.5),
+        // patch-chip-text-dark: readable chip text in the dark theme too (gold text, dark text on the gold chosen chip).
+        labelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700, fontSize: 12.5,
+            color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? LeapColorsDark.onSignal : LeapColorsDark.onSurface)),
+        checkmarkColor: LeapColorsDark.onSignal,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: LeapColorsDark.surface,
