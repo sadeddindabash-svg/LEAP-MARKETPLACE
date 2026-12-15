@@ -17,18 +17,20 @@ const TEXT = {
   zh: {
     title: "运费", hint: "请填写您实际支付给承运商的运费。保存后才能发货给买家。",
     amount: "实际支付的运费", currency: "币种", carrier: "承运商", carrierPlaceholder: "例如 Aramex", receipt: "收据照片（可选）",
-    save: "保存运费", saving: "保存中…",
-    cleared: "运费已记录。可以发货。", waiting: "等待 Leap 审批。请先不要发货：审批后即可发货。",
-    needsPhoto: "此包裹需要 Leap 审核。请拍摄包裹照片，并在包裹上写明尺寸和重量。", parcelPhoto: "包裹照片（写明尺寸和重量）", sendPhoto: "发送照片",
+    save: "发送运费", saving: "发送中…",      // patch-parcel-cost-order
+    cleared: "运费已记录。可以发货。", waiting: "运费已发送给 Leap 审核。请先不要发货：审核通过后会通知您。",
+    needsPhoto: "Leap 需要包裹照片：请拍摄包裹，并在包裹上写明尺寸（长×宽×高）和重量。", parcelPhoto: "包裹照片（写明尺寸和重量），1 至 4 张", sendPhoto: "发送照片",
+    shipLater: "运费通过后，才会显示“已发货给买家”步骤。",
     sentBack: "Leap 要求您重新填写运费。", note: "说明：", noteFrom: "Leap 的说明：", nextShip: "下一步：点击“已发货给买家”并填写运单号。",
     errAmount: "请填写大于 0 的运费。", errCarrier: "请填写承运商。", errPhoto: "请先拍摄包裹照片。", addPhoto: "添加照片", only: "金额仅 Leap 管理员可见。",
   },
   en: {
     title: "Shipping cost", hint: "Enter what you paid the carrier for this parcel. It can be shipped to the buyer once it is saved.",
     amount: "What you paid the carrier", currency: "Currency", carrier: "Carrier", carrierPlaceholder: "for example Aramex", receipt: "Receipt photo (optional)",
-    save: "Save cost", saving: "Saving…",
-    cleared: "Cost recorded. You can ship this parcel.", waiting: "Waiting for Leap's approval. Do not ship this parcel yet: you can ship it once it is approved.",
-    needsPhoto: "Leap needs to check this parcel. Take a photo of it with its size and weight written on it.", parcelPhoto: "Parcel photo (size and weight written on it)", sendPhoto: "Send the photo",
+    save: "Send the cost", saving: "Sending…",      // patch-parcel-cost-order
+    cleared: "Cost recorded. You can ship this parcel.", waiting: "Sent to Leap to check. Do not ship this parcel yet: you will see here when you can.",
+    needsPhoto: "Leap asks for photos of the parcel with its size (L×W×H) and weight written on it.", parcelPhoto: "Parcel photos (size and weight written on it), 1 to 4", sendPhoto: "Send the photos",
+    shipLater: "The “Shipped to buyer” step opens once the cost is cleared.",
     sentBack: "Leap asked you to enter the shipping cost again.", note: "Note:", noteFrom: "Note from Leap:", nextShip: "Next: press “Shipped to buyer” and enter the tracking number.",
     errAmount: "Enter what you paid, a number above 0.", errCarrier: "Enter the carrier.", errPhoto: "Take the parcel photo first.", addPhoto: "Add photo", only: "Only Leap's admins see the amounts.",
   },
@@ -71,7 +73,7 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
   const [currency, setCurrency] = useState("");
   const [carrier, setCarrier] = useState("");
   const [receipt, setReceipt] = useState(null);
-  const [parcelPhoto, setParcelPhoto] = useState(null);
+  const [parcelPhotos, setParcelPhotos] = useState([]);      // patch-parcel-cost-order: 1 to 4
   const [busyPhoto, setBusyPhoto] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -93,7 +95,7 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
   const [sentPct, setSentPct] = useState(null);      // patch-hub-checkout-fixes: how much of the photo is sent (the donut)
   const upload = async (which, file) => {
     setBusyPhoto(which); setError(null); setSentPct(null);
-    try { const r = await uploadEvidencePhoto(token, file, setSentPct); (which === "receipt" ? setReceipt : setParcelPhoto)(r.url); } catch (err) { fail(err); } finally { setBusyPhoto(null); setSentPct(null); }
+    try { const r = await uploadEvidencePhoto(token, file, setSentPct); if (which === "receipt") setReceipt(r.url); else setParcelPhotos((list) => [...list, r.url].slice(0, 4)); } catch (err) { fail(err); } finally { setBusyPhoto(null); setSentPct(null); }
   };
   const save = async () => {
     const value = Number(String(amount).replace(",", "."));
@@ -103,9 +105,9 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
     try { take(await call(token, shipmentId, { amount: value, currency, carrier: carrier.trim(), receiptPhoto: receipt || undefined })); } catch (err) { fail(err); } finally { setSaving(false); }
   };
   const sendPhoto = async () => {
-    if (!parcelPhoto) return setError(x.errPhoto);
+    if (parcelPhotos.length === 0) return setError(x.errPhoto);
     setSaving(true); setError(null);
-    try { take(await call(token, shipmentId, { parcelPhoto })); } catch (err) { fail(err); } finally { setSaving(false); }
+    try { take(await call(token, shipmentId, { parcelPhotos })); setParcelPhotos([]); } catch (err) { fail(err); } finally { setSaving(false); }
   };
 
   if (!status) return null;
@@ -134,8 +136,12 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
       {status.state === "needs_photo" && (
         <>
           {banner(C.amberBg, "#5C4306", x.needsPhoto)}
+          {status.adminNote && <div data-testid="shipping-cost-note" style={{ ...body, marginTop: 8, fontSize: 13, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 7, padding: "8px 10px", color: C.ink }}><b>{x.noteFrom}</b> {status.adminNote}</div>}
           <span style={label}>{x.parcelPhoto.toUpperCase()}</span>
-          <OnePhoto photo={parcelPhoto} busy={busyPhoto === "parcel"} pct={sentPct} label={x.addPhoto} onPick={(f) => upload("parcel", f)} onRemove={() => setParcelPhoto(null)} />
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {parcelPhotos.map((url) => <OnePhoto key={url} photo={url} label={x.addPhoto} onPick={() => {}} onRemove={() => setParcelPhotos((list) => list.filter((u) => u !== url))} />)}
+            {parcelPhotos.length < 4 && <OnePhoto photo={null} busy={busyPhoto === "parcel"} pct={sentPct} label={x.addPhoto} onPick={(f) => upload("parcel", f)} onRemove={() => {}} />}
+          </div>
           {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red, marginTop: 10 }}>{error}</div>}
           <button type="button" onClick={sendPhoto} disabled={saving} style={{ ...body, width: "100%", marginTop: 14, padding: "12px 16px", borderRadius: 9, border: "none", background: saving ? "#D1D5DB" : "#0B3146", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>{saving ? x.saving : x.sendPhoto}</button>
         </>
@@ -157,6 +163,7 @@ export default function ShippingCostCard({ shipmentId, token, onChange, onSessio
           <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 8 }}>{x.only}</div>
         </>
       )}
+      {!status.mayShip && <div data-testid="shipping-cost-ship-later" style={{ ...body, fontSize: 12, color: C.muted, marginTop: 12, borderTop: `1px dashed ${C.line}`, paddingTop: 10 }}>{x.shipLater}</div>}      {/* patch-parcel-cost-order */}
     </div>
   );
 }

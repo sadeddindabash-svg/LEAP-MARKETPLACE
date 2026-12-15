@@ -33,7 +33,7 @@ async function api(path, options = {}) {
 
 function ResultChip({ p }) {
   const style = (bg, color) => ({ ...body, fontSize: 11, fontWeight: 800, borderRadius: 20, padding: "3px 9px", whiteSpace: "nowrap", background: bg, color });
-  if (p.state === "needs_photo") return <span style={style(C.amberBg, "#7A5300")}>WAITING FOR THE HUB'S PHOTO</span>;
+  if (p.state === "needs_photo") return <span style={style(C.amberBg, "#7A5300")}>WAITING FOR THE HUB'S PHOTOS</span>;      // patch-parcel-cost-order
   if (p.state === "waiting") return <span style={style(C.amberBg, "#7A5300")}>WAITING APPROVAL</span>;
   if (p.state === "sent_back") return <span style={style("#EEEFF1", "#4B5563")}>SENT BACK TO THE HUB</span>;
   if (p.result === "equal") return <span style={style("#EEEFF1", "#4B5563")}>EQUAL</span>;
@@ -61,24 +61,31 @@ function Photo({ url, label }) {
   );
 }
 
-function Waiting({ p, onDecide, busy }) {
+function Waiting({ p, onDecide, onAskPhotos, busy }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [asking, setAsking] = useState(false);      // patch-parcel-cost-order: ask the hub for photos of the parcel
+  const [ask, setAsk] = useState("Photograph the parcel on the scale, with its size (L×W×H cm) and weight (kg) written on it.");
+  const photos = (p.parcelPhotos && p.parcelPhotos.length ? p.parcelPhotos : p.parcelPhoto ? [p.parcelPhoto] : []);
   return (
     <div data-testid="waiting-parcel" style={{ display: "grid", gridTemplateColumns: "minmax(180px, 1.3fr) 0.8fr 0.9fr 0.8fr auto minmax(240px, 1.5fr)", gap: 14, alignItems: "center", padding: "14px 18px", borderTop: `1px solid #F0F1F3` }}>
       <div><div style={{ ...body, fontWeight: 800, fontSize: 15 }}>{p.orderId}</div><div style={small}>{[p.hubName, p.carrier, p.weightKg ? `${p.weightKg} kg` : null].filter(Boolean).join(" · ")}</div><div style={{ ...small, fontSize: 11.5 }}>by {p.enteredBy || "the hub"} · {p.enteredDay}</div></div>
       <div><div style={{ ...small, fontSize: 11, fontWeight: 700 }}>PLANNED{p.plannedEstimated ? " ≈" : ""}</div><div style={{ ...num, fontWeight: 800, fontSize: 15 }}>{p.plannedUsd === null ? "unknown" : money(p.plannedUsd)}</div></div>
       <div><div style={{ ...small, fontSize: 11, fontWeight: 700 }}>PAID</div><div style={{ ...num, fontWeight: 800, fontSize: 15 }}>{money(p.paidUsd)}</div><div style={{ ...small, fontSize: 11.5 }}>{local(p.amount, p.currency)}</div></div>
       <div><div style={{ ...small, fontSize: 11, fontWeight: 700 }}>EXTRA COST</div><div style={{ ...num, fontWeight: 800, fontSize: 15, color: C.red }}>{p.differenceUsd === null ? "—" : signed(p.differenceUsd)}</div></div>
-      <div style={{ display: "flex", gap: 10 }}><Photo url={p.parcelPhoto} label="Parcel" /><Photo url={p.receiptPhoto} label="Receipt" /></div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{photos.length ? photos.map((u, i) => <Photo key={u} url={u} label={`Parcel ${i + 1}`} />) : <Photo url={null} label="Parcel" />}<Photo url={p.receiptPhoto} label="Receipt" /></div>
       <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
-        {p.state === "needs_photo" && <span style={{ ...small, color: C.amber, fontWeight: 700 }}>The hub has not sent the parcel photo yet.</span>}
+        {p.state === "needs_photo" && <span style={{ ...small, color: C.amber, fontWeight: 700 }}>Photos asked{p.adminNote ? `: "${p.adminNote}"` : ""}. Waiting for the hub.</span>}
+        {asking && <textarea aria-label="What the hub should photograph" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} style={{ ...body, width: "100%", boxSizing: "border-box", borderRadius: 8, border: `1px solid ${C.line}`, padding: "6px 8px", fontSize: 12.5 }} />}
         {sending && <input aria-label="Note for the hub" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the hub (optional)" style={{ ...body, width: "100%", boxSizing: "border-box", borderRadius: 8, border: `1px solid ${C.line}`, padding: "7px 10px", fontSize: 12.5 }} />}
         <div style={{ display: "flex", gap: 8 }}>
-          {!sending && <button type="button" style={button} disabled={busy} onClick={() => setSending(true)}>Send back</button>}
+          {asking && <button type="button" style={button} disabled={busy} onClick={() => setAsking(false)}>Cancel</button>}
+          {asking && <button type="button" style={dark} disabled={busy || !ask.trim()} onClick={() => onAskPhotos(p, ask)}>Ask the hub</button>}
+          {!sending && !asking && p.state === "waiting" && <button type="button" data-testid="ask-photos" style={button} disabled={busy} onClick={() => setAsking(true)}>📷 Ask for parcel photos</button>}
+          {!sending && !asking && <button type="button" style={button} disabled={busy} onClick={() => setSending(true)}>Send back</button>}
           {sending && <button type="button" style={button} disabled={busy} onClick={() => setSending(false)}>Cancel</button>}
           {sending && <button type="button" style={dark} disabled={busy} onClick={() => onDecide(p, false, note)}>Send back to the hub</button>}
-          {!sending && p.state === "waiting" && <button type="button" style={dark} disabled={busy} onClick={() => onDecide(p, true)}>Approve · ship</button>}
+          {!sending && !asking && p.state === "waiting" && <button type="button" style={dark} disabled={busy} onClick={() => onDecide(p, true)}>Approve · ship</button>}
         </div>
       </div>
     </div>
@@ -107,6 +114,12 @@ export default function ShippingCostsPanel({ onSessionExpired }) {
     catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired?.(); setError(err.message); }
     finally { setBusy(false); }
   };
+  const askPhotos = async (p, note) => {      // patch-parcel-cost-order
+    setBusy(true); setError(null);
+    try { await api(`/parcel-costs/${p.id}/ask-photos`, { method: "POST", body: JSON.stringify({ note }) }); setTick((n) => n + 1); }
+    catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired?.(); setError(err.message); }
+    finally { setBusy(false); }
+  };
   const t = report?.totals;
   const exportRows = () => exportToExcel({
     filename: `shipping-costs-${period}-${report.start}`, sheetName: "Shipping costs",
@@ -125,7 +138,7 @@ export default function ShippingCostsPanel({ onSessionExpired }) {
       {report && report.waiting.length > 0 && (
         <Card title={`${report.waiting.length} ${report.waiting.length === 1 ? "parcel waits" : "parcels wait"} for your approval`}>
           <div style={{ ...small, padding: "10px 18px 0" }}>Dearer than the shipping inside its prices by more than {report.tolerancePercent}%: the hub cannot ship it until you approve it. Approve: it ships, and the difference counts as extra cost. Send back: the hub enters the cost again.</div>
-          {report.waiting.map((p) => <Waiting key={p.id} p={p} onDecide={decide} busy={busy} />)}
+          {report.waiting.map((p) => <Waiting key={p.id} p={p} onDecide={decide} onAskPhotos={askPhotos} busy={busy} />)}
         </Card>
       )}
 

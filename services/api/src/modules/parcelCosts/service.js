@@ -10,8 +10,11 @@ const { startOf, step, label, KINDS } = require('../profits/service');
  *
  *   within +-2% of planned  -> equal   may ship
  *   cheaper                 -> saved   may ship; the difference is extra profit
- *   dearer                  -> over    the hub adds a photo of the parcel with its size and weight written on it, then it waits for an admin:
- *                                      approved -> may ship, the difference is extra cost;  sent back -> the hub enters it again
+ *   dearer                  -> over    it waits for an admin (patch-parcel-cost-order: straight away, no photo first):
+ *                                      approved -> may ship, the difference is extra cost;  sent back -> the hub enters it again;
+ *                                      photos asked -> the hub sends 1-4 photos of the parcel with its size and weight written on it, then it
+ *                                      waits for the admin again (approve or send back)
+ * The hub sees "Shipped to buyer" only once it may ship.
  *
  * The hub never sees an amount after typing it, nor the planned cost: only whether it may ship. Only admin routes return amounts.
  */
@@ -79,7 +82,7 @@ function hubView(row) {
   return {
     state: row.state, mayShip: MAY_SHIP.includes(row.state), carrier: row.carrier,
     needsParcelPhoto: row.state === 'needs_photo',
-    adminNote: row.state === 'sent_back' ? row.admin_note || null : null,
+    adminNote: row.state === 'sent_back' || row.state === 'needs_photo' ? row.admin_note || null : null,      // patch-parcel-cost-order: the note with the photo request
   };
 }
 
@@ -107,11 +110,14 @@ async function hubSave(db, { shipmentId, hubId, userId, body }) {
   if (shipment.status !== 'packed') throw new ParcelCostError('The shipping cost is entered once the parcel is packed, before it is shipped.', 400, 'not_packed');
   const { rows: existingRows } = await db.query('SELECT * FROM hub_parcel_costs WHERE shipment_id = $1', [shipmentId]);
   const existing = existingRows[0];
-  const parcelPhoto = typeof body.parcelPhoto === 'string' && body.parcelPhoto.trim() ? body.parcelPhoto.trim() : null;
+  // patch-parcel-cost-order: the parcel photos only when Leap asked for them (1 to 4; parcelPhoto alone still works for the older hub app)
+  const photoList = (Array.isArray(body.parcelPhotos) ? body.parcelPhotos : [body.parcelPhoto])
+    .filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()).slice(0, 4);
 
   if (existing && existing.state === 'needs_photo') {
-    if (!parcelPhoto) throw new ParcelCostError('Add a photo of the parcel with its size and weight written on it.', 400, 'parcel_photo_required');
-    const { rows } = await db.query(`UPDATE hub_parcel_costs SET parcel_photo = $1, state = 'waiting' WHERE id = $2 RETURNING *`, [parcelPhoto, existing.id]);
+    if (photoList.length === 0) throw new ParcelCostError('Add a photo of the parcel with its size and weight written on it.', 400, 'parcel_photo_required');
+    const { rows } = await db.query(`UPDATE hub_parcel_costs SET parcel_photo = $1, parcel_photos = $2::jsonb, state = 'waiting' WHERE id = $3 RETURNING *`,
+      [photoList[0], JSON.stringify(photoList), existing.id]);
     return hubView(rows[0]);
   }
   if (existing && existing.state !== 'sent_back') throw new ParcelCostError('The shipping cost of this parcel is already recorded.', 409, 'already_recorded');
@@ -128,12 +134,12 @@ async function hubSave(db, { shipmentId, hubId, userId, body }) {
   const amountUsd = r2(amount * rate);
   const planned = await plannedFor(db, shipmentId);
   const result = classify(planned.usd, amountUsd);
-  const state = result !== 'over' ? 'cleared' : parcelPhoto ? 'waiting' : 'needs_photo';
-  const values = [shipmentId, r2(amount), currency, rate, amountUsd, planned.usd, planned.estimated, carrier, receiptPhoto, parcelPhoto, result, state, userId];
+  const state = result !== 'over' ? 'cleared' : 'waiting';      // patch-parcel-cost-order: dearer -> straight to the admin
+  const values = [shipmentId, r2(amount), currency, rate, amountUsd, planned.usd, planned.estimated, carrier, receiptPhoto, null, result, state, userId];
   const { rows } = existing
     ? await db.query(
       `UPDATE hub_parcel_costs SET amount = $2, currency = $3, rate_to_usd = $4, amount_usd = $5, planned_usd = $6, planned_estimated = $7, carrier = $8, receipt_photo = $9,
-              parcel_photo = $10, result = $11, state = $12, entered_by = $13, entered_at = now(), decided_by = NULL, decided_at = NULL
+              parcel_photo = $10, parcel_photos = NULL, photos_asked_at = NULL, result = $11, state = $12, entered_by = $13, entered_at = now(), decided_by = NULL, decided_at = NULL
        WHERE shipment_id = $1 RETURNING *`, values)
     : await db.query(
       `INSERT INTO hub_parcel_costs (shipment_id, amount, currency, rate_to_usd, amount_usd, planned_usd, planned_estimated, carrier, receipt_photo, parcel_photo, result, state, entered_by)
@@ -147,7 +153,7 @@ async function shipCheck(db, shipmentId) {
   const state = rows[0]?.state;
   if (MAY_SHIP.includes(state)) return { allowed: true };
   if (!state || state === 'sent_back') return { allowed: false, code: 'shipping_cost_required', error: 'Enter what you paid the carrier for this parcel first (the Shipping cost step).' };
-  if (state === 'needs_photo') return { allowed: false, code: 'parcel_photo_required', error: 'Add a photo of the parcel with its size and weight written on it first.' };
+  if (state === 'needs_photo') return { allowed: false, code: 'parcel_photo_required', error: 'Leap asks for photos of the parcel with its size and weight written on it. Send them first.' };
   return { allowed: false, code: 'shipping_cost_waiting', error: "This parcel waits for Leap's approval of its shipping cost. Do not ship it yet." };
 }
 
@@ -174,6 +180,8 @@ function adminDto(row) {
     amount: Number(row.amount), currency: row.currency, paidUsd: paid, plannedUsd: planned, plannedEstimated: row.planned_estimated,
     differenceUsd: planned === null ? null : r2(paid - planned), result: row.result, state: row.state,
     receiptPhoto: row.receipt_photo, parcelPhoto: row.parcel_photo,
+    parcelPhotos: Array.isArray(row.parcel_photos) ? row.parcel_photos : typeof row.parcel_photos === 'string' ? JSON.parse(row.parcel_photos) : row.parcel_photo ? [row.parcel_photo] : [],      // patch-parcel-cost-order
+    photosAskedAt: row.photos_asked_at || null,
     decidedBy: row.decided_by_name || row.decided_by_email || null, decidedAt: row.decided_at, adminNote: row.admin_note,
   };
 }
@@ -221,11 +229,26 @@ async function adminReport(db, { kind = 'month', date } = {}) {
   };
 }
 
+/** patch-parcel-cost-order: the admin asks the hub for photos of a parcel waiting for approval (size and weight written on it), with a note. */
+async function askPhotos(db, { id, adminId, note }) {
+  const text = note === undefined || note === null ? '' : String(note).trim().slice(0, 500);
+  if (!text) throw new ParcelCostError('Write what the hub should photograph (for example: the box on the scale, with L×W×H and kg written on it).', 400, 'note_required');
+  const { rows } = await db.query(
+    `UPDATE hub_parcel_costs SET state = 'needs_photo', admin_note = $3, photos_asked_at = now(), decided_by = $2, decided_at = now()
+     WHERE id = $1 AND state = 'waiting' RETURNING *`, [id, adminId, text]);
+  if (rows.length === 0) {
+    const { rows: any } = await db.query('SELECT state FROM hub_parcel_costs WHERE id = $1', [id]);
+    if (!any.length) throw new ParcelCostError('Not found', 404);
+    throw new ParcelCostError(any[0].state === 'needs_photo' ? 'Photos are already asked for: waiting for the hub.' : 'Only a parcel waiting for approval can be asked for photos.', 409);
+  }
+  return rows[0];
+}
+
 async function decide(db, { id, adminId, approve, note }) {
   const { rows } = await db.query('SELECT * FROM hub_parcel_costs WHERE id = $1', [id]);
   const row = rows[0];
   if (!row) throw new ParcelCostError('Not found', 404);
-  if (approve && row.state !== 'waiting') throw new ParcelCostError(row.state === 'needs_photo' ? 'The hub has not added the parcel photo yet.' : 'Only a parcel waiting for approval can be approved.', 409);
+  if (approve && row.state !== 'waiting') throw new ParcelCostError(row.state === 'needs_photo' ? 'The hub has not sent the parcel photos yet.' : 'Only a parcel waiting for approval can be approved.', 409);
   if (!approve && !['waiting', 'needs_photo'].includes(row.state)) throw new ParcelCostError('Only a parcel waiting for approval can be sent back.', 409);
   const text = note === undefined || note === null ? null : String(note).trim().slice(0, 500) || null;
   const { rows: updated } = await db.query(
@@ -252,4 +275,4 @@ async function waitingCount(db) {
   return Number(rows[0].n);
 }
 
-module.exports = { TOLERANCE, CURRENCIES, MAY_SHIP, ParcelCostError, rateToUsd, plannedFor, classify, hubView, hubStatus, hubSave, shipCheck, adminReport, adminDto, totalsOf, decide, waitingCount, waitingForOrder, oldestWaitingOrder };
+module.exports = { TOLERANCE, CURRENCIES, MAY_SHIP, ParcelCostError, rateToUsd, plannedFor, classify, hubView, hubStatus, hubSave, shipCheck, adminReport, adminDto, totalsOf, decide, askPhotos, waitingCount, waitingForOrder, oldestWaitingOrder };

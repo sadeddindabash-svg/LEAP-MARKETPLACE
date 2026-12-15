@@ -34,6 +34,17 @@ router.get('/order/:orderId', requireAuth, requireRole('admin'), requirePageAcce
   costs.waitingForOrder(db, String(req.params.orderId)).then((waiting) => res.json({ waiting })).catch(answer(res, next));
 });
 
+// patch-parcel-cost-order: POST /parcel-costs/:id/ask-photos { note }  the hub sends photos of the parcel (size and weight written on it)
+router.post('/:id/ask-photos', requireAuth, requireRole('admin'), requirePageAccess('shippingCosts'), async (req, res, next) => {
+  try {
+    const row = await costs.askPhotos(db, { id: req.params.id, adminId: req.user.sub, note: req.body && req.body.note });
+    await logAdminAction(req, 'parcel_cost_photos_asked', 'hub_shipment', String(row.shipment_id), { note: row.admin_note });
+    res.json(costs.adminDto({ ...row, order_id: null, weight_kg: null, entered_local: new Date().toISOString() }));
+  } catch (err) {
+    answer(res, next)(err);
+  }
+});
+
 for (const [path, approve] of [['approve', true], ['send-back', false]]) {
   router.post(`/:id/${path}`, requireAuth, requireRole('admin'), requirePageAccess('shippingCosts'), async (req, res, next) => {
     try {

@@ -843,7 +843,8 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
             <ShippingCostCard shipmentId={shipmentId} token={getStoredToken()} onChange={setMayShip} onSessionExpired={onSessionExpired} />
           )}
 
-          {!isTerminal && !showFlagForm && info.next && (
+          {/* patch-parcel-cost-order: the "Shipped to buyer" step (evidence photos, tracking) only once the shipping cost is cleared */}
+          {!isTerminal && !showFlagForm && info.next && !(info.next === "shipped_to_buyer" && !mayShip) && (
             <div style={{ ...card, borderTop: `4px solid ${C.signal}`, padding: 20 }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
                 <span style={{ width: 40, height: 40, borderRadius: 12, background: "#FDF3D8", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><NextIcon size={20} color={C.onSignal} /></span>

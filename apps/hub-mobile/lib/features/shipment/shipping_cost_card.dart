@@ -36,18 +36,18 @@ const _text = {
   'zh': _CostText(
     title: '运费', hint: '请填写您实际支付给承运商的运费。保存后才能发货给买家。',
     amount: '实际支付的运费', currency: '币种', carrier: '承运商', carrierPlaceholder: '例如 Aramex', receipt: '收据照片（可选）',
-    save: '保存运费', saving: '保存中…',
-    cleared: '运费已记录。可以发货。', waiting: '等待 Leap 审批。请先不要发货：审批后即可发货。',
-    needsPhoto: '此包裹需要 Leap 审核。请拍摄包裹照片，并在包裹上写明尺寸和重量。', parcelPhoto: '包裹照片（写明尺寸和重量）', sendPhoto: '发送照片',
+    save: '发送运费', saving: '发送中…',      // patch-parcel-cost-order
+    cleared: '运费已记录。可以发货。', waiting: '运费已发送给 Leap 审核。请先不要发货：审核通过后会通知您。',
+    needsPhoto: 'Leap 需要包裹照片：请拍摄包裹，并在包裹上写明尺寸（长×宽×高）和重量。', parcelPhoto: '包裹照片（写明尺寸和重量），1 至 4 张', sendPhoto: '发送照片',
     sentBack: 'Leap 要求您重新填写运费。', note: '说明：',
     errAmount: '请填写大于 0 的运费。', errCarrier: '请填写承运商。', errPhoto: '请先拍摄包裹照片。', only: '金额仅 Leap 管理员可见。',
   ),
   'en': _CostText(
     title: 'Shipping cost', hint: 'Enter what you paid the carrier for this parcel. It can be shipped to the buyer once it is saved.',
     amount: 'What you paid the carrier', currency: 'Currency', carrier: 'Carrier', carrierPlaceholder: 'for example Aramex', receipt: 'Receipt photo (optional)',
-    save: 'Save cost', saving: 'Saving…',
-    cleared: 'Cost recorded. You can ship this parcel.', waiting: "Waiting for Leap's approval. Do not ship this parcel yet: you can ship it once it is approved.",
-    needsPhoto: 'Leap needs to check this parcel. Take a photo of it with its size and weight written on it.', parcelPhoto: 'Parcel photo (size and weight written on it)', sendPhoto: 'Send the photo',
+    save: 'Send the cost', saving: 'Sending…',      // patch-parcel-cost-order
+    cleared: 'Cost recorded. You can ship this parcel.', waiting: 'Sent to Leap to check. Do not ship this parcel yet: you will see here when you can.',
+    needsPhoto: 'Leap asks for photos of the parcel with its size (L×W×H) and weight written on it.', parcelPhoto: 'Parcel photos (size and weight written on it), 1 to 4', sendPhoto: 'Send the photos',
     sentBack: 'Leap asked you to enter the shipping cost again.', note: 'Note:',
     errAmount: 'Enter what you paid, a number above 0.', errCarrier: 'Enter the carrier.', errPhoto: 'Take the parcel photo first.', only: "Only Leap's admins see the amounts.",
   ),
@@ -128,7 +128,8 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
     if (_parcelPhoto.isEmpty) { setState(() => _error = x.errPhoto); return; }
     setState(() { _saving = true; _error = null; });
     try {
-      _take(await ApiClient().saveParcelCost(widget.token, widget.shipmentId, {'parcelPhoto': _parcelPhoto.first}));
+      _take(await ApiClient().saveParcelCost(widget.token, widget.shipmentId, {'parcelPhotos': _parcelPhoto}));      // patch-parcel-cost-order: 1 to 4
+      if (mounted) setState(() => _parcelPhoto = []);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -183,11 +184,12 @@ class _ShippingCostCardState extends State<ShippingCostCard> {
           if (state == 'sent_back') _banner(HubColors.redBg, HubColors.red, note == null ? x.sentBack : '${x.sentBack} ${x.note} $note'),
           if (state == 'needs_photo') ...[
             _banner(HubColors.amberBg, const Color(0xFF5C4306), x.needsPhoto),
+            if (note != null) ...[const SizedBox(height: 8), _banner(const Color(0xFFF3F4F6), HubColors.ink, '${x.note} $note')],      // patch-parcel-cost-order: Leap's note
             _label(x.parcelPhoto),
             EvidencePhotoPicker(
               photoUrls: _parcelPhoto,
-              onAdd: (url) => setState(() => _parcelPhoto = [url]),
-              onRemove: (url) => setState(() => _parcelPhoto = []),
+              onAdd: (url) => setState(() { if (_parcelPhoto.length < 4) _parcelPhoto = [..._parcelPhoto, url]; }),
+              onRemove: (url) => setState(() => _parcelPhoto = _parcelPhoto.where((u) => u != url).toList()),
               isUploading: _uploadingParcel,
               onUploadingChanged: (v) => setState(() => _uploadingParcel = v),
               onError: (msg) => setState(() => _error = msg),
