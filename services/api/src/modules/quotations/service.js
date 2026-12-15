@@ -286,6 +286,7 @@ function toDto(full, { lang = 'en', forBuyer = false, now = new Date() } = {}) {
     totalUsd: Number(quote.total_usd),
     shares: shares.map((s) => ({
       id: Number(s.id), payer: s.payer, percent: Number(s.percent), amountUsd: Number(s.amount_usd), confirmed: Boolean(s.confirmed_at),
+      ...(s.carried_from_share_id ? { confirmedEarlier: true } : {}),      // patch-quote-split-rules: kept from the quotation this one renews
       ...(forBuyer ? { payerName: s.payer_name, payerEmail: s.payer_email, paymentMethod: s.payment_method, confirmedAt: s.confirmed_at ? new Date(s.confirmed_at).toISOString() : null } : {}),
     })),
     orderId: quote.order_id || null,                       // the order number is no secret: only the buyer can open the order itself

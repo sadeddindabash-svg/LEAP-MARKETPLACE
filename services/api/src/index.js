@@ -360,6 +360,7 @@ if (require.main === module) {
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6
   require('./modules/payment/cardOrders').startScheduledCardPaymentCheck();      // patch-card-payments: unpaid card orders (every minute)
   require('./modules/visitors/cleanup').startScheduledVisitCleanup();
+  require('./modules/quotations/rules').startScheduledQuotationCheck();      // patch-quote-split-rules: reminders and expiry notices (every 15 minutes)
   require('./modules/localSales/notify').startScheduledLocalOrderCheck();      // patch-local-sales: new local orders told to the admin (every 15 minutes)      // patch-visitors: visitor details older than 13 months are deleted (every day)
 }
 

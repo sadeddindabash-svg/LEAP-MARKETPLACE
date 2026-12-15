@@ -5,6 +5,7 @@ const { requireAuth, requireRole: roleOnly, adminRoleWithPages } = require('../a
 const requireRole = adminRoleWithPages(roleOnly, ['orders']);
 const { createNotification } = require('../notifications/helpers');
 const service = require('./service');
+const rules = require('./rules');      // patch-quote-split-rules
 
 /**
  * "Get a quotation" (migration 124). The rules are in service.js; this file only checks who may do what.
@@ -98,12 +99,14 @@ router.post('/me/:id/renew', requireAuth, async (req, res, next) => {
     if (!old || old.quote.buyer_id !== req.user.sub) return res.status(404).json({ error: 'Quotation not found.' });
     const q = old.quote;
     const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
-    const id = await inTransaction((client) => service.createQuotation(client, req.user.sub, {
+    let kept = 0;      // patch-quote-split-rules step 4: shares confirmed on the old quotation, kept when the amount allows
+    const id = await inTransaction(async (client) => { const newId = await service.createQuotation(client, req.user.sub, {
       items: old.items.map((i) => ({ productId: i.product_id, quantity: i.quantity })),
       vehicle: json(q.vehicle), partyType: q.party_type, partyName: q.party_name, policyNumber: q.policy_number, reportNumber: q.report_number,
       shares: old.shares.map((s) => ({ payer: s.payer, percent: Number(s.percent) })), addressCopy: json(q.address), lang: q.lang,
       displayCurrency: (req.body && req.body.displayCurrency) || q.display_currency, renewedFrom: q.id,
-    }));
+    }); kept = await rules.carryShares(client, q.id, newId, await rules.getRules(client)); return newId; });
+    await rules.record(id, 'renewed', `New quotation from ${q.id} at today's prices${kept ? `; ${kept} confirmed share${kept === 1 ? '' : 's'} kept` : ''}`);
     const full = await service.loadFull(db, 'id', id);
     res.status(201).json({ ...service.toDto(full, { lang: langOf(req), forBuyer: true }), link: linkFor(full.quote.code, full.quote.lang) });
   } catch (err) { sendError(res, next, err); }
@@ -132,13 +135,15 @@ router.post('/public/:code/shares/:shareId', async (req, res, next) => {
         titleAr: `أصبح عرض السعر ${full.quote.id} الطلب ${result.orderId}`, bodyAr: 'تم تأكيد جميع الحصص، فتم طلب قطعك.',
         linkType: 'order', linkId: result.orderId,
       }).catch(() => {});
-    } else {
+    } else if ((await rules.getRules()).tellBuyerEachShare) {      // patch-quote-split-rules step 1
       createNotification({
         userId: full.quote.buyer_id, type: 'order_status',      // the notification types are fixed (migration 039); this is about a coming order
         title: `A share of quotation ${full.quote.id} is confirmed`, body: 'The order is placed when every share is confirmed.',
         titleAr: `تم تأكيد حصة من عرض السعر ${full.quote.id}`, bodyAr: 'يُنشأ الطلب عند تأكيد جميع الحصص.',
       }).catch(() => {});
     }
+    const confirmedShare = full.shares.find((x) => String(x.id) === String(req.params.shareId));      // patch-quote-split-rules: the history
+    if (confirmedShare) await rules.record(full.quote.id, 'share_confirmed', `${confirmedShare.payer === 'party' ? full.quote.party_name : 'The buyer'} ${Number(confirmedShare.percent)}% confirmed${result.orderId ? `: every share confirmed, order ${result.orderId}` : ''}`);
     const { rows } = await db.query('SELECT name FROM users WHERE id = $1', [full.quote.buyer_id]);
     const link = linkFor(full.quote.code, full.quote.lang);
     res.json({ ...service.toDto(full, { lang: langOf(req) }), buyerName: rows[0] ? rows[0].name : null, link, qr: await qrFor(link), orderPlaced: Boolean(result.orderId) });
@@ -201,12 +206,25 @@ router.get('/admin', requireAuth, requireRole('admin'), async (req, res, next) =
   } catch (err) { next(err); }
 });
 
+// patch-quote-split-rules: Orders > Quotations > Rules
+router.get('/admin/rules', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try { res.json(await rules.getRules()); } catch (err) { next(err); }
+});
+router.put('/admin/rules', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const saved = await rules.saveRules(req.body || {}, req.user.sub);
+    try { await require('../audit/helpers').logAdminAction(req, 'quotation_rules_saved', 'settings', 'quotation_rules', saved); } catch (err) { console.warn('[quotations] audit (non-fatal):', err.message); }
+    res.json(saved);
+  } catch (err) { if (err instanceof rules.RulesError) return res.status(400).json({ error: err.message }); next(err); }
+});
+
 router.get('/admin/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const full = await service.loadFull(db, 'id', req.params.id);
     if (!full) return res.status(404).json({ error: 'Quotation not found.' });
     const { rows: u } = await db.query('SELECT name, email FROM users WHERE id = $1', [full.quote.buyer_id]);
-    res.json({ ...service.toDto(full, { lang: 'en', forBuyer: true }), link: linkFor(full.quote.code, full.quote.lang), buyer: { name: u[0] ? u[0].name : null, email: u[0] ? u[0].email : null } });
+    res.json({ ...service.toDto(full, { lang: 'en', forBuyer: true }), link: linkFor(full.quote.code, full.quote.lang), buyer: { name: u[0] ? u[0].name : null, email: u[0] ? u[0].email : null },
+      history: await rules.history(full.quote.id) });      // patch-quote-split-rules
   } catch (err) { next(err); }
 });
 
