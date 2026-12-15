@@ -72,7 +72,7 @@ function getTransporter() {
  * (see auth/routes.js's fallback to console-logging), never silently
  * swallowed here.
  */
-async function sendEmail({ to, subject, html, text }) {
+async function sendEmail({ to, subject, html, text, attachments }) {      // patch-shippers: optional attachments ([{ filename, content }])
   const transporter = getTransporter();
   await transporter.sendMail({
     from: `"${process.env.SMTP_FROM_NAME || 'Leap'}" <${process.env.SMTP_FROM_EMAIL}>`,
@@ -80,6 +80,7 @@ async function sendEmail({ to, subject, html, text }) {
     subject,
     html,
     text,
+    ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
   });
 }
 

@@ -12,6 +12,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
 import { HubMenu, HubBoard, HubStepBar, HubEmptyPane, useHubShipments, menuCounts, shipmentIdFromScan } from "./HubWorkspace";      // the new frame: side menu, Board, Shipments workbench
 import ChangePasswordPage from "./ChangePasswordPage";
+import HubPayments from "./HubPayments";      // patch-shippers: Settings > Payments (what Leap owes this hub)
 import { HubProfilePhoto, PersonLine } from "./HubProfile";      // patch-flags-simple
 import HubReturns, { useIncomingReturns } from "./HubReturns";
 import { useHubConversations } from "./HubConversations";      // patch-returns-conversations      // returned parts coming to this hub (patch-returns-flow)
@@ -1182,7 +1183,7 @@ function HubShell() {
     const parcelOpen = Boolean(openShipmentId) && !["board", "returns", "settings", "more"].includes(view);
     if (view === "board") content = <HubBoardPhone shipments={shipments} onOpen={openFromBoard} onScan={scan} onSearch={findParcel} onFilter={(v, f) => { setView(v); setOpenShipmentId(null); setPhoneFilter(f); }} />;
     else if (view === "returns") content = <HubReturns returns={returns} conversations={conversations} />;
-    else if (view === "settings") content = <><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;      // patch-two-step-help
+    else if (view === "settings") content = <><HubPayments /><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("more")} onLogout={onLogout} /></>;      // patch-two-step-help
     else if (view === "more") content = <HubMore onSelect={select} counts={counts} />;
     else if (parcelOpen) content = <ShipmentDetailScreen key={openShipmentId} shipmentId={openShipmentId} onBack={() => setOpenShipmentId(null)} />;
     else content = <QueueScreen key={`${view}-${phoneFilter || ""}`} presetFilter={phoneFilter || WORKBENCH_FILTER[view] || "all"} onOpenShipment={setOpenShipmentId} selectedId={null} focusSearch={focusSearch} cameraSignal={cameraSignal} />;
@@ -1202,7 +1203,7 @@ function HubShell() {
   } else if (view === "returns") {
     content = <HubReturns returns={returns} conversations={conversations} />;
   } else if (view === "settings") {
-    content = <><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;      // patch-two-step-help
+    content = <><HubPayments /><HubSoundCard /><HubProfilePhoto /><HubTwoStepCard /><ChangePasswordPage onDone={() => setView("board")} onLogout={onLogout} /></>;      // patch-two-step-help
   } else {
     content = (
       <div style={{ display: "flex", minHeight: "100vh" }}>

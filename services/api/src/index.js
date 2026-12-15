@@ -245,7 +245,8 @@ app.use('/supplier/me/orders', orderResponse.supplierRouter);      // accept / r
 app.use('/supplier-responses', orderResponse.adminRouter);              // the admin's list of refused / unanswered orders
 app.use('/order-cancellations', require('./modules/order/cancellation').adminRouter);
 app.use('/refunds', require('./modules/payment/refundListRoutes'));      // patch-refusal-requests: Financial > Refunds, sent to the payment provider once a day      // Orders > Cancelled: every cancelled part and its refund
-app.use('/china-payouts', require('./modules/chinaPayouts/routes'));      // patch-china-payouts (migration 178): paying suppliers in China by bank or Alipay
+app.use('/china-payouts', require('./modules/chinaPayouts/routes'));
+app.use('/shippers', require('./modules/shippers/routes'));      // patch-shippers (migration 206): Payouts > Shippers, and the hub's statements      // patch-china-payouts (migration 178): paying suppliers in China by bank or Alipay
 app.use('/supplier-devices', require('./modules/supplierDevices/routes'));      // patch-supplier-devices (migration 177): phone, tablet or computer (Suppliers > Devices)
 app.use('/supplier-holidays', require('./modules/supplierHolidays/routes'));      // patch-supplier-holidays (migration 190): Settings > Holidays, Suppliers > Holidays
 app.use('/supplier-gaps', require('./modules/supplierGaps/routes'));      // patch-supplier-gaps (migration 175): Leap is hiring (gaps per model, hiring marks, leads)
@@ -352,6 +353,7 @@ if (require.main === module) {
   startScheduledDelayCheck();
   // The reminders for a supplier who has not answered a new order (every 4 hours, then to the admin after 24 hours).
   startScheduledResponseCheck();
+  require('./modules/shippers/statements').startScheduledShipperStatements();      // patch-shippers: the statements of the periods that ended (every hour)
   require('./modules/discountHold/check').startScheduledDiscountHoldCheck();
   require('./modules/supplierGaps/alerts').startScheduledGapDigest();      // patch-supplier-gaps-2: the weekly "new gaps in your brands" email (Mondays)
   require('./modules/supplierHolidays/helpers').startScheduledHolidayCheck();      // patch-supplier-holidays: the reminder 3 days before a holiday (every hour)

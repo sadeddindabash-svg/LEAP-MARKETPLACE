@@ -26,8 +26,8 @@ const FILES = [
 "new": "app.use('/refunds', require('./modules/payment/refundListRoutes'));      // patch-refusal-requests: Financial > Refunds, sent to the payment provider once a day      // Orders > Cancelled: every cancelled part and its refund\napp.use('/china-payouts', require('./modules/chinaPayouts/routes'));\napp.use('/shippers', require('./modules/shippers/routes'));      // patch-shippers (migration 206): Payouts > Shippers, and the hub's statements      // patch-china-payouts (migration 178): paying suppliers in China by bank or Alipay\napp.use('/supplier-devices', require('./modules/supplierDevices/routes'));      // patch-supplier-devices (migration 177): phone, tablet or computer (Suppliers > Devices)"
 },
 {
-"old": "  require('./modules/visitors/cleanup').startScheduledVisitCleanup();\n  require('./modules/localSales/notify').startScheduledLocalOrderCheck();      // patch-local-sales: new local orders told to the admin (every 15 minutes)      // patch-visitors: visitor details older than 13 months are deleted (every day)",
-"new": "  require('./modules/visitors/cleanup').startScheduledVisitCleanup();\n  require('./modules/shippers/statements').startScheduledShipperStatements();      // patch-shippers: the statements of the periods that ended (every hour)\n  require('./modules/localSales/notify').startScheduledLocalOrderCheck();      // patch-local-sales: new local orders told to the admin (every 15 minutes)      // patch-visitors: visitor details older than 13 months are deleted (every day)"
+"old": "  startScheduledResponseCheck();\n  require('./modules/discountHold/check').startScheduledDiscountHoldCheck();",
+"new": "  startScheduledResponseCheck();\n  require('./modules/shippers/statements').startScheduledShipperStatements();      // patch-shippers: the statements of the periods that ended (every hour)\n  require('./modules/discountHold/check').startScheduledDiscountHoldCheck();"
 }
 ]
 },
