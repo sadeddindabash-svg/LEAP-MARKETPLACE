@@ -38,6 +38,9 @@ export function usePhotoCheckCount(enabled, onSessionExpired) {
   return [count, load];
 }
 
+// patch-photo-reject-next: a reject note that talks about the photos themselves (blurry, unclear, take again) is usually a "take again"
+const PHOTO_WORDS = /photo|picture|pic\b|image|blur|unclear|clear|dark|retake|take again|again|صور|صورة|واضح|照片|图片|拍|模糊/i;
+
 function Decision({ part, onDone, onSessionExpired }) {
   const [mode, setMode] = useState(null);      // null | "redo" | "reject"
   const [note, setNote] = useState("");
@@ -79,7 +82,13 @@ function Decision({ part, onDone, onSessionExpired }) {
         {mode === "redo" && <>{btn(`Send back (${slots.length} photo${slots.length === 1 ? "" : "s"})`, C.navy, "#fff", () => send("redo"), slots.length === 0, "photo-redo-send")}{btn("Back", "#fff", C.ink, () => setMode(null), false, "photo-redo-back", `1px solid ${C.lineStrong}`)}</>}
         {mode === "reject" && <>{btn("Reject the part", C.red, "#fff", () => send("reject"), !note.trim(), "photo-reject-send")}{btn("Back", "#fff", C.ink, () => setMode(null), false, "photo-reject-back", `1px solid ${C.lineStrong}`)}</>}
       </div>
-      {mode === "reject" && <div style={{ ...body, fontSize: 11.5, color: C.muted }}>After rejecting, cancel the part on the Order page (the buyer is refunded) or move it to another supplier.</div>}
+      {mode === "reject" && PHOTO_WORDS.test(note) && (
+        <div data-testid="photo-reject-hint" style={{ ...body, background: C.amberBg, borderRadius: 10, padding: "8px 10px", fontSize: 12, color: C.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <span>This sounds like the <b>photos</b> need taking again. Reject is for a wrong or damaged part.</span>
+          {btn("Ask for new photos instead", "#fff", C.ink, () => setMode("redo"), false, "photo-reject-hint-redo", `1px solid ${C.lineStrong}`)}
+        </div>
+      )}
+      {mode === "reject" && <div style={{ ...body, fontSize: 11.5, color: C.muted }}>After rejecting, you can still ask for photos again, give the part to another supplier, or cancel it (on the Order page).</div>}
       {error && <div role="alert" style={{ ...body, fontSize: 12, color: C.red }}>{error}</div>}
     </div>
   );
@@ -146,6 +155,118 @@ export function PhotoCheckSection({ onOpenOrder, onSessionExpired, onChanged }) 
   );
 }
 
+// patch-photo-reject-next: a part whose photos Leap rejected is still open (not shipped, not cancelled). Three ways on:
+// take some photos again (undo the rejection), give it to another supplier with the same OEM number, or cancel it (the buyer is refunded).
+// "Put the unit back on sale" is off by default: the photos showed a problem with that unit.
+function RejectedActions({ part, onReopened, onClosed, onSessionExpired }) {
+  const [mode, setMode] = useState(null);      // null | "redo" | "move" | "cancel"
+  const [slots, setSlots] = useState([]);
+  const [note, setNote] = useState("");
+  const [restock, setRestock] = useState(false);
+  const [alts, setAlts] = useState(null);
+  const [pick, setPick] = useState(null);      // supplierId
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const open = (m) => { setMode(m); setError(null); setRestock(false); setNote(""); };
+  useEffect(() => {
+    if (mode !== "move" || alts) return;
+    call("GET", `/admin/${part.subOrderId}/alternatives`).then((l) => setAlts(Array.isArray(l) ? l : []))
+      .catch((err) => { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); });
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the suppliers that have EVERY item of the part (one new order), cheapest first
+  const options = (() => {
+    if (!alts || alts.length === 0) return [];
+    const bySupplier = {};
+    alts.forEach((it, i) => (it.alternatives || []).forEach((a) => {
+      const o = bySupplier[a.supplierId] || (bySupplier[a.supplierId] = { supplierId: a.supplierId, supplierName: a.supplierName, picks: [], cny: 0 });
+      if (!o.picks[i]) { o.picks[i] = a; o.cny += (a.supplierPriceCny ?? Infinity) * (it.quantity || 1); }
+    }));
+    return Object.values(bySupplier).filter((o) => alts.every((_, i) => o.picks[i])).sort((x, y) => x.cny - y.cny);
+  })();
+  const send = async (path, payload, after) => {
+    setBusy(true); setError(null);
+    try { after(await call("POST", `/admin/${part.subOrderId}/${path}`, payload)); setMode(null); }
+    catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired(); setError(err.message); }
+    finally { setBusy(false); }
+  };
+  const btn = (label, bg, color, onClick, disabled, testId, border = "none") => (
+    <button type="button" data-testid={testId} disabled={busy || disabled} onClick={onClick}
+      style={{ ...body, height: 36, padding: "0 14px", borderRadius: 9, border, background: busy || disabled ? "#E5E7EB" : bg, color: busy || disabled ? C.muted : color, fontSize: 12.5, fontWeight: 800, cursor: busy || disabled ? "default" : "pointer" }}>{label}</button>
+  );
+  const box = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 10, display: "flex", flexDirection: "column", gap: 8 };
+  const restockBox = (
+    <label style={{ ...body, display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: C.ink, cursor: "pointer" }}>
+      <input type="checkbox" data-testid="reject-restock" checked={restock} onChange={(e) => setRestock(e.target.checked)} style={{ width: 16, height: 16, marginTop: 1 }} />
+      <span>Put {part.supplierName}'s unit back on sale<br /><span style={{ color: C.muted, fontSize: 11.5 }}>Leave this off if the part itself is bad.</span></span>
+    </label>
+  );
+  const ta = (placeholder) => <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} placeholder={placeholder}
+    style={{ ...body, border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "8px 10px", fontSize: 12.5, resize: "vertical" }} />;
+  return (
+    <div data-testid="rejected-actions" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ ...body, fontSize: 12, color: C.muted }}>The part is not shipped and its stock is still held. Choose what happens next:</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {btn("↺ Ask for photos again", mode === "redo" ? C.ink : C.navy, "#fff", () => open("redo"), false, "reject-reopen")}
+        {btn("⇄ Give to another supplier", "#fff", C.ink, () => open("move"), false, "reject-move", `1px solid ${C.lineStrong}`)}
+        {btn("Cancel this part", "#fff", C.red, () => open("cancel"), false, "reject-cancel", `1px solid ${C.red}`)}
+      </div>
+      {mode === "redo" && (
+        <div style={box}>
+          <b style={{ ...body, fontSize: 12.5, color: C.ink }}>Undo the rejection: which photos must the supplier take again?</b>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {part.slots.map((s) => {
+              const on = slots.includes(s.key);
+              return <button key={s.key} type="button" data-testid={`reopen-slot-${s.key}`} onClick={() => setSlots((cur) => (on ? cur.filter((k) => k !== s.key) : [...cur, s.key]))}
+                style={{ ...body, borderRadius: 999, padding: "5px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${on ? C.ink : C.lineStrong}`, background: on ? C.ink : "#fff", color: on ? "#fff" : C.ink }}>{s.name}</button>;
+            })}
+          </div>
+          {ta("What is wrong with them? (the supplier reads this, in their language)")}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {btn(`Send back to the supplier (${slots.length} photo${slots.length === 1 ? "" : "s"})`, C.navy, "#fff", () => send("reopen", { slots, note }, (p) => { setSlots([]); onReopened(p); }), slots.length === 0, "reopen-send")}
+            {btn("Close", "#fff", C.ink, () => setMode(null), false, "reject-close", `1px solid ${C.lineStrong}`)}
+          </div>
+        </div>
+      )}
+      {mode === "move" && (
+        <div style={box}>
+          <b style={{ ...body, fontSize: 12.5, color: C.ink }}>Give this part to another supplier (same OEM number)</b>
+          <div style={{ ...body, fontSize: 11.5, color: C.muted }}>The buyer pays nothing more. The new part then waits for you to choose its route (hub or straight to the buyer), like every new part.</div>
+          {alts === null && !error && <div style={{ ...body, fontSize: 12, color: C.muted }}>Loading…</div>}
+          {alts !== null && options.length === 0 && <div data-testid="move-none" style={{ ...body, fontSize: 12, color: C.muted }}>No other supplier has this OEM number in stock. Ask for photos again or cancel the part.</div>}
+          {options.map((o) => (
+            <label key={o.supplierId} data-testid={`move-option-${o.supplierId}`} style={{ ...body, display: "flex", gap: 10, alignItems: "center", border: `1px solid ${pick === o.supplierId ? C.ink : C.line}`, borderRadius: 9, padding: "8px 10px", cursor: "pointer", fontSize: 12.5 }}>
+              <input type="radio" name={`move-${part.subOrderId}`} checked={pick === o.supplierId} onChange={() => setPick(o.supplierId)} />
+              <span style={{ flex: 1 }}><b>{o.supplierName}</b><br /><span style={{ color: C.muted, fontSize: 11.5 }}>{o.picks.map((a) => `${a.name} · stock ${a.stockQuantity}`).join(" | ")}</span></span>
+              <span style={{ ...mono, fontSize: 12 }}>{o.picks.map((a) => (a.supplierPrice == null ? "?" : `${a.currencyCode} ${Number(a.supplierPrice).toFixed(2)}`)).join(" + ")}</span>
+            </label>
+          ))}
+          {options.length > 0 && restockBox}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {options.length > 0 && btn(pick ? `Give to ${(options.find((o) => o.supplierId === pick) || {}).supplierName || ""}` : "Choose a supplier", C.navy, "#fff", () => {
+              const o = options.find((x) => x.supplierId === pick);
+              send("move", { items: alts.map((it, i) => ({ productId: it.productId, alternativeProductId: o.picks[i].productId })), restock }, onClosed);
+            }, !pick, "move-send")}
+            {btn("Close", "#fff", C.ink, () => setMode(null), false, "reject-close", `1px solid ${C.lineStrong}`)}
+          </div>
+        </div>
+      )}
+      {mode === "cancel" && (
+        <div style={box}>
+          <b style={{ ...body, fontSize: 12.5, color: C.ink }}>Cancel this part</b>
+          <div style={{ ...body, fontSize: 11.5, color: C.muted }}>The buyer and the supplier are told; the buyer is refunded as set in Orders › Rules.</div>
+          {ta("Reason for the buyer (optional)")}
+          {restockBox}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {btn("Cancel and refund", C.red, "#fff", () => send("cancel", { reason: note, restock }, onClosed), false, "cancel-send")}
+            {btn("Close", "#fff", C.ink, () => setMode(null), false, "reject-close", `1px solid ${C.lineStrong}`)}
+          </div>
+        </div>
+      )}
+      {error && <div role="alert" style={{ ...body, fontSize: 12, color: C.red }}>{error}</div>}
+    </div>
+  );
+}
+
 /** On the Order page, in place of the hub panel: a part that ships straight to the buyer. */
 export function DirectPartPanel({ subOrder, onChanged, onSessionExpired }) {
   const [part, setPart] = useState(null);
@@ -167,6 +288,9 @@ export function DirectPartPanel({ subOrder, onChanged, onSessionExpired }) {
       {part.supplierNote && <div style={{ ...body, fontSize: 12, color: C.ink }}><b>Supplier's note:</b> {part.supplierNote}</div>}
       {part.adminNote && <div style={{ ...body, fontSize: 12, color: C.ink }}><b>Leap's note:</b> {part.adminNote}</div>}
       {part.status === "submitted" && subOrder.status === "preparing" && <Decision part={part} onDone={(p) => { setPart(p); if (onChanged) onChanged(); }} onSessionExpired={onSessionExpired} />}
+      {part.status === "rejected" && subOrder.status === "preparing" && !part.shipmentStatus && (      // patch-photo-reject-next
+        <RejectedActions part={part} onReopened={(p) => { setPart(p); if (onChanged) onChanged(); }} onClosed={() => { if (onChanged) onChanged(); }} onSessionExpired={onSessionExpired} />
+      )}
     </div>
   );
 }

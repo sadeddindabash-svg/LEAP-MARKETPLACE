@@ -40,7 +40,7 @@ const words = {
 const r2 = (n) => Number(Number(n).toFixed(2));
 
 // Cancels these parts of the order, inside the caller's transaction (the caller locked the order row and checked each part may be cancelled).
-async function cancelParts(client, { orderId, subOrderIds, by, reason = null, adminId = null }) {
+async function cancelParts(client, { orderId, subOrderIds, by, reason = null, adminId = null, restock = true }) {      // patch-photo-reject-next: restock false keeps a rejected unit off sale
   const { rows: [order] } = await client.query('SELECT id, buyer_id, replacement_of FROM orders WHERE id = $1', [orderId]);
   const parts = [];
   for (const id of subOrderIds) {
@@ -48,7 +48,7 @@ async function cancelParts(client, { orderId, subOrderIds, by, reason = null, ad
     if (!so || so.status === 'cancelled') continue;
     const { rows: lines } = await client.query('SELECT oli.product_id, oli.quantity, oli.unit_price, p.name FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [id]);
     const amount = order.replacement_of ? 0 : r2(lines.reduce((s, l) => s + Number(l.unit_price) * l.quantity, 0));
-    for (const l of lines) await client.query('UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2', [l.quantity, l.product_id]);
+    if (restock) for (const l of lines) await client.query('UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2', [l.quantity, l.product_id]);
     await client.query(
       `UPDATE supplier_sub_orders SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2, cancel_reason = $3, cancelled_by_admin = $4,
          refund_needed_amount = $5, refund_status = $6 WHERE id = $1`,

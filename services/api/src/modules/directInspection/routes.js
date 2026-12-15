@@ -88,6 +88,34 @@ router.get('/admin/queue', requireAuth, requireRole('admin'), requirePageAccess(
 router.get('/admin/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
   try { res.json(await service.adminView(req.params.subOrderId)); } catch (err) { fail(res, next, err); }
 });
+// patch-photo-reject-next: a part whose photos were rejected: take photos again / another supplier / cancel (before the /:decision route)
+router.get('/admin/:subOrderId/alternatives', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try { res.json(await service.alternatives(req.params.subOrderId)); } catch (err) { fail(res, next, err); }
+});
+router.post('/admin/:subOrderId/reopen', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try {
+    const { note, slots } = req.body || {};
+    const out = await service.reopen({ adminId: req.user.sub, subOrderId: req.params.subOrderId, note, slots });
+    try { await logAdminAction(req, 'direct_photos_reopened', 'sub_order', String(out.subOrderId), { orderId: out.orderId, note: note || null, slots: slots || [] }); } catch (err) { console.warn('[direct] audit (non-fatal):', err.message); }
+    res.json(out);
+  } catch (err) { fail(res, next, err); }
+});
+router.post('/admin/:subOrderId/move', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try {
+    const { items, restock } = req.body || {};
+    const out = await service.moveRejected({ adminId: req.user.sub, subOrderId: req.params.subOrderId, mapping: items, restock: restock === true });
+    try { await logAdminAction(req, 'direct_photos_moved', 'sub_order', String(out.subOrderId), { orderId: out.orderId, movedTo: out.movedTo, restock: out.restocked }); } catch (err) { console.warn('[direct] audit (non-fatal):', err.message); }
+    res.status(201).json(out);
+  } catch (err) { fail(res, next, err); }
+});
+router.post('/admin/:subOrderId/cancel', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try {
+    const { reason, restock } = req.body || {};
+    const out = await service.cancelRejected({ adminId: req.user.sub, subOrderId: req.params.subOrderId, reason, restock: restock === true });
+    try { await logAdminAction(req, 'direct_photos_cancelled', 'sub_order', String(out.subOrderId), { orderId: out.orderId, reason: reason || null, restock: out.restocked }); } catch (err) { console.warn('[direct] audit (non-fatal):', err.message); }
+    res.json(out);
+  } catch (err) { fail(res, next, err); }
+});
 router.post('/admin/:subOrderId/:decision', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
   try {
     const { note, slots } = req.body || {};

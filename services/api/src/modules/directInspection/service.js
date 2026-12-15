@@ -28,6 +28,10 @@ const words = {
   supplierApprovedGulf: (orderId, country) => ({ title: `Photos approved: keep order ${orderId} ready`, body: `Leap approved your photos. This parcel goes to a buyer in ${country}: do not send it yourself. Pack it and keep it ready; Leap books its courier to collect it from you and you will see the day in the order.`,
     titleAr: `تمت الموافقة على الصور: جهّز الطلب ${orderId}`, bodyAr: `وافقت Leap على صورك. هذا الطرد لمشترٍ خارج السعودية: لا ترسله بنفسك. جهّزه واحتفظ به؛ ستحجز Leap شركة الشحن لاستلامه منك وسيظهر الموعد في الطلب.` }),
   supplierRedo: (orderId, note) => ({ title: `New photos needed: order ${orderId}`, body: `Leap needs some photos again before you ship${note ? `: ${note}` : '.'} Open the order to add them.`, titleAr: `مطلوب صور جديدة: الطلب ${orderId}`, bodyAr: `تحتاج ليب إلى بعض الصور مرة أخرى قبل الشحن${note ? `: ${note}` : '.'}` }),
+  // patch-photo-reject-next: Leap changed a rejection into "take some photos again", or gave the part to another supplier
+  supplierReopened: (orderId, names, note) => ({ title: `Take some photos again: order ${orderId}`, body: `Leap changed its decision: do not cancel this order. Please take these photos again: ${names}${note ? `. Leap's note: ${note}` : ''}. Open the order to add them.`, titleAr: `أعد تصوير بعض الصور: الطلب ${orderId}`, bodyAr: `غيّرت ليب قرارها: لا تُلغِ هذا الطلب. يرجى إعادة تصوير هذه الصور: ${names}${note ? `. ملاحظة ليب: ${note}` : ''}. افتح الطلب لإضافتها.` }),
+  buyerMoved: (orderId) => ({ title: 'Your part comes from another supplier', body: `Order ${orderId}: Leap's check found a problem with one part, so it will come from another supplier at the same price. It may take a few days longer.`, titleAr: 'قطعتك ستأتي من مورّد آخر', bodyAr: `الطلب ${orderId}: وجد فحص ليب مشكلة في إحدى القطع، لذلك ستأتي من مورّد آخر بنفس السعر. قد يستغرق ذلك بضعة أيام إضافية.` }),
+  supplierMovedAway: (orderId) => ({ title: `Order ${orderId} was given to another supplier`, body: `Leap gave your part of order ${orderId} to another supplier after the photo check. Do not ship it. Nothing more to do.`, titleAr: `تم تحويل الطلب ${orderId} إلى مورّد آخر`, bodyAr: `حوّلت ليب جزءك من الطلب ${orderId} إلى مورّد آخر بعد فحص الصور. لا تشحنه. لا شيء آخر مطلوب.` }),
   supplierRejected: (orderId, note) => ({ title: `Do not ship order ${orderId}`, body: `Leap could not accept this part from the photos: ${note}. Do not ship it; Leap will contact you.`, titleAr: `لا تشحن الطلب ${orderId}`, bodyAr: `لم تتمكن ليب من قبول القطعة من الصور: ${note}. لا تشحنها؛ ستتواصل معك ليب.` }),
 };
 
@@ -159,6 +163,108 @@ async function decide({ adminId, subOrderId, decision, note, slots }) {
   return adminView(so.id);
 }
 
+// ---- patch-photo-reject-next: what Leap does with a part whose photos it rejected (it is still open: not shipped, not cancelled)
+async function lockRejected(client, subOrderId) {
+  const { so, di } = await lockPart(client, subOrderId);
+  if (!di || di.status !== 'rejected') throw new DirectError('Only a part whose photos were rejected can be changed here.', 409, 'not_rejected');
+  if (so.status !== 'preparing') throw new DirectError('This part can no longer be changed (it is cancelled or already shipped).', 409);
+  const { rows: hs } = await client.query('SELECT 1 FROM hub_shipments WHERE sub_order_id = $1', [so.id]);
+  if (hs.length) throw new DirectError('This part already has a shipment.', 409);
+  return { so, di };
+}
+async function history(subOrderId, orderId, kind, detail, adminId) {
+  try { await require('../orderResponse/noAnswer').recordEvent(db, { subOrderId, orderId, kind, detail, byAdmin: adminId }); } catch (err) { console.warn('[direct] history (non-fatal):', err.message); }
+}
+
+/** Undo a rejection: the supplier takes the chosen photos again and sends them back to Leap's check. */
+async function reopen({ adminId, subOrderId, slots, note }) {
+  const text = cleanText(note);
+  const redoSlots = Array.isArray(slots) ? [...new Set(slots.filter((s) => SLOTS.includes(s)))] : [];
+  if (redoSlots.length === 0) throw new DirectError('Tick the photos the supplier must take again.');
+  const so = await inTransaction(async (client) => {
+    const { so: part } = await lockRejected(client, subOrderId);
+    await client.query(
+      `UPDATE direct_inspections SET status = 'redo', admin_note = $2, redo_slots = $3::text[], photos = photos - $3::text[], decided_at = now(), decided_by = $4, updated_at = now() WHERE sub_order_id = $1`,
+      [part.id, text, redoSlots, adminId]);
+    return part;
+  });
+  const names = redoSlots.map((k) => SLOT_NAMES[k] || k).join(', ');
+  await history(so.id, so.order_id, 'photos_reopened', `rejection undone: ${names} to take again${text ? `: ${text}` : ''}`, adminId);
+  await tellSupplier(so.supplier_id, words.supplierReopened(so.order_id, names, text), so.order_id);
+  return adminView(so.id);
+}
+
+/** Other suppliers' parts with the same OEM number and enough stock (the same list as for a refused part). */
+async function alternatives(subOrderId) {
+  const { rows } = await db.query(
+    `SELECT so.status, di.status AS photo_status FROM supplier_sub_orders so LEFT JOIN direct_inspections di ON di.sub_order_id = so.id WHERE so.id = $1`, [subOrderId]);
+  if (!rows.length) throw new DirectError('Sub-order not found', 404);
+  if (rows[0].photo_status !== 'rejected' || rows[0].status !== 'preparing') throw new DirectError('Only a part whose photos were rejected can be changed here.', 409, 'not_rejected');
+  return require('../orderResponse/helpers').alternativesFor(subOrderId);
+}
+
+/** Give a rejected part to another supplier (same OEM number, ONE supplier). The buyer keeps the price; the new part waits for its route (hub or
+ *  straight to the buyer), as every new part does. The rejected unit goes back on sale only when restock is true. */
+async function moveRejected({ adminId, subOrderId, mapping, restock = false }) {
+  const result = await inTransaction(async (client) => {
+    const { so: old } = await lockRejected(client, subOrderId);
+    const { rows: lines } = await client.query('SELECT * FROM order_line_items WHERE sub_order_id = $1 ORDER BY id', [old.id]);
+    if (!Array.isArray(mapping) || mapping.length !== lines.length) throw new DirectError('Choose another supplier for every item of the part.');
+    const { supplierUnitPriceCny } = require('../shared/supplierMoney');
+    const picks = []; let newSupplier = null;
+    for (const line of lines) {
+      const m = mapping.find((x) => x && String(x.productId) === String(line.product_id));
+      if (!m || !m.alternativeProductId) throw new DirectError('Choose another supplier for every item of the part.');
+      const { rows: orig } = await client.query('SELECT oem_number FROM products WHERE id = $1', [line.product_id]);
+      const { rows: alt } = await client.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [m.alternativeProductId]);
+      if (!alt.length || alt[0].status !== 'active') throw new DirectError('That part is not available.');
+      if (alt[0].supplier_id === old.supplier_id) throw new DirectError('The new part must come from a different supplier.');
+      if (!orig[0] || !orig[0].oem_number || alt[0].oem_number !== orig[0].oem_number) throw new DirectError('The new part must have the same OEM number.');
+      if (alt[0].stock_quantity < line.quantity) throw new DirectError(`Not enough stock of ${alt[0].name}.`, 409);
+      if (newSupplier && newSupplier !== alt[0].supplier_id) throw new DirectError('Choose parts from ONE supplier (one new order).');
+      newSupplier = alt[0].supplier_id; picks.push({ line, alt: alt[0] });
+    }
+    const { rows: created } = await client.query("INSERT INTO supplier_sub_orders (order_id, supplier_id, status, hub_id) VALUES ($1, $2, 'pending', NULL) RETURNING id", [old.order_id, newSupplier]);
+    for (const { line, alt } of picks) {
+      await client.query('INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny) VALUES ($1, $2, $3, $4, $5)', [created[0].id, alt.id, line.quantity, line.unit_price, supplierUnitPriceCny(alt)]);
+      await client.query('UPDATE products SET stock_quantity = stock_quantity - $1 WHERE id = $2', [line.quantity, alt.id]);
+      if (restock) await client.query('UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2', [line.quantity, line.product_id]);
+    }
+    await client.query(
+      `UPDATE supplier_sub_orders SET status = 'cancelled', cancelled_at = now(), cancelled_by = 'admin', cancelled_by_admin = $3, cancel_reason = 'Photos rejected: given to another supplier',
+         reassigned_to_sub_order_id = $2 WHERE id = $1`, [old.id, created[0].id, adminId]);
+    const { rows: names } = await client.query('SELECT id, name FROM suppliers WHERE id = ANY($1)', [[old.supplier_id, newSupplier]]);
+    const nameOf = (id) => (names.find((x) => x.id === id) || {}).name || id;
+    const { rows: order } = await client.query('SELECT id, buyer_id FROM orders WHERE id = $1', [old.order_id]);
+    return { old, newSubOrderId: created[0].id, newSupplierId: newSupplier, fromName: nameOf(old.supplier_id), toName: nameOf(newSupplier), order: order[0] };
+  });
+  const { old, order } = result;
+  await history(old.id, old.order_id, 'moved_admin', `photos rejected: given to ${result.toName} (same OEM number)${restock ? '; the rejected unit is back on sale' : '; the rejected unit stays off sale'}`, adminId);
+  await history(result.newSubOrderId, old.order_id, 'sent', `from ${result.fromName} after the photo check: choose its route (hub or straight to the buyer)`, adminId);
+  await tellSupplier(old.supplier_id, words.supplierMovedAway(old.order_id), old.order_id);
+  try {
+    if (order && order.buyer_id) await require('../notifications/helpers').createNotification({ userId: order.buyer_id, type: 'order_status', ...words.buyerMoved(order.id), linkType: 'order', linkId: order.id });
+  } catch (err) { console.warn('[direct] buyer notice (non-fatal):', err.message); }
+  return { subOrderId: old.id, orderId: old.order_id, movedTo: { subOrderId: result.newSubOrderId, supplierId: result.newSupplierId, supplierName: result.toName }, restocked: Boolean(restock) };
+}
+
+/** Cancel a rejected part: the buyer is told and refunded (Orders > Rules), the supplier is told. The rejected unit stays off sale unless restock. */
+async function cancelRejected({ adminId, subOrderId, restock = false, reason }) {
+  const cancellation = require('../order/cancellation');
+  const why = cleanText(reason, 300) || 'The part did not pass Leap\'s photo check';
+  const result = await inTransaction(async (client) => {
+    const { rows: so0 } = await client.query('SELECT order_id FROM supplier_sub_orders WHERE id = $1', [subOrderId]);
+    if (!so0.length) throw new DirectError('Sub-order not found', 404);
+    await client.query('SELECT id FROM orders WHERE id = $1 FOR UPDATE', [so0[0].order_id]);
+    const { so } = await lockRejected(client, subOrderId);
+    const r = await cancellation.cancelParts(client, { orderId: so.order_id, subOrderIds: [so.id], by: 'admin', reason: why, adminId, restock: Boolean(restock) });
+    return { so, r };
+  });
+  if (!restock) await history(result.so.id, result.so.order_id, 'stock_kept_off', 'the rejected unit was not put back on sale', adminId);
+  await cancellation.afterCancel(result.r, { by: 'admin', reasonText: why });
+  return { subOrderId: result.so.id, orderId: result.so.order_id, cancelled: true, orderCancelled: result.r.orderCancelled, restocked: Boolean(restock) };
+}
+
 /** One part, for the admin (the Order page and the Photo check list). */
 async function adminView(subOrderId) {
   const { rows } = await db.query(
@@ -224,4 +330,4 @@ async function sendShippedEmail(orderId, trackingNumber) {
   } catch (err) { console.error('[direct] shipped email failed (non-fatal):', err.message); }
 }
 
-module.exports = { SLOTS, SLOT_NAMES, DirectError, toDto, getForSupplier, savePhoto, submit, decide, adminView, queue, markShippedDirect, sendShippedEmail };
+module.exports = { SLOTS, SLOT_NAMES, DirectError, toDto, getForSupplier, savePhoto, submit, decide, adminView, queue, markShippedDirect, sendShippedEmail, reopen, alternatives, moveRejected, cancelRejected };      // patch-photo-reject-next
