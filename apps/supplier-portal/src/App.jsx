@@ -28,6 +28,7 @@ import ApplicationBanner from "./ApplicationBanner";      // patch-supplier-sign
 import ResetPassword from "./ResetPassword";      // patch-supplier-forgot-password
 import { SupplierSearch, AccountMenu } from "./TopBarTools";      // patch-supplier-search-logo
 import { DirectInspectionCard } from "./DirectInspection";      // patch-direct-inspection
+import { DeliveryResultCard } from "./DeliveryResult";      // patch-supplier-sees-delivery
 // patch-supplier-split-files: Excel (exceljs, about 1 MB) is downloaded only when an Excel file is made or read, not when the portal opens
 const loadExcelJS = () => import("exceljs").then((m) => m.default || m);
 import { QRCodeSVG } from "qrcode.react";
@@ -3855,7 +3856,9 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                 : approvedNow
                   ? [["shipping", shippingCard], ["photo", photoCard], ["items", itemsCard]]
                   : [["photo", photoCard], ["items", itemsCard], ["shipping", shippingCard]];
-            return seq.filter(([, el]) => el).map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>);
+            // patch-supplier-sees-delivery: straight to the buyer: delivered / couldn't deliver comes first
+            const deliveryCard = order.directShip && order.delivery ? <DeliveryResultCard order={order} /> : null;
+            return [["delivery", deliveryCard], ...seq].filter(([, el]) => el).map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>);
           })()}
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>

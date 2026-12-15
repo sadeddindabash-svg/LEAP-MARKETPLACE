@@ -246,6 +246,7 @@ async function submitProof({ token, files, driver = null, courierName, courierPh
   }
 
   if (newlyDelivered) {
+    await tellSupplier(link.sub_order_id, (id) => supplierDeliveredMessage(id, received));      // patch-supplier-sees-delivery
     await faultCases.onShipmentDelivered(link.sub_order_id); // a delivered REPLACEMENT is noted on its fault case
     sendDeliveredEmail(orderId); // best-effort, never awaited by the response
   }
@@ -371,7 +372,33 @@ async function recordAttempt({ token, driver = null, courierName, courierPhone, 
   } finally {
     client.release();
   }
+  await tellSupplier(link.sub_order_id, (id) => supplierAttemptMessage(id, reason));      // patch-supplier-sees-delivery
   return { recorded: true, orderId };
+}
+
+// patch-supplier-sees-delivery: a supplier who ships STRAIGHT to the buyer is told when the courier delivers the parcel, or could not.
+// Best-effort, after the change is saved: a failed notice never undoes the delivery. Never the photos, the buyer's code or the location.
+const RECEIVED_TEXT = { buyer: { en: 'the buyer', ar: 'المشتري' }, family: { en: "the buyer's family", ar: 'عائلة المشتري' }, reception: { en: 'reception', ar: 'الاستقبال' } };
+function supplierDeliveredMessage(orderId, receivedBy) {
+  const who = RECEIVED_TEXT[receivedBy];
+  return {
+    title: `Order ${orderId} was delivered`, body: `Delivered to ${who ? who.en : 'the buyer'}. Nothing more to do for this order.`,
+    titleAr: `تم تسليم الطلب ${orderId}`, bodyAr: `تم التسليم إلى ${who ? who.ar : 'المشتري'}. لا شيء آخر مطلوب لهذا الطلب.`,
+  };
+}
+function supplierAttemptMessage(orderId, reason) {
+  const r = ATTEMPT_TEXT[reason] || ATTEMPT_TEXT.other;
+  return {
+    title: `Order ${orderId}: the courier couldn't deliver`, body: `Reason: ${r.en}. Leap and the courier will arrange the next try.`,
+    titleAr: `الطلب ${orderId}: تعذّر على المندوب التسليم`, bodyAr: `السبب: ${r.ar}. ستُرتّب ليب والمندوب المحاولة التالية.`,
+  };
+}
+async function tellSupplier(subOrderId, makeMessage) {
+  try {
+    const { rows } = await db.query('SELECT supplier_id, order_id, direct_ship FROM supplier_sub_orders WHERE id = $1', [subOrderId]);
+    if (!rows[0] || !rows[0].direct_ship) return;
+    await require('../orderResponse/helpers').notifySupplierUsers(rows[0].supplier_id, makeMessage(rows[0].order_id), rows[0].order_id);
+  } catch (err) { console.warn('[proof] supplier notice (non-fatal):', err.message); }
 }
 
 // Every "couldn't deliver" of one shipment, oldest first: for admin and the hub (the buyer only gets the latest one's reason).

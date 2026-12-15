@@ -1797,13 +1797,41 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
     const linesOf = new Map();
     allLines.forEach((l) => { const k = String(l.sub_order_id); if (!linesOf.has(k)) linesOf.set(k, []); linesOf.get(k).push(l); });
     const productCars = await loadProductCars(db, allLines.map((i) => i.product_id));      // the part's photo and the car(s) it is listed for: never the buyer's car
+    // patch-supplier-sees-delivery: straight to the buyer: delivered (when, who received it), the latest "couldn't deliver", and when it is paid.
+    // Never the delivery photos, the buyer's code or the location.
+    const deliveryOf = new Map();
+    if (subOrders.some((so) => so.direct_ship)) {
+      try {
+        const { rows: dv } = await db.query(
+          `SELECT hs.sub_order_id, hs.status, hs.delivered_at,
+                  (SELECT dp.received_by FROM delivery_proofs dp WHERE dp.shipment_id = hs.id AND dp.marked_delivered ORDER BY dp.id LIMIT 1) AS received_by,
+                  (SELECT da.created_at FROM delivery_attempts da WHERE da.shipment_id = hs.id ORDER BY da.created_at DESC, da.id DESC LIMIT 1) AS attempt_at,
+                  (SELECT da.reason FROM delivery_attempts da WHERE da.shipment_id = hs.id ORDER BY da.created_at DESC, da.id DESC LIMIT 1) AS attempt_reason
+           FROM hub_shipments hs JOIN supplier_sub_orders so ON so.id = hs.sub_order_id
+           WHERE so.supplier_id = $1 AND so.direct_ship AND hs.hub_id IS NULL AND hs.status IN ('shipped_to_buyer', 'delivered')`, [req.user.supplierId]);
+        const terms = require('../payouts/terms');
+        const { rows: money } = dv.length ? await db.query(`${terms.ledgerCte('so.supplier_id = $1 AND so.direct_ship')} SELECT sub_order_id, state, due_at, payment_term, payout_id FROM ledger`, [req.user.supplierId]) : { rows: [] };
+        const pay = new Map(money.map((m) => [String(m.sub_order_id), m]));
+        for (const d of dv) {
+          const delivered = d.status === 'delivered';
+          if (!delivered && !d.attempt_at) continue;
+          const m = pay.get(String(d.sub_order_id));
+          deliveryOf.set(String(d.sub_order_id), {
+            delivered, deliveredAt: delivered ? d.delivered_at : null, receivedBy: delivered ? d.received_by || null : null,
+            attempt: !delivered && d.attempt_at ? { at: d.attempt_at, reason: d.attempt_reason } : null,
+            payment: delivered && m ? { state: m.state, dueAt: m.due_at || null, term: m.payment_term || 'after_return_window', payoutId: m.payout_id || null } : null,
+          });
+        }
+      } catch (err) { console.warn('[supplier] delivery info (non-fatal):', err.message); }
+    }
     const result = [];
     for (const so of subOrders) {
       const items = linesOf.get(String(so.id)) || [];
       result.push({
         subOrderId: so.id,
         orderId: so.order_id,
-        status: so.status,
+        status: (deliveryOf.get(String(so.id)) || {}).delivered && so.status === 'shipped' ? 'delivered' : so.status,      // patch-supplier-sees-delivery
+        delivery: deliveryOf.get(String(so.id)) || null,
         trackingNumber: so.tracking_number,
         hubId: so.hub_id,
         hubName: so.hub_name,
