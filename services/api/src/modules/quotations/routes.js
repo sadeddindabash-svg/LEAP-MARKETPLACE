@@ -163,18 +163,50 @@ router.put('/supplier-settings', requireAuth, requireRole('supplier'), async (re
   } catch (err) { next(err); }
 });
 
+// patch-admin-quotations: Admin > Orders > Quotations: every quotation (read-only: none waits for Leap), with the month's figures,
+// who pays what, and one quotation in full (parts, shares and who confirmed, the link, the order).
 router.get('/admin', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const { rows } = await db.query(
-      `SELECT q.id, q.party_type, q.party_name, q.total_usd, q.status, q.expires_at, q.order_id, q.open_count, q.created_at, u.name AS buyer_name, u.email AS buyer_email
+      `SELECT q.id, q.code, q.lang, q.party_type, q.party_name, q.total_usd, q.display_currency, q.display_rate, q.status, q.expires_at, q.order_id, q.open_count,
+              q.created_at, q.vehicle, u.name AS buyer_name, u.email AS buyer_email,
+              COALESCE((SELECT json_agg(json_build_object('payer', s.payer, 'percent', s.percent, 'confirmed', s.confirmed_at IS NOT NULL) ORDER BY s.id)
+                        FROM quotation_shares s WHERE s.quotation_id = q.id), '[]') AS shares
        FROM quotations q LEFT JOIN users u ON u.id = q.buyer_id ORDER BY q.created_at DESC LIMIT 500`
     );
     const list = rows.map((q) => ({
       id: q.id, state: service.stateOf(q), partyType: q.party_type, partyName: q.party_name, totalUsd: Number(q.total_usd), orderId: q.order_id,
-      openCount: Number(q.open_count), createdAt: new Date(q.created_at).toISOString(), buyer: { name: q.buyer_name, email: q.buyer_email },
+      currency: { code: q.display_currency, rate: Number(q.display_rate) },
+      openCount: Number(q.open_count), createdAt: new Date(q.created_at).toISOString(), expiresAt: new Date(q.expires_at).toISOString(),
+      buyer: { name: q.buyer_name, email: q.buyer_email }, link: linkFor(q.code, q.lang),
+      shares: (typeof q.shares === 'string' ? JSON.parse(q.shares) : q.shares || []).map((s) => ({ payer: s.payer, percent: Number(s.percent), confirmed: Boolean(s.confirmed) })),
     }));
     const ordered = list.filter((q) => q.state === 'ordered').length;
-    res.json({ quotations: list, total: list.length, ordered, conversionPercent: list.length ? Math.round((ordered / list.length) * 100) : 0 });
+    // this month, in Saudi time (UTC+3)
+    const riyadh = new Date(Date.now() + 3 * 3600 * 1000);
+    const monthKey = `${riyadh.getUTCFullYear()}-${String(riyadh.getUTCMonth() + 1).padStart(2, '0')}`;
+    const inMonth = list.filter((q) => new Date(new Date(q.createdAt).getTime() + 3 * 3600 * 1000).toISOString().slice(0, 7) === monthKey);
+    const monthOrdered = inMonth.filter((q) => q.state === 'ordered');
+    const parties = {};
+    for (const q of inMonth) if (q.partyType !== 'buyer' && q.partyName) parties[q.partyName] = (parties[q.partyName] || 0) + 1;
+    res.json({
+      quotations: list, total: list.length, ordered, conversionPercent: list.length ? Math.round((ordered / list.length) * 100) : 0,
+      month: {
+        count: inMonth.length, open: inMonth.filter((q) => q.state === 'open').length, ordered: monthOrdered.length,
+        conversionPercent: inMonth.length ? Math.round((monthOrdered.length / inMonth.length) * 100) : 0,
+        orderedValueUsd: Math.round(monthOrdered.reduce((a, q) => a + q.totalUsd, 0) * 100) / 100,
+        topParties: Object.entries(parties).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, count]) => ({ name, count })),
+      },
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/admin/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const full = await service.loadFull(db, 'id', req.params.id);
+    if (!full) return res.status(404).json({ error: 'Quotation not found.' });
+    const { rows: u } = await db.query('SELECT name, email FROM users WHERE id = $1', [full.quote.buyer_id]);
+    res.json({ ...service.toDto(full, { lang: 'en', forBuyer: true }), link: linkFor(full.quote.code, full.quote.lang), buyer: { name: u[0] ? u[0].name : null, email: u[0] ? u[0].email : null } });
   } catch (err) { next(err); }
 });
 

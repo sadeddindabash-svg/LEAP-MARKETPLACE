@@ -8,6 +8,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
+import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -1662,9 +1663,10 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
   const refusedOrderIds = new Set([...refused.open, ...refused.handled].map((r) => r.orderId));
   // each tab shows how many orders it holds (Refused: the orders with a refused or unanswered supplier part, open or handled)
   const refundWaiting = cancellations.filter((c) => c.canMarkRefunded).length;
-  const countOf = (f) => (f === "rules" ? null : f === "photos" ? photoCount : f === "cancelled" ? cancellations.length : f === "refused" ? refusedOrderIds.size : orders.filter((o) => matches(o, f)).length);      // Rules: no count
+  const countOf = (f) => (f === "rules" || f === "quotes" ? null :      // patch-admin-quotations: no count (nothing waits for Leap)
+     f === "photos" ? photoCount : f === "cancelled" ? cancellations.length : f === "refused" ? refusedOrderIds.size : orders.filter((o) => matches(o, f)).length);      // Rules: no count
   const filtered = filter === "refused" ? orders.filter((o) => refusedOrderIds.has(o.id)) : orders.filter((o) => matches(o, filter));
-  const filters = [["all", "All"], ["assign", "Need assign"], ["photos", "📷 Photo check"], ["to_ship", "To ship"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["ended", "Replaced / refunded"], ["dispute", "Disputes"], ["refused", "Refused"], ["cancelled", "Cancelled"], ["rules", "⚙ Rules"]];
+  const filters = [["all", "All"], ["assign", "Need assign"], ["photos", "📷 Photo check"], ["to_ship", "To ship"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["ended", "Replaced / refunded"], ["dispute", "Disputes"], ["refused", "Refused"], ["cancelled", "Cancelled"], ["quotes", "📄 Quotations"], ["rules", "⚙ Rules"]];      // patch-admin-quotations
   const redCount = (id) => (id === "refused" && refused.open.length > 0) || (id === "assign" && countOf("assign") > 0) || (id === "photos" && photoCount > 0) || (id === "cancelled" && refundWaiting > 0);      // red while something waits
 
   return (
@@ -1727,7 +1729,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
               setExporting(null);
             }
           }}
-          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), height: 32, flexShrink: 0, background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", ...(filter === "rules" || filter === "cancelled" || filter === "photos" ? { display: "none" } : {}) }}
+          style={{ ...toolbarButtonStyle(filtered.length === 0 || Boolean(exporting)), height: 32, flexShrink: 0, background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", ...(filter === "rules" || filter === "quotes" || filter === "cancelled" || filter === "photos" ? { display: "none" } : {}) }}
         >
           <Download size={13} /> {exporting ? `Exporting… ${exporting.done}/${exporting.total}` : "Export"}
         </button>
@@ -1735,6 +1737,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
       <div style={{ padding: "12px 20px 20px" }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading orders…</div></Card>}
         {filter === "rules" && <NoAnswerRulesCard onSessionExpired={onSessionExpired} />}
+        {filter === "quotes" && <QuotationsSection onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} />}      {/* patch-admin-quotations */}
         {filter === "photos" && <PhotoCheckSection onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} onChanged={reloadPhotoCount} />}
         {filter === "refused" && <RefusedOrdersSection onSessionExpired={onSessionExpired} counts={{ open: refused.open.length, handled: refused.handled.length }} onChanged={loadRefused} />}
         {filter === "cancelled" && <CancelledOrdersSection rows={cancellations} onOpenOrder={onOpenOrder} onSessionExpired={onSessionExpired} onChanged={loadCancellations} />}
@@ -1745,7 +1748,7 @@ function OrdersPage({ onOpenOrder, onSessionExpired }) {
             </div>
           </Card>
         )}
-        {loadState === "ready" && filter !== "refused" && filter !== "rules" && filter !== "cancelled" && filter !== "photos" && (() => {
+        {loadState === "ready" && filter !== "refused" && filter !== "rules" && filter !== "quotes" && filter !== "cancelled" && filter !== "photos" && (() => {
           const shownIds = filtered.map((o) => o.id);
           const pickedShown = shownIds.filter((id) => picked.has(id));
           const allPicked = shownIds.length > 0 && pickedShown.length === shownIds.length;
