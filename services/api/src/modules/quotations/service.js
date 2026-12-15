@@ -21,7 +21,7 @@ const { supplierUnitPriceCny } = require('../shared/supplierMoney');
 const { buildSupplierLabelMap } = require('../shared/supplierAnonymize');
 
 const DEFAULT_VALIDITY_DAYS = 7;
-const MAX_ITEMS = 50;
+const MAX_ITEMS = 20;      // patch-quote-max-20: up to 20 different parts (any quantity of each), was 50
 const PARTY_TYPES = ['insurance', 'repair_shop', 'other_party', 'employer', 'other'];
 const CODE_CHARSET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L: read aloud or typed from paper
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -165,7 +165,10 @@ async function createQuotation(q, buyerId, input, now = new Date()) {
     qty.set(it.productId, (qty.get(it.productId) || 0) + n);
   }
   if (qty.size === 0) throw fail(400, 'Choose at least one part.', 'quote_items');
-  if (qty.size > MAX_ITEMS) throw fail(400, `A quotation can hold up to ${MAX_ITEMS} parts.`, 'quote_items');
+  if (qty.size > MAX_ITEMS) {      // patch-quote-max-20: its own code, so the website and the app show this text (not "choose at least one part")
+    throw fail(400, input.lang === 'ar' ? `يمكن أن يضم عرض السعر حتى ${MAX_ITEMS} قطعة مختلفة. لديك ${qty.size}: احذف ${qty.size - MAX_ITEMS}.`
+      : `A quotation can hold up to ${MAX_ITEMS} different parts. You have ${qty.size}: remove ${qty.size - MAX_ITEMS}.`, 'quote_too_many');
+  }
   const partyType = PARTY_TYPES.includes(input.partyType) ? input.partyType : null;
   if (!partyType) throw fail(400, 'Choose who the quotation is for.', 'quote_party');
   const partyName = clean(input.partyName, 120);
