@@ -63,6 +63,14 @@ class QuotationsApi {
     return {for (final id in ((body as Map<String, dynamic>)['fits'] as List)) id as String};
   }
 
+  /// patch-quote-my-share: the buyer confirms HIS OWN share of a split quotation (like the website). The last share confirmed places the order
+  /// at the quoted prices; no money is taken online, as at checkout.
+  Future<Map<String, dynamic>> confirmShare(String code, int shareId, Map<String, dynamic> payer, String lang) async => (await _send(() => _http.post(
+        _uri('/quotations/public/${Uri.encodeComponent(code)}/shares/$shareId', lang),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(payer),
+      ))) as Map<String, dynamic>;
+
   Future<Map<String, dynamic>> renew(String token, String id, String lang, String displayCurrency) async => (await _send(() => _http.post(
         _uri('/quotations/me/${Uri.encodeComponent(id)}/renew', lang),
         headers: _headers(token, json: true),

@@ -140,11 +140,33 @@ const _text = <String, Map<String, String>>{
   'err_quote_address': {'en': 'Choose the delivery address.', 'ar': 'اختر عنوان التوصيل.'},
   'err_quote_shares': {'en': 'The shares must add up to 100%.', 'ar': 'يجب أن يكون مجموع الحصص 100%.'},
   'err_generic': {'en': 'Something went wrong. Try again.', 'ar': 'حدث خطأ ما. حاول مجددًا.'},
+  // patch-quote-my-share
+  'pay_my_share': {'en': 'Confirm my share · {amount}', 'ar': 'تأكيد حصتي · {amount}'},
+  'pay_my_share_sub': {'en': 'You pay only your share. The order is placed at these prices when {party} confirms theirs.', 'ar': 'تدفع حصتك فقط. يُنشأ الطلب بهذه الأسعار عندما تؤكد {party} حصتها.'},
+  'pay_my_share_last': {'en': 'This is the last share: confirming it places the order at these prices.', 'ar': 'هذه آخر حصة: تأكيدها يُنشئ الطلب بهذه الأسعار.'},
+  'my_share_title': {'en': 'Your share: {percent}% · {amount}', 'ar': 'حصتك: {percent}% · {amount}'},
+  'your_name': {'en': 'Your name', 'ar': 'اسمك'},
+  'your_email': {'en': 'Email', 'ar': 'البريد الإلكتروني'},
+  'your_phone': {'en': 'Phone (optional)', 'ar': 'الهاتف (اختياري)'},
+  'pay_method': {'en': 'How you will pay your share', 'ar': 'طريقة دفع حصتك'},
+  'no_methods': {'en': 'No payment method is available for this country yet.', 'ar': 'لا توجد طريقة دفع متاحة لهذا البلد بعد.'},
+  'no_online_money': {'en': 'No money is taken online: Leap tells you how to pay your share, as at checkout.', 'ar': 'لا يُخصم أي مبلغ عبر الإنترنت: تخبرك ليب بطريقة دفع حصتك، كما عند الدفع.'},
+  'confirm_share_btn': {'en': 'Confirm my share', 'ar': 'تأكيد حصتي'},
+  'share_done': {'en': 'Your share is confirmed. The order is placed when every share is confirmed.', 'ar': 'تم تأكيد حصتك. يُنشأ الطلب عند تأكيد جميع الحصص.'},
+  'share_ordered': {'en': 'Every share is confirmed: your order {order} is placed.', 'ar': 'تم تأكيد جميع الحصص: تم إنشاء طلبك {order}.'},
+  'waiting_party': {'en': 'Waiting for {party} to confirm their share. Send them the link.', 'ar': 'بانتظار تأكيد {party} لحصتها. أرسل لها الرابط.'},
+  'err_quote_payer_name': {'en': 'Enter your name.', 'ar': 'أدخل اسمك.'},
+  'err_quote_payer_email': {'en': 'Enter a valid email address.', 'ar': 'أدخل بريدًا إلكترونيًا صحيحًا.'},
+  'err_quote_payment_method': {'en': 'Choose a payment method.', 'ar': 'اختر طريقة الدفع.'},
+  'err_quote_share_done': {'en': 'This share is already confirmed.', 'ar': 'هذه الحصة مؤكدة بالفعل.'},
+  'err_quote_out_of_stock': {'en': 'A part is out of stock now, so the order cannot be placed. Ask for a new quotation.', 'ar': 'إحدى القطع نفدت الآن، لذا لا يمكن إنشاء الطلب. اطلب عرض سعر جديدًا.'},
 };
 
 const _errorKey = {
   'quote_items': 'err_quote_items', 'quote_unavailable': 'err_quote_unavailable', 'quote_party': 'err_quote_party', 'quote_vehicle': 'err_quote_vehicle', 'quote_not_fit': 'err_quote_not_fit',
   'quote_address': 'err_quote_address', 'quote_share_total': 'err_quote_shares', 'quote_share_percent': 'err_quote_shares', 'quote_share_payer': 'err_quote_shares',
+  'quote_payer_name': 'err_quote_payer_name', 'quote_payer_email': 'err_quote_payer_email', 'quote_payment_method': 'err_quote_payment_method',      // patch-quote-my-share
+  'quote_share_done': 'err_quote_share_done', 'quote_out_of_stock': 'err_quote_out_of_stock',
 };
 
 bool _ar(BuildContext context) => context.read<LanguageState>().isArabic;
@@ -1212,6 +1234,58 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     }
   }
 
+  // patch-quote-my-share: the buyer's own share, confirmed here in the app (as on the website). Other shares: waiting, with the link to send.
+  List<Widget> _myShare(BuildContext context, LeapPalette p, Map<String, dynamic> q, List<Map<String, dynamic>> shares, Map<String, dynamic> party, Map<String, dynamic> currency) {
+    final mine = shares.where((s) => s['payer'] == 'buyer' && s['confirmed'] != true).toList();
+    final othersOpen = shares.where((s) => s['payer'] != 'buyer' && s['confirmed'] != true).isNotEmpty;
+    final partyName = '${party['name']}';
+    return [
+      if (mine.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ElevatedButton.icon(
+              key: const Key('quote-pay-my-share'),
+              icon: const Icon(Icons.verified_outlined, size: 18),
+              label: Text(qtr(context, 'pay_my_share').replaceAll('{amount}', _money(context, mine.first['amountUsd'] as num, currency))),
+              onPressed: _busy ? null : () => _confirmMyShare(q, mine.first, currency),
+            ),
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text(
+              othersOpen ? qtr(context, 'pay_my_share_sub').replaceAll('{party}', partyName) : qtr(context, 'pay_my_share_last'),
+              textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12))),
+          ]),
+        )
+      else if (othersOpen)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: const Color(0xFFFFF4D6), borderRadius: BorderRadius.circular(12)),
+            child: Text(qtr(context, 'waiting_party').replaceAll('{party}', partyName), style: const TextStyle(color: Color(0xFF6B4A00), fontWeight: FontWeight.w600)),
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _confirmMyShare(Map<String, dynamic> q, Map<String, dynamic> share, Map<String, dynamic> currency) async {
+    final done = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _MyShareSheet(quote: q, share: share, currency: currency),
+    );
+    if (done == null || !mounted) return;
+    final orderId = done['orderPlaced'] == true ? (await _reloadAndOrderId()) : null;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(orderId != null ? qtr(context, 'share_ordered').replaceAll('{order}', orderId) : qtr(context, 'share_done'))));
+    if (orderId == null) await _load();
+  }
+
+  Future<String?> _reloadAndOrderId() async {
+    await _load();
+    return _q?['orderId'] as String?;
+  }
+
   Future<void> _renew() async {
     final token = context.read<AuthState>().token;
     if (token == null) return;
@@ -1321,8 +1395,11 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
           TextButton(onPressed: () => _open(link), child: Text(qtr(context, 'confirm_shares'))),
           if (q['openCount'] != null) Text(qtr(context, 'opened').replaceAll('{n}', '${q['openCount']}'), style: TextStyle(color: p.muted, fontSize: 12)),
         ]),
+      // patch-quote-my-share: a quotation someone else pays (all or part of): the buyer confirms ONLY his own share, never the whole price.
+      if (state == 'open' && q['orderId'] == null && shares.any((s) => s['payer'] != 'buyer'))
+        ..._myShare(context, p, q, shares, party, currency),
       // The buyer orders the parts himself: to the basket, to pay as any order (an insurer instead confirms its share on the link).
-      if (state == 'open')
+      if (state == 'open' && q['orderId'] == null && shares.every((s) => s['payer'] == 'buyer'))      // patch-quote-my-share: only when he pays it all
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1373,5 +1450,108 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
       ]),
       Padding(padding: const EdgeInsets.only(bottom: 24), child: Text(qtr(context, 'not_invoice'), style: TextStyle(color: p.muted, fontSize: 12))),
     ];
+  }
+}
+
+// patch-quote-my-share: the buyer confirms his own share: name, email, phone and a payment method for the delivery country (no money online).
+class _MyShareSheet extends StatefulWidget {
+  final Map<String, dynamic> quote;
+  final Map<String, dynamic> share;
+  final Map<String, dynamic> currency;
+  const _MyShareSheet({required this.quote, required this.share, required this.currency});
+  @override
+  State<_MyShareSheet> createState() => _MyShareSheetState();
+}
+
+class _MyShareSheetState extends State<_MyShareSheet> {
+  late final TextEditingController _name;
+  late final TextEditingController _email;
+  final _phone = TextEditingController();
+  List<dynamic>? _methods;
+  String? _method;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<AuthState>().user ?? const {};
+    _name = TextEditingController(text: (user['name'] as String?) ?? '');
+    _email = TextEditingController(text: (user['email'] as String?) ?? '');
+    final delivery = (widget.quote['delivery'] as Map?) ?? const {};
+    final country = (delivery['country'] as String?) ?? '';
+    if (country.isEmpty) { _methods = []; return; }
+    ApiClient().fetchPaymentMethodsForCountry(country).then((m) {
+      if (!mounted) return;
+      setState(() { _methods = m; if (m.isNotEmpty) _method = (m.first as Map)['id'] as String?; });
+    }).catchError((_) { if (mounted) setState(() => _methods = []); });
+  }
+
+  @override
+  void dispose() { _name.dispose(); _email.dispose(); _phone.dispose(); super.dispose(); }
+
+  Future<void> _send() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final res = await QuotationsApi().confirmShare('${widget.quote['code']}', (widget.share['id'] as num).toInt(), {
+        'name': _name.text.trim(), 'email': _email.text.trim(), if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(), 'paymentMethod': _method ?? '',
+      }, _lang(context));
+      if (mounted) Navigator.of(context).pop(res);
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = _errorText(context, e); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = LeapPalette.of(context);
+    final ar = _ar(context);
+    final amount = _money(context, widget.share['amountUsd'] as num, widget.currency);
+    final methods = _methods;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 16, 18, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(qtr(context, 'my_share_title').replaceAll('{percent}', '${widget.share['percent']}').replaceAll('{amount}', amount), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: p.ink)),
+          const SizedBox(height: 12),
+          TextField(controller: _name, decoration: InputDecoration(labelText: qtr(context, 'your_name')), textInputAction: TextInputAction.next),
+          const SizedBox(height: 10),
+          TextField(controller: _email, decoration: InputDecoration(labelText: qtr(context, 'your_email')), keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr, textInputAction: TextInputAction.next),
+          const SizedBox(height: 10),
+          TextField(controller: _phone, decoration: InputDecoration(labelText: qtr(context, 'your_phone')), keyboardType: TextInputType.phone, textDirection: TextDirection.ltr),
+          const SizedBox(height: 14),
+          Text(qtr(context, 'pay_method'), style: TextStyle(fontWeight: FontWeight.w700, color: p.ink)),
+          const SizedBox(height: 6),
+          if (methods == null)
+            const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          else if (methods.isEmpty)
+            Text(qtr(context, 'no_methods'), style: TextStyle(color: p.muted))
+          else
+            for (final raw in methods)
+              Builder(builder: (_) {
+                final m = raw as Map;
+                final id = m['id'] as String;
+                return RadioListTile<String>(
+                  key: Key('share-method-$id'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: id,
+                  groupValue: _method,
+                  onChanged: _busy ? null : (v) => setState(() => _method = v),
+                  title: Text(ar ? ((m['nameAr'] as String?) ?? (m['nameEn'] as String? ?? id)) : ((m['nameEn'] as String?) ?? id)),
+                );
+              }),
+          const SizedBox(height: 6),
+          Text(qtr(context, 'no_online_money'), style: TextStyle(color: p.muted, fontSize: 12)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Color(0xFFC0362C), fontWeight: FontWeight.w600))),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            key: const Key('share-confirm'),
+            onPressed: _busy || methods == null || methods.isEmpty ? null : _send,
+            child: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(qtr(context, 'confirm_share_btn')),
+          ),
+        ]),
+      ),
+    );
   }
 }
