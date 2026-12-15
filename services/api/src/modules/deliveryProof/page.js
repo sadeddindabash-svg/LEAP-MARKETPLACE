@@ -192,6 +192,45 @@ function locate() {
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
   );
 }
+// patch-proof-fast: phone photos (often 4-10 MB) are made smaller here before sending (longest side 1600 px, JPEG), the courier sees
+// "Sending… 45%", a slow or broken connection gives a clear "not sent" after 2 minutes, and a delivery the server did save is shown as delivered.
+async function shrink(file) {
+  try {
+    if (!file || !/^image[/]/.test(file.type)) return file;
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    URL.revokeObjectURL(url);
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) return file;
+    let k = Math.min(1, 1600 / Math.max(w, h));
+    k = Math.max(k, Math.min(1, 600 / Math.min(w, h)));      // never below 600 px on the short side (the server refuses tiny photos)
+    if (k === 1 && file.size < 900000) return file;
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
+  } catch (e) { return file; }
+}
+function post(url, form, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url); x.timeout = 120000;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round(e.loaded * 100 / e.total)); };
+    x.onload = () => { let data = {}; try { data = JSON.parse(x.responseText); } catch (e) {} resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, data }); };
+    x.onerror = () => reject(new Error('network'));
+    x.ontimeout = () => reject(new Error('timeout'));
+    x.send(form);
+  });
+}
+function busy(btn, en, ar) { if (!btn.dataset.html) btn.dataset.html = btn.innerHTML; btn.disabled = true; btn.innerHTML = esc(en) + '<span>' + esc(ar) + '</span>'; }
+function idle(btn) { if (btn.dataset.html) btn.innerHTML = btn.dataset.html; btn.disabled = false; }
+function progress(btn) { return (p) => (p < 100 ? busy(btn, 'Sending… ' + p + '%', 'جارٍ الإرسال… ' + p + '%') : busy(btn, 'Saving…', 'جارٍ الحفظ…')); }
+// after a broken connection: did the server save it anyway? then show "Delivered" instead of an error
+async function savedAnyway() {
+  try { const r = await fetch('/proof/' + encodeURIComponent(TOKEN), { cache: 'no-store' }); const d = await r.json(); if (d.state === 'delivered') { load(); return true; } } catch (e) {}
+  return false;
+}
 function addLocation(form) { if (where) { form.append('latitude', where.latitude); form.append('longitude', where.longitude); form.append('accuracy', where.accuracy); } }
 $('goDeliver').onclick = () => { $('receivedBox').hidden = false; only('deliver'); locate(); };
 $('goFail').onclick = () => { only('fail'); locate(); };
@@ -216,16 +255,20 @@ $('deliver').addEventListener('submit', async (e) => {
   if (files.length === 0) { say('Take at least one photo.', 'التقط صورة واحدة على الأقل.', 'bad'); return; }
   if (delivering && !receivedBy) { say('Choose who received the parcel.', 'اختر من استلم الطرد.', 'bad'); return; }
   if (delivering && !/^\\d{4}$/.test($('code').value.trim())) { say("Enter the buyer's 4-digit code.", 'أدخل رمز المشتري المكوّن من 4 أرقام.', 'bad'); return; }
+  const btn = $('send');
+  busy(btn, 'Preparing photos…', 'جارٍ تجهيز الصور…');
+  const small = [];
+  for (const f of files) small.push(await shrink(f));
   const form = new FormData();
-  files.forEach((f) => form.append('photos', f));
+  small.forEach((f) => form.append('photos', f));
   if (delivering) { form.append('receivedBy', receivedBy); form.append('code', $('code').value.trim()); }
   form.append('note', $('note').value);
   addCourier(form, 'cname', 'cphone');
   addLocation(form);
-  $('send').disabled = true;
   try {
-    const res = await fetch('/proof/' + encodeURIComponent(TOKEN), { method: 'POST', body: form });
-    const data = await res.json();
+    const res = await post('/proof/' + encodeURIComponent(TOKEN), form, progress(btn));
+    const data = res.data;
+    if (!res.ok && data.code === 'already_delivered') { load(); return; }
     if (!res.ok) {
       const extra = data.triesLeft !== undefined ? ' (' + data.triesLeft + ' tries left · محاولات متبقية)' : '';
       say((data.error || 'Could not send.') + extra, data.code === 'wrong_code' ? 'الرمز غير صحيح. اطلب من المشتري الرمز الظاهر في طلبه.' : data.code === 'code_locked' ? 'محاولات خاطئة كثيرة. حاول لاحقاً.' : 'تعذّر الإرسال.', 'bad');
@@ -236,8 +279,11 @@ $('deliver').addEventListener('submit', async (e) => {
       ? '<b style="font-size:18px">Delivered · تم التسليم</b><div class="muted" style="margin-top:6px">Order ' + esc(info.orderId) + '. Scanning this label again shows "already delivered". · مسح هذا الملصق مرة أخرى يُظهر أنه سُلّم.</div>'
       : '<b style="font-size:18px">Photos added · تمت إضافة الصور</b>';
     only('done');
-  } catch (err) { say('Could not send. Check the connection and try again.', 'تعذّر الإرسال. تحقق من الاتصال وحاول مرة أخرى.', 'bad'); }
-  finally { $('send').disabled = false; }
+  } catch (err) {
+    if (await savedAnyway()) return;
+    say(err.message === 'timeout' ? 'Not sent: the connection is too slow. Move to better signal and press Confirm again.' : 'Not sent. Check the connection and press Confirm again.', 'لم يتم الإرسال. تحقق من الاتصال واضغط تأكيد مرة أخرى.', 'bad');
+  }
+  finally { idle(btn); }
 });
 
 $('fail').addEventListener('submit', async (e) => {
@@ -246,20 +292,21 @@ $('fail').addEventListener('submit', async (e) => {
   if (reason === 'other' && !$('failNote').value.trim()) { say('Write a short note.', 'اكتب ملاحظة قصيرة.', 'bad'); return; }
   const form = new FormData();
   form.append('reason', reason); form.append('note', $('failNote').value);
-  if ($('failPhoto').files[0]) form.append('photo', $('failPhoto').files[0]);
+  const fbtn = $('sendFail');
+  busy(fbtn, 'Preparing…', 'جارٍ التجهيز…');
+  if ($('failPhoto').files[0]) form.append('photo', await shrink($('failPhoto').files[0]));
   addCourier(form, 'fname', 'fphone');
   addLocation(form);
-  $('sendFail').disabled = true;
   try {
-    const res = await fetch('/proof/' + encodeURIComponent(TOKEN) + '/attempt', { method: 'POST', body: form });
-    const data = await res.json();
+    const res = await post('/proof/' + encodeURIComponent(TOKEN) + '/attempt', form, progress(fbtn));
+    const data = res.data;
     if (!res.ok) { say(data.error || 'Could not send.', 'تعذّر الإرسال.', 'bad'); return; }
     $('status').hidden = true;
     $('doneText').innerHTML = '<b style="font-size:18px">Sent · تم الإرسال</b><div class="muted" style="margin-top:6px">Leap has been told. Keep the parcel and follow your company\\'s return steps. · تم إبلاغ ليب. احتفظ بالطرد واتبع إجراءات شركتك.</div>';
     document.querySelector('#done .tick').textContent = '!'; document.querySelector('#done .tick').style.background = '#b54708';
     only('done');
-  } catch (err) { say('Could not send. Check the connection and try again.', 'تعذّر الإرسال. تحقق من الاتصال وحاول مرة أخرى.', 'bad'); }
-  finally { $('sendFail').disabled = false; }
+  } catch (err) { say(err.message === 'timeout' ? 'Not sent: the connection is too slow. Move to better signal and try again.' : 'Not sent. Check the connection and try again.', 'لم يتم الإرسال. تحقق من الاتصال وحاول مرة أخرى.', 'bad'); }
+  finally { idle(fbtn); }
 });
 
 load();
