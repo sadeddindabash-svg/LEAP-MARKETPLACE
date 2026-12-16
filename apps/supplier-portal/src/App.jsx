@@ -3224,7 +3224,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const [addDetailed, setAddDetailed] = useState(false);      // patch-pick-lists: the detailed Add form (versions, engine) instead of the one row
   useEffect(() => { if (tab !== "add") setAddDetailed(false); }, [tab]);
-  const mode = ["add", "bulk", "drafts", "fromFile"].includes(tab) ? tab : "list";      // patch-smart-import: + fromFile
+  const mode = ["add", "drafts", "fromFile"].includes(tab) ? tab : "list";      // patch-smart-import: + fromFile; patch-remove-bulk-tab: no "bulk"
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -3280,7 +3280,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "all", label: ready ? `${t.products.filterAll} (${products.length})` : t.products.filterAll },
     // patch-tab-names-brand-logos: clearer tab names, in every language
     { id: "add", label: sayTab("添加单个商品", "Add single product", "Tek ürün ekle", "إضافة منتج واحد") },
-    { id: "bulk", label: sayTab("批量添加商品", "Add bulk products", "Toplu ürün ekle", "إضافة منتجات بالجملة") },
+    // patch-remove-bulk-tab: "Add bulk products" removed; "Add from a file" reads any file, Leap's old template too
     { id: "fromFile", label: sayTab("从文件添加", "Add from a file", "Dosyadan ekle", "من ملف") },      // patch-smart-import
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },      // patch-supplier-tabs-order: after the two Add tabs
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
@@ -3288,7 +3288,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
     { id: "priceStock", label: sayTab("价格库存文件", "Price & stock file", "Fiyat ve stok dosyası", "ملف السعر والمخزون") },      // patch-supplier-bulk-cars
   ];
-  const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: 7 }}
+  const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: productTabs.length }}      // patch-remove-bulk-tab: every tab shown, no "More"
     tabsAside={null} />;      // patch-supplier-info-tips: no "Search by name or OEM number" box (the search at the top finds products)
   // Export: every field of the products chosen (all, or the low-stock ones): sheet 1 the products with their first photo, sheet 2 the cars they fit.
   const runExport = async (list) => {
@@ -3315,7 +3315,6 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   if (mode === "add" && !addDetailed && !addFor) return <div>{header}<div style={{ padding: 24 }}><OneRowAdd onCreated={load} onDetailed={() => setAddDetailed(true)} /></div></div>;      // patch-pick-lists
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
-  if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
   if (mode === "fromFile") return <div>{header}<div style={{ padding: 24 }}><SmartImport onSaved={load} /></div></div>;      // patch-smart-import
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
