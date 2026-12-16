@@ -3,7 +3,7 @@
 // the file has them), finds each car in Leap's car list, and shows everything for review. Saving: a row with a price goes to Leap's review
 // like any new product; a row without a price is kept as a draft ("add the price"); a car Leap's list doesn't have is not saved, and Leap
 // can be told about it. Nothing is saved until the supplier presses Save.
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, useBodyFont } from "./theme";
 import { Card } from "./components/ui";
 import { useLang } from "./langContext";
@@ -23,6 +23,7 @@ const T = {
     willSave: (a, b) => `将保存 ${a} 个商品（${b} 个没有价格的会保存为草稿）`, notSaved: (n) => `${n} 个商品的车型不在 Leap 车型库，不会保存`,
     doneTitle: "已保存", toReview: "已提交 Leap 审核", drafts: "已存为草稿（在「未发布」中补全）", updated: "已更新价格", unchanged: "店铺中已有，未更改", errors: "未能保存",
     tellLeap: "告诉 Leap 添加这些车型", told: "已告诉 Leap", again: "添加更多文件", prev: "上一页", next: "下一页", fixedOe: "OE 编号中的俄文字母已更正",
+    sending: "正在发送文件…", readingIt: "Leap 正在读取…", ready: "完成 ✓", fileOf: (a, b) => `第 ${a} / ${b} 个文件`, filesRead: (n) => `已读取 ${n} 个文件`, steps: ['发送', '读取', '待检查'],      // patch-import-progress
     noFiles: "还没有文件。", page: (a, b) => `第 ${a} / ${b} 页`, none: "没有符合的商品。", dupOf: "与上面的商品相同",
   },
   en: {
@@ -36,6 +37,7 @@ const T = {
     willSave: (a, b) => `${a} products will be saved (${b} without a price as drafts)`, notSaved: (n) => `${n} products are for cars not in Leap's list and won't be saved`,
     doneTitle: "Saved", toReview: "Sent to Leap for review", drafts: "Kept as drafts (finish them in Not published)", updated: "Price updated", unchanged: "Already in your shop, unchanged", errors: "Not saved",
     tellLeap: "Tell Leap to add these cars", told: "Leap has been told", again: "Add more files", prev: "Previous", next: "Next", fixedOe: "Russian letters in the OE number were corrected",
+    sending: "Sending the file…", readingIt: "Leap is reading it…", ready: "Done ✓", fileOf: (a, b) => `file ${a} of ${b}`, filesRead: (n) => `${n} files read`, steps: ['Send', 'Read', 'Ready to check'],      // patch-import-progress
     noFiles: "No file yet.", page: (a, b) => `Page ${a} of ${b}`, none: "No product matches.", dupOf: "Same as a product above",
   },
 };
@@ -58,25 +60,47 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   const [told, setTold] = useState(false);
   const [error, setError] = useState(null);
   const inputRef = useRef(null);
+  // patch-import-progress: the drop box shows a percentage donut while files are sent and read.
+  // Each file has an equal share. Sending = the first 40% of a file's share (measured); reading = the other 60%, estimated from the
+  // file's size and type (Leap does not report its own progress), stopping at 97% until Leap answers.
+  const [prog, setProg] = useState(null);      // { i, n, name, phase: 'send'|'read'|'done', send, readStart, readMs }
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    if (!prog || prog.phase === 'done') return undefined;
+    const id = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(id);
+  }, [prog]);
 
   const addFiles = async (list) => {
     const chosen = Array.from(list || []).filter((f) => /\.(xlsx|xls|csv|pdf|txt)$/i.test(f.name));
     if (!chosen.length) return;
     setResult(null); setError(null);
     setFiles((prev) => [...prev, ...chosen.map((f) => ({ name: f.name, state: 'reading' }))]);
-    for (const f of chosen) {      // one file at a time: the big PDFs take a while
+    for (const [i, f] of chosen.entries()) {      // one file at a time: the big PDFs take a while
+      const mb = Math.max(0.3, (f.size || 0) / 1048576);
+      const readMs = Math.min(120000, Math.max(1000, (/\.pdf$/i.test(f.name) ? 1500 : /\.csv$/i.test(f.name) ? 300 : 600) * mb));
+      setProg({ i, n: chosen.length, name: f.name, phase: 'send', send: 0, readStart: 0, readMs });
+      const onProgress = (e) => setProg((p) => (!p || p.i !== i ? p : e.phase === 'send' ? { ...p, send: e.fraction } : p.phase === 'read' ? p : { ...p, phase: 'read', send: 1, readStart: Date.now() }));
       try {
-        const r = await readImportFile(getStoredToken(), f);
+        const r = await readImportFile(getStoredToken(), f, onProgress);
         setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'done', summary: r.file, problems: r.problems } : x)));
         setRows((prev) => {
           const seen = new Set(prev.map(rowKey));
           return [...prev, ...r.products.map((p) => { const k = rowKey(p); const dup = seen.has(k); seen.add(k); return { ...p, dup, price: p.price ?? '', stock: p.stock ?? '' }; })];
         });
       } catch (err) {
-        if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; }
+        if (err instanceof SessionExpiredError) { setProg(null); if (onSessionExpired) onSessionExpired(); return; }
         setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'error', error: err.message } : x)));
       }
     }
+    setProg({ i: chosen.length - 1, n: chosen.length, name: chosen.length > 1 ? t.filesRead(chosen.length) : chosen[chosen.length - 1].name, phase: 'done' });
+    setTimeout(() => setProg((p) => (p && p.phase === 'done' ? null : p)), 900);
+  };
+  const progPct = () => {
+    if (!prog) return 0;
+    if (prog.phase === 'done') return 100;
+    const local = prog.phase === 'send' ? 40 * Math.min(1, prog.send || 0) : 40 + Math.min(57, 60 * ((Date.now() - prog.readStart) / prog.readMs));
+    return Math.min(99, ((prog.i + local / 100) / prog.n) * 100);
   };
 
   const needPrice = (p) => !(Number(p.price) > 0);
@@ -157,8 +181,34 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
 
       <Card title={t.title}>
         <div style={{ padding: 18 }}>
-          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
-            style={{ border: `2px dashed #B9C6D3`, borderRadius: 14, padding: '24px 16px', textAlign: 'center', background: '#FAFBFC' }}>
+          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!prog) addFiles(e.dataTransfer.files); }}
+            style={{ border: prog ? '2px solid #BFD8E8' : `2px dashed #B9C6D3`, borderRadius: 14, padding: '24px 16px', textAlign: 'center', background: prog ? '#F7FAFC' : '#FAFBFC', minHeight: 214, display: prog ? 'grid' : 'block', placeItems: 'center' }}>
+            {prog ? (() => {      /* patch-import-progress: the donut, while files are sent and read */
+              const pct = progPct(); const R = 58; const L = 2 * Math.PI * R; const done = prog.phase === 'done';
+              const st = (on, ok) => ({ borderRadius: 99, padding: '3px 10px', fontSize: 12, fontWeight: 700, background: ok ? C.gaugeBg : on ? C.navy : '#EEF0F3', color: ok ? C.gauge : on ? '#fff' : C.muted });
+              return (
+                <div data-testid="smart-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(pct)} style={{ display: 'flex', alignItems: 'center', gap: 26, textAlign: 'left', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <div style={{ position: 'relative', width: 150, height: 150, flex: 'none' }}>
+                    <svg width="150" height="150" style={{ transform: 'rotate(-90deg)' }}>
+                      <circle cx="75" cy="75" r={R} fill="none" stroke="#E6ECF1" strokeWidth="14" />
+                      <circle cx="75" cy="75" r={R} fill="none" stroke={done ? C.gauge : C.signal} strokeWidth="14" strokeLinecap="round" strokeDasharray={L} strokeDashoffset={L * (1 - pct / 100)} style={{ transition: 'stroke-dashoffset .2s linear' }} />
+                    </svg>
+                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+                      <div style={{ textAlign: 'center' }}><div style={{ fontSize: 30, fontWeight: 800, color: C.navy }}>{Math.floor(pct)}%</div>{prog.n > 1 && !done && <div style={{ fontSize: 11.5, fontWeight: 700, color: C.muted }}>{t.fileOf(prog.i + 1, prog.n)}</div>}</div>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, marginBottom: 4 }}>{done ? t.ready : prog.phase === 'send' ? t.sending : t.readingIt}</div>
+                    <div style={{ fontSize: 13, color: C.muted, marginBottom: 10, maxWidth: 420, wordBreak: 'break-all' }}>{prog.name}</div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={st(prog.phase === 'send', prog.phase !== 'send')}>1 · {t.steps[0]}</span>
+                      <span style={st(prog.phase === 'read', done)}>2 · {t.steps[1]}</span>
+                      <span style={st(false, done)}>3 · {t.steps[2]}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })() : <>
             <div style={{ fontSize: 17, fontWeight: 800, color: C.ink }}>{t.drop}</div>
             <div style={{ fontSize: 12.5, color: C.muted, marginTop: 4 }}>{t.dropSub}</div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink, margin: '10px 0' }}>{t.formats}</div>
@@ -168,6 +218,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
               <span style={{ color: C.muted }}>{t.min}</span>{[t.minOe, t.minName, t.minCar].map((x) => <span key={x} style={pill(C.navy, '#fff')}>{x}</span>)}
             </div>
             <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>{t.also}</div>
+            </>}
           </div>
           {files.length > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 14 }} data-testid="smart-files">
             {files.map((f, k) => <div key={k} style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 14px' }}>

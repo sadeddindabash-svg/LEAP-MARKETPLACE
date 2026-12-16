@@ -422,14 +422,28 @@ export async function resubmitRejectedProduct(token, productId, payload) {
 }
 
 // patch-smart-import: "Add from a file": one file read by Leap into products for review (nothing is saved). Reading a big PDF takes a while.
-export async function readImportFile(token, file) {
+// patch-import-progress: sent with XMLHttpRequest so the browser reports how much of the file is sent;
+// onProgress({ phase: 'send', fraction }) while sending, then onProgress({ phase: 'read' }) once Leap has it all and reads it.
+export function readImportFile(token, file, onProgress) {
   const form = new FormData();
   form.append("file", file, file.name);
-  const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
-  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
-  return data;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/supplier/me/products/import-file`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    if (onProgress && xhr.upload) {
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onProgress({ phase: "send", fraction: e.loaded / e.total }); };
+      xhr.upload.onload = () => onProgress({ phase: "read" });
+    }
+    xhr.onload = () => {
+      if (xhr.status === 401) return reject(new SessionExpiredError(apiMessage("Your session has expired. Please log in again.")));
+      let data = {}; try { data = JSON.parse(xhr.responseText || "{}"); } catch { data = {}; }
+      if (xhr.status < 200 || xhr.status >= 300) return reject(apiError(data.error || `Request failed (${xhr.status})`));
+      resolve(data);
+    };
+    xhr.onerror = () => reject(apiError("Network error. Check your connection and try again."));
+    xhr.send(form);
+  });
 }
 // patch-smart-import: the cars of the files that Leap's car list doesn't have: Leap is told
 export async function sendMissingCars(token, cars) {
