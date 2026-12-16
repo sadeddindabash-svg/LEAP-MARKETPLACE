@@ -145,13 +145,11 @@ router.post('/delete-check', ...guard, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/delete', ...guard, async (req, res, next) => {
+// patch-supplier-delete-products: the deletion itself, shared by the admin (below) and a supplier allowed to delete its own products
+// (supplier/routes.js: POST /supplier/me/products/delete). Same rules for both. Returns what the admin route always answered.
+async function deleteNow(ids) {
   let client;
   try {
-    const ids = idsOf(req.body); if (ids === null || ids.length === 0 || ids.length > MAX_IDS) return badIds(res, ids);
-    const confirm = req.body.confirm;
-    if (ids.length > 1 && String(confirm || '').trim() !== PHRASE) return res.status(400).json({ error: `To delete several products at once, type ${PHRASE} to confirm. Nothing was deleted.` });
-    if (ids.length === 1 && confirm !== true && String(confirm || '').trim() !== PHRASE) return res.status(400).json({ error: 'Confirm the deletion (confirm: true). Nothing was deleted.' });
     client = await db.getPool().connect(); await client.query('BEGIN');
     const p = await planDelete(client, ids); const names = new Map(p.deletable.map((x) => [x.id, x]));
     const imageRows = p.deletable.length ? (await client.query('SELECT product_id, url FROM product_images WHERE product_id = ANY($1)', [p.deletable.map((x) => x.id)])).rows : [];
@@ -164,10 +162,23 @@ router.post('/delete', ...guard, async (req, res, next) => {
     const goneSet = new Set(gone); const deleted = gone.map((id) => ({ id, name: names.get(id).name }));
     const refused = p.deletable.filter((x) => !goneSet.has(x.id)).map((x) => ({ ...x, reason: STILL_USED }));
     let picturesRemoved = 0; try { picturesRemoved = await removeIfUnused(db, imageRows.filter((r) => goneSet.has(r.product_id)).map((r) => r.url)); } catch (err) { console.error('Removing the pictures of deleted products failed:', err.message); }
-    if (deleted.length > 0) await logAdminAction(req, 'products_deleted', 'product', deleted.map((d) => d.id).slice(0, 20).join(','), { count: deleted.length, names: deleted.map((d) => d.name).slice(0, 20) });
-    res.json({ deleted, kept: [...p.held, ...refused], missing: p.missing, alsoRemoved: p.alsoRemoved, picturesRemoved });
+    return { deleted, kept: [...p.held, ...refused], missing: p.missing, alsoRemoved: p.alsoRemoved, picturesRemoved };
   } catch (err) {
     if (client) { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+    throw err;
+  }
+}
+
+router.post('/delete', ...guard, async (req, res, next) => {
+  try {
+    const ids = idsOf(req.body); if (ids === null || ids.length === 0 || ids.length > MAX_IDS) return badIds(res, ids);
+    const confirm = req.body.confirm;
+    if (ids.length > 1 && String(confirm || '').trim() !== PHRASE) return res.status(400).json({ error: `To delete several products at once, type ${PHRASE} to confirm. Nothing was deleted.` });
+    if (ids.length === 1 && confirm !== true && String(confirm || '').trim() !== PHRASE) return res.status(400).json({ error: 'Confirm the deletion (confirm: true). Nothing was deleted.' });
+    const out = await deleteNow(ids); const { deleted } = out;      // patch-supplier-delete-products: the work moved into deleteNow
+    if (deleted.length > 0) await logAdminAction(req, 'products_deleted', 'product', deleted.map((d) => d.id).slice(0, 20).join(','), { count: deleted.length, names: deleted.map((d) => d.name).slice(0, 20) });
+    res.json(out);
+  } catch (err) {
     next(err);
   }
 });
@@ -188,3 +199,5 @@ module.exports.planDelete = planDelete;
 module.exports.attempt = attempt;
 module.exports.waitingOrders = waitingOrders;
 module.exports.retire = retire;
+module.exports.deleteNow = deleteNow;      // patch-supplier-delete-products
+module.exports.MAX_IDS = MAX_IDS;

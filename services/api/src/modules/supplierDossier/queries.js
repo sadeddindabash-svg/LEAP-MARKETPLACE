@@ -14,6 +14,7 @@ const ACTIONS = {
   supplier_frozen: 'Frozen', supplier_unfrozen: 'Unfrozen', supplier_deleted: 'Deleted', supplier_country_updated: 'Ships-from country changed',
   supplier_currency_updated: 'Currency changed', supplier_change_approved: 'Change approved', supplier_change_rejected: 'Change rejected',
   supplier_data_exported: 'Supplier data exported', payment_terms_updated: 'Payment terms changed', supplier_payment_terms_updated: 'Payment terms changed',
+  supplier_product_delete_allowed: 'Allowed to delete its products', supplier_product_delete_stopped: 'No longer allowed to delete its products',      // patch-supplier-delete-products
 };
 const CHANGE_ITEMS = { premisesType: 'premises type', licensePhotoUrl: 'license', creditCode: 'credit code', legalRepName: 'legal representative', addressText: 'address', location: 'map position', licenseExpiresOn: 'license date', licenseNoExpiry: 'license date', photos: 'photos' };
 const label = (a) => ACTIONS[a] || String(a || '').replace(/^supplier_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -29,7 +30,7 @@ function answerOf(r) {
 }
 
 async function getSupplierDossier(supplierId) {
-  const [stats, orders, sold, finance, audit, changes, payouts] = await Promise.all([
+  const [stats, orders, sold, finance, audit, changes, payouts, deletions] = await Promise.all([      // patch-supplier-delete-products: + deletions
     db.query(
       `SELECT
          (SELECT COUNT(DISTINCT so.order_id) FROM supplier_sub_orders so WHERE so.supplier_id = $1 AND so.status <> 'cancelled' AND so.refused_at IS NULL) AS orders,
@@ -65,6 +66,7 @@ async function getSupplierDossier(supplierId) {
        ORDER BY created_at DESC LIMIT 150`, [supplierId]),
     db.query("SELECT kind, status, changed, requested, created_at FROM supplier_change_requests WHERE supplier_id = $1 ORDER BY created_at DESC LIMIT 100", [supplierId]).catch(() => ({ rows: [] })),
     db.query(`SELECT p.amount, p.currency_code, p.created_at, u.email FROM payouts p LEFT JOIN users u ON u.id::text = p.created_by_admin_id::text WHERE p.supplier_id = $1 ORDER BY p.created_at DESC LIMIT 50`, [supplierId]),
+    db.query('SELECT deleted_count, kept_count, names, created_at FROM supplier_product_deletions WHERE supplier_id = $1::text ORDER BY created_at DESC LIMIT 50', [String(supplierId)]).catch(() => ({ rows: [] })),      // patch-supplier-delete-products
   ]);
   const s = stats.rows[0] || {};
   const answered = Number(s.answered_n) || 0;
@@ -76,6 +78,11 @@ async function getSupplierDossier(supplierId) {
       detail: r.status === 'pending' ? 'waiting for approval' : r.status,
     })),
     ...payouts.rows.map((r) => ({ at: r.created_at, by: 'admin', who: r.email || 'Leap', title: `Payout recorded: ${r.currency_code} ${n2(r.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, detail: null })),
+    ...deletions.rows.map((r) => {      // patch-supplier-delete-products: what the supplier deleted itself
+      const names = Array.isArray(r.names) ? r.names : [];
+      return { at: r.created_at, by: 'supplier', who: 'supplier', title: `Deleted ${r.deleted_count} product${r.deleted_count === 1 ? '' : 's'}`,
+        detail: (names.slice(0, 10).join(' · ') + (names.length > 10 ? ` and ${names.length - 10} more` : '') + (r.kept_count ? ` (${r.kept_count} kept: a buyer was waiting)` : '')).slice(0, 300) || null };
+    }),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 150);
   return {
     stats: {

@@ -440,6 +440,17 @@ export async function sendMissingCars(token, cars) {
   return data;
 }
 
+// patch-supplier-delete-products: Bulk edit > Delete (only when Leap allowed it). The check changes nothing; the delete needs confirm.
+async function deletePost(path, token, body) {
+  const response = await fetch(`${API_BASE_URL}/supplier/me/products/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  return data;
+}
+export function checkDeleteProducts(token, ids) { return deletePost("delete-check", token, { ids }); }
+export function deleteMyProducts(token, ids) { return deletePost("delete", token, { ids, confirm: true }); }
+
 export async function completeDraftProduct(token, productId, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier/me/products/${productId}/complete`, {
     method: "PATCH",

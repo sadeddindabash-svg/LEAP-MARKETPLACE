@@ -5,6 +5,7 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError, fetchSupplierVerific
 import SupplierVerificationCard, { TrustBadge, changesApi, DecideButtons } from "./SupplierVerificationCard";
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import { LicenseChip } from "./SupplierAdmin";
+import SupplierProductDelete from "./SupplierProductDelete";      // patch-supplier-delete-products
 
 // patch-supplier-page: Suppliers > a supplier, redesigned. A navy header (name, status, ships-from, currency, actions, the key numbers),
 // a "Needs you" strip (changes to approve, orders waiting for an answer, the license), and tabs:
@@ -429,6 +430,7 @@ export default function SupplierDossier({ supplier, supplierId, onBack, onSessio
       {(errorMessage || loadError) && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, padding: "10px 28px" }}>{errorMessage || loadError}</div>}
       <div style={{ padding: "18px 24px 32px", background: C.canvas }}>
         {needsStrip}
+        {tab === "products" && <SupplierProductDelete supplierId={supplierId} initial={supplier.canDeleteProducts} onSessionExpired={onSessionExpired} onChanged={refresh} />}      {/* patch-supplier-delete-products */}
         {content}
       </div>
     </div>

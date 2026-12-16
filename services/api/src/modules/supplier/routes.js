@@ -52,6 +52,7 @@ function toSupplierDto(row) {
     logoUrl: row.logo_url || null,      // patch-supplier-search-logo (migration 166)
     currencyCode: row.currency_code || 'CNY',      // patch-supplier-currency (migration 167): prices, amounts and payouts in it
     portalLanguage: row.portal_language || null,
+    canDeleteProducts: Boolean(row.can_delete_products),      // patch-supplier-delete-products (migration 210): set by an admin
     ...(row.order_count === undefined ? {} : {
       orderCount: Number(row.order_count) || 0, lastOrderAt: row.last_order_at || null, sales90Cny: Number(row.sales_90_cny) || 0,
       rating: row.rating == null ? null : Math.round(Number(row.rating) * 10) / 10, ratingCount: Number(row.rating_count) || 0,
@@ -233,6 +234,20 @@ router.patch('/:id/verify', requireAuth, requireRole('admin'), requirePageAccess
 // PATCH /supplier/:id/currency { currencyCode } -- patch-supplier-currency: the admin changes a supplier's currency. Their product prices are
 // converted at today's rates (no margin), so a part keeps the same value. Refused while an order of theirs is not paid out yet (its
 // amounts are in the old currency).
+// patch-supplier-delete-products: PATCH /supplier/:id/product-delete { allowed } -- may this supplier delete its own products (Bulk edit > Delete).
+router.patch('/:id/product-delete', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
+  try {
+    const allowed = (req.body || {}).allowed;
+    if (typeof allowed !== 'boolean') return res.status(400).json({ error: 'Expected { allowed: true or false }' });
+    const { rows } = await db.query('UPDATE suppliers SET can_delete_products = $2 WHERE id = $1 RETURNING id, name, can_delete_products', [req.params.id, allowed]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Supplier not found' });
+    await logAdminAction(req, allowed ? 'supplier_product_delete_allowed' : 'supplier_product_delete_stopped', 'supplier', req.params.id, { supplierName: rows[0].name });
+    res.json({ canDeleteProducts: rows[0].can_delete_products });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/:id/currency', requireAuth, requireRole('admin'), requirePageAccess('suppliers'), async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
@@ -1186,6 +1201,58 @@ router.post('/me/products/import-file/missing-cars', requireAuth, requireRole('s
         titleAr: 'سيارات مطلوب إضافتها', bodyAr: `هذه السيارات غير موجودة في قائمة سيارات Leap، لذلك لم تُضف منتجاتها: ${list}`, linkType: 'supplier', linkId: req.user.supplierId }).catch(() => {});
     }
     res.json({ sent: cars.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-supplier-delete-products: Bulk edit > Delete, only for a supplier an admin allowed (suppliers.can_delete_products).
+// The same rules as the admin's Delete (catalog/productDelete.js): a product a buyer is still waiting for stays; one with history
+// (finished orders...) leaves the shop but stays in its old orders; one with none goes completely. Only this supplier's own products.
+async function ownDeleteIds(req, res) {
+  const { rows: [sup] } = await db.query('SELECT name, can_delete_products FROM suppliers WHERE id = $1', [req.user.supplierId]);
+  if (!sup || !sup.can_delete_products) { res.status(403).json({ error: 'Leap has not allowed deleting products for your shop. Ask Leap to allow it.', code: 'delete_not_allowed' }); return null; }
+  const { MAX_IDS } = require('../catalog/productDelete');
+  const raw = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))] : null;
+  if (!raw || raw.length === 0) { res.status(400).json({ error: 'No product was chosen' }); return null; }
+  if (raw.length > MAX_IDS) { res.status(400).json({ error: `At most ${MAX_IDS} products at a time` }); return null; }
+  const { rows } = await db.query('SELECT id FROM products WHERE id = ANY($1) AND supplier_id = $2 AND deleted_at IS NULL', [raw, req.user.supplierId]);
+  const own = new Set(rows.map((r) => r.id));
+  return { sup, ids: raw.filter((id) => own.has(id)), missing: raw.filter((id) => !own.has(id)) };
+}
+
+router.post('/me/products/delete-check', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const got = await ownDeleteIds(req, res); if (!got) return;
+    const { planDelete } = require('../catalog/productDelete');
+    const p = got.ids.length ? await planDelete(db, got.ids) : { deletable: [], held: [], missing: [] };
+    res.json({ deletable: p.deletable.map((x) => ({ id: x.id, name: x.name, keepsHistory: x.keepsHistory })), held: p.held.map((x) => ({ id: x.id, name: x.name, orders: x.orders })), missing: [...got.missing, ...p.missing] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/me/products/delete', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const got = await ownDeleteIds(req, res); if (!got) return;
+    if ((req.body || {}).confirm !== true) return res.status(400).json({ error: 'Confirm the deletion. Nothing was deleted.' });
+    const { deleteNow } = require('../catalog/productDelete');
+    const out = got.ids.length ? await deleteNow(got.ids) : { deleted: [], kept: [], missing: [] };
+    const kept = out.kept.map((x) => ({ id: x.id, name: x.name, orders: x.orders || [] }));
+    if (out.deleted.length > 0) {
+      const names = out.deleted.map((d) => d.name);
+      await db.query('INSERT INTO supplier_product_deletions (supplier_id, user_id, deleted_count, kept_count, names) VALUES ($1, $2, $3, $4, $5)',
+        [req.user.supplierId, req.user.sub ? String(req.user.sub) : null, out.deleted.length, kept.length, JSON.stringify(names.slice(0, 200))]).catch((err) => console.error('[supplier delete] could not record:', err.message));
+      const shown = names.slice(0, 10).join(' · ') + (names.length > 10 ? ` and ${names.length - 10} more` : '');
+      try {
+        const { rows: admins } = await db.query("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL");
+        for (const u of admins) {
+          await createNotification({ userId: u.id, type: 'supplier_message', title: `${got.sup.name || 'A supplier'} deleted ${names.length} product${names.length === 1 ? '' : 's'}`, body: shown,
+            titleAr: `حذف المورد ${got.sup.name || ''} ${names.length} منتج`, bodyAr: shown, linkType: 'supplier', linkId: req.user.supplierId }).catch(() => {});
+        }
+      } catch (err) { console.error('[supplier delete] could not tell the admins:', err.message); }
+    }
+    res.json({ deleted: out.deleted, kept, missing: [...got.missing, ...(out.missing || [])] });
   } catch (err) {
     next(err);
   }

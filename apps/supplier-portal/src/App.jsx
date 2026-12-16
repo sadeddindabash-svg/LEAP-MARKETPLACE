@@ -9,7 +9,7 @@ import {
   LayoutGrid, PackageSearch, ShoppingBag, RotateCcw, MessageSquare, Wallet, Settings,
   Search, Bell, ChevronRight, ChevronLeft, TrendingUp, Plus, Upload, Download, Check, X,
   Star, MoreHorizontal, FileSpreadsheet, ImagePlus, Truck, Send, AlertTriangle, Store,
-  BadgeCheck, Building2, CreditCard, Disc, BatteryMedium, Video,
+  BadgeCheck, Building2, CreditCard, Disc, BatteryMedium, Video, Trash2,
   Lightbulb, Wrench, Fan, Cog, Languages, FileQuestion, LogOut
 } from "lucide-react";
 import {
@@ -71,6 +71,7 @@ import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnM
 import { Target } from "lucide-react";
 import { Users as InvestorsIcon } from "lucide-react";      // patch-investors
 import InvestorsPage, { investorsOn } from "./InvestorsPage";
+import DeleteProductsDialog from "./DeleteProductsDialog";      // patch-supplier-delete-products
 import SmartImport from "./SmartImport";      // patch-smart-import: Products › Add from a file      // patch-investors
 import InvestorApp, { InvestorAccept } from "./InvestorApp";      // patch-investors
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
@@ -3235,6 +3236,15 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   // way to adjust multiple real products' prices at once before this.
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [showBulkPriceModal, setShowBulkPriceModal] = useState(false);
+  // patch-supplier-delete-products: Bulk edit > Delete, shown only when Leap allowed this supplier to delete (asked again each time Bulk edit opens)
+  const [canDelete, setCanDelete] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  useEffect(() => {
+    if (tab !== "bulkEdit") return undefined;
+    let live = true;
+    fetchMySupplierProfile(getStoredToken()).then((p) => { if (live) setCanDelete(Boolean(p && p.canDeleteProducts)); }).catch(() => {});
+    return () => { live = false; };
+  }, [tab]);
   const [successMessage, setSuccessMessage] = useState(null);
   const { t, lang } = useLang();
   const { onSessionExpired } = useSupplier();
@@ -3385,11 +3395,21 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
             belowFilters={successMessage ? <div data-testid="products-success" style={{ padding: "10px 14px", borderRadius: 8, background: C.gaugeBg, color: C.gauge, fontSize: 12.5, fontWeight: 700 }}>{successMessage}</div> : null}      /* patch-filters-first */
             bulkAction={tab === "bulkEdit" ? (
               <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") }}>
-                <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>
+                <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (canDelete ? tx(lang, "请先勾选要调整价格或删除的商品", "Tick the products to change their prices or delete them") : tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>      {/* patch-supplier-delete-products: + or delete */}
                 <button type="button" disabled={selectedIds.size === 0} onClick={() => setShowBulkPriceModal(true)}
                   style={{ fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: selectedIds.size === 0 ? "default" : "pointer", background: selectedIds.size === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: selectedIds.size === 0 ? C.onNavyMuted : C.onSignal }}>
                   <Settings size={13} /> {tx(lang, "调整价格", "Change prices")}
                 </button>
+                {canDelete ? (      /* patch-supplier-delete-products */
+                  <button type="button" data-testid="bulk-delete" disabled={selectedIds.size === 0} onClick={() => setShowDelete(true)}
+                    style={{ fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: selectedIds.size === 0 ? "default" : "pointer", background: selectedIds.size === 0 ? "rgba(255,255,255,0.12)" : C.red, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>
+                    <Trash2 size={13} /> {tx(lang, "删除", "Delete")}{selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                  </button>
+                ) : (
+                  <span data-testid="bulk-delete-locked" title={tx(lang, "Leap 尚未允许您的店铺删除商品", "Leap has not allowed deleting for your shop")} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: C.onNavyMuted, padding: "0 8px" }}>
+                    🔒 {tx(lang, "删除：请联系 Leap 开通", "Delete: ask Leap to allow it")}
+                  </span>
+                )}
               </span>
             ) : null} />
         )}
@@ -3399,6 +3419,21 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
           product={editingProduct}
           onClose={() => setEditingProduct(null)}
           onSaved={() => { setEditingProduct(null); load(); }}
+        />
+      )}
+      {showDelete && (      /* patch-supplier-delete-products */
+        <DeleteProductsDialog
+          productIds={[...selectedIds]}
+          onClose={() => setShowDelete(false)}
+          onSessionExpired={onSessionExpired}
+          onDeleted={(r) => {
+            setShowDelete(false);
+            setSelectedIds(new Set((r.kept || []).map((x) => x.id)));
+            const n = (r.deleted || []).length, k = (r.kept || []).length;
+            setSuccessMessage(tx(lang, `已删除 ${n} 个商品。` + (k ? `${k} 个保留：有买家在等待。` : ""), `${n} deleted.` + (k ? ` ${k} kept: a buyer is waiting for it.` : "")));
+            setTimeout(() => setSuccessMessage(null), 6000);
+            load();
+          }}
         />
       )}
       {showBulkPriceModal && (
