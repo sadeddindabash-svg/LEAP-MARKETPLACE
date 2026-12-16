@@ -38,11 +38,13 @@ const hasCar = (car) => Boolean(car && (String(car.brand || '').trim() || String
 async function resolveRowCar(client, car, cache = new Map()) {
   const brandText = String(car.brand || '').trim();
   const models = splitModels(car.model);
-  const years = parseYears(car.years);
+  // patch-bulk-no-years: the template has no year columns any more: a row with Brand and Model only fits every year Leap has for the model
+  const allYears = !String(car.years ?? '').trim();
+  const years = allYears ? [] : parseYears(car.years);
   if (!brandText || !models.length || !years) {
     return { entries: [], label: '', missingYears: [], error: !brandText ? 'Brand is empty' : !models.length ? 'Model is empty' : `Years can't be read: "${String(car.years ?? '').trim()}" (write 2018 or 2016-2020)` };
   }
-  const key = `${norm(brandText)}|${models.map(norm).join(';')}|${years.join(',')}`;
+  const key = `${norm(brandText)}|${models.map(norm).join(';')}|${allYears ? 'all' : years.join(',')}`;
   if (cache.has(key)) return cache.get(key);
   const { rows: brands } = await client.query('SELECT id, name, name_zh FROM vehicle_brands');
   // patch-pick-lists: a name picked from the template's list reads "丰田 / Toyota": the whole text or either part matches
@@ -61,15 +63,19 @@ async function resolveRowCar(client, car, cache = new Map()) {
     const model = found[0];
     const { rows: gens } = await client.query('SELECT id, year_start, year_end FROM vehicle_generations WHERE model_id = $1', [model.id]);
     const got = [];
-    for (const y of years) {
+    const lastYear = new Date().getFullYear() + 1;
+    const wanted = allYears      // every year of every generation of this model (a generation is usually one year)
+      ? [...new Set(gens.flatMap((g) => { const out = []; for (let y = g.year_start; y <= Math.min(g.year_end ?? new Date().getFullYear(), lastYear); y += 1) out.push(y); return out; }))].sort((a, b) => a - b)
+      : years;
+    for (const y of wanted) {
       const g = gens.find((x) => x.year_start <= y && (x.year_end == null || x.year_end >= y));
       if (g) { entries.push({ generationId: g.id, year: y }); got.push(y); } else missing.push(`${model.name} ${y}`);
     }
     if (got.length) labels.push(`${b.name} ${model.name} ${yearsLabel(got)}`);
   }
   const r = entries.length
-    ? { entries, label: labels.join('; '), missingYears: missing, error: null }
-    : { entries: [], label: '', missingYears: missing, error: `None of these years is in Leap's car list: ${missing.join(', ')}` };
+    ? { entries, label: labels.join('; '), missingYears: missing, error: null, allYears }
+    : { entries: [], label: '', missingYears: missing, error: allYears ? `No years for this model in Leap's car list yet: ${brandText} ${models.join('; ')}` : `None of these years is in Leap's car list: ${missing.join(', ')}` };
   cache.set(key, r);
   return r;
 }

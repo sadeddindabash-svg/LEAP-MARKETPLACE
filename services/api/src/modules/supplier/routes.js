@@ -1148,7 +1148,7 @@ router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'
     for (const c of cars) {
       if (!hasCar(c)) { out.push(null); continue; }
       const r = await resolveRowCar(db, c, cache);
-      out.push({ label: r.label, cars: r.entries.length, missingYears: r.missingYears, error: r.error });
+      out.push({ label: r.label, cars: r.entries.length, missingYears: r.missingYears, error: r.error, allYears: Boolean(r.allYears) });      // patch-bulk-no-years
     }
     res.json(out);
   } catch (err) {

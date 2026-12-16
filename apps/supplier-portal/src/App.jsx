@@ -1356,7 +1356,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   // patch-photo-progress-pie: each photo shows at once (dimmed) with a pie and its % inside while it uploads; several upload together; a failed one turns red with Retry
   const sendPhoto = (id, file) => {
     setPUps((list) => list.map((u) => (u.id === id ? { ...u, stage: "up", pct: 0, error: null } : u)));
-    xhrUpload(`${API_BASE_URL}/uploads/product-image`, "image", file, (pct) => setPUps((list) => list.map((u) => (u.id === id ? { ...u, pct } : u))), (x) => { photoXhrs.current[id] = x; })
+    xhrUpload(`${API_BASE_URL}/uploads/product-image?purpose=product`, "image", file, (pct) => setPUps((list) => list.map((u) => (u.id === id ? { ...u, pct } : u))), (x) => { photoXhrs.current[id] = x; })
       .then((result) => {
         setPUps((list) => { const u = list.find((x) => x.id === id); if (u) URL.revokeObjectURL(u.preview); return list.filter((x) => x.id !== id); });
         setPhotos((prev) => [...prev, result]);
@@ -1584,7 +1584,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
         <div data-testid="photos-video-row" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           {/* ---- Product Photos ---- */}
           <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, flex: "1 1 380px", minWidth: 0 }}>
-            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={`${photoRuleText(lang, requirements)}${say4("，最短边 800 像素", ", min 800px", ", en az 800 px", "، 800 بكسل على الأقل")}`} />
+            <NavyStep n={3} title={cascadeLabel("商品照片", "Product photos")} note={`${photoRuleText(lang, requirements)}${say4("，最短边至少 100 像素（800 像素以上效果最佳）", ", min 100px (800px or more looks best)", ", en az 100 px (800 px ve üzeri en iyisi)", "، 100 بكسل على الأقل (800 بكسل أو أكثر أفضل)")}`} />
             <div data-photo-slots="" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>      {/* patch-supplier-phone-fixes: 4 in a row on a phone */}
               {/* patch-photo-progress-pie: the photos uploaded, then the ones uploading (a pie with its % inside), then the empty places */}
               {photos.map((p) => (
@@ -1748,10 +1748,11 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
 
 const BULK_TEMPLATE_HEADERS = ['OE Number / OE编号', 'Item Name / 商品名称', 'Price (RMB) / 价格（人民币）'];
 // patch-supplier-bulk-cars: optional columns after the price: the stock and the row's own car (empty: the car chosen on the page)
-const BULK_EXTRA_HEADERS = ['Stock / 库存', 'Brand / 品牌', 'Model / 车型', 'From year / 起始年', 'To year / 结束年', 'Category / 分类', 'Part / 部件', 'Position / 位置'];      // patch-pick-lists: picked from lists
+// patch-bulk-no-years: no From year / To year columns any more: a row's Brand and Model fit every year Leap has for the model (narrowed on the page)
+const BULK_EXTRA_HEADERS = ['Stock / 库存', 'Brand / 品牌', 'Model / 车型', 'Category / 分类', 'Part / 部件', 'Position / 位置'];      // patch-pick-lists: picked from lists
 // patch-bulk-photo-columns: the template's "Photo 1 / 照片1" and "Photo 2 / 照片2" columns. A picture in the cell (floating over it, or placed
 // inside it by Excel or WPS) or a link (https://...) is uploaded and added to that row when the file is read.
-const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1 (800x800) px', 'Photo 2 / 照片2 (800x800) px'];      // patch-bulk-template-exact
+const BULK_PHOTO_HEADERS = ['Photo 1 / 照片1 (100x100 px or larger)', 'Photo 2 / 照片2 (100x100 px or larger)'];      // patch-supplier-photos-100      // patch-bulk-template-exact
 const isBulkPhotoHeader = (h) => /photo|picture|image|照片|图片/.test(h);
 // patch-supplier-bulk-cars: a car cell's text (a number such as 2018, rich text, a formula's result); no car when all three are empty
 const bulkCellText = (v) => (v && typeof v === 'object' ? String(v.result ?? v.text ?? (Array.isArray(v.richText) ? v.richText.map((t) => t.text).join('') : '')) : String(v ?? '')).trim();
@@ -2029,13 +2030,13 @@ async function downloadBulkTemplate(lang) {
   const PRICE_HEADER = { SAR: 'Price (SAR) / السعر (ريال سعودي)', TRY: 'Price (TRY) / Fiyat (TL)' };
   const centre = { horizontal: 'center', vertical: 'middle', wrapText: true };
   const heads = [BULK_TEMPLATE_HEADERS[0], BULK_TEMPLATE_HEADERS[1], PRICE_HEADER[cur] || BULK_TEMPLATE_HEADERS[2], ...BULK_EXTRA_HEADERS, ...BULK_PHOTO_HEADERS];
-  sheet.columns = [22.4, 29.4, 15.6, 10, 18, 22, 12, 12, 20, 24, 14, 19.3, 19.3].map((width) => ({ width, style: { alignment: centre } }));
+  sheet.columns = [22.4, 29.4, 15.6, 10, 18, 22, 20, 24, 14, 19.3, 19.3].map((width) => ({ width, style: { alignment: centre } }));
   sheet.addRow(heads);
   const header = sheet.getRow(1);
   header.height = 36.6;
   header.eachCell((cell, n) => {
     cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: n >= 5 && n <= 11 ? 'FF1E7A52' : 'FF17365D' } };      // green: picked from a list
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: n >= 5 && n <= 9 ? 'FF1E7A52' : 'FF17365D' } };      // green: picked from a list
     cell.alignment = centre;
   });
   for (let r = 2; r <= 201; r += 1) sheet.getRow(r).height = 78.6;
@@ -2046,27 +2047,25 @@ async function downloadBulkTemplate(lang) {
     sheet.getCell(`D${r}`).dataValidation = { type: 'whole', operator: 'between', allowBlank: true, formulae: [1, 100], showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Leap', error: '库存为 1 到 100 的整数 / Stock: a whole number from 1 to 100' };
     sheet.getCell(`E${r}`).dataValidation = listOf(range('A', brands.length), 'Brand 品牌');
     sheet.getCell(`F${r}`).dataValidation = listOf(`INDIRECT("M_"&MATCH($E${r},${range('A', brands.length)},0))`, 'Model 车型');
-    sheet.getCell(`G${r}`).dataValidation = listOf(range('D', years.length), 'From 起始年');
-    sheet.getCell(`H${r}`).dataValidation = listOf(range('D', years.length), 'To 结束年');
-    sheet.getCell(`I${r}`).dataValidation = listOf(range('B', cats.length), 'Category 分类');
-    sheet.getCell(`J${r}`).dataValidation = listOf(`INDIRECT("P_"&MATCH($I${r},${range('B', cats.length)},0))`, 'Part 部件');
-    sheet.getCell(`K${r}`).dataValidation = listOf(range('C', positions.length), 'Position 位置');
+    sheet.getCell(`G${r}`).dataValidation = listOf(range('B', cats.length), 'Category 分类');
+    sheet.getCell(`H${r}`).dataValidation = listOf(`INDIRECT("P_"&MATCH($G${r},${range('B', cats.length)},0))`, 'Part 部件');
+    sheet.getCell(`I${r}`).dataValidation = listOf(range('C', positions.length), 'Position 位置');
   }
   // patch-bulk-no-sample-row: no example product in the product sheet any more (it sat below the empty rows, was never deleted and was read
   // in with every upload, with a car Leap does not have). The example is on the Help sheet instead.
 
   [
     ['示例 / Example'],
-    ['一行 = 一个商品，例如：34116792217 · 前刹车盘 300mm · 200 · 库存 10 · 品牌、车型、年份、分类、部件从下拉列表选择。', 'One row = one product, for example: 34116792217 · Front brake disc 300mm · 200 · stock 10 · Brand, Model, years, Category and Part picked from the lists.'],
+    ['一行 = 一个商品，例如：34116792217 · 前刹车盘 300mm · 200 · 库存 10 · 品牌、车型、分类、部件从下拉列表选择。', 'One row = one product, for example: 34116792217 · Front brake disc 300mm · 200 · stock 10 · Brand, Model, Category and Part picked from the lists.'],
     [''],
     ['下拉列表 / Lists'],
-    ['1. 绿色列（品牌、车型、起始年、结束年、分类、部件、位置）请从下拉列表中选择，不要输入。先选品牌，车型列表才会出现；先选分类，部件列表才会出现。', '1. Pick the green columns (Brand, Model, From, To, Category, Part, Position) from their lists; don\'t type. Choose the Brand first, then the Model list appears; the Category first, then the Part list.'],
-    ['2. 结束年留空 = 只适配起始年这一年。品牌、车型、年份都留空的行使用页面上选择的车型。', '2. To left empty = only the From year. A row with no Brand, Model and years uses the car chosen on the page.'],
+    ['1. 绿色列（品牌、车型、分类、部件、位置）请从下拉列表中选择，不要输入。先选品牌，车型列表才会出现；先选分类，部件列表才会出现。', '1. Pick the green columns (Brand, Model, Category, Part, Position) from their lists; don\'t type. Choose the Brand first, then the Model list appears; the Category first, then the Part list.'],
+    ['2. 只填品牌和车型 = 适配 Leap 车型库中该车型的所有年份；上传后可在页面上缩小年份。品牌和车型都留空的行使用页面上选择的车型。', '2. Brand and Model only = every year Leap has for that model; you can narrow the years on the page after upload. A row with no Brand and Model uses the car chosen on the page.'],
     ['3. 库存为 1 到 100；留空时使用页面上的「每件库存」。位置可以留空（按名称识别）。', '3. Stock is 1 to 100; left empty it uses "Stock each" on the page. Position may stay empty (found from the name).'],
     ['4. 列表来自 Leap 的车型和部件库，每次下载都是最新的。找不到车型？请联系 Leap。', '4. The lists are Leap\'s current cars and parts, fresh at every download. A car is missing? Tell Leap.'],
     [''],
     ['照片 / Photos'],
-    ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 800 像素（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 800 px (JPG, PNG or WebP).'],
+    ['1. 每个商品最多 2 张照片，放在「照片1」「照片2」列。最短边至少 100 像素，800 像素以上效果最佳（JPG、PNG 或 WebP）。', '1. Up to 2 photos per product, in the "Photo 1" and "Photo 2" columns. Shortest side at least 100 px; 800 px or more looks best (JPG, PNG or WebP).'],
     ['2. Excel：插入 › 图片 › 放置在单元格上，然后把图片拖到该行的照片单元格。WPS：插入 › 图片，也可以使用「嵌入单元格」。', '2. Excel: Insert › Pictures › Place over cells, then drag it onto the row\'s photo cell. WPS: Insert › Picture, or "Place in cell".'],
     ['3. 也可以填写图片的网址（https://…），或把照片列留空，之后在页面上逐行添加照片和视频。', "3. Or type the photo's web address (https://…), or leave the photo cells empty and add photos and the video on the page, row by row."],
   ].forEach((line) => help.addRow(line));
@@ -2224,6 +2223,13 @@ function BulkUploadPanel({ onCancel, onImported }) {
   }, [step, selectedGenerationId, selectedYear, versionKey, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateRow = (i, patch) => setRows((prev) => prev.map((r, k) => (k === i ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)));
+  // patch-bulk-no-years: a row's years, narrowed on the page (empty = every year Leap has for the model); checked again by the server
+  const narrowYears = (i) => {
+    const r = rows[i]; if (!r || !r.car) return;
+    const car = { ...r.car, years: String(r.yearsEdit || '').trim() };
+    updateRow(i, { car, carCheck: null, yearsEdit: undefined });
+    checkBulkCars(getStoredToken(), [car]).then(([c]) => updateRow(i, { carCheck: c || null })).catch(() => {});
+  };
   const catName = (c) => (lang === "zh" ? c.nameZh || c.nameEn : (lang === "ar" && c.nameAr) || (lang === "tr" && c.nameTr) || c.nameEn);
   const partsOf = (categoryId) => (catalog.find((c) => c.id === categoryId) || { parts: [] }).parts;
   const partInfo = (r) => partsOf(r.category).find((p) => p.nameEn === r.part) || null;
@@ -2464,12 +2470,12 @@ function BulkUploadPanel({ onCancel, onImported }) {
             {/* patch-supplier-phone-fixes: no "Item name language" step: the server tells it from each name (Chinese characters = Chinese) */}
             <div data-testid="bulk-lang-file-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'stretch', marginBottom: 16 }}>
             <div style={{ ...box, marginBottom: 0 }}>
-            <NavyStep n={1} title={L('上传文件', 'Upload the file')} note={L('每行的车型取自表格中的品牌、车型和起止年份；没有车型的行在上传后选择', "each row's car comes from its Brand, Model and From / To years in the sheet; rows without one: you choose after the upload")} />
+            <NavyStep n={1} title={L('上传文件', 'Upload the file')} note={L('每行的车型取自表格中的品牌和车型（该车型的所有年份，可在下方缩小）；没有车型的行在上传后选择', "each row's car comes from its Brand and Model in the sheet (every year of the model; narrow it below); rows without one: you choose after the upload")} />
             <div data-navy-hero="" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 12, marginBottom: 12, flexWrap: 'wrap' }}>
               <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(249,179,23,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><FileSpreadsheet size={20} color={C.signal} /></span>
               <div style={{ flex: '1 1 220px' }}>
                 <div style={{ ...font, fontSize: 13, fontWeight: 700, color: C.ink }}>{L('Excel 模板：3 列必填，另有可选列', 'Excel template: 3 columns, plus optional ones')}</div>
-                <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。可选：库存、品牌、车型、年份（每行自己的车型）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). Optional: Stock, Brand, Model, Years (each row\'s own car). The category and part class are found from the item name.')}</div>
+                <div style={{ ...font, fontSize: 11.5, color: C.muted }}>{L('OE 编号 · 商品名称 · 价格（人民币）。可选：库存、品牌、车型（每行自己的车型）。分类和部件类型将根据商品名称自动识别。', 'OE Number · Item Name · Price (RMB). Optional: Stock, Brand, Model (each row\'s own car). The category and part class are found from the item name.')}</div>
               </div>
               <button onClick={() => downloadBulkTemplate(lang)} style={{ ...font, display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8, border: 'none', background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 <Download size={13} /> {b.download}
@@ -2588,7 +2594,14 @@ function BulkUploadPanel({ onCancel, onImported }) {
                         <Td style={{ fontSize: 12 }} data-testid={`bulk-car-${i}`}>{!r.car ? (pageCarText ? <span style={{ color: '#8A5A12', fontWeight: 700 }}>{L(tt`上方所选：${pageCarText}`, tt`From the choice above: ${pageCarText}`)}</span> : <span style={{ color: '#B26A00', fontWeight: 700 }}>{L('请在上方选择车型', 'Choose the car above')}</span>)
                           : !r.carCheck ? <span style={{ color: C.muted }}>{r.car.brand} {r.car.model} {r.car.years}</span>
                           : r.carCheck.error ? <span style={{ color: C.red, fontWeight: 700 }}>⚠ {r.carCheck.error}</span>
-                          : <span><span style={{ color: '#127A4B', fontWeight: 700 }}>✓</span> {r.carCheck.label}{r.carCheck.missingYears && r.carCheck.missingYears.length ? <span style={{ color: '#8A5A12' }}> · {L('不在列表中：', 'not in the list: ')}{r.carCheck.missingYears.join(', ')}</span> : null}</span>}</Td>      {/* patch-supplier-bulk-cars */}
+                          : <span><span style={{ color: '#127A4B', fontWeight: 700 }}>✓</span> {r.carCheck.label}{r.carCheck.allYears ? <span style={{ color: C.muted }}> · {L('全部年份', 'all years')}</span> : null}{r.carCheck.missingYears && r.carCheck.missingYears.length && !r.carCheck.allYears ? <span style={{ color: '#8A5A12' }}> · {L('不在列表中：', 'not in the list: ')}{r.carCheck.missingYears.join(', ')}</span> : null}</span>}
+                          {r.car && r.carCheck && !r.carCheck.error && (r.yearsEdit === undefined
+                            ? <div><button type="button" data-testid={`bulk-years-${i}`} onClick={() => updateRow(i, { yearsEdit: r.car.years || '' })} style={{ border: 0, background: 'none', padding: '2px 0', color: '#1D4E89', fontWeight: 700, fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>{r.car.years ? L('修改年份', 'Change years') : L('缩小年份', 'Narrow the years')}</button></div>
+                            : <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 3 }}>
+                              <input aria-label={L(tt`第 ${i + 1} 行年份`, tt`Years of row ${i + 1}`)} data-testid={`bulk-years-input-${i}`} value={r.yearsEdit} placeholder="2016-2020" onChange={(e) => updateRow(i, { yearsEdit: e.target.value })} style={{ width: 110, height: 30, border: `1.5px solid ${C.line}`, borderRadius: 7, padding: '0 7px', fontSize: 13 }} />
+                              <button type="button" data-testid={`bulk-years-ok-${i}`} onClick={() => narrowYears(i)} style={{ height: 30, borderRadius: 7, border: 'none', background: C.navy, color: '#fff', fontWeight: 700, fontSize: 12, padding: '0 10px', cursor: 'pointer' }}>OK</button>
+                              <button type="button" onClick={() => updateRow(i, { yearsEdit: undefined })} aria-label={L('取消', 'Cancel')} style={{ height: 30, border: 0, background: 'none', color: C.muted, cursor: 'pointer' }}>✕</button>
+                            </div>)}{/* patch-bulk-no-years: empty = every year of the model; or 2016-2020, 2018, 2016, 2018 */}</Td>      {/* patch-supplier-bulk-cars */}
                         <Td>
                           <select aria-label={L(tt`第 ${i + 1} 行分类`, tt`Category of row ${i + 1}`)} style={{ ...selectStyle, ...warn }} value={r.category} onChange={(e) => updateRow(i, { category: e.target.value, part: '', match: 'chosen' })}>
                             <option value="">{L('请选择…', 'Choose…')}</option>

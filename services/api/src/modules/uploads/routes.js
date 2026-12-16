@@ -43,6 +43,7 @@ if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MIN_DIMENSION_PX = 800; // shortest side must be at least this many pixels
+const MIN_PRODUCT_PHOTO_PX = 100; // patch-supplier-photos-100: a supplier's product photo (single product, bulk rows, Excel photos)
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const upload = multer({
@@ -76,7 +77,9 @@ router.post('/product-image', requireAuth, requireRole('supplier', 'hub_staff', 
     }
 
     const shortestSide = Math.min(dimensions.width, dimensions.height);
-    const minPx = req.query && ['logo', 'avatar'].includes(req.query.purpose) ? 200 : MIN_DIMENSION_PX;      // patch-flags-simple: + a profile photo      // patch-supplier-search-logo: a supplier's logo needs 200 px
+    // patch-supplier-photos-100 (patch-bulk-no-years): a supplier's product photo (purpose=product) needs only 100 px on its shortest side; every other photo keeps its rule
+    const minPx = req.query && req.query.purpose === 'product' && req.user && ['supplier', 'admin'].includes(req.user.role) ? MIN_PRODUCT_PHOTO_PX
+      : req.query && ['logo', 'avatar'].includes(req.query.purpose) ? 200 : MIN_DIMENSION_PX;      // patch-flags-simple: + a profile photo      // patch-supplier-search-logo: a supplier's logo needs 200 px
     if (shortestSide < minPx) {
       return res.status(400).json({
         error: `Image resolution too low (${dimensions.width}x${dimensions.height}). Shortest side must be at least ${minPx}px.`,

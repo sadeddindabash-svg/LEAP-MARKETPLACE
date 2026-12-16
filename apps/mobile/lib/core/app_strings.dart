@@ -257,8 +257,7 @@ class AppStrings {
     'cart_fit_for': {'en': 'For {for} — your car is {car}', 'ar': 'مخصصة لـ {for} — سيارتك {car}'},
     'cart_fit_find': {'en': 'Find it for my car', 'ar': 'ابحث عنها لسيارتي'},
     'place_order': {'en': 'Place order', 'ar': 'إتمام الطلب'},
-    // patch-card-payment-screens: card payment through Amazon Payment Services
-    'status_to_pay': {'en': 'To pay', 'ar': 'بانتظار الدفع'},
+    // patch-card-payment-screens: card payment through Amazon Payment Services (patch-card-strings-fix: 'status_to_pay' is already further down)
     'place_order_and_pay': {'en': 'Place order and pay', 'ar': 'إتمام الطلب والدفع'},
     'card_pay_note': {'en': "You'll pay on Amazon Payment Services' secure page, in US dollars. Your parts are held while you pay.", 'ar': 'ستدفع في صفحة Amazon Payment Services الآمنة بالدولار الأمريكي. نحجز قطعك لك أثناء الدفع.'},
     'card_test_mode': {'en': 'TEST MODE · only test buyers see this', 'ar': 'وضع التجربة · يراه المشترون التجريبيون فقط'},

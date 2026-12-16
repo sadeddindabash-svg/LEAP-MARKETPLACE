@@ -144,7 +144,7 @@ export async function fetchTransmissionsForGeneration(generationId) {
 export async function uploadProductImage(token, file) {
   const formData = new FormData();
   formData.append("image", file);
-  const response = await fetch(`${API_BASE_URL}/uploads/product-image`, {
+  const response = await fetch(`${API_BASE_URL}/uploads/product-image?purpose=product`, {      // patch-supplier-photos-100 (patch-bulk-no-years): product photos from 100 px
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: formData,
