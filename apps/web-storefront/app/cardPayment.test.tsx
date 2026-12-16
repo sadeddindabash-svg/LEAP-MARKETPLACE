@@ -5,10 +5,12 @@ import { cardViewOf } from "@/lib/cardPayment";
 
 // patch-card-payment-screens: the page Amazon sends the buyer back to (/checkout/payment?order=...): paid, declined (try again), being
 // confirmed (asks again by itself), opened from "Pay now", and time over.
-const m = vi.hoisted(() => ({ status: vi.fn(), start: vi.fn(), params: new URLSearchParams("order=LP-1"), user: { current: { id: "u1" } as { id: string } | null } }));
+const m = vi.hoisted(() => ({ status: vi.fn(), start: vi.fn(), cancel: vi.fn(), refreshCart: vi.fn(async () => {}), push: vi.fn(), params: new URLSearchParams("order=LP-1"), user: { current: { id: "u1" } as { id: string } | null } }));
 vi.mock("@/components/AuthProvider", () => ({ useAuth: () => ({ user: m.user.current, isLoading: false }), getAuthToken: () => (m.user.current ? "tok" : null) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => m.params, usePathname: () => "/checkout/payment" }));
-vi.mock("@/lib/api", () => ({ fetchCardPaymentStatus: (...a: unknown[]) => m.status(...a), startCardPayment: (...a: unknown[]) => m.start(...a) }));
+vi.mock("@/lib/api", () => ({ fetchCardPaymentStatus: (...a: unknown[]) => m.status(...a), startCardPayment: (...a: unknown[]) => m.start(...a), cancelCardPayment: (...a: unknown[]) => m.cancel(...a) }));
+vi.mock("@/components/CartProvider", () => ({ useCart: () => ({ refreshCart: m.refreshCart }) }));
+vi.mock("@/components/useLocRouter", () => ({ useLocRouter: () => ({ push: m.push, replace: vi.fn() }) }));
 import { LangProvider } from "@/components/LangProvider";
 import CardPaymentPage from "./checkout/payment/page";
 
@@ -18,7 +20,7 @@ const st = (payment: Partial<NonNullable<CardPaymentStatus["payment"]>> | null, 
   payment: payment === null ? null : { method: "card", status: "awaiting", dueAt: new Date(NOW + 20 * 60000).toISOString(), paidAt: null, card: null, lastError: null, ...payment },
 });
 const show = (lang: "en" | "ar" = "en") => render(<LangProvider lang={lang}><CardPaymentPage /></LangProvider>);
-beforeEach(() => { m.status.mockReset(); m.start.mockReset(); m.params = new URLSearchParams("order=LP-1"); m.user.current = { id: "u1" }; });
+beforeEach(() => { m.status.mockReset(); m.start.mockReset(); m.cancel.mockReset(); m.refreshCart.mockClear(); m.push.mockReset(); m.params = new URLSearchParams("order=LP-1"); m.user.current = { id: "u1" }; });
 
 describe("card payment state", () => {
   it("reads every state", () => {
@@ -85,5 +87,38 @@ describe("while the payment is being confirmed", () => {
     expect(await screen.findByText("Payment received")).toBeTruthy();
     expect(m.status.mock.calls.length).toBeGreaterThanOrEqual(3);
     vi.useRealTimers();
+  });
+});
+
+describe("Cancel and back to basket (patch-card-basket)", () => {
+  it("declined: the basket is kept, and cancelling ends the order and opens the basket", async () => {
+    m.status.mockResolvedValue(st({ status: "failed", lastError: "Declined" }));
+    m.cancel.mockResolvedValue(undefined);
+    show();
+    expect(await screen.findByTestId("basket-kept")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("cancel-back"));
+    expect(await screen.findByText("Back to your basket")).toBeTruthy();
+    expect(m.cancel).toHaveBeenCalledWith("LP-1", { token: "tok", guestEmail: null });
+    expect(m.refreshCart).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("go-basket"));
+    expect(m.push).toHaveBeenCalledWith("/cart");
+  });
+  it("it turned out paid: shows Payment received instead", async () => {
+    m.status.mockResolvedValueOnce(st({})).mockResolvedValue(st({ status: "paid" }));
+    m.cancel.mockRejectedValue(Object.assign(new Error("This order is already paid."), { code: "payment_paid" }));
+    m.params = new URLSearchParams("order=LP-1&pay=1");
+    show();
+    fireEvent.click(await screen.findByTestId("cancel-back"));
+    expect(await screen.findByText("Payment received")).toBeTruthy();
+    await waitFor(() => expect(m.refreshCart).toHaveBeenCalled());      // a paid order's lines leave the basket
+  });
+  it("Amazon could not be asked: says so and cancels nothing", async () => {
+    m.status.mockResolvedValue(st({}));
+    m.params = new URLSearchParams("order=LP-1&pay=1");
+    m.cancel.mockRejectedValue(Object.assign(new Error("We could not check the payment with Amazon right now. Please try again in a minute."), { code: "payment_check_later" }));
+    show();
+    fireEvent.click(await screen.findByTestId("cancel-back"));
+    expect(await screen.findByText(/try again in a minute/)).toBeTruthy();
+    expect(screen.queryByText("Back to your basket")).toBeNull();
   });
 });

@@ -39,10 +39,23 @@ async function insertSubOrders(client, orderId, groups) {
 }
 
 /** The order waits for its card payment: its lines are kept, its parts are created later. */
-async function holdForPayment(client, orderId, groups, paymentMethodId) {
+async function holdForPayment(client, orderId, groups, paymentMethodId, cartId = null) {
   await client.query(
-    `UPDATE orders SET status = 'to_pay', payment_status = 'awaiting', payment_due_at = now() + make_interval(mins => $3), pending_lines = $2::jsonb, payment_method_id = $4 WHERE id = $1`,
-    [orderId, JSON.stringify(groups), MINUTES(), paymentMethodId]);
+    `UPDATE orders SET status = 'to_pay', payment_status = 'awaiting', payment_due_at = now() + make_interval(mins => $3), pending_lines = $2::jsonb, payment_method_id = $4, pay_cart_id = $5 WHERE id = $1`,
+    [orderId, JSON.stringify(groups), MINUTES(), paymentMethodId, cartId ? String(cartId).slice(0, 100) : null]);
+}
+
+/** patch-card-basket: once paid, the ordered lines leave the basket the order came from (only that buyer's basket, or the guest basket of a
+ *  guest order; a basket merged into the account basket is followed), and its promo code is taken off (it was used by this order). */
+async function clearPaidFromBasket(client, order, groups) {
+  if (!order.pay_cart_id) return;
+  const ids = [...new Set(groups.flatMap((g) => g.items || []).map((i) => i.productId))];
+  if (ids.length === 0) return;
+  let { rows: [cart] } = await client.query('SELECT id, buyer_id, merged_into FROM carts WHERE id = $1', [order.pay_cart_id]);
+  if (cart && cart.merged_into) ({ rows: [cart] } = await client.query('SELECT id, buyer_id, merged_into FROM carts WHERE id = $1', [cart.merged_into]));
+  if (!cart || (cart.buyer_id || null) !== (order.buyer_id || null)) return;
+  await client.query('DELETE FROM cart_items WHERE cart_id = $1 AND product_id = ANY($2::text[])', [cart.id, ids]);
+  await client.query('UPDATE carts SET applied_promo_code = NULL, updated_at = now() WHERE id = $1', [cart.id]);
 }
 
 /** What a buyer sees about the payment of an order (null for an order without online payment). */
@@ -84,6 +97,8 @@ async function finalizePaidOrder(orderId) {
     await insertSubOrders(client, orderId, groups);
     try { await require('../orderVehicles/record').recordOrderVehicles(client, { orderId, userId: order.buyer_id || null }); } catch (err) { console.error('[card] order vehicles (non-fatal):', err.message); }
     await client.query(`UPDATE orders SET status = 'to_ship', payment_status = 'paid', paid_at = now(), pending_lines = NULL WHERE id = $1`, [orderId]);
+    await client.query('SAVEPOINT basket');      // patch-card-basket: the basket is tidied best-effort; it never stops the payment being recorded
+    try { await clearPaidFromBasket(client, order, groups); await client.query('RELEASE SAVEPOINT basket'); } catch (err) { await client.query('ROLLBACK TO SAVEPOINT basket'); console.error('[card] basket after payment (non-fatal):', err.message); }
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -178,6 +193,26 @@ function logEvent(type, details) {
   try { require('../security/log').logSecurityEvent(null, type, { detail: details, repeatable: true }); } catch (_) { /* never blocks a payment */ }
 }
 
+/** patch-card-basket: the buyer cancels an order still waiting for its card payment ("Cancel and back to basket"). Amazon is asked first
+ *  about every attempt: a payment that went through is recorded (never cancelled); if Amazon cannot be asked, nothing is cancelled. */
+async function buyerCancel(orderId) {
+  const { rows: [o] } = await db.query('SELECT id, payment_status FROM orders WHERE id = $1', [orderId]);
+  if (!o) return { notFound: true };
+  if (o.payment_status === 'paid') return { paid: true };
+  if (o.payment_status !== 'awaiting') return { cancelled: true, already: true };
+  const { rows: txs } = await db.query(`SELECT * FROM payment_transactions WHERE order_id = $1 AND status IN ('pending', 'failed') ORDER BY id DESC`, [orderId]);
+  for (const tx of txs) {
+    let st;
+    try { st = await aps.checkStatus(tx.merchant_reference); } catch (err) { return { askLater: true }; }
+    if (st.state === 'paid' && (st.data.amount === undefined || String(st.data.amount) === String(tx.gateway_amount))) {
+      await db.query(`UPDATE payment_transactions SET status = 'paid', fort_id = COALESCE($2, fort_id), response_code = '14000', response_message = 'Paid (confirmed by status check)', updated_at = now() WHERE id = $1`, [tx.id, st.data.fort_id || null]);
+      await finalizePaidOrder(orderId);
+      return { paid: true };
+    }
+  }
+  return (await cancelUnpaid(orderId)) ? { cancelled: true } : { cancelled: true, already: true };      // the same as time over: the order is cancelled, nothing charged
+}
+
 /** Every minute: unpaid orders past their time. Amazon is asked first, so a payment made at the last second is never lost. */
 async function expireUnpaidOrders() {
   const { rows } = await db.query(
@@ -219,4 +254,4 @@ function linkKey(reference) {
   return crypto.createHmac('sha256', String(process.env.JWT_SECRET || 'dev')).update(`aps-go:${reference}`).digest('hex').slice(0, 32);
 }
 
-module.exports = { MINUTES, isCardChoice, insertSubOrders, holdForPayment, paymentSummary, pendingItems, finalizePaidOrder, cancelUnpaid, recordApsAnswer, expireUnpaidOrders, startScheduledCardPaymentCheck, linkKey };
+module.exports = { MINUTES, isCardChoice, insertSubOrders, holdForPayment, buyerCancel, clearPaidFromBasket, paymentSummary, pendingItems, finalizePaidOrder, cancelUnpaid, recordApsAnswer, expireUnpaidOrders, startScheduledCardPaymentCheck, linkKey };

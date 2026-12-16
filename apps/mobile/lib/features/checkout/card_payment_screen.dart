@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../../core/cart_state.dart';      // patch-card-basket
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_strings.dart';
 import '../../core/theme.dart';
@@ -21,13 +23,15 @@ class CardPaymentScreen extends StatefulWidget {
   State<CardPaymentScreen> createState() => _CardPaymentScreenState();
 }
 
-enum _View { loading, topay, waiting, paid, failed, over, error }
+enum _View { loading, topay, waiting, paid, failed, over, error, cancelled }
 
 class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindingObserver {
   Map<String, dynamic>? _status;
   String? _error;
   bool _opening = false;
   bool _amazonOpen = false;
+  bool _cancelled = false;      // patch-card-basket: after "Cancel and back to basket"
+  bool _cartRefreshed = false;
   Timer? _poll;
   Timer? _tick;
   Duration _skew = Duration.zero;      // the server's clock minus the phone's, so the time left is right
@@ -63,6 +67,10 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
       if (!mounted) return;
       setState(() { _status = s; _error = null; });
       final v = _view;
+      if (v == _View.paid && !_cartRefreshed) {      // patch-card-basket: the paid lines left the basket on the server
+        _cartRefreshed = true;
+        context.read<CartState>().refresh(silent: true).catchError((_) {});
+      }
       if (_amazonOpen && (v == _View.paid || v == _View.failed || v == _View.over)) {
         _amazonOpen = false;
         closeInAppWebView().catchError((_) {});
@@ -103,7 +111,26 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
   DateTime? get _due => DateTime.tryParse('${_payment?['dueAt']}');
   Duration get _left { final d = _due; return d == null ? Duration.zero : d.difference(DateTime.now().add(_skew)); }
 
+  // patch-card-basket: cancels the unpaid order (the server asks Amazon first); the basket still has the parts
+  Future<void> _cancelBack() async {
+    setState(() { _opening = true; _error = null; });
+    try {
+      await ApiClient().cancelCardPayment(widget.orderId, guestEmail: widget.guestEmail);
+      if (!mounted) return;
+      setState(() => _cancelled = true);
+      context.read<CartState>().refresh(silent: true).catchError((_) {});
+    } on ApiException catch (e) {
+      if (e.code == 'payment_paid') { await _load(); return; }      // it went through after all: show it as paid
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = trRead(context, 'card_start_error'));
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   _View get _view {
+    if (_cancelled) return _View.cancelled;
     if (_status == null) return _error != null ? _View.error : _View.loading;
     final p = _payment;
     if (p == null) return _status!['status'] == 'cancelled' ? _View.over : _View.paid;
@@ -134,7 +161,11 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
           ? Text(tr(context, 'card_taking_you'))
           : Text('${tr(context, v == _View.failed ? 'card_try_again' : 'card_pay_now')} · $_amount'),
     );
-    final seeOrder = OutlinedButton(onPressed: () => context.go(_orderPath), child: Text(tr(context, 'card_see_order')));
+    final seeOrder = OutlinedButton(onPressed: _opening ? null : _cancelBack, child: Text(tr(context, 'card_cancel_back')));      // patch-card-basket
+    final keptNote = Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Text('🛒 ${tr(context, 'card_basket_kept')}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: pal.muted)),
+    );
     final timeLeft = Text(tr(context, 'card_time_left').replaceAll('{time}', _mmss(_left)), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700));
     List<Widget> body;
     switch (v) {
@@ -169,6 +200,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
           payButton,
           const SizedBox(height: 8),
           seeOrder,
+          keptNote,
         ];
       case _View.waiting:
         body = [
@@ -183,6 +215,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
           payButton,
           const SizedBox(height: 8),
           seeOrder,
+          keptNote,
         ];
       case _View.topay:
         body = [
@@ -199,6 +232,17 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindi
           payButton,
           const SizedBox(height: 8),
           seeOrder,
+          keptNote,
+        ];
+      case _View.cancelled:
+        body = [
+          Center(child: _circle(const Color(0xFFE3F2EA), const Color(0xFF0F6B49), Icons.undo_rounded)),
+          const SizedBox(height: 14),
+          Text(tr(context, 'card_cancelled_title'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Text(tr(context, 'card_cancelled_body'), textAlign: TextAlign.center),
+          const SizedBox(height: 22),
+          ElevatedButton(onPressed: () => context.go('/cart'), child: Text(tr(context, 'nav_cart'))),
         ];
       case _View.over:
         body = [

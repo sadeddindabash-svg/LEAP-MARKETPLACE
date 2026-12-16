@@ -989,6 +989,21 @@ class ApiClient {
     return body['url'] as String;
   }
 
+  /// patch-card-basket: "Cancel and back to basket": cancels an order still waiting for its card payment (the server asks Amazon first).
+  /// Throws an ApiException with code 'payment_paid' when it turned out to be paid, 'payment_check_later' when Amazon could not be asked.
+  Future<void> cancelCardPayment(String orderId, {String? guestEmail}) async {
+    final signIn = guestEmail == null ? await const FlutterSecureStorage().read(key: 'leap_auth_token') : null;
+    final response = await _client.post(
+      Uri.parse('$baseUrl/payment/aps/cancel'),
+      headers: _authHeaders(signIn),
+      body: jsonEncode({'orderId': orderId, if (guestEmail != null) 'guestEmail': guestEmail}),
+    );
+    if (response.statusCode < 400) return;
+    Map<String, dynamic> body = {};
+    try { body = jsonDecode(response.body) as Map<String, dynamic>; } catch (_) {}
+    throw ApiException(body['error'] as String? ?? 'Failed to cancel (${response.statusCode})', code: body['code'] as String?);
+  }
+
   /// Where an order's card payment stands: { orderId, total, currencyCode, status, payment: { status, dueAt, card, lastError }, serverTime }.
   Future<Map<String, dynamic>> fetchCardPaymentStatus(String orderId, {String? guestEmail}) async {
     final signIn = guestEmail == null ? await const FlutterSecureStorage().read(key: 'leap_auth_token') : null;

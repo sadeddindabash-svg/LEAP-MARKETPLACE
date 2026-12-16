@@ -404,14 +404,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       for (final item in cart.items) {
         VisitCounter.instance.count('order', productId: item.productId, orderId: '${result['id']}');      // patch-visitors
       }
-      await cart.clearAfterOrder();
       // patch-card-payment-screens: a card order is paid now, on Amazon's page (opened inside the app)
+      // patch-card-basket: the basket keeps its lines until Amazon confirms the payment (the server takes them out then)
       final payment = result['payment'];
-      if (mounted && payment is Map && payment['method'] == 'card') {
-        final guestQuery = auth.isLoggedIn ? '' : '&guestEmail=${Uri.encodeQueryComponent(_guestEmailController.text.trim())}';
-        context.go('/pay/${result['id']}?start=1$guestQuery');
+      if (payment is Map && payment['method'] == 'card') {
+        if (mounted) {
+          final guestQuery = auth.isLoggedIn ? '' : '&guestEmail=${Uri.encodeQueryComponent(_guestEmailController.text.trim())}';
+          context.go('/pay/${result['id']}?start=1$guestQuery');
+        }
         return;
       }
+      await cart.clearAfterOrder();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(trRead(context, 'order_placed_with_id').replaceAll('{id}', '${result['id']}'))),

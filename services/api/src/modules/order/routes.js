@@ -404,7 +404,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       })),
     }));
     const supplierSubOrders = cardPayment ? [] : await card.insertSubOrders(client, orderId, lineGroups);
-    if (cardPayment) await card.holdForPayment(client, orderId, lineGroups, paymentMethod);
+    if (cardPayment) await card.holdForPayment(client, orderId, lineGroups, paymentMethod, typeof req.body?.cartId === 'string' ? req.body.cartId : null);      // patch-card-basket: the basket keeps its lines until paid
 
     // Which car each part is for, read from the buyer's My Garage (the buyer does nothing new). It can never stop an order: see orderVehicles/record.js.
     // (a card order: when it is paid)

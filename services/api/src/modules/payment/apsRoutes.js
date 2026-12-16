@@ -140,6 +140,18 @@ router.get('/status/:orderId', optionalAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// patch-card-basket: "Cancel and back to basket": the buyer (or the guest with the order's email) cancels an order still waiting for its card payment
+router.post('/cancel', optionalAuth, express.json({ limit: '8kb' }), async (req, res, next) => {
+  try {
+    const order = await orderFor(req, req.body?.orderId);
+    if (!order) return res.status(404).json({ error: 'Order not found', code: 'not_found' });
+    const r = await card.buyerCancel(order.id);
+    if (r.paid) return res.status(409).json({ error: 'This order is already paid.', code: 'payment_paid' });
+    if (r.askLater) return res.status(503).json({ error: 'We could not check the payment with Amazon right now. Please try again in a minute.', code: 'payment_check_later' });
+    return res.json({ cancelled: true, orderId: order.id });
+  } catch (err) { next(err); }
+});
+
 // patch-card-payment-test: Admin > Payment providers > Amazon Payment Services > "Who can pay by card" (off / test buyers / live)
 const adminOnly = [requireAuth, requireRole('admin'), requirePageAccess('paymentMethods')];
 router.get('/mode', ...adminOnly, async (req, res, next) => { try { res.json(await cardMode.view()); } catch (err) { next(err); } });

@@ -554,6 +554,18 @@ export async function startCardPayment(orderId: string, who: PayWho): Promise<st
   if (!res.ok || !body.url) { const e = new Error(apiMessage(body.error) || apiMessage(`Failed to start the payment (${res.status})`)) as Error & { code?: string }; e.code = body.code; throw e; }
   return body.url as string;
 }
+/** patch-card-basket: "Cancel and back to basket": cancels an order still waiting for its card payment (Amazon is asked first by the server).
+ *  Throws with code "payment_paid" when it turned out to be paid, "payment_check_later" when Amazon could not be asked. */
+export async function cancelCardPayment(orderId: string, who: PayWho): Promise<void> {
+  const res = await netFetch(`${API_BASE_URL}/payment/aps/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(who.token ? { Authorization: `Bearer ${who.token}` } : {}) },
+    body: JSON.stringify({ orderId, ...(who.guestEmail ? { guestEmail: who.guestEmail } : {}) }),
+  });
+  if (res.ok) return;
+  const body = await res.json().catch(() => ({}));
+  const e = new Error(apiMessage(body.error) || apiMessage(`Failed to cancel (${res.status})`)) as Error & { code?: string }; e.code = body.code; throw e;
+}
 /** Where an order's card payment stands (paid, failed, still waiting, time over). */
 export async function fetchCardPaymentStatus(orderId: string, who: PayWho): Promise<CardPaymentStatus> {
   const q = who.guestEmail ? `?guestEmail=${encodeURIComponent(who.guestEmail)}` : "";

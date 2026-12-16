@@ -184,8 +184,8 @@ export default function CheckoutPage() {
       const token = getAuthToken();
       if (user && showForm && saveNew && token && payload) await createAddress(token, { ...payload, label: payload.label || t("address_fallback_label") }).catch(() => {});
       track("purchase", { transaction_id: order.id, value: order.total, currency: order.currencyCode, items: cart.items.map((i) => ({ item_id: i.productId, item_name: i.name, price: i.price, quantity: i.quantity })) });      // patch-seo-launch
-      clearAfterOrder(items.map((i) => i.productId));
       // patch-card-payment-screens: a card order is paid now: on to Amazon's page (the result page comes back here after it)
+      // patch-card-basket: the basket keeps its lines until Amazon confirms the payment (the server takes them out then)
       if (order.payment?.method === "card") {
         const guest = user ? null : guestEmail.trim();
         try { if (guest) sessionStorage.setItem(`leap_pay_guest_${order.id}`, guest); } catch { /* private mode: the result page asks again */ }
@@ -197,6 +197,7 @@ export default function CheckoutPage() {
         }
         return;
       }
+      clearAfterOrder(items.map((i) => i.productId));
       router.push(`/checkout/confirmation?orderId=${encodeURIComponent(order.id)}${user ? "" : `&guestEmail=${encodeURIComponent(guestEmail.trim())}`}`);
     } catch (err) {
       if (!(err instanceof TypeError)) keyRef.current = null;                    // the server answered (a refusal): a new attempt is a new order. No answer at all: the retry keeps its key.
