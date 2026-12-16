@@ -1,0 +1,239 @@
+// patch-smart-import: Products › "Add from a file". The supplier drops the catalogue they already have (Excel .xlsx or .xls, CSV, PDF;
+// several files at once). Leap reads each file (OE number, part name and car are the minimum; photos, price, stock, both languages when
+// the file has them), finds each car in Leap's car list, and shows everything for review. Saving: a row with a price goes to Leap's review
+// like any new product; a row without a price is kept as a draft ("add the price"); a car Leap's list doesn't have is not saved, and Leap
+// can be told about it. Nothing is saved until the supplier presses Save.
+import React, { useMemo, useRef, useState } from "react";
+import { C, useBodyFont } from "./theme";
+import { Card } from "./components/ui";
+import { useLang } from "./langContext";
+import { API_BASE_URL, getStoredToken, readImportFile, sendMissingCars, bulkImportProducts, SessionExpiredError } from "./auth";
+
+const PAGE = 100;
+const BATCH = 400;
+const T = {
+  zh: {
+    title: "从文件添加商品", drop: "把您的商品目录拖到这里，或选择文件", dropSub: "可一次选择多个文件。用您自己的格式，不需要模板。", choose: "选择文件",
+    formats: "Excel（.xlsx / .xls）· CSV · PDF", min: "每个商品至少需要：", minOe: "OE 编号", minName: "配件名称", minCar: "车型",
+    also: "文件中有的也会使用：照片、价格、库存、品牌、年款、中英文名称、位置（左/右/前…）。", reading: "正在读取", read: "已读取", failed: "无法读取",
+    products: "个商品", photos: "有照片", prices: "有价格", cars: "车型", scanned: "这是扫描版 PDF（图片，没有文字），无法读取。", noTable: "没有找到含 OE 编号和名称的表格。",
+    review: "检查商品", all: "全部", needPrice: "需要价格", carMissing: "车型不在 Leap 车型库", inShop: "店铺中已有", dup: "文件中重复",
+    photo: "照片", oe: "OE 编号", name: "名称", car: "车型", catPart: "分类 › 部件", price: "价格", stock: "库存", allYears: "全部年份",
+    setPrice: "为勾选的商品设置价格", tickShown: "勾选显示的", priceFor: "价格（每件）", apply: "应用", save: "保存", saving: "正在保存…",
+    willSave: (a, b) => `将保存 ${a} 个商品（${b} 个没有价格的会保存为草稿）`, notSaved: (n) => `${n} 个商品的车型不在 Leap 车型库，不会保存`,
+    doneTitle: "已保存", toReview: "已提交 Leap 审核", drafts: "已存为草稿（在「未发布」中补全）", updated: "已更新价格", unchanged: "店铺中已有，未更改", errors: "未能保存",
+    tellLeap: "告诉 Leap 添加这些车型", told: "已告诉 Leap", again: "添加更多文件", prev: "上一页", next: "下一页", fixedOe: "OE 编号中的俄文字母已更正",
+    noFiles: "还没有文件。", page: (a, b) => `第 ${a} / ${b} 页`, none: "没有符合的商品。", dupOf: "与上面的商品相同",
+  },
+  en: {
+    title: "Add products from a file", drop: "Drop your catalogue here, or choose files", dropSub: "Several files at once are fine. Your own format: no template needed.", choose: "Choose files",
+    formats: "Excel (.xlsx / .xls) · CSV · PDF", min: "Needed for each product:", minOe: "OE number", minName: "Part name", minCar: "Car model",
+    also: "Also used when the file has them: photos, price, stock, brand, years, English and Chinese names, position (left / right / front…).", reading: "Reading", read: "Read", failed: "Could not read",
+    products: "products", photos: "with a photo", prices: "with a price", cars: "Cars", scanned: "This is a scanned PDF (pictures, no text): it can't be read.", noTable: "No table with OE numbers and names was found.",
+    review: "Review the products", all: "All", needPrice: "Needs a price", carMissing: "Car not in Leap's list", inShop: "Already in your shop", dup: "Twice in the files",
+    photo: "Photo", oe: "OE number", name: "Name", car: "Car", catPart: "Category › Part", price: "Price", stock: "Stock", allYears: "all years",
+    setPrice: "Set a price for the ticked rows", tickShown: "Tick the rows shown", priceFor: "Price (each)", apply: "Apply", save: "Save", saving: "Saving…",
+    willSave: (a, b) => `${a} products will be saved (${b} without a price as drafts)`, notSaved: (n) => `${n} products are for cars not in Leap's list and won't be saved`,
+    doneTitle: "Saved", toReview: "Sent to Leap for review", drafts: "Kept as drafts (finish them in Not published)", updated: "Price updated", unchanged: "Already in your shop, unchanged", errors: "Not saved",
+    tellLeap: "Tell Leap to add these cars", told: "Leap has been told", again: "Add more files", prev: "Previous", next: "Next", fixedOe: "Russian letters in the OE number were corrected",
+    noFiles: "No file yet.", page: (a, b) => `Page ${a} of ${b}`, none: "No product matches.", dupOf: "Same as a product above",
+  },
+};
+
+const imgUrl = (u) => (u && !/^https?:/.test(u) ? `${API_BASE_URL}${u}` : u);
+const rowKey = (p) => `${p.oe}|${(p.nameZh || p.nameEn || '').replace(/\s+/g, '')}|${p.car && p.car.ok ? `${p.car.brand}|${p.car.model}|${p.car.years}` : ''}`;
+
+export default function SmartImport({ onSaved, onSessionExpired }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const t = T[lang === 'zh' ? 'zh' : 'en'];
+  const [files, setFiles] = useState([]);          // [{ name, state: 'reading'|'done'|'error', summary, error }]
+  const [rows, setRows] = useState([]);            // every product of every file, in order
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const [ticked, setTicked] = useState(() => new Set());
+  const [bulkPrice, setBulkPrice] = useState('');
+  const [saving, setSaving] = useState(null);      // { done, total }
+  const [result, setResult] = useState(null);
+  const [told, setTold] = useState(false);
+  const [error, setError] = useState(null);
+  const inputRef = useRef(null);
+
+  const addFiles = async (list) => {
+    const chosen = Array.from(list || []).filter((f) => /\.(xlsx|xls|csv|pdf|txt)$/i.test(f.name));
+    if (!chosen.length) return;
+    setResult(null); setError(null);
+    setFiles((prev) => [...prev, ...chosen.map((f) => ({ name: f.name, state: 'reading' }))]);
+    for (const f of chosen) {      // one file at a time: the big PDFs take a while
+      try {
+        const r = await readImportFile(getStoredToken(), f);
+        setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'done', summary: r.file, problems: r.problems } : x)));
+        setRows((prev) => {
+          const seen = new Set(prev.map(rowKey));
+          return [...prev, ...r.products.map((p) => { const k = rowKey(p); const dup = seen.has(k); seen.add(k); return { ...p, dup, price: p.price ?? '', stock: p.stock ?? '' }; })];
+        });
+      } catch (err) {
+        if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; }
+        setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'error', error: err.message } : x)));
+      }
+    }
+  };
+
+  const needPrice = (p) => !(Number(p.price) > 0);
+  const counts = useMemo(() => ({
+    all: rows.length, needPrice: rows.filter((p) => p.car.ok && !p.dup && needPrice(p)).length, carMissing: rows.filter((p) => !p.car.ok).length,
+    inShop: rows.filter((p) => p.inShop).length, dup: rows.filter((p) => p.dup).length,
+  }), [rows]);
+  const shown = useMemo(() => rows.map((p, i) => ({ p, i })).filter(({ p }) => (filter === 'all' ? true : filter === 'needPrice' ? p.car.ok && !p.dup && needPrice(p) : filter === 'carMissing' ? !p.car.ok : filter === 'inShop' ? p.inShop : p.dup)), [rows, filter]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
+  const saveable = rows.filter((p) => p.car.ok && !p.dup && p.oe && (p.nameZh || p.nameEn));
+  const missingCars = useMemo(() => { const m = new Map(); for (const p of rows) if (!p.car.ok && p.car.text) m.set(p.car.text.replace(/\s+/g, ' '), (m.get(p.car.text.replace(/\s+/g, ' ')) || 0) + 1); return [...m.entries()].map(([text, count]) => ({ text, count })); }, [rows]);
+  const setRow = (i, patch) => setRows((prev) => prev.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  const tick = (i) => setTicked((prev) => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const applyPrice = () => {
+    const v = Number(bulkPrice);
+    if (!(v > 0)) return;
+    setRows((prev) => prev.map((p, k) => (ticked.has(k) ? { ...p, price: String(v) } : p)));
+    setTicked(new Set()); setBulkPrice('');
+  };
+
+  const save = async () => {
+    setError(null);
+    const items = saveable.map((p) => {
+      const name = [p.nameZh || p.nameEn, p.note && p.note.length <= 20 ? p.note : ''].filter(Boolean).join(' ');
+      return {
+        oemNumber: p.oe, itemName: name, nameZh: p.nameZh ? [p.nameZh, p.note && p.note.length <= 20 ? p.note : ''].filter(Boolean).join(' ') : undefined, nameEn: p.nameEn || undefined,
+        price: Number(p.price) > 0 ? Number(p.price) : undefined, stockQuantity: Number.isInteger(Number(p.stock)) && Number(p.stock) >= 1 ? Math.min(100, Number(p.stock)) : undefined,
+        car: { brand: p.car.brand, model: p.car.model, years: p.car.years || '' }, category: p.category || undefined, part: p.part || undefined, position: p.position || undefined, images: p.photos || [],
+      };
+    });
+    const out = { review: 0, drafts: 0, updated: 0, unchanged: 0, errors: [] };
+    setSaving({ done: 0, total: items.length });
+    try {
+      for (let k = 0; k < items.length; k += BATCH) {
+        const part = items.slice(k, k + BATCH);
+        const r = await bulkImportProducts(getStoredToken(), { fromFile: true, items: part });
+        for (const x of r.results || []) {
+          if (!x.success) out.errors.push(`${part[x.index].oemNumber}: ${x.error}`);
+          else if (x.status === 'translating') out.review += 1;
+          else if (x.status === 'draft') out.drafts += 1;
+          else if (x.status === 'updated') out.updated += 1;
+          else out.unchanged += 1;
+        }
+        setSaving({ done: Math.min(items.length, k + BATCH), total: items.length });
+      }
+      setResult(out); setRows([]); setFiles([]); setTicked(new Set());
+      if (onSaved) onSaved();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; }
+      setError(err.message);
+      setResult(out.review + out.drafts + out.updated ? out : null);
+    } finally {
+      setSaving(null);
+    }
+  };
+  const tell = async () => {
+    try { await sendMissingCars(getStoredToken(), missingCars); setTold(true); } catch (err) { if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; } setError(err.message); }
+  };
+
+  const chip = (on) => ({ ...font, minHeight: 36, padding: '0 12px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: 'pointer', border: `1.5px solid ${on ? C.ink : C.line}`, background: on ? C.ink : '#fff', color: on ? '#fff' : C.ink });
+  const btn = (gold) => ({ ...font, minHeight: 40, padding: '0 16px', borderRadius: 10, fontSize: 13.5, fontWeight: 800, cursor: 'pointer', border: gold ? 'none' : `1.5px solid ${C.line}`, background: gold ? C.signal : '#fff', color: C.navy });
+  const pill = (bg, fg) => ({ ...font, display: 'inline-block', fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: '2px 9px', background: bg, color: fg, whiteSpace: 'nowrap' });
+  const inp = { ...font, height: 32, width: 84, border: `1.5px solid ${C.line}`, borderRadius: 8, padding: '0 8px', fontSize: 14 };
+  const reading = files.some((f) => f.state === 'reading');
+
+  return (
+    <div style={{ ...font, display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="smart-import">
+      {result && <Card title={t.doneTitle}>
+        <div style={{ padding: '14px 20px', display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 14 }} data-testid="smart-result">
+          <span style={pill(C.gaugeBg, C.gauge)}>{t.toReview}: {result.review}</span>
+          <span style={pill(C.amberBg, C.amber)}>{t.drafts}: {result.drafts}</span>
+          {result.updated > 0 && <span style={pill('#E8F0FB', '#1D4E89')}>{t.updated}: {result.updated}</span>}
+          {result.unchanged > 0 && <span style={pill('#EEF0F3', C.muted)}>{t.unchanged}: {result.unchanged}</span>}
+          {result.errors.length > 0 && <div style={{ width: '100%', color: C.red, fontSize: 12.5 }}>{t.errors}: {result.errors.slice(0, 8).join(' · ')}{result.errors.length > 8 ? ` … +${result.errors.length - 8}` : ''}</div>}
+        </div>
+      </Card>}
+
+      <Card title={t.title}>
+        <div style={{ padding: 18 }}>
+          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
+            style={{ border: `2px dashed #B9C6D3`, borderRadius: 14, padding: '24px 16px', textAlign: 'center', background: '#FAFBFC' }}>
+            <div style={{ fontSize: 17, fontWeight: 800, color: C.ink }}>{t.drop}</div>
+            <div style={{ fontSize: 12.5, color: C.muted, marginTop: 4 }}>{t.dropSub}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink, margin: '10px 0' }}>{t.formats}</div>
+            <input ref={inputRef} type="file" multiple accept=".xlsx,.xls,.csv,.pdf" style={{ display: 'none' }} data-testid="smart-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+            <button type="button" style={btn(true)} disabled={reading || Boolean(saving)} onClick={() => inputRef.current && inputRef.current.click()}>{rows.length ? t.again : t.choose}</button>
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 12, fontSize: 12.5 }}>
+              <span style={{ color: C.muted }}>{t.min}</span>{[t.minOe, t.minName, t.minCar].map((x) => <span key={x} style={pill(C.navy, '#fff')}>{x}</span>)}
+            </div>
+            <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>{t.also}</div>
+          </div>
+          {files.length > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 14 }} data-testid="smart-files">
+            {files.map((f, k) => <div key={k} style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 14px' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <b style={{ fontSize: 14 }}>{f.name}</b>
+                {f.state === 'reading' && <span style={pill('#EEF0F3', C.muted)}>{t.reading}…</span>}
+                {f.state === 'error' && <span style={pill(C.redBg, C.red)}>{t.failed}: {f.error}</span>}
+                {f.state === 'done' && <>
+                  <span style={pill('#E8F0FB', '#1D4E89')}>{f.summary.products} {t.products}</span>
+                  <span style={pill('#EEF0F3', C.muted)}>{f.summary.photos} {t.photos}</span>
+                  <span style={pill(f.summary.prices ? C.gaugeBg : C.amberBg, f.summary.prices ? C.gauge : C.amber)}>{f.summary.prices || 0} {t.prices}</span>
+                </>}
+              </div>
+              {f.state === 'done' && f.summary.scanned && <div style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>{t.scanned}</div>}
+              {f.state === 'done' && !f.summary.scanned && f.summary.noTable && <div style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>{t.noTable}</div>}
+              {f.state === 'done' && (f.problems || []).map((pr, n) => <div key={n} style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>{pr.error}</div>)}
+              {f.state === 'done' && f.summary.cars && f.summary.cars.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
+                <span style={{ color: C.muted }}>{t.cars}:</span>
+                {f.summary.cars.map((c) => <span key={c.label} style={pill(c.ok ? C.gaugeBg : C.redBg, c.ok ? C.gauge : C.red)}>{c.ok ? '✓' : '⚠'} {c.label.replace(/^✗ /, '').replace(/\s+/g, ' ')} · {c.count}</span>)}
+              </div>}
+            </div>)}
+          </div>}
+        </div>
+      </Card>
+
+      {rows.length > 0 && <Card title={`${t.review} · ${rows.length}`} action={<button type="button" data-testid="smart-save" style={btn(true)} disabled={!saveable.length || Boolean(saving) || reading} onClick={save}>{saving ? `${t.saving} ${saving.done}/${saving.total}` : t.save}</button>}>
+        <div style={{ padding: '12px 18px 0', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {[['all', t.all, counts.all], ['needPrice', t.needPrice, counts.needPrice], ['carMissing', t.carMissing, counts.carMissing], ['inShop', t.inShop, counts.inShop], ['dup', t.dup, counts.dup]].filter(([k, , n]) => k === 'all' || n > 0)
+            .map(([k, l, n]) => <button key={k} type="button" data-testid={`smart-filter-${k}`} style={chip(filter === k)} onClick={() => { setFilter(k); setPage(0); }}>{l} {n}</button>)}
+          <span style={{ flex: 1 }} />
+          <button type="button" style={{ ...btn(false), minHeight: 34 }} onClick={() => setTicked(new Set(pageRows.map(({ i }) => i)))}>{t.tickShown}</button>
+          <input aria-label={t.priceFor} placeholder={t.priceFor} type="number" min="0.01" step="0.01" value={bulkPrice} onChange={(e) => setBulkPrice(e.target.value)} style={{ ...inp, width: 120 }} />
+          <button type="button" data-testid="smart-apply-price" style={{ ...btn(false), minHeight: 34 }} disabled={!ticked.size || !(Number(bulkPrice) > 0)} onClick={applyPrice}>{t.apply} ({ticked.size})</button>
+        </div>
+        <div style={{ padding: '8px 18px', fontSize: 12.5, color: C.muted }}>
+          {t.willSave(saveable.length, saveable.filter(needPrice).length)}{counts.carMissing > 0 && <> · <span style={{ color: C.red }}>{t.notSaved(counts.carMissing)}</span></>}
+          {counts.carMissing > 0 && (told ? <span style={{ ...pill(C.gaugeBg, C.gauge), marginInlineStart: 8 }}>✓ {t.told}</span>
+            : <button type="button" data-testid="smart-tell" onClick={tell} style={{ ...btn(false), minHeight: 30, marginInlineStart: 8 }}>{t.tellLeap}</button>)}
+        </div>
+        {error && <div role="alert" style={{ margin: '0 18px 8px', background: C.redBg, color: C.red, borderRadius: 10, padding: '8px 12px', fontSize: 13 }}>{error}</div>}
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 980, fontSize: 13 }}>
+            <thead><tr>{['', t.photo, t.oe, t.name, t.car, t.catPart, t.price, t.stock].map((h, k) => <th key={k} style={{ fontSize: 11.5, color: C.muted, textAlign: 'start', padding: '8px 10px', borderBottom: `1px solid ${C.line}`, background: '#F8FAFC', whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {pageRows.length === 0 && <tr><td colSpan={8} style={{ padding: 16, color: C.muted }}>{t.none}</td></tr>}
+              {pageRows.map(({ p, i }) => <tr key={p.key} data-testid="smart-row" style={{ opacity: p.dup ? 0.55 : 1 }}>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input type="checkbox" aria-label={p.oe || ''} checked={ticked.has(i)} onChange={() => tick(i)} /></td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}>{p.photos && p.photos[0] ? <img src={imgUrl(p.photos[0])} alt="" loading="lazy" style={{ width: 48, height: 48, objectFit: 'contain', borderRadius: 8, background: '#F3F5F7' }} /> : <span style={{ color: C.muted }}>—</span>}{p.photos && p.photos.length > 1 && <div style={{ fontSize: 10.5, color: C.muted }}>+{p.photos.length - 1}</div>}</td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontFamily: 'ui-monospace, monospace', fontWeight: 700, whiteSpace: 'nowrap' }}>{p.oe}{p.oeFixed && <div title={t.fixedOe} style={{ fontSize: 10.5, color: C.amber, fontFamily: 'inherit' }}>✎ {t.fixedOe}</div>}</td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><b>{p.nameZh || p.nameEn}</b>{p.nameZh && p.nameEn && <div style={{ fontSize: 12, color: C.muted }}>{p.nameEn}</div>}{p.note && <div style={{ fontSize: 11.5, color: C.muted }}>{p.note}</div>}{p.dup && <div style={{ fontSize: 11.5, color: C.amber }}>{t.dupOf}</div>}{p.inShop && <span style={pill('#E8F0FB', '#1D4E89')}>{t.inShop}</span>}</td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}>{p.car.ok
+                  ? <span><span style={{ color: C.gauge, fontWeight: 800 }}>✓</span> {p.car.label}{p.car.allYears && <span style={{ color: C.muted }}> · {t.allYears}</span>}</span>
+                  : <span style={pill(C.redBg, C.red)}>⚠ {(p.car.text || '—').replace(/\s+/g, ' ')}</span>}</td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontSize: 12.5, color: p.part ? C.ink : C.muted }}>{p.part ? `${p.category} › ${p.part}` : '—'}</td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input aria-label={`${t.price} ${p.oe}`} type="number" min="0.01" step="0.01" value={p.price} onChange={(e) => setRow(i, { price: e.target.value })} style={{ ...inp, borderColor: p.car.ok && needPrice(p) ? C.signal : C.line, background: p.car.ok && needPrice(p) ? '#FFFBEF' : '#fff' }} /></td>
+                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input aria-label={`${t.stock} ${p.oe}`} type="number" min="1" max="100" step="1" value={p.stock} placeholder="1" onChange={(e) => setRow(i, { stock: e.target.value })} style={{ ...inp, width: 64 }} /></td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+        {pages > 1 && <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', padding: '10px 18px' }}>
+          <button type="button" style={{ ...btn(false), minHeight: 34 }} disabled={page === 0} onClick={() => setPage(page - 1)}>{t.prev}</button>
+          <span style={{ fontSize: 12.5, color: C.muted }}>{t.page(page + 1, pages)}</span>
+          <button type="button" style={{ ...btn(false), minHeight: 34 }} disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>{t.next}</button>
+        </div>}
+      </Card>}
+    </div>
+  );
+}

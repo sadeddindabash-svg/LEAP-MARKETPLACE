@@ -421,6 +421,25 @@ export async function resubmitRejectedProduct(token, productId, payload) {
   return data;
 }
 
+// patch-smart-import: "Add from a file": one file read by Leap into products for review (nothing is saved). Reading a big PDF takes a while.
+export async function readImportFile(token, file) {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  return data;
+}
+// patch-smart-import: the cars of the files that Leap's car list doesn't have: Leap is told
+export async function sendMissingCars(token, cars) {
+  const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file/missing-cars`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ cars }) });
+  if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+  return data;
+}
+
 export async function completeDraftProduct(token, productId, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier/me/products/${productId}/complete`, {
     method: "PATCH",

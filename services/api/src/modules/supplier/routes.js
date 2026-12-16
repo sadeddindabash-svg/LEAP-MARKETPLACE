@@ -1156,6 +1156,41 @@ router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'
   }
 });
 
+// patch-smart-import: "Add from a file": one supplier file (Excel .xlsx or .xls, CSV, PDF) read into products for the review screen. Saves no
+// product (the portal saves with bulk-import, fromFile). At most 40 MB, and two files read at the same time across all suppliers.
+const smartUpload = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 1 }, defParamCharset: 'utf8' });
+let smartReading = 0;
+router.post('/me/products/import-file', requireAuth, requireRole('supplier'), (req, res, next) => smartUpload.single('file')(req, res, async (upErr) => {
+  if (upErr) return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? 'This file is larger than 40 MB: split it, or save the photos smaller.' : upErr.message });
+  if (!req.file) return res.status(400).json({ error: 'Choose a file' });
+  if (smartReading >= 2) return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' });
+  smartReading += 1;
+  try {
+    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(req.file.originalname || 'file').slice(0, 200), data: req.file.buffer }));
+  } catch (err) {
+    next(err);
+  } finally {
+    smartReading -= 1;
+  }
+}));
+// patch-smart-import: the cars of a supplier's file that Leap's car list doesn't have yet: the admins are told (the products are not saved)
+router.post('/me/products/import-file/missing-cars', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const cars = (Array.isArray(req.body && req.body.cars) ? req.body.cars : []).map((c) => ({ text: String((c && c.text) || '').replace(/\s+/g, ' ').trim().slice(0, 120), count: Math.max(0, Math.min(100000, Number(c && c.count) || 0)) })).filter((c) => c.text).slice(0, 50);
+    if (!cars.length) return res.status(400).json({ error: 'No car to send' });
+    const { rows: [sup] } = await db.query('SELECT name FROM suppliers WHERE id = $1', [req.user.supplierId]);
+    const list = cars.map((c) => `${c.text} (${c.count})`).join(' · ');
+    const { rows: admins } = await db.query("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL");
+    for (const u of admins) {
+      await createNotification({ userId: u.id, type: 'supplier_message', title: `Cars to add: ${(sup && sup.name) || 'a supplier'}`, body: `These cars are not in Leap's car list, so their products could not be added: ${list}`,
+        titleAr: 'سيارات مطلوب إضافتها', bodyAr: `هذه السيارات غير موجودة في قائمة سيارات Leap، لذلك لم تُضف منتجاتها: ${list}`, linkType: 'supplier', linkId: req.user.supplierId }).catch(() => {});
+    }
+    res.json({ sent: cars.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // patch-supplier-bulk-cars: PATCH /me/products/price-stock { items: [{ id, price, stockQuantity }] } -- the Price & stock file. Only this supplier's products;
 // price > 0, stock 0 to 100 (as Bulk edit). Nothing else changes, so nothing goes back to review. Back in stock: buyers who saved it are told.
 router.patch('/me/products/price-stock', requireAuth, requireRole('supplier'), async (req, res, next) => {
@@ -1188,6 +1223,8 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
   const client = await db.getPool().connect();
   try {
     const { fitment, nameLanguage, items } = req.body || {};
+    // patch-smart-import: rows from "Add from a file": a row without a price is kept as a draft ("add the price"), and a row may carry both names
+    const fromFile = req.body && req.body.fromFile === true;
     // patch-supplier-bulk-cars: a row may carry its own car (Brand, Model, Years); the car on the page is needed only for the rows without one
     const everyRowHasCar = Array.isArray(items) && items.length > 0 && items.every((it) => hasCar(it && it.car));
     if (!fitment && !everyRowHasCar) {
@@ -1225,11 +1262,14 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
     await client.query('BEGIN');
     for (let i = 0; i < items.length; i++) {
       const item = items[i] || {};
-      const { oemNumber, itemName, price } = item;
-      if (!oemNumber || !itemName || price === undefined || price === null || price <= 0) {
-        results.push({ index: i, success: false, error: 'oemNumber, itemName, and a positive price are all required' });
+      const { oemNumber, itemName } = item;
+      let { price } = item;
+      const noPrice = price === undefined || price === null || price === '' || !(Number(price) > 0);
+      if (!oemNumber || !itemName || (noPrice && !fromFile)) {
+        results.push({ index: i, success: false, error: fromFile ? 'The OE number and the part name are required' : 'oemNumber, itemName, and a positive price are all required' });
         continue;
       }
+      if (noPrice) price = 0;      // patch-smart-import: a draft until the supplier adds the price
       // patch-supplier-mass-ready: the row's stock, 1 to 100 as for one product (the portal sends the file's Stock column, else the number on the page); none: 1
       const stockGiven = item.stockQuantity !== undefined && item.stockQuantity !== null && item.stockQuantity !== '';
       const stock = stockGiven ? Number(item.stockQuantity) : 1;
@@ -1267,6 +1307,10 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
            WHERE p.supplier_id = $1 AND p.deleted_at IS NULL AND pfe.generation_id = ANY($2)`, [req.user.supplierId, rowCar.entries.map((e) => e.generationId)]
         )).rows.filter((r) => oeKey(r.oem_number) === key && [r.name, r.name_zh, r.name_ar].some((n) => n && nameKey(n) === nk)).map((r) => r.id)
         : (await findSameCarProducts(client, req.user.supplierId, [key], generationId, year, versionChoice.ids, { byName: true })).get(`${key}|${nk}`) || [];
+      if (sameCar.length > 0 && noPrice) {      // patch-smart-import: already in the shop, and the file has no price: nothing to change
+        results.push({ index: i, success: true, productId: sameCar[0], status: 'unchanged', updatedCount: 0, missing: [], nameWarning: null });
+        continue;
+      }
       if (sameCar.length > 0) {
         // patch-supplier-mass-ready: and the stock, when the row has one
         if (stockGiven) await client.query('UPDATE products SET price = $1, stock_quantity = $3 WHERE id = ANY($2)', [price, sameCar, stock]);
@@ -1292,8 +1336,9 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       // A row with everything one product needs goes straight to review ('translating'); any other row is a draft that keeps what it has.
       // weight and size: set by Leap, never required of the supplier
       const check = validateCompleteFields({ category, part, position: position || 'Universal', ...dims, images, videoUrl, shippingFromPart: true }, requirements);
-      const status = check.valid ? 'translating' : 'draft';
+      const status = check.valid && !noPrice ? 'translating' : 'draft';      // patch-smart-import: no price -> draft
       const missing = [];
+      if (noPrice) missing.push('price');
       if (status === 'draft') {
         if (!category) missing.push('category');
         if (!part) missing.push('part');
@@ -1308,7 +1353,9 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
             price, currency_code, status, weight_kg, length_cm, width_cm, height_cm, video_url, stock_quantity)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT currency_code FROM suppliers WHERE id = $2), $10, $11, $12, $13, $14, $15, $16)`,      // patch-supplier-mass-ready: + stock      // patch-supplier-currency: the supplier's own currency
         [
-          id, req.user.supplierId, itemName, nameLanguageOf(String(itemName)) === 'zh' ? itemName : null,      // patch-supplier-phone-fixes
+          id, req.user.supplierId,
+          fromFile && item.nameEn ? String(item.nameEn).slice(0, 200) : itemName,      // patch-smart-import: the English name when the file has one
+          fromFile && item.nameZh ? String(item.nameZh).slice(0, 200) : nameLanguageOf(String(itemName)) === 'zh' ? itemName : null,      // patch-supplier-phone-fixes
           category, part, position, oemNumber, price, status,
           dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl, stock,
         ]
@@ -1386,6 +1433,7 @@ router.get('/me/products/drafts', requireAuth, requireRole('supplier'), async (r
       const dto = withAll[idx];
       if (row.rejected_at) return { ...dto, missing: [] };      // rejected by Leap: it shows its reasons instead
       const missing = [];
+      if (!(Number(row.price) > 0)) missing.push('price');      // patch-smart-import: a product read from a file without a price
       if (!row.category) missing.push('category');
       if (!row.part) missing.push('part');
       // position: not required any more
@@ -1428,6 +1476,11 @@ router.patch('/me/products/:id/complete', requireAuth, requireRole('supplier'), 
     const heightCm = req.body.heightCm ?? (draft.height_cm === null ? null : Number(draft.height_cm));
     const images = req.body.images;
     const videoUrl = req.body.videoUrl ?? draft.video_url;
+    // patch-smart-import: a draft read from a file may still need its price
+    const newPrice = req.body.price !== undefined && req.body.price !== null && req.body.price !== '' ? Number(req.body.price) : null;
+    if (newPrice !== null && !(newPrice > 0 && newPrice < 1e9)) return res.status(400).json({ error: 'The price must be more than 0' });
+    const finalPrice = newPrice !== null ? newPrice : Number(draft.price);
+    if (!(finalPrice > 0)) return res.status(400).json({ error: 'Add the price' });
 
     if (category && category !== draft.category) {
       const { category: matchedCategory } = await tryMatchCategoryAndPart(category, null, client);
@@ -1457,9 +1510,9 @@ router.patch('/me/products/:id/complete', requireAuth, requireRole('supplier'), 
     await client.query(
       `UPDATE products SET
          category = $1, part = $2, position = $3, weight_kg = $4, length_cm = $5, width_cm = $6, height_cm = $7,
-         video_url = $8, status = 'translating'
+         video_url = $8, status = 'translating', price = $10
        WHERE id = $9`,
-      [category, part, position, shippingFromPart ? null : weightKg, shippingFromPart ? null : lengthCm, shippingFromPart ? null : widthCm, shippingFromPart ? null : heightCm, videoUrl || null, req.params.id]
+      [category, part, position, shippingFromPart ? null : weightKg, shippingFromPart ? null : lengthCm, shippingFromPart ? null : widthCm, shippingFromPart ? null : heightCm, videoUrl || null, req.params.id, finalPrice]
     );
     await client.query('DELETE FROM product_images WHERE product_id = $1', [req.params.id]);
     for (let i = 0; i < images.length; i++) {

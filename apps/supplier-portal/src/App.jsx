@@ -70,7 +70,8 @@ import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holida
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
 import { Users as InvestorsIcon } from "lucide-react";      // patch-investors
-import InvestorsPage, { investorsOn } from "./InvestorsPage";      // patch-investors
+import InvestorsPage, { investorsOn } from "./InvestorsPage";
+import SmartImport from "./SmartImport";      // patch-smart-import: Products › Add from a file      // patch-investors
 import InvestorApp, { InvestorAccept } from "./InvestorApp";      // patch-investors
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
 import { fetchMenuCounts, markMenuMessagesRead, markMenuPayoutsSeen, menuBadge } from "./menuCounts";      // patch-supplier-nav-counts      // the numbers beside Orders, Returns and Messages in the side menu
@@ -2705,6 +2706,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
 
   // a product Leap rejected can change its category and part too (and its name, OE number and price, below)
   const needsCategory = Boolean(draft.rejected) || draft.missing.includes('category') || draft.missing.includes('part');
+  const needsPrice = !draft.rejected && (draft.missing || []).includes('price');      // patch-smart-import
 
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState(draft.category || '');
@@ -2798,6 +2800,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
         return;
       }
       await completeDraftProduct(getStoredToken(), draft.id, {
+        price: needsPrice ? Number(price) : undefined,      // patch-smart-import: a draft read from a file without a price
         category: needsCategory ? category : undefined,
         part: needsCategory ? part : undefined,
         images: photos.map((p) => p.url),
@@ -2834,6 +2837,13 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
               </Field>
             </div>
           </>
+        ) : needsPrice ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>{/* patch-smart-import: the price the file didn't have */}
+            <div style={{ ...font, fontSize: 12, color: C.muted, alignSelf: 'end' }}>{draft.oemNumber}</div>
+            <Field label={cascadeLabel('价格（每件）', 'Price (each)')}>
+              <input type="number" min="0.01" step="0.01" data-testid="draft-price" style={selectStyle} value={Number(price) > 0 ? price : ''} onChange={(e) => setPrice(e.target.value)} />
+            </Field>
+          </div>
         ) : (
           <div style={{ ...font, fontSize: 12, color: C.muted }}>
             {draft.oemNumber} · {moneySymbol()}{Number(draft.price).toFixed(2)}
@@ -2955,7 +2965,8 @@ function DraftsPanel({ onCancel }) {
   const draftNeedle = draftQuery.trim().toLowerCase();
   const shown = drafts.filter((d) => filter === 'all' || (filter === 'rejected' ? d.rejected : !d.rejected))
     .filter((d) => !draftNeedle || [d.name, d.nameZh, d.oemNumber].some((s) => s && String(s).toLowerCase().includes(draftNeedle)));
-  const draftMissingText = (m) => ({ category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
+  // patch-smart-import: + price
+  const draftMissingText = (m) => ({ price: cascadeLabel('价格', 'price'), category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
 
   return (
     <Card title={cascadeLabel('我的草稿（未发布）', 'My Drafts (Not published)')} action={<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button>}>
@@ -3213,7 +3224,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const [addDetailed, setAddDetailed] = useState(false);      // patch-pick-lists: the detailed Add form (versions, engine) instead of the one row
   useEffect(() => { if (tab !== "add") setAddDetailed(false); }, [tab]);
-  const mode = ["add", "bulk", "drafts"].includes(tab) ? tab : "list";
+  const mode = ["add", "bulk", "drafts", "fromFile"].includes(tab) ? tab : "list";      // patch-smart-import: + fromFile
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -3270,6 +3281,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     // patch-tab-names-brand-logos: clearer tab names, in every language
     { id: "add", label: sayTab("添加单个商品", "Add single product", "Tek ürün ekle", "إضافة منتج واحد") },
     { id: "bulk", label: sayTab("批量添加商品", "Add bulk products", "Toplu ürün ekle", "إضافة منتجات بالجملة") },
+    { id: "fromFile", label: sayTab("从文件添加", "Add from a file", "Dosyadan ekle", "من ملف") },      // patch-smart-import
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },      // patch-supplier-tabs-order: after the two Add tabs
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
     { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
@@ -3304,6 +3316,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
   if (mode === "bulk") return <div>{header}<div style={{ padding: 24 }}><BulkUploadPanel onCancel={() => setTab("all")} onImported={load} /></div></div>;
+  if (mode === "fromFile") return <div>{header}<div style={{ padding: 24 }}><SmartImport onSaved={load} /></div></div>;      // patch-smart-import
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
     const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
