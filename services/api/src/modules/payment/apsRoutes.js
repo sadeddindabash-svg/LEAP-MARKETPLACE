@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const express = require('express');
 const db = require('../../../db/pool');
-const { optionalAuth } = require('../auth/middleware');
+const { optionalAuth, requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
+const cardMode = require('./cardMode');      // patch-card-payment-test
 const { sameEmail } = require('../auth/emailAddress');
 const { publicBaseUrl } = require('../../config/publicUrl');
 const aps = require('./providers/amazonPaymentServices');
@@ -137,6 +138,17 @@ router.get('/status/:orderId', optionalAuth, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     return res.json({ orderId: order.id, total: Number(order.total), currencyCode: order.currency_code, status: order.status, payment: card.paymentSummary(order, tx), serverTime: new Date().toISOString() });
   } catch (err) { next(err); }
+});
+
+// patch-card-payment-test: Admin > Payment providers > Amazon Payment Services > "Who can pay by card" (off / test buyers / live)
+const adminOnly = [requireAuth, requireRole('admin'), requirePageAccess('paymentMethods')];
+router.get('/mode', ...adminOnly, async (req, res, next) => { try { res.json(await cardMode.view()); } catch (err) { next(err); } });
+router.put('/mode', ...adminOnly, express.json({ limit: '32kb' }), async (req, res, next) => {
+  try {
+    const v = await cardMode.saveMode(req.body, req.user.sub);
+    try { await require('../audit/helpers').logAdminAction(req, 'card_payment_mode', 'card_payment_settings', '1', { mode: v.mode, testBuyers: v.testEmails.length }); } catch (err) { console.warn('[card] audit (non-fatal):', err.message); }
+    res.json(v);
+  } catch (err) { if (err instanceof cardMode.CardModeError) return res.status(err.status).json({ error: err.message, code: err.code }); next(err); }
 });
 
 module.exports = router;

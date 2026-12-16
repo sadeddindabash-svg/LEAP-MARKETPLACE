@@ -153,7 +153,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
-    const cardPayment = await card.isCardChoice(client, paymentMethod);      // patch-card-payments: paid on Amazon's page before it goes to suppliers
+    const cardPayment = await card.isCardChoice(client, paymentMethod, userId || null);      // patch-card-payment-test: for test buyers in test mode      // patch-card-payments: paid on Amazon's page before it goes to suppliers
 
     // Look up real cost + supplier + shipping data per product from the
     // catalog, rather than trusting client-supplied prices (never trust

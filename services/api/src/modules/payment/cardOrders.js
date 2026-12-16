@@ -14,9 +14,10 @@ const aps = require('./providers/amazonPaymentServices');
 const MINUTES = () => Math.min(24 * 60, Math.max(5, parseInt(process.env.CARD_PAYMENT_MINUTES, 10) || 30));
 const GRACE_MINUTES = 2;      // Amazon's last answer can arrive a little after the time is up
 
-/** True when this checkout choice is a card payment through Amazon Payment Services, switched on and set up. */
-async function isCardChoice(client, paymentMethodId) {
-  if (process.env.PAYMENTS_ONLINE !== 'on' || typeof paymentMethodId !== 'string' || !paymentMethodId) return false;
+/** True when this checkout choice is a card payment through Amazon Payment Services, switched on and set up.
+ *  patch-card-payment-test: "switched on" for this buyer: test mode and a listed test buyer, or live (with PAYMENTS_ONLINE=on). */
+async function isCardChoice(client, paymentMethodId, userId = null) {
+  if (typeof paymentMethodId !== 'string' || !paymentMethodId || !(await require('./cardMode').allowedFor(userId, client))) return false;
   const { rows } = await client.query("SELECT 1 FROM payment_methods WHERE id = $1 AND provider_id = 'amazon_payment_services' AND COALESCE(is_active, true)", [paymentMethodId]);
   return rows.length > 0 && (await aps.isConfigured());
 }

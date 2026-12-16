@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../../../db/pool');
-const { requireAuth, requireRole, requirePageAccess } = require('../auth/middleware');
+const { requireAuth, requireRole, requirePageAccess, optionalAuth } = require('../auth/middleware');
 const { logAdminAction } = require('../audit/helpers');
 const { moveItem } = require('../../lib/reorder');
 const { LAUNCH_MARKETS, resolveCountryCode } = require('../../config/markets');
@@ -86,7 +86,7 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('paymentMet
 // calls, confirmed with the person: shows only the payment methods
 // active for whichever country the buyer's own selected shipping
 // address is in, not a fixed global list.
-router.get('/for-country/:countryCode', async (req, res, next) => {
+router.get('/for-country/:countryCode', optionalAuth, async (req, res, next) => {      // patch-card-payment-test: the buyer's sign-in, for card payment in test mode
   try {
     const resolvedCode = resolveCountryCode(req.params.countryCode);
     if (!resolvedCode) return res.json([]); // real, honest: an unrecognized country simply has no active methods, not an error
@@ -97,7 +97,14 @@ router.get('/for-country/:countryCode', async (req, res, next) => {
        ORDER BY pm.sort_order ASC`,
       [resolvedCode]
     );
-    res.json(rows.map((r) => toPaymentMethodDto(r)));
+    // patch-card-payment-test: the card method (Amazon Payment Services) only for who may pay by card now (test buyers, or everyone when live)
+    let shown = rows;
+    if (rows.some((r) => r.provider_id === 'amazon_payment_services')) {
+      const ok = await require('../payment/cardMode').allowedFor(req.user && req.user.role === 'buyer' ? req.user.sub : null).catch(() => false);
+      if (!ok) shown = rows.filter((r) => r.provider_id !== 'amazon_payment_services');
+      res.set('Cache-Control', 'private, no-store');
+    }
+    res.json(shown.map((r) => ({ ...toPaymentMethodDto(r), ...(r.provider_id === 'amazon_payment_services' ? { card: true } : {}) })));
   } catch (err) {
     next(err);
   }
