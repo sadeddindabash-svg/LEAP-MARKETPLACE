@@ -34,6 +34,7 @@ const loadExcelJS = () => import("exceljs").then((m) => m.default || m);
 import { QRCodeSVG } from "qrcode.react";
 import {
   getStoredToken, saveToken, clearToken, getCurrentUser, SessionExpiredError,
+  fetchPhotosToImprove,      /* patch-product-photos */
   fetchMySupplierProfile, fetchMyProducts, createProduct, updateProduct, bulkUpdateProductPrices, bulkUpdateProducts,
   fetchMyOrders, updateSubOrder, acceptSubOrder, refuseSubOrder, fetchMyReturnCases, fetchMyReturnCaseById, replyToReturnCase, answerMyReturnCase, fetchMyFaultCases, answerFaultCase, fetchMyReturnAddress, saveMyReturnAddress,
   fetchMyOverview,
@@ -72,6 +73,7 @@ import { Target } from "lucide-react";
 import { Users as InvestorsIcon } from "lucide-react";      // patch-investors
 import InvestorsPage, { investorsOn } from "./InvestorsPage";
 import DeleteProductsDialog from "./DeleteProductsDialog";      // patch-supplier-delete-products
+import PhotosToImprove from "./PhotosToImprove";      // patch-product-photos
 import SmartImport from "./SmartImport";      // patch-smart-import: Products › Add from a file      // patch-investors
 import InvestorApp, { InvestorAccept } from "./InvestorApp";      // patch-investors
 import { Package as RaPackageIcon, Warehouse as RaWarehouseIcon } from "lucide-react";      // patch-return-address-sign      // the striped 4×4 in supplier -> hub label
@@ -3225,7 +3227,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const [addDetailed, setAddDetailed] = useState(false);      // patch-pick-lists: the detailed Add form (versions, engine) instead of the one row
   useEffect(() => { if (tab !== "add") setAddDetailed(false); }, [tab]);
-  const mode = ["add", "drafts", "fromFile"].includes(tab) ? tab : "list";      // patch-smart-import: + fromFile; patch-remove-bulk-tab: no "bulk"
+  const mode = ["add", "drafts", "fromFile", "photos"].includes(tab) ? tab : "list";      // patch-smart-import: + fromFile; patch-remove-bulk-tab: no "bulk"; patch-product-photos: + photos
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -3238,6 +3240,10 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   const [showBulkPriceModal, setShowBulkPriceModal] = useState(false);
   // patch-supplier-delete-products: Bulk edit > Delete, shown only when Leap allowed this supplier to delete (asked again each time Bulk edit opens)
   const [canDelete, setCanDelete] = useState(false);
+  // patch-product-photos: how many photos are too small for Leap to improve (the "Photos to improve" tab shows the number)
+  const [photoCount, setPhotoCount] = useState(0);
+  const loadPhotoCount = () => fetchPhotosToImprove(getStoredToken()).then((d) => setPhotoCount((d.items || []).length)).catch(() => {});
+  useEffect(() => { loadPhotoCount(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [showDelete, setShowDelete] = useState(false);
   useEffect(() => {
     if (tab !== "bulkEdit") return undefined;
@@ -3297,6 +3303,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
     { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
     { id: "priceStock", label: sayTab("价格库存文件", "Price & stock file", "Fiyat ve stok dosyası", "ملف السعر والمخزون") },      // patch-supplier-bulk-cars
+    { id: "photos", label: sayTab("待改进照片", "Photos to improve", "Fotoğrafları iyileştir", "صور للتحسين") + (photoCount > 0 ? ` (${photoCount})` : "") },      // patch-product-photos
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: productTabs.length }}      // patch-remove-bulk-tab: every tab shown, no "More"
     tabsAside={null} />;      // patch-supplier-info-tips: no "Search by name or OEM number" box (the search at the top finds products)
@@ -3326,6 +3333,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
   if (mode === "fromFile") return <div>{header}<div style={{ padding: 24 }}><SmartImport onSaved={load} /></div></div>;      // patch-smart-import
+  if (mode === "photos") return <div>{header}<div style={{ padding: 24 }}><PhotosToImprove onChanged={() => { loadPhotoCount(); load(); }} onSessionExpired={onSessionExpired} /></div></div>;      // patch-product-photos
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
     const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };

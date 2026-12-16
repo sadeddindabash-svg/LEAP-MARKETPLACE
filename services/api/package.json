@@ -33,6 +33,7 @@
     "jszip": "^3.10.2",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.3",
+    "onnxruntime-node": "^1.20.1",
     "otplib": "^13.4.1",
     "pdfjs-dist": "^4.10.38",
     "pdfkit": "^0.19.1",

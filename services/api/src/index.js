@@ -252,6 +252,7 @@ app.use('/supplier-holidays', require('./modules/supplierHolidays/routes'));    
 app.use('/supplier-gaps', require('./modules/supplierGaps/routes'));      // patch-supplier-gaps (migration 175): Leap is hiring (gaps per model, hiring marks, leads)
 app.use('/supplier-changes', require('./modules/supplierChanges/routes'));      // patch-supplier-lock (migration 174): documents and payout account changes wait for an admin; the 3-sheet export
 app.use('/supplier', supplierRoutes);
+app.use('/product-photos', require('./modules/productPhotos/routes'));      // patch-product-photos: grey backgrounds for every product photo (admin rules, photos to check, supplier's photos to improve)
 app.use('/support', supportRoutes);
 app.use('/bug-reports', require('./modules/bugReports/routes'));
 app.use('/returns', returnsRoutes);
@@ -364,6 +365,7 @@ if (require.main === module) {
   require('./modules/visitors/cleanup').startScheduledVisitCleanup();
   require('./modules/quotations/rules').startScheduledQuotationCheck();      // patch-quote-split-rules: reminders and expiry notices (every 15 minutes)
   require('./modules/localSales/notify').startScheduledLocalOrderCheck();      // patch-local-sales: new local orders told to the admin (every 15 minutes)      // patch-visitors: visitor details older than 13 months are deleted (every day)
+  require('./modules/productPhotos/queue').startScheduledProductPhotos();      // patch-product-photos: one photo at a time in a low-priority process (every minute); reminders hourly
 }
 
 module.exports = app;

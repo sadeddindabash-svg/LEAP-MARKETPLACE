@@ -28,7 +28,8 @@ import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
 import RefundsPanel from "./RefundsPanel";
 import StaffChip from "./StaffChip";      // patch-flags-simple: the hub person (photo, name, email)
-import { FlagDecisionCard, FlagRulesCard, supplierSaid } from "./FlagsSimple";      // patch-flags-simple
+import { FlagDecisionCard, FlagRulesCard, supplierSaid } from "./FlagsSimple";
+import { ProductPhotoRules, PhotosToCheck } from "./ProductPhotos";      // patch-product-photos      // patch-flags-simple
 import ReturnLanes from "./ReturnLanes";      // patch-return-lanes      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
 const offerAge = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
@@ -4157,6 +4158,7 @@ const PRODUCT_VIEWS = {
   live: ["Live products", "The products buyers can see and buy now"],
   hidden: ["Hidden products", "Products the admin hid or rejected: buyers cannot see them. Send them back to review, or delete them"],
   requirements: ["Product requirements", "What every product must have before a supplier can send it"],
+  photos: ["Photos to check", "Improved product photos Leap was not sure about: approve them, keep the original, or ask the supplier"],      // patch-product-photos
 };
 function AllProductsPage({ onSessionExpired, view = "all" }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -4165,7 +4167,7 @@ function AllProductsPage({ onSessionExpired, view = "all" }) {
   return (
     <div>
       <TopBar title={title} subtitle={subtitle} />
-      {view === "requirements"
+      {view === "photos" ? <PhotosToCheck onSessionExpired={onSessionExpired} /> : view === "requirements"      /* patch-product-photos */
         ? <div style={{ padding: 24 }}><ProductRequirementsSettings onSessionExpired={onSessionExpired} /></div>
         : <ProductListPage view={view} onSelect={setSelectedId} onSessionExpired={onSessionExpired} />}
     </div>
@@ -12712,6 +12714,7 @@ const SETTINGS_TABS = [
   { id: "supplierLanguages", label: "Languages", render: (p) => <SupplierLanguagesSection onSessionExpired={p.onSessionExpired} /> },      // patch-supplier-languages
   { id: "supplierTexts", label: "Supplier portal texts", render: (p) => <SupplierTextsSection onSessionExpired={p.onSessionExpired} /> },      // patch-supplier-texts
   { id: "emailTest", label: "Email test", render: () => <EmailTestSection /> },
+  { id: "productPhotos", label: "Product photos", render: (p) => <ProductPhotoRules onSessionExpired={p.onSessionExpired} /> },      // patch-product-photos
 ];
 
 // patch-settings-redesign: the Settings sections grouped in a menu on the left (with a search), and the chosen section on the right under its
@@ -12719,12 +12722,14 @@ const SETTINGS_TABS = [
 const SETTINGS_GROUPS = [
   ["People & safety", ["team", "audit", "signInHelp"]],      // patch-two-step-help
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
+  ["Products", ["productPhotos"]],      // patch-product-photos
   ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
   ["Supplier portal", ["supplierLanguages", "supplierTexts"]],
   ["Documents & checks", ["receiptFooter", "emailTest"]],
 ];
 const SETTINGS_META = {
   team: [Users, "Who can use the admin, and which pages each person sees"],
+  productPhotos: [ImagePlus, "Every product photo on grey: background, size, and which photos a person checks"],      // patch-product-photos
   audit: [Clock, "Every change an admin made: who, what and when"],
   signInHelp: [Key, "Lost phones: reset someone's two-step sign-in, after calling them back"],      // patch-two-step-help
   commission: [Calculator, "Leap's share of each sale, by category"],
@@ -13025,7 +13030,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
     const list = [];
     if (canAll) list.push({ id: "allProducts", label: "All products" });
     if (hasAccess("moderation")) list.push({ id: "moderation", label: "Moderation" });
-    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" });
+    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" }, { id: "allProducts:photos", label: "Photos to check" });      // patch-product-photos: + Photos to check
     pageTabs = { label: tabGroup.label, tabs: list, activeId: page === "allProducts" && productsView !== "all" ? `allProducts:${productsView}` : page,
       onSelect: (id) => { const [p, v] = id.split(":"); setPage(p); if (p === "allProducts") setProductsView(v || "all"); setMessageSupplier(null); } };
   } else if (!detailOpen && tabGroup) {
