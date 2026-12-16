@@ -242,4 +242,36 @@ describe("coming BACK from a product to the list", () => {
     view.unmount();
     expect(loadGrid(`g:${window.location.pathname}${window.location.search}`)).toBeNull();
   });
+
+  // patch-grid-stop
+  it("CRITICAL: stops when the shop's list is shorter than its first count: an empty page ends it, no endless 'Loading more parts…'", async () => {
+    const view = installFakeObserver();
+    answers = [{ items: [], total: 100 }];
+    show();      // total 100, but the shop has only the 24 already shown now
+    await act(async () => { view.reveal(); });
+    expect(requests).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText("Loading more parts…")).toBeNull());
+    await act(async () => { view.reveal(); fireEvent.scroll(window); await new Promise((r) => setTimeout(r, 60)); });
+    expect(requests).toHaveLength(1);      // nothing more is asked for
+  });
+  it("stops when a full page brings only products already shown", async () => {
+    const view = installFakeObserver();
+    answers = [{ items: page(1, 24), total: 100 }];
+    show();
+    await act(async () => { view.reveal(); });
+    await waitFor(() => expect(screen.queryByText("Loading more parts…")).toBeNull());
+    await act(async () => { view.reveal(); fireEvent.scroll(window); await new Promise((r) => setTimeout(r, 60)); });
+    expect(requests).toHaveLength(1);
+    expect(count()).toBe(24);
+  });
+  it("still goes on while pages bring new products", async () => {
+    const view = installFakeObserver();
+    answers = [{ items: page(25, 24), total: 100 }, { items: page(49, 24), total: 100 }];
+    show();
+    await act(async () => { view.reveal(); });
+    await waitFor(() => expect(count()).toBe(48));
+    await act(async () => { view.reveal(); });
+    await waitFor(() => expect(count()).toBe(72));
+    expect(requests).toHaveLength(2);
+  });
 });

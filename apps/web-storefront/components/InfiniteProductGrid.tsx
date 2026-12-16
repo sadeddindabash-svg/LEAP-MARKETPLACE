@@ -50,8 +50,13 @@ export default function InfiniteProductGrid({ id, source, initial, total, startP
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [problem, setProblem] = useState("");
   const [announcement, setAnnouncement] = useState("");
+  // patch-grid-stop: the list has also ended when a page comes back short or brings no product that is not already shown. Before, a list with a
+  // total (search, a category, a car) only stopped when it had received that many: when the shop's list had become shorter than its first count
+  // (a product sold out or hidden meanwhile, a hidden product), every next page came back empty and it asked again and again, the
+  // "Loading more parts…" line appearing and disappearing for ever and the page jumping up and down at the bottom.
+  const [ended, setEnded] = useState(false);
 
-  const done = total !== null ? received >= total : lastPageSize < pageSize;
+  const done = ended || (total !== null ? received >= total : lastPageSize < pageSize);
   const extraLoaded = nextPage - startPage - 1;
   const capped = maxExtraPages !== undefined && extraLoaded >= maxExtraPages;
 
@@ -77,6 +82,11 @@ export default function InfiniteProductGrid({ id, source, initial, total, startP
       if (res.status === 429) throw new ShownError(t("grid_slow_down"));
       if (!res.ok) throw new ShownError(t("grid_error"));
       const body = (await res.json()) as { items: ProductSummary[] };
+      const got = Array.isArray(body.items) ? body.items : [];
+      const shown = latest.current.items;
+      const fresh = got.filter((p) => !shown.some((c) => c.id === p.id));
+      if (got.length < pageSize || fresh.length === 0) setEnded(true);      // patch-grid-stop
+      body.items = got;
       setItems((cur) => [...cur, ...body.items.filter((p) => p.id !== hiddenId && !cur.some((c) => c.id === p.id))]);
       setReceived((r) => r + body.items.length);
       setLastPageSize(body.items.length);
