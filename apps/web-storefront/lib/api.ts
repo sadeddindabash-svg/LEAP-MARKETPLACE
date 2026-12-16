@@ -462,6 +462,7 @@ export interface PlaceOrderResult {
   id: string;
   total: number;
   currencyCode: string;
+  payment?: { method: "card"; status: string; minutes?: number };      // patch-card-payment-screens: a card order waits for its payment
 }
 
 // REAL BUG FOUND AND FIXED HERE: this used to always send guestEmail,
@@ -482,6 +483,8 @@ export interface PlaceOrderOptions {
   lang?: Lang;
   /** The currency the buyer sees prices in (saved with the order for the receipt, migration 123). */
   displayCurrency?: string;
+  /** patch-card-payment-screens: the payment method chosen at checkout (a card method makes a card order, paid on Amazon's page). */
+  paymentMethod?: string | null;
 }
 
 export async function placeOrder(
@@ -502,6 +505,7 @@ export async function placeOrder(
       ...(options.waitForAllShipments !== undefined ? { waitForAllShipments: options.waitForAllShipments } : {}),
       ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
       ...(options.displayCurrency ? { displayCurrency: options.displayCurrency } : {}),
+      ...(options.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),      // patch-card-payment-screens
     }),
   });
   const body = await res.json();
@@ -510,7 +514,7 @@ export async function placeOrder(
 }
 
 /** A way to pay that is available in a country (set up by the admin). In the app and here it is a CHOICE shown at checkout: no payment is collected online yet. */
-export interface PaymentMethod { id: string; nameEn: string; nameAr: string; photoUrl: string | null }
+export interface PaymentMethod { id: string; nameEn: string; nameAr: string; photoUrl: string | null; card?: boolean; cardTest?: boolean }      // patch-card-payment-screens: card = paid on Amazon's page
 
 /** The payment methods active for a country (its English name or its code). An unknown country simply has none. */
 // patch-two-country-orders: can these parts wait and ship together (only when all the suppliers are in one country)? null = unknown
@@ -520,9 +524,43 @@ export async function fetchShipTogether(productIds: string[]): Promise<ShipToget
   return apiGet<ShipTogether>(`/order/ship-together?productIds=${encodeURIComponent([...productIds].sort().join(","))}`);
 }
 
-export async function fetchPaymentMethodsForCountry(country: string): Promise<PaymentMethod[]> {
+export async function fetchPaymentMethodsForCountry(country: string, token?: string | null): Promise<PaymentMethod[]> {
+  // patch-card-payment-screens: with the buyer's sign-in, so card payment shows for test buyers (never cached: it depends on who asks)
+  if (token) {
+    try {
+      const res = await netFetch(`${API_BASE_URL}/payment-methods/for-country/${encodeURIComponent(country)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      if (res.ok) return (await res.json()) as PaymentMethod[];
+    } catch { /* falls back to the list everyone sees */ }
+  }
   const data = await apiGet<PaymentMethod[]>(`/payment-methods/for-country/${encodeURIComponent(country)}`);
   return data ?? [];
+}
+
+// patch-card-payment-screens: card payment through Amazon Payment Services (the card is typed on Amazon's page, never here)
+export interface CardPaymentStatus {
+  orderId: string; total: number; currencyCode: string; status: string;
+  payment: { method: "card"; status: "awaiting" | "paid" | "failed" | "expired" | "cancelled" | string; dueAt: string | null; paidAt: string | null; card: { brand: string | null; last4: string } | null; lastError: string | null } | null;
+  serverTime: string;
+}
+type PayWho = { token?: string | null; guestEmail?: string | null };
+/** Starts (or starts again) the card payment of an order: the address of the page that takes the buyer to Amazon. */
+export async function startCardPayment(orderId: string, who: PayWho): Promise<string> {
+  const res = await netFetch(`${API_BASE_URL}/payment/aps/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(who.token ? { Authorization: `Bearer ${who.token}` } : {}) },
+    body: JSON.stringify({ orderId, ...(who.guestEmail ? { guestEmail: who.guestEmail } : {}) }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.url) { const e = new Error(apiMessage(body.error) || apiMessage(`Failed to start the payment (${res.status})`)) as Error & { code?: string }; e.code = body.code; throw e; }
+  return body.url as string;
+}
+/** Where an order's card payment stands (paid, failed, still waiting, time over). */
+export async function fetchCardPaymentStatus(orderId: string, who: PayWho): Promise<CardPaymentStatus> {
+  const q = who.guestEmail ? `?guestEmail=${encodeURIComponent(who.guestEmail)}` : "";
+  const res = await netFetch(`${API_BASE_URL}/payment/aps/status/${encodeURIComponent(orderId)}${q}`, { headers: who.token ? { Authorization: `Bearer ${who.token}` } : {}, cache: "no-store" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(apiMessage(body.error) || apiMessage(`Failed to load the payment (${res.status})`));
+  return body as CardPaymentStatus;
 }
 
 // Real, immediate promo-code validation (new) -- calls the backend's

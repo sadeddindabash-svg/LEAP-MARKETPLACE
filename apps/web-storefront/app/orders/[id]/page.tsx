@@ -187,6 +187,14 @@ function OrderView({ orderId }: { orderId: string }) {
         )}
       </div>
 
+      {/* patch-card-payment-screens: an order still waiting for its card payment */}
+      {(order.status === "to_pay" || order.displayStatus === "to_pay") && (
+        <Link data-testid="order-to-pay" href={`/checkout/payment?order=${encodeURIComponent(order.id)}&pay=1${!token && guestEmail ? `&guestEmail=${encodeURIComponent(guestEmail)}` : ""}`} className="mb-4 flex flex-wrap items-center gap-3 rounded-[12px] border-[1.5px] border-signal bg-[#fff8e6] px-4 py-3 text-sm font-bold text-navy">
+          <span aria-hidden="true">💳</span><span className="min-w-0 flex-1">{t("card_order_waiting")}</span>
+          <span className="rounded-[10px] bg-signal px-4 py-2 text-on-signal">{t("card_pay_now")}</span>
+        </Link>
+      )}
+
       {/* the quotations this order came from (migration 141) */}
       {(order.quotations ?? []).map((q) => (
         <Link key={q.id} href={`/quotations/${encodeURIComponent(q.id)}`} className="mb-4 flex items-center gap-3 rounded-[12px] bg-gradient-to-br from-navy to-[#215a78] px-4 py-3 text-sm font-bold text-white">

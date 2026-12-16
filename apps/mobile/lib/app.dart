@@ -40,6 +40,7 @@ import 'features/catalog/category_browse_screen.dart';
 import 'features/catalog/product_screen.dart';
 import 'features/cart/cart_screen.dart';
 import 'features/checkout/checkout_screen.dart';
+import 'features/checkout/card_payment_screen.dart';      // patch-card-payment-screens
 import 'features/orders/orders_screen.dart';
 import 'features/orders/order_detail_screen.dart';
 import 'features/orders/tracking_screen.dart';
@@ -178,6 +179,8 @@ final GoRouter appRouter = GoRouter(
       pageBuilder: (context, state) => ProductSlide.page(state, ProductScreen(productId: state.pathParameters['id']!)),
     ),
     GoRoute(path: '/checkout', builder: (context, state) => const CheckoutScreen()),
+    // patch-card-payment-screens: paying a card order (start=1 right after checkout opens Amazon's page at once)
+    GoRoute(path: '/pay/:id', builder: (context, state) => CardPaymentScreen(orderId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'], autoStart: state.uri.queryParameters['start'] == '1')),
     GoRoute(path: '/orders/:id', builder: (context, state) => OrderDetailScreen(orderId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'])),
     GoRoute(path: '/orders/:id/tracking', builder: (context, state) => TrackingScreen(orderId: state.pathParameters['id']!)),
     GoRoute(path: '/returns', builder: (context, state) => const ReturnsScreen()),

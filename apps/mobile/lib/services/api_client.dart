@@ -240,7 +240,9 @@ class ApiClient {
   // code or a real full country name (what a saved address actually
   // stores), so this can be passed straight through unchanged.
   Future<List<dynamic>> fetchPaymentMethodsForCountry(String country) async {
-    final response = await _client.get(Uri.parse('$baseUrl/payment-methods/for-country/${Uri.encodeComponent(country)}'));
+    // patch-card-payment-screens: with the buyer's sign-in, so card payment shows for test buyers in test mode
+    final signIn = await const FlutterSecureStorage().read(key: 'leap_auth_token').catchError((_) => null);
+    final response = await _client.get(Uri.parse('$baseUrl/payment-methods/for-country/${Uri.encodeComponent(country)}'), headers: signIn != null ? {'Authorization': 'Bearer $signIn'} : null);
     if (response.statusCode != 200) throw ApiException('Failed to load payment methods (${response.statusCode})');
     return jsonDecode(response.body) as List<dynamic>;
   }
@@ -869,6 +871,8 @@ class ApiClient {
     // the basket the order comes from: the order keeps the prices held at checkout (Pricing > Discount rules > Rules)
     String? cartId,
     String? token,
+    // patch-card-payment-screens: the payment method chosen at checkout (a card method makes a card order, paid on Amazon's page)
+    String? paymentMethod,
   }) async {
     // patch-security-fixes: an order for an account goes with that account's sign-in (the server requires it). Not given (e.g. a queued
     // order sent later): the saved sign-in is used.
@@ -887,6 +891,7 @@ class ApiClient {
         if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
         if (displayCurrency != null) 'displayCurrency': displayCurrency,
         if (cartId != null) 'cartId': cartId,
+        if (paymentMethod != null) 'paymentMethod': paymentMethod,
       }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -967,6 +972,32 @@ class ApiClient {
   };
 
   // ---------------- Support tickets (BUY-060/061) ----------------
+
+  // patch-card-payment-screens: card payment through Amazon Payment Services (the card is typed on Amazon's page, never in the app)
+  /// The address of the page that takes the buyer to Amazon for this order (starts the payment again after a decline).
+  Future<String> startCardPayment(String orderId, {String? guestEmail}) async {
+    final signIn = guestEmail == null ? await const FlutterSecureStorage().read(key: 'leap_auth_token') : null;
+    final response = await _client.post(
+      Uri.parse('$baseUrl/payment/aps/start'),
+      headers: _authHeaders(signIn),
+      body: jsonEncode({'orderId': orderId, if (guestEmail != null) 'guestEmail': guestEmail}),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 400 || body['url'] is! String) {
+      throw ApiException(body['error'] as String? ?? 'Failed to start the payment (${response.statusCode})', code: body['code'] as String?, details: body);
+    }
+    return body['url'] as String;
+  }
+
+  /// Where an order's card payment stands: { orderId, total, currencyCode, status, payment: { status, dueAt, card, lastError }, serverTime }.
+  Future<Map<String, dynamic>> fetchCardPaymentStatus(String orderId, {String? guestEmail}) async {
+    final signIn = guestEmail == null ? await const FlutterSecureStorage().read(key: 'leap_auth_token') : null;
+    final q = guestEmail != null ? '?guestEmail=${Uri.encodeQueryComponent(guestEmail)}' : '';
+    final response = await _client.get(Uri.parse('$baseUrl/payment/aps/status/${Uri.encodeComponent(orderId)}$q'), headers: _authHeaders(signIn));
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 400) throw ApiException(body['error'] as String? ?? 'Failed to load the payment (${response.statusCode})', code: body['code'] as String?);
+    return body;
+  }
 
   Map<String, String> _authHeaders(String? token) =>
       token != null ? {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'} : {'Content-Type': 'application/json'};

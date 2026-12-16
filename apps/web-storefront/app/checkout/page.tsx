@@ -14,7 +14,7 @@ import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
 import { useLocRouter } from "@/components/useLocRouter";
 import { track } from "@/lib/analytics";      // patch-seo-launch
 import {
-  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
+  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, startCardPayment, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
 } from "@/lib/api";
 import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, fieldsOf, type AddressFields } from "@/lib/address";
 import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockItems } from "@/lib/cart";
@@ -115,15 +115,16 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!country) return;
     let current = true;
-    fetchPaymentMethodsForCountry(country).then((methods) => { if (current) setMethodsFor({ country, methods }); }).catch(() => { if (current) setMethodsFor({ country, methods: [] }); });
+    fetchPaymentMethodsForCountry(country, user ? getAuthToken() : null).then((methods) => { if (current) setMethodsFor({ country, methods }); }).catch(() => { if (current) setMethodsFor({ country, methods: [] }); });      // patch-card-payment-screens: with the sign-in
     return () => { current = false; };
-  }, [country]);
+  }, [country, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // patch-checkout-country: the summary shows the prices for the country of the address picked (Saudi Arabia, Jordan...), the same the order is saved at;
   // leaving the checkout gives the basket back its usual country
   useEffect(() => { setPriceCountry(country || null); }, [country, setPriceCountry]);
   useEffect(() => () => setPriceCountry(null), [setPriceCountry]);
   const methods = country && methodsFor?.country === country ? methodsFor.methods : null;      // null = still loading (or no country yet)
   const payment = chosenPayment && methods?.some((m) => m.id === chosenPayment) ? chosenPayment : methods?.[0]?.id ?? null;
+  const cardChosen = Boolean(methods?.find((m) => m.id === payment)?.card);      // patch-card-payment-screens: paid now on Amazon's page
 
   if (isLoading || authLoading) return <div className="mx-auto max-w-3xl px-4 py-12 sm:px-8 text-muted" aria-busy="true">{t("search_loading")}</div>;
   if (!cart || cart.items.length === 0) {
@@ -177,13 +178,25 @@ export default function CheckoutPage() {
         who,
         savedPick ? { addressId: savedPick.id } : { address: address! },
         cart.appliedPromoCode ?? undefined,
-        { waitForAllShipments: waitAll && several && shipInfo?.allowed !== false, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode },
+        { waitForAllShipments: waitAll && several && shipInfo?.allowed !== false, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode, paymentMethod: payment },
       );
       // a new address typed by a signed-in buyer is kept for next time (best effort: the order is already placed)
       const token = getAuthToken();
       if (user && showForm && saveNew && token && payload) await createAddress(token, { ...payload, label: payload.label || t("address_fallback_label") }).catch(() => {});
       track("purchase", { transaction_id: order.id, value: order.total, currency: order.currencyCode, items: cart.items.map((i) => ({ item_id: i.productId, item_name: i.name, price: i.price, quantity: i.quantity })) });      // patch-seo-launch
       clearAfterOrder(items.map((i) => i.productId));
+      // patch-card-payment-screens: a card order is paid now: on to Amazon's page (the result page comes back here after it)
+      if (order.payment?.method === "card") {
+        const guest = user ? null : guestEmail.trim();
+        try { if (guest) sessionStorage.setItem(`leap_pay_guest_${order.id}`, guest); } catch { /* private mode: the result page asks again */ }
+        try {
+          const url = await startCardPayment(order.id, { token: user ? getAuthToken() : null, guestEmail: guest });
+          window.location.assign(url);
+        } catch {
+          router.push(`/checkout/payment?order=${encodeURIComponent(order.id)}`);
+        }
+        return;
+      }
       router.push(`/checkout/confirmation?orderId=${encodeURIComponent(order.id)}${user ? "" : `&guestEmail=${encodeURIComponent(guestEmail.trim())}`}`);
     } catch (err) {
       if (!(err instanceof TypeError)) keyRef.current = null;                    // the server answered (a refusal): a new attempt is a new order. No answer at all: the retry keeps its key.
@@ -278,6 +291,12 @@ export default function CheckoutPage() {
                 ))}
               </div>
             )}
+            {cardChosen && (
+              <div data-testid="card-note" className="mt-3 grid gap-2">{/* // patch-card-payment-screens */}
+                {methods?.find((m) => m.id === payment)?.cardTest && <span className="w-fit rounded-full bg-[#fdf1d6] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#7a4e00]">{t("card_test_mode")}</span>}
+                <p className="rounded-[10px] bg-[#f4f8fb] px-3 py-2 text-sm text-ink">🔒 {t("card_pay_note", { amount: `USD ${Number(summary?.total ?? 0).toFixed(2)}` })}</p>
+              </div>
+            )}
           </section>
 
           {several && shipInfo?.allowed === false && (
@@ -337,7 +356,7 @@ export default function CheckoutPage() {
           )}
           {error && <p role="alert" className="mt-4 text-sm font-semibold text-[#a12a21]">{error}</p>}
           <button type="submit" disabled={placing || overStock.length > 0} className="mt-5 min-h-13 w-full rounded-[10px] bg-signal text-base font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50">
-            {placing ? t("placing_order") : t("place_order")}
+            {placing ? t("placing_order") : cardChosen ? t("place_order_and_pay") : t("place_order")}
           </button>
           <Link href="/cart" data-testid="back-to-cart-bottom" className="mt-3 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-navy text-[15px] font-bold text-navy hover:bg-chalk"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>{t("back_to_cart")}</Link>
         </aside>

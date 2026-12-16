@@ -335,6 +335,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  // patch-card-payment-screens: the chosen method is a card payment (Amazon Payment Services)
+  bool get _cardChosen => _paymentMethods.any((m) => m['id'] == _selectedPayment && m['card'] == true);
+
   Future<void> _placeOrder() async {
     final auth = context.read<AuthState>();
     final cart = context.read<CartState>().forCheckout;
@@ -390,6 +393,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         waitForAllShipments: _waitForAllShipments,
         displayCurrency: context.read<CurrencyState>().currencyCode,
         cartId: cart.cartId,
+        paymentMethod: _selectedPayment,      // patch-card-payment-screens
       );
       // Real guest-email autofill save (#20) -- device-local only,
       // best-effort, never blocks a real successful order over a
@@ -401,6 +405,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         VisitCounter.instance.count('order', productId: item.productId, orderId: '${result['id']}');      // patch-visitors
       }
       await cart.clearAfterOrder();
+      // patch-card-payment-screens: a card order is paid now, on Amazon's page (opened inside the app)
+      final payment = result['payment'];
+      if (mounted && payment is Map && payment['method'] == 'card') {
+        final guestQuery = auth.isLoggedIn ? '' : '&guestEmail=${Uri.encodeQueryComponent(_guestEmailController.text.trim())}';
+        context.go('/pay/${result['id']}?start=1$guestQuery');
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(trRead(context, 'order_placed_with_id').replaceAll('{id}', '${result['id']}'))),
@@ -839,6 +850,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               );
             }),
+          // patch-card-payment-screens: paid now on Amazon's secure page (and a tag while LEAP tests it)
+          if (_cardChosen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (_paymentMethods.any((m) => m['id'] == _selectedPayment && m['cardTest'] == true))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0xFFFDF1D6), borderRadius: BorderRadius.circular(99)),
+                    child: Text(tr(context, 'card_test_mode'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF7A4E00))),
+                  ),
+                Text('🔒 ${tr(context, 'card_pay_note')}', style: TextStyle(fontSize: 12.5, color: LeapPalette.of(context).muted)),
+              ]),
+            ),
           // Real shipping consolidation preference (#51) -- only
           // shown when the real cart genuinely has items from more
           // than one real supplier (via each real CartItem's own
@@ -1104,7 +1130,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text('${tr(context, 'place_order')} · ${formatPriceWithUsd(context, cart.totalWithShipping - cart.appliedDiscountUsd)}'),
+                        child: Text('${tr(context, _cardChosen ? 'place_order_and_pay' : 'place_order')} · ${formatPriceWithUsd(context, cart.totalWithShipping - cart.appliedDiscountUsd)}'),
                       ),
               ),
             ),

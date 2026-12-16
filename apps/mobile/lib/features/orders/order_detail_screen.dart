@@ -426,6 +426,23 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindi
           ),
           const SizedBox(height: 6),
           Text('\$${(_order!['total'] as num).toStringAsFixed(2)} ${_order!['currencyCode']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
+          // patch-card-payment-screens: an order still waiting for its card payment
+          if (_order!['status'] == 'to_pay' || _order!['displayStatus'] == 'to_pay')
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: const Color(0xFFFFF8E6), border: Border.all(color: LeapPalette.of(context).signal, width: 1.5), borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                const Icon(Icons.credit_card_rounded, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(tr(context, 'card_order_waiting'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => context.push('/pay/${_order!['id']}${widget.guestEmail != null ? '?guestEmail=${Uri.encodeQueryComponent(widget.guestEmail!)}' : ''}'),
+                  child: Text(tr(context, 'card_pay_now')),
+                ),
+              ]),
+            ),
           if (((_order!['shippingFee'] as num?) ?? 0) > 0)
             Padding(
               padding: const EdgeInsets.only(top: 4),

@@ -88,10 +88,10 @@ export default function OrdersPage() {
           ) : (
             <ul className="mb-6 grid gap-3">
               {orders.map((o) => {
-                const shown = buyerFacingStatus(o.displayStatus || o.status);
+                const shown = buyerFacingStatus(o.displayStatus || o.status);      // patch-card-payment-screens: an order "To pay" opens its payment page
                 return (
                   <li key={o.id}>
-                    <Link href={`/orders/${encodeURIComponent(o.id)}`} className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-white p-4 transition-colors hover:border-navy">
+                    <Link href={shown === "to_pay" ? `/checkout/payment?order=${encodeURIComponent(o.id)}&pay=1` : `/orders/${encodeURIComponent(o.id)}`} className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-white p-4 transition-colors hover:border-navy">
                       <div className="min-w-48">
                         <p className="font-plate font-semibold">{o.id}</p>
                         <p className="text-sm text-muted">{formatDate(lang, o.placedAt)}{o.supplierNames?.length ? ` · ${o.supplierNames.map((n) => supplierLabel(n, t("supplier_word"))).join(", ")}` : ""}</p>

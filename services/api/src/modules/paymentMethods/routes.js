@@ -98,13 +98,15 @@ router.get('/for-country/:countryCode', optionalAuth, async (req, res, next) => 
       [resolvedCode]
     );
     // patch-card-payment-test: the card method (Amazon Payment Services) only for who may pay by card now (test buyers, or everyone when live)
-    let shown = rows;
+    let shown = rows; let cardTest = false;
     if (rows.some((r) => r.provider_id === 'amazon_payment_services')) {
-      const ok = await require('../payment/cardMode').allowedFor(req.user && req.user.role === 'buyer' ? req.user.sub : null).catch(() => false);
+      const cardMode = require('../payment/cardMode');
+      const ok = await cardMode.allowedFor(req.user && req.user.role === 'buyer' ? req.user.sub : null).catch(() => false);
       if (!ok) shown = rows.filter((r) => r.provider_id !== 'amazon_payment_services');
+      else cardTest = (await cardMode.getMode()).mode === 'test';      // patch-card-payment-screens: the "test mode" tag at checkout
       res.set('Cache-Control', 'private, no-store');
     }
-    res.json(shown.map((r) => ({ ...toPaymentMethodDto(r), ...(r.provider_id === 'amazon_payment_services' ? { card: true } : {}) })));
+    res.json(shown.map((r) => ({ ...toPaymentMethodDto(r), ...(r.provider_id === 'amazon_payment_services' ? { card: true, ...(cardTest ? { cardTest: true } : {}) } : {}) })));
   } catch (err) {
     next(err);
   }
