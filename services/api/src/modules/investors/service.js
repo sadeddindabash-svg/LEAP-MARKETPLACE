@@ -49,7 +49,7 @@ async function sharesTaken(supplierId, client = db, exceptId = null) {
 const toInvestor = (r, { full = true } = {}) => ({
   id: r.id, name: r.name, email: full ? r.email : maskEmail(r.email), shares: Number(r.shares), status: r.status,
   invitedAt: r.invited_at, acceptedAt: r.accepted_at || null, stoppedAt: r.stopped_at || null, inviteExpired: r.status === 'invited' && r.invite_expires_at && new Date(r.invite_expires_at) < new Date(),
-  pausedAt: r.paused_at || null, signedIn: Boolean(r.user_id),
+  pausedAt: r.paused_at || null, signedIn: Boolean(r.user_id), lastSeenAt: r.last_seen_at || null,      // patch-investors-page
   sharesRequest: r.shares_request ? { shares: Number(r.shares_request), reason: r.shares_request_reason || '', at: r.shares_request_at || null } : null,
 });
 async function listInvestors(supplierId, opts) {
@@ -309,7 +309,15 @@ async function supplierView(supplierId) {
   const by = (e) => (!e.actor_role ? null : ['admin', 'support', 'finance'].includes(e.actor_role) ? 'LEAP' : e.actor_role === 'investor' ? 'investor' : e.actor_name || null);
   const item = (e) => ({ at: e.created_at, kind: e.kind, detail: e.detail, by: by(e) });
   for (const x of investors) x.history = ev.filter((e) => e.investor_id === x.id).reverse().map(item);
-  return { enabled: true, program, sharesTaken: await sharesTaken(supplierId), investors, recent: ev.slice(0, 10).map(item), publications: pubs.map(toPublication) };
+  return { enabled: true, program, sharesTaken: await sharesTaken(supplierId), investors, recent: ev.slice(0, 10).map(item), publications: pubs.map(toPublication), monthNow: await monthNow(supplierId, program) };
+}
+// patch-investors-page: this month's sales so far (Saudi time), counted from LEAP orders like the monthly report; never stops the page from opening
+async function monthNow(supplierId, program) {
+  try {
+    const { rows: [t] } = await db.query("SELECT to_char(now() AT TIME ZONE 'Asia/Riyadh', 'YYYY-MM-DD') AS d");
+    const s = await monthSales(supplierId, t.d, program);
+    return { today: t.d, month: s.month, orders: s.orders, sales: s.amount, estimated: n2(s.amount * program.profitOnSalesPct / 100), otherCurrencyOrders: s.otherCurrencyOrders };
+  } catch (err) { console.warn('[investors] month so far (non-fatal):', err.message); return null; }
 }
 
 async function sendInvite(inv, program, supplierName, token) {
@@ -642,6 +650,7 @@ async function me(userId) {
 
 async function dashboard(userId) {
   const { inv, program } = await me(userId);
+  db.query('UPDATE investors SET last_seen_at = now() WHERE id = $1', [inv.id]).catch((err) => console.warn('[investors] last seen (non-fatal):', err.message));      // patch-investors-page
   const shares = Number(inv.shares);
   const { rows: halves } = await db.query("SELECT * FROM investor_publications WHERE supplier_id = $1 AND kind = 'half_year' AND status = 'published' ORDER BY period_end", [inv.supplier_id]);
   const lastClose = halves.length ? day(halves[halves.length - 1].period_end) : null;

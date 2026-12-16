@@ -10,6 +10,9 @@ import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 // the warehouse types its costs; actual profit = estimated − costs. Half-year close: adds up the published months. No stock count, no purchases.
 // patch-investor-manage: a ⋯ menu on each investor: edit (email only before they sign in), change shares (LEAP approves), pause and resume access,
 // stop access (shares freed), give access again, remove (a test or a mistake). Click a name for its history; recent changes under the list.
+// patch-investors-page: a new look. A header with the term (ring), money raised, shares left, the profit rates and who holds the shares; a to-do strip
+// (last month's report, the half-year close, share changes waiting for LEAP, expired invitations); this month so far; actual profit by month;
+// investors as cards with profit paid to date and when they last opened their account; the distributions paid under the reports.
 const C = { navy: "#0B3146", gold: "#F9B317", ink: "#14171C", muted: "#636B78", line: "#E4E6EA", soft: "#EEF2F6", green: "#13714B", greenBg: "#E3F4EC", amber: "#8A5A12", amberBg: "#FBF0DC", red: "#C0362C", redBg: "#FBEDEC" };
 const font = { fontFamily: "'Inter', 'Noto Sans Arabic', 'PingFang SC', sans-serif" };
 const card = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
@@ -57,6 +60,8 @@ export default function InvestorsPage({ onSessionExpired }) {
   const [menu, setMenu] = useState(null);      // patch-investor-manage: the investor whose ⋯ menu is open
   const [dlg, setDlg] = useState(null);        // { kind: "edit" | "shares" | "pause" | "stop" | "remove", x, ...fields }
   const [histOf, setHistOf] = useState(null);
+  const [search, setSearch] = useState("");      // patch-investors-page
+  const [showInvite, setShowInvite] = useState(false);
   useEffect(() => { if (menu == null) return undefined; const close = () => setMenu(null); document.addEventListener("click", close); return () => document.removeEventListener("click", close); }, [menu]);
   const run = async (fn) => {
     setBusy(true); setErr(null);
@@ -71,7 +76,7 @@ export default function InvestorsPage({ onSessionExpired }) {
 
   const invite = async () => {
     const r = await run(() => call("POST", "/invite", { name: inv.name, email: inv.email, shares: Number(inv.shares) }));
-    if (r) setInv({ name: "", email: "", shares: "" });
+    if (r) { setInv({ name: "", email: "", shares: "" }); setShowInvite(false); }
   };
   // patch-investor-sales-profit: a new report starts on last month (or the half it is in); the period's name is made by LEAP
   const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
@@ -123,23 +128,133 @@ export default function InvestorsPage({ onSessionExpired }) {
   const line = (a, b, opts = {}) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: opts.last ? 0 : `1px dashed ${C.line}`, fontSize: opts.big ? 15 : 13.5, fontWeight: opts.bold ? 900 : 500, color: opts.color || C.ink }}><span>{a}</span><span>{b}</span></div>;
   const auto = <span style={{ ...pill(C.greenBg, C.green), marginInlineStart: 6 }}>{L("自动", "automatic", "تلقائي")}</span>;
 
+  // patch-investors-page: small helpers for dates and numbers on the page
+  const loc = lang === "zh" ? "zh-CN" : lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB";
+  const monthShort = (d) => { try { return new Date(`${d.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString(loc, { month: "short", timeZone: "UTC" }); } catch { return d.slice(5, 7); } };
+  const monthLong = (d) => { try { return new Date(`${d.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString(loc, { month: "long", year: "numeric", timeZone: "UTC" }); } catch { return d.slice(0, 7); } };
+  const short = (x) => { const a = Math.abs(x); const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${Math.round(a / 1e3)}k` : String(Math.round(a)); return x < 0 ? `−${s}` : s; };
+  const initials = (name) => String(name || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const ago = (at) => { const ms = Date.now() - new Date(at).getTime(); const d = Math.floor(ms / 864e5); if (!(ms >= 0)) return when(at);
+    if (d < 1) { const h = Math.floor(ms / 36e5); return h < 1 ? L("刚刚", "just now", "الآن") : L(`${h} 小时前`, `${h} h ago`, `قبل ${h} ساعة`); }
+    if (d < 1.5) return L("昨天", "yesterday", "أمس"); if (d < 14) return L(`${d} 天前`, `${d} days ago`, `قبل ${d} أيام`); return when(at); };
+  // patch-investors-page: the program at a glance (term, money raised, who holds the shares), what to do next, this month so far,
+  // actual profit by month and the distributions paid. All from the page's data; the month so far is counted by LEAP from the orders.
+  const today = (v.monthNow && v.monthNow.today) || new Date().toISOString().slice(0, 10);
+  const mDiff = (a, b) => { const [y1, m1] = a.split("-").map(Number); const [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+  const termMonths = p.startsOn && p.endsOn ? Math.max(1, mDiff(p.startsOn, p.endsOn) + 1) : 0;
+  const doneMonths = termMonths ? Math.min(termMonths, Math.max(0, mDiff(p.startsOn, today) + (today >= p.startsOn ? 1 : 0))) : 0;
+  const termPct = termMonths ? Math.round((doneMonths / termMonths) * 100) : 0;
+  const pubMonths = v.publications.filter((x) => x.kind === "monthly" && x.status === "published").sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1));
+  const halves = v.publications.filter((x) => x.kind === "half_year" && x.status === "published").sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1));
+  const paidPerShare = halves.filter((h) => h.paidOn).reduce((s, h) => s + n((h.data || {}).perShare), 0);
+  const lastCosts = pubMonths.length ? n((pubMonths[pubMonths.length - 1].data || {}).costs) : 0;
+  const mn = v.monthNow;
+  const nowNet = mn ? mn.estimated - lastCosts : 0;
+  const nowPerShare = Math.max(0, nowNet) * p.investorProfitPct / 100 / (p.totalShares || 1);
+  const bars = pubMonths.slice(-7).map((x) => ({ k: x.periodEnd, label: monthShort(x.periodEnd), net: n((x.data || {}).net) }));
+  if (mn) bars.push({ k: "now", label: monthShort(today), net: nowNet, est: true });
+  const maxBar = Math.max(1, ...bars.map((b) => Math.abs(b.net)));
+  const live = v.investors.filter((x) => x.status !== "stopped");
+  const COLS = ["#F9B317", "#4F8FE0", "#2BB38A", "#C06BE0", "#F07A5A", "#8FA6BF", "#E0C04F", "#5AC8D8", "#D85A8F", "#7C8BE0"];
+  const colOf = (x) => COLS[v.investors.indexOf(x) % COLS.length];
+  // to do: last month's report, the half-year close, share changes waiting for LEAP, expired invitations
+  const ty = Number(today.slice(0, 4)); const tm = Number(today.slice(5, 7));
+  const prevEnd = tm === 1 ? `${ty - 1}-12-31` : lastDay(ty, tm - 1);
+  const prevHalfEnd = tm <= 6 ? `${ty - 1}-12-31` : `${ty}-06-30`;
+  const nextHalfEnd = tm <= 6 ? `${ty}-06-30` : `${ty}-12-31`;
+  const started = (end) => !p.startsOn || p.startsOn <= end;
+  const todo = [];
+  const pm = v.publications.find((x) => x.kind === "monthly" && x.periodEnd === prevEnd);
+  if (started(prevEnd)) {
+    if (!pm) todo.push({ k: "month", warn: true, t: L(`${monthLong(prevEnd)} 报告尚未填写`, `${monthLong(prevEnd)} report not written yet`, `تقرير ${monthLong(prevEnd)} لم يُكتب بعد`), s: L("Leap 审核后投资人才能看到", "LEAP checks it before investors see it", "يراجعه LEAP قبل أن يراه المستثمرون"), b: L("填写", "Write it", "اكتبه"), go: () => { setTab("reports"); openEditor("monthly"); } });
+    else if (["draft", "rejected"].includes(pm.status)) todo.push({ k: "month", warn: true, t: pm.status === "rejected" ? L(`${monthLong(prevEnd)} 报告被退回`, `${monthLong(prevEnd)} report sent back by LEAP`, `أعاد LEAP تقرير ${monthLong(prevEnd)}`) : L(`${monthLong(prevEnd)} 报告尚未提交`, `${monthLong(prevEnd)} report not sent yet`, `تقرير ${monthLong(prevEnd)} لم يُرسل بعد`), s: pm.adminNote ? `LEAP: ${pm.adminNote}` : L("仍是草稿", "It is still a draft", "ما زال مسودة"), b: L("打开", "Open it", "افتحه"), go: () => { setTab("reports"); openEditor("monthly", pm); } });
+    else if (pm.status === "submitted") todo.push({ k: "month", t: L(`${monthLong(prevEnd)} 报告等待 Leap 审核`, `${monthLong(prevEnd)} report is with LEAP`, `تقرير ${monthLong(prevEnd)} لدى LEAP`), s: L("无需操作", "Nothing to do", "لا شيء مطلوب") });
+  }
+  const ph = v.publications.find((x) => x.kind === "half_year" && x.periodEnd === prevHalfEnd);
+  if (started(prevHalfEnd) && !(ph && ph.status === "published")) todo.push({ k: "half", warn: !ph || ["draft", "rejected"].includes(ph.status), t: L(`半年结算（截至 ${prevHalfEnd}）`, `Half-year close to ${prevHalfEnd}`, `الإقفال النصف سنوي حتى ${prevHalfEnd}`), s: !ph ? L("尚未填写", "Not written yet", "لم يُكتب بعد") : ph.status === "submitted" ? L("等待 Leap 审核", "With LEAP", "لدى LEAP") : L("尚未提交", "Not sent yet", "لم يُرسل بعد"), b: ph && ph.status === "submitted" ? null : ph ? L("打开", "Open it", "افتحه") : L("填写", "Write it", "اكتبه"), go: () => { setTab("reports"); if (ph) openEditor("half_year", ph); else setEd({ kind: "half_year", periodLabel: "", periodEnd: prevHalfEnd, data: JSON.parse(JSON.stringify(EMPTY.half_year)) }); } });
+  else if (started(nextHalfEnd)) { const from = nextHalfEnd.slice(5, 7) === "06" ? `${ty}-01-01` : `${ty}-07-01`; const inHalf = pubMonths.filter((x) => x.periodEnd >= from && x.periodEnd <= nextHalfEnd).length;
+    todo.push({ k: "half", t: L(`下次半年结算：${nextHalfEnd}`, `Next half-year close: ${nextHalfEnd}`, `الإقفال النصف سنوي القادم: ${nextHalfEnd}`), s: L(`本半年已发布 ${inHalf} / 6 个月`, `${inHalf} of 6 months published`, `نُشر ${inHalf} من 6 أشهر`) }); }
+  const reqs = v.investors.filter((x) => x.sharesRequest);
+  if (reqs.length) todo.push({ k: "shares", t: L(`${reqs.length} 个份额变更等待 Leap`, `${reqs.length} share change${reqs.length > 1 ? "s" : ""} waiting for LEAP`, `${reqs.length} طلب تغيير حصص بانتظار LEAP`), s: reqs.map((x) => `${x.name} ${x.shares} → ${x.sharesRequest.shares}`).join(" · ") });
+  const expired = v.investors.filter((x) => x.inviteExpired);
+  if (expired.length) todo.push({ k: "expired", warn: true, t: L(`${expired.length} 个邀请已过期`, `${expired.length} invitation${expired.length > 1 ? "s" : ""} expired`, `${expired.length} دعوة منتهية`), s: expired.map((x) => x.name).join(" · "), b: L("重新发送", "Send again", "أعد الإرسال"), go: () => act(expired[0], { action: "resend" }) });
+  const [q, setQ] = [search, setSearch];
+  const shown = v.investors.filter((x) => !q || `${x.name} ${x.email}`.toLowerCase().includes(q.toLowerCase()));
+  const seen = (x) => (x.lastSeenAt ? ago(x.lastSeenAt) : x.signedIn ? L("未记录", "not recorded yet", "غير مسجّل بعد") : L("尚未登录", "not yet", "لم يدخل بعد"));
+  const tile = { background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.12)", borderRadius: 14, padding: "11px 14px", minWidth: 0 };
+  const tl = { fontSize: 12, color: "#C7D3E3" }; const tv = { display: "block", fontSize: 21, fontWeight: 900, lineHeight: 1.25, color: "#fff" }; const ts = { fontSize: 11.5, color: "#9FB2C9" };
+  const R = 52; const CIRC = 2 * Math.PI * R;
+
   return (
     <div style={{ ...font }} dir={lang === "ar" ? "rtl" : "ltr"} data-testid="investors-page">
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 14 }}>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("已认购份额", "Shares taken", "الحصص المخصصة")}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{v.sharesTaken} / {p.totalShares}</div>
-          <div style={{ height: 8, background: C.soft, borderRadius: 99, overflow: "hidden", marginTop: 6 }}><i style={{ display: "block", height: "100%", width: `${Math.min(100, (v.sharesTaken / p.totalShares) * 100)}%`, background: C.gold }} /></div>
-          <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{left} {L("份剩余", "left", "متبقية")} · {fmt(v.sharesTaken * p.shareValue)} / {fmt(p.totalShares * p.shareValue)} {p.currency}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("投资人", "Investors", "المستثمرون")}</div><div style={{ fontSize: 22, fontWeight: 900 }}>{v.investors.filter((x) => x.status !== "stopped").length}</div><div style={{ fontSize: 12, color: C.muted }}>{v.investors.filter((x) => x.status === "active").length} {L("已登录", "signed in", "سجّلوا الدخول")} · {v.investors.filter((x) => x.status === "invited").length} {L("已邀请", "invited", "مدعوون")}{v.investors.some((x) => x.status === "paused") ? ` · ${v.investors.filter((x) => x.status === "paused").length} ${L("已暂停", "paused", "متوقف مؤقتاً")}` : ""}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("期限", "Term", "المدة")}</div><div style={{ fontSize: 16, fontWeight: 900 }}>{p.startsOn} → {p.endsOn}</div><div style={{ fontSize: 12, color: C.muted }}>{p.projectName}</div></div>
-        <div style={card}><div style={{ fontSize: 12.5, color: C.muted, fontWeight: 700 }}>{L("最近发布", "Last published", "آخر نشر")}</div><div style={{ fontSize: 16, fontWeight: 900 }}>{lastPub ? lastPub.periodLabel : "—"}</div><div style={{ fontSize: 12, color: C.muted }}>{L("经 Leap 审核", "approved by LEAP", "بموافقة LEAP")}</div></div>
+      <div style={{ background: `linear-gradient(120deg, #07223A, ${C.navy} 55%, #134766)`, color: "#fff", borderRadius: 18, padding: "20px 22px 18px", marginBottom: 14 }} data-testid="investors-hero">
+        <div style={{ color: C.gold, fontWeight: 800, fontSize: 12, letterSpacing: 0.4 }}>{L("投资人", "INVESTORS", "المستثمرون")} · {lang === "ar" && p.projectNameAr ? p.projectNameAr : p.projectName}</div>
+        <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.15, margin: "4px 0 2px" }}>{L("投资计划", "Investment program", "برنامج الاستثمار")}</div>
+        <div style={{ color: "#C7D3E3", fontSize: 13.5 }}>{L("投资人购买仓库利润的份额。每份报告经 Leap 审核后投资人才能看到。", "Investors hold shares in the warehouse's profit. LEAP checks every report before investors see it.", "يملك المستثمرون حصصاً في أرباح المستودع. يراجع LEAP كل تقرير قبل أن يراه المستثمرون.")}</div>
+        <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
+          {termMonths > 0 && <div style={{ position: "relative", width: 124, height: 124, flex: "none" }} data-testid="term-ring" aria-label={`${termPct}%`}>
+            <svg width="124" height="124" style={{ transform: "rotate(-90deg)" }} aria-hidden="true"><circle cx="62" cy="62" r={R} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="11" /><circle cx="62" cy="62" r={R} fill="none" stroke={C.gold} strokeWidth="11" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={CIRC * (1 - termPct / 100)} /></svg>
+            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", textAlign: "center", fontSize: 11, color: "#C7D3E3", lineHeight: 1.3 }}><div><b style={{ display: "block", fontSize: 22, color: "#fff" }}>{termPct}%</b>{L("期限", "of the term", "من المدة")}<br />{doneMonths} / {termMonths} {L("个月", "months", "شهراً")}</div></div>
+          </div>}
+          <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+              <div style={tile}><span style={tl}>{L("已募集资金", "Money raised", "المبلغ المجموع")}</span><b style={tv} data-testid="money-raised">{p.currency} {fmt(v.sharesTaken * p.shareValue)}</b><span style={ts}>{v.sharesTaken} / {p.totalShares} {L("份", "shares", "حصة")} × {fmt(p.shareValue)}</span></div>
+              <div style={tile}><span style={tl}>{L("剩余份额", "Shares left to offer", "الحصص المتبقية")}</span><b style={tv}>{left}</b><span style={ts}>{p.currency} {fmt(left * p.shareValue)}</span></div>
+              <div style={tile}><span style={tl}>{L("投资人", "Investors", "المستثمرون")}</span><b style={tv}>{live.length}</b><span style={ts}>{v.investors.filter((x) => x.status === "active").length} {L("已登录", "signed in", "سجّلوا الدخول")} · {v.investors.filter((x) => x.status === "invited").length} {L("已邀请", "invited", "مدعوون")}{v.investors.some((x) => x.status === "paused") ? ` · ${v.investors.filter((x) => x.status === "paused").length} ${L("已暂停", "paused", "متوقف")}` : ""}</span></div>
+              <div style={tile}><span style={tl}>{L("销售利润率 · 投资人部分", "Profit on sales · investors' part", "ربح المبيعات · نصيب المستثمرين")}</span><b style={tv}>{p.profitOnSalesPct}% · {p.investorProfitPct}%</b><span style={ts}>{L("由 Leap 设定", "set by LEAP", "يحددها LEAP")}</span></div>
+            </div>
+            {v.sharesTaken > 0 && <div style={{ display: "flex", height: 10, borderRadius: 9, overflow: "hidden", background: "rgba(255,255,255,.12)", marginTop: 10 }} data-testid="share-bar">
+              {live.map((x) => <i key={x.id} title={`${x.name}: ${x.shares}`} style={{ display: "block", height: "100%", width: `${(x.shares / p.totalShares) * 100}%`, background: colOf(x), opacity: x.status === "invited" ? 0.55 : 1 }} />)}
+            </div>}
+            <div style={{ ...ts, marginTop: 6 }}>{p.startsOn ? `${L("期限", "Term", "المدة")} ${p.startsOn} → ${p.endsOn}` : ""}{termMonths ? ` · ${termMonths - doneMonths} ${L("个月剩余", "months left", "شهراً متبقية")}` : ""} · {p.minShares}–{p.maxShares} {L("份/人", "shares each", "حصة لكل مستثمر")}{paidPerShare > 0 ? ` · ${L("每份已分配", "paid per share so far", "صُرف لكل حصة حتى الآن")} ${p.currency} ${fmt(paidPerShare)}` : ""}</div>
+          </div>
+        </div>
       </div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+
+      {todo.length > 0 && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }} data-testid="investors-todo">
+        {todo.map((t) => <div key={t.k} data-testid={`todo-${t.k}`} style={{ flex: "1 1 240px", background: "#fff", border: `1px solid ${C.line}`, borderInlineStart: `4px solid ${t.warn ? C.gold : C.green}`, borderRadius: 12, padding: "9px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>{t.t}</b><span style={{ fontSize: 12.5, color: C.muted }}>{t.s}</span></div>
+          {t.b && t.go && <button type="button" style={{ ...btn(false), minHeight: 34, borderColor: C.navy, color: C.navy, whiteSpace: "nowrap" }} onClick={t.go}>{t.b}</button>}
+        </div>)}
+      </div>}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14, marginBottom: 4 }}>
+        <div style={card} data-testid="month-now">
+          <div style={{ fontSize: 16, fontWeight: 800 }}>{L("本月至今", "This month so far", "هذا الشهر حتى الآن")} · {monthLong(today)}</div>
+          <div style={{ fontSize: 12.5, color: C.muted }}>{L("按 Leap 订单自动计算：已送达，未取消或拒收，减去仓库承担的退货。", "Counted by LEAP from your orders: delivered, not cancelled or refused, less the returns you bear.", "يحسبه LEAP من طلباتك: المُسلّمة غير الملغاة أو المرفوضة، ناقص المرتجعات التي تتحملها.")}</div>
+          {!mn ? <div style={{ color: C.muted, fontSize: 13, marginTop: 10 }}>{L("暂时无法计算。", "Cannot be counted right now.", "تعذّر الحساب الآن.")}</div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8, marginTop: 10 }}>
+            {[[L("销售额", "Sales", "المبيعات"), `${p.currency} ${fmt(mn.sales)}`, `${mn.orders} ${L("个订单", "orders", "طلب")}`, "now-sales"], [`${L("预计利润", "Estimated profit", "الربح التقديري")} (${p.profitOnSalesPct}%)`, `${p.currency} ${fmt(mn.estimated)}`, L("未扣除费用", "before costs", "قبل المصاريف"), "now-est"],
+              [L("每份约", "About per share", "تقريباً لكل حصة"), `≈ ${p.currency} ${fmt(Math.round(nowPerShare))}`, pubMonths.length ? L("按上月费用估算", "if costs stay as last report", "إن بقيت المصاريف كآخر تقرير") : L("尚未扣除费用", "no costs counted yet", "دون احتساب المصاريف"), "now-share"]].map(([a, b, c, id]) =>
+              <div key={id} style={{ background: "#F6F8FB", borderRadius: 12, padding: "9px 11px", minWidth: 0 }}><span style={{ fontSize: 12, color: C.muted }}>{a}</span><b style={{ display: "block", fontSize: 17, fontWeight: 900 }} data-testid={id}>{b}</b><span style={{ fontSize: 11.5, color: C.muted }}>{c}</span></div>)}
+          </div>}
+          {mn && mn.otherCurrencyOrders > 0 && <div style={{ fontSize: 12, color: C.amber, marginTop: 8 }}>{mn.otherCurrencyOrders} {L("个订单为其他货币，未计入。", "orders in another currency are not counted.", "طلبات بعملة أخرى لم تُحتسب.")}</div>}
+        </div>
+        <div style={card} data-testid="profit-chart">
+          <div style={{ fontSize: 16, fontWeight: 800 }}>{L("每月实际利润", "Actual profit by month", "الربح الفعلي شهرياً")}</div>
+          <div style={{ fontSize: 12.5, color: C.muted }}>{L("已发布的月度报告 · 斜纹 = 本月估算", "Published monthly reports · striped = this month (estimate)", "التقارير الشهرية المنشورة · المخطط = هذا الشهر (تقديري)")}</div>
+          {bars.length === 0 ? <div style={{ color: C.muted, fontSize: 13, marginTop: 10 }}>{L("还没有已发布的月度报告。", "No published monthly report yet.", "لا يوجد تقرير شهري منشور بعد.")}</div> :
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 140, marginTop: 10, paddingBottom: 20 }}>
+              {bars.map((b) => <div key={b.k} style={{ flex: 1, height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", position: "relative", minWidth: 0 }} title={`${b.label}: ${p.currency} ${fmt(b.net)}`}>
+                <small style={{ fontSize: 10.5, fontWeight: 800, marginBottom: 2, color: b.net < 0 ? C.red : C.ink, whiteSpace: "nowrap" }}>{short(b.net)}</small>
+                <i style={{ display: "block", width: "100%", maxWidth: 38, height: `${Math.max(3, (Math.abs(b.net) / maxBar) * 100)}%`, borderRadius: "7px 7px 3px 3px", background: b.est ? "repeating-linear-gradient(45deg, #C9D6E6, #C9D6E6 5px, #E3EBF5 5px, #E3EBF5 10px)" : b.net < 0 ? C.red : C.navy }} />
+                <em style={{ position: "absolute", bottom: -19, fontStyle: "normal", fontSize: 11, color: C.muted }}>{b.label}</em>
+              </div>)}
+            </div>}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 6, margin: "10px 0 12px", flexWrap: "wrap" }}>
         {[["investors", L("投资人", "Investors", "المستثمرون")], ["reports", L("报告与分配", "Reports and distributions", "التقارير والتوزيعات")]].map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setEd(null); }} style={{ ...btn(false), borderRadius: 999, background: tab === k ? C.navy : "#fff", color: tab === k ? "#fff" : C.ink, borderColor: tab === k ? C.navy : C.line }}>{l}</button>)}
       </div>
       {err && <div role="alert" style={{ ...font, background: C.redBg, color: C.red, borderRadius: 10, padding: "9px 12px", fontSize: 13, marginBottom: 12 }}>{err}</div>}
 
       {tab === "investors" && <>
-        <div style={card}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+          {v.investors.length > 3 && <input type="search" aria-label={L("搜索投资人", "Search investors", "ابحث عن مستثمر")} placeholder={L("搜索投资人", "Search investors", "ابحث عن مستثمر")} value={q} onChange={(e) => setQ(e.target.value)} style={{ ...field, flex: "1 1 220px", fontSize: 16 }} />}
+          <button type="button" data-testid="open-invite" onClick={() => setShowInvite(!showInvite)} disabled={left <= 0} style={{ ...btn(true), opacity: left <= 0 ? 0.5 : 1 }}>＋ {L("邀请投资人", "Invite an investor", "دعوة مستثمر")}</button>
+          {left <= 0 && <span style={{ fontSize: 12.5, color: C.muted }}>{L("份额已全部认购", "All shares are taken", "تم تخصيص كل الحصص")}</span>}
+        </div>
+        {showInvite && <div style={card} data-testid="invite-panel">
           <div style={{ fontSize: 16, fontWeight: 800 }}>{L("邀请投资人", "Invite an investor", "دعوة مستثمر")}</div>
           <div style={{ fontSize: 13, color: C.muted, margin: "2px 0 10px" }}>{L("对方会收到邮件来设置密码。他们只能查看仓库数据，不能修改。", "They get an email to choose a password. They only see the warehouse's numbers; they cannot change anything.", "تصله رسالة بريد لاختيار كلمة المرور. يرى أرقام المستودع فقط ولا يستطيع تعديل أي شيء.")}</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -147,38 +262,43 @@ export default function InvestorsPage({ onSessionExpired }) {
             <input aria-label="Email" type="email" placeholder={L("邮箱", "Email", "البريد الإلكتروني")} value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} style={{ ...field, width: 230 }} />
             <input aria-label="Shares" type="number" min={p.minShares} max={p.maxShares} placeholder={L("份额", "Shares", "الحصص")} value={inv.shares} onChange={(e) => setInv({ ...inv, shares: e.target.value })} style={{ ...field, width: 100 }} />
             <button type="button" data-testid="send-invite" disabled={busy || !inv.name || !inv.email || !inv.shares} onClick={invite} style={{ ...btn(true), opacity: busy || !inv.name || !inv.email || !inv.shares ? 0.5 : 1 }}>{L("发送邀请", "Send invitation", "إرسال الدعوة")}</button>
-            <span style={{ fontSize: 12.5, color: C.muted }}>{p.minShares}–{p.maxShares} {L("份", "shares", "حصة")} · {left} {L("份剩余", "left", "متبقية")}</span>
+            <span style={{ fontSize: 12.5, color: C.muted }}>{p.minShares}–{p.maxShares} {L("份", "shares", "حصة")} · {left} {L("份剩余", "left", "متبقية")}{n(inv.shares) > 0 ? ` · ${p.currency} ${fmt(n(inv.shares) * p.shareValue)}` : ""}</span>
           </div>
-        </div>
-        <div style={card}>
-          <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>{L("投资人", "Investors", "المستثمرون")}</div>
-          {v.investors.length === 0 ? <div style={{ color: C.muted, fontSize: 13 }}>{L("还没有投资人。", "No investors yet.", "لا يوجد مستثمرون بعد.")}</div> : (
-            <div style={{ overflowX: "auto", paddingBottom: menu != null ? 230 : 0 }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 680 }}>
-              <thead><tr>{[L("投资人", "Investor", "المستثمر"), L("邮箱", "Email", "البريد"), L("份额", "Shares", "الحصص"), L("资本", "Capital", "رأس المال"), L("净利润占比", "Share of net profit", "من صافي الربح"), L("状态", "Status", "الحالة"), ""].map((h, i) => <th key={i} style={{ fontSize: 12, color: C.muted, textAlign: "start", padding: 7, borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
-              <tbody>{v.investors.map((x) => { const [l, bg, fg] = STATUS[x.status] || [x.status, "#EEEFF1", C.muted]; const td = { padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13, whiteSpace: "nowrap", color: x.status === "stopped" ? C.muted : C.ink }; return (
-                <React.Fragment key={x.id}>
-                <tr data-testid={`investor-row-${x.id}`}>
-                  <td style={{ ...td, fontWeight: 700, fontSize: 13.5 }}><button type="button" onClick={() => setHistOf(histOf === x.id ? null : x.id)} style={{ ...font, border: 0, background: "none", padding: 0, fontWeight: 800, color: "inherit", textDecoration: "underline", cursor: "pointer", fontSize: 13.5 }}>{x.name}</button></td>
-                  <td style={td}>{x.email}</td>
-                  <td style={td}>{x.shares}{x.sharesRequest && <span style={{ ...pill(C.amberBg, C.amber), marginInlineStart: 6 }} title={x.sharesRequest.reason}>→ {x.sharesRequest.shares}</span>}</td>
-                  <td style={td}>{fmt(x.shares * p.shareValue)} {p.currency}</td>
-                  <td style={td}>{((x.shares / p.totalShares) * p.investorProfitPct).toFixed(2)}%</td>
-                  <td style={td}><span style={pill(bg, fg)}>{l}</span>{x.inviteExpired && <span style={{ ...pill(C.redBg, C.red), marginInlineStart: 4 }}>{L("已过期", "expired", "منتهية")}</span>}{x.sharesRequest && <span style={{ ...pill(C.amberBg, C.amber), marginInlineStart: 4 }}>{L("份额：等待 Leap", "shares: waiting for LEAP", "الحصص: بانتظار LEAP")}</span>}</td>
-                  <td style={{ ...td, textAlign: "end", position: "relative" }}>
-                    <button type="button" aria-label={`${x.name}: ${L("操作", "actions", "إجراءات")}`} data-testid={`investor-menu-${x.id}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === x.id ? null : x.id); }} style={{ ...btn(false), minHeight: 34, width: 38, padding: 0, letterSpacing: 1 }}>⋯</button>
-                    {menu === x.id && <div role="menu" onClick={(e) => e.stopPropagation()} style={{ position: "absolute", insetInlineEnd: 7, top: 44, zIndex: 5, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 14px 36px rgba(11,49,70,.18)", minWidth: 240, padding: 6, textAlign: "start" }}>
-                      {menuItems(x).map((it, i) => it === "-" ? <hr key={i} style={{ border: 0, borderTop: `1px solid ${C.line}`, margin: "4px 0" }} /> : <button key={it.k} type="button" role="menuitem" data-testid={`do-${it.k}`} onClick={() => { setMenu(null); it.go(); }} style={{ ...font, display: "flex", gap: 10, alignItems: "flex-start", width: "100%", border: 0, background: "none", padding: "8px 10px", borderRadius: 8, cursor: "pointer", textAlign: "start", color: it.red ? C.red : C.ink, fontWeight: 700, fontSize: 13.5 }}><span style={{ width: 18 }}>{it.icon}</span><span>{it.label}{it.hint && <small style={{ display: "block", fontWeight: 400, color: C.muted, fontSize: 11.5 }}>{it.hint}</small>}</span></button>)}
-                    </div>}
-                  </td></tr>
-                {histOf === x.id && <tr><td colSpan={7} style={{ background: "#F8FAFC", padding: "8px 10px", borderBottom: `1px solid ${C.line}` }} data-testid={`investor-history-${x.id}`}>
+        </div>}
+        {v.investors.length === 0 ? <div style={{ ...card, color: C.muted, fontSize: 13 }}>{L("还没有投资人。", "No investors yet.", "لا يوجد مستثمرون بعد.")}</div> : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 12, marginBottom: 14 }}>
+            {shown.map((x) => { const [l, bg, fg] = STATUS[x.status] || [x.status, "#EEEFF1", C.muted]; const off = x.status === "stopped"; const row = (a, b, id) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "3px 0" }}><span style={{ color: C.muted }}>{a}</span><b style={{ textAlign: "end" }} data-testid={id}>{b}</b></div>; return (
+              <div key={x.id} data-testid={`investor-row-${x.id}`} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 16, padding: 14, position: "relative", opacity: off ? 0.7 : 1 }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "center", paddingInlineEnd: 42 }}>
+                  <div aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 99, display: "grid", placeItems: "center", fontWeight: 800, color: "#fff", background: off ? "#AEB5C0" : colOf(x), flex: "none" }}>{initials(x.name)}</div>
+                  <div style={{ minWidth: 0 }}><button type="button" onClick={() => setHistOf(histOf === x.id ? null : x.id)} style={{ ...font, border: 0, background: "none", padding: 0, fontWeight: 800, color: C.ink, cursor: "pointer", fontSize: 15, textAlign: "start" }}>{x.name}</button>
+                    <div style={{ fontSize: 12.5, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.email}</div></div>
+                </div>
+                <div style={{ position: "absolute", top: 12, insetInlineEnd: 12 }}>
+                  <button type="button" aria-label={`${x.name}: ${L("操作", "actions", "إجراءات")}`} data-testid={`investor-menu-${x.id}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === x.id ? null : x.id); }} style={{ ...btn(false), minHeight: 34, width: 36, padding: 0, letterSpacing: 1 }}>⋯</button>
+                  {menu === x.id && <div role="menu" onClick={(e) => e.stopPropagation()} style={{ position: "absolute", insetInlineEnd: 0, top: 40, zIndex: 5, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, boxShadow: "0 14px 36px rgba(11,49,70,.18)", minWidth: 240, padding: 6, textAlign: "start" }}>
+                    {menuItems(x).map((it, i) => it === "-" ? <hr key={i} style={{ border: 0, borderTop: `1px solid ${C.line}`, margin: "4px 0" }} /> : <button key={it.k} type="button" role="menuitem" data-testid={`do-${it.k}`} onClick={() => { setMenu(null); it.go(); }} style={{ ...font, display: "flex", gap: 10, alignItems: "flex-start", width: "100%", border: 0, background: "none", padding: "8px 10px", borderRadius: 8, cursor: "pointer", textAlign: "start", color: it.red ? C.red : C.ink, fontWeight: 700, fontSize: 13.5 }}><span style={{ width: 18 }}>{it.icon}</span><span>{it.label}{it.hint && <small style={{ display: "block", fontWeight: 400, color: C.muted, fontSize: 11.5 }}>{it.hint}</small>}</span></button>)}
+                  </div>}
+                </div>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", margin: "9px 0 6px" }}>
+                  <span style={pill(bg, fg)}>{l}</span>{x.inviteExpired && <span style={pill(C.redBg, C.red)}>{L("已过期", "expired", "منتهية")}</span>}
+                  {x.sharesRequest && <span style={pill(C.amberBg, C.amber)} title={x.sharesRequest.reason}>⇅ {x.shares} → {x.sharesRequest.shares} · {L("等待 Leap", "waiting for LEAP", "بانتظار LEAP")}</span>}
+                </div>
+                {row(L("份额", "Shares", "الحصص"), `${x.shares} · ${((x.shares / p.totalShares) * 100).toFixed(1)}%`)}
+                {row(L("资本", "Capital", "رأس المال"), `${p.currency} ${fmt(x.shares * p.shareValue)}`)}
+                {row(L("净利润占比", "Share of net profit", "من صافي الربح"), `${((x.shares / p.totalShares) * p.investorProfitPct).toFixed(2)}%`)}
+                {row(L("累计已分配", "Profit paid to date", "الأرباح المصروفة حتى الآن"), paidPerShare > 0 && x.status !== "invited" ? `${p.currency} ${fmt(paidPerShare * x.shares)}` : "—", `paid-${x.id}`)}
+                {row(L("最近访问", "Last seen", "آخر دخول"), seen(x), `seen-${x.id}`)}
+                <div style={{ height: 6, borderRadius: 9, background: "#EEF1F5", overflow: "hidden", marginTop: 8 }}><i style={{ display: "block", height: "100%", width: `${Math.min(100, (x.shares / (p.maxShares || 1)) * 100)}%`, background: off ? "#AEB5C0" : colOf(x) }} /></div>
+                {histOf === x.id && <div style={{ background: "#F8FAFC", borderRadius: 10, padding: "8px 10px", marginTop: 10 }} data-testid={`investor-history-${x.id}`}>
                   <div style={{ fontWeight: 800, fontSize: 12.5, marginBottom: 4 }}>{L("记录", "History", "السجل")}</div>
                   {(x.history || []).map((h, i) => <div key={i} style={{ fontSize: 12.5, color: "#4A5563", padding: "2px 0" }}>{when(h.at)} · <b>{kindTxt(h.kind)}</b>{h.by ? ` (${h.by === "investor" ? L("投资人", "the investor", "المستثمر") : h.by})` : ""}<span style={{ color: C.muted }}> · {h.detail}</span></div>)}
-                </td></tr>}
-                </React.Fragment>); })}</tbody>
-            </table></div>
-          )}
-          <div style={{ fontSize: 12.5, color: C.muted, marginTop: 8 }}>{L("点击姓名查看记录。份额变更需 Leap 批准。", "Click a name for its history. A change of shares goes to LEAP to approve.", "اضغط على الاسم لرؤية السجل. تغيير الحصص يحتاج موافقة LEAP.")}</div>
-        </div>
+                </div>}
+              </div>); })}
+            {shown.length === 0 && <div style={{ color: C.muted, fontSize: 13 }}>{L("没有匹配的投资人。", "No investor matches.", "لا يوجد مستثمر مطابق.")}</div>}
+          </div>
+        )}
+        <div style={{ fontSize: 12.5, color: C.muted, margin: "-4px 0 14px" }}>{L("点击姓名查看记录。份额变更需 Leap 批准。累计已分配按当前份额计算。", "Click a name for its history. A change of shares goes to LEAP to approve. Profit paid is worked out on today's shares.", "اضغط على الاسم لرؤية السجل. تغيير الحصص يحتاج موافقة LEAP. الأرباح المصروفة محسوبة على الحصص الحالية.")}</div>
         {(v.recent || []).length > 0 && <div style={card} data-testid="investors-recent">
           <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6 }}>{L("最近变更", "Recent changes", "آخر التغييرات")}</div>
           {v.recent.map((h, i) => <div key={i} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: i < v.recent.length - 1 ? `1px dashed ${C.line}` : 0, fontSize: 13 }}><i style={{ width: 8, height: 8, borderRadius: "50%", background: C.gold, marginTop: 7, flex: "none" }} /><div>{when(h.at)} · <b>{kindTxt(h.kind)}</b><span style={{ color: C.muted }}> · {h.detail}</span></div></div>)}
@@ -196,7 +316,7 @@ export default function InvestorsPage({ onSessionExpired }) {
           <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>{L("报告", "Reports", "التقارير")}</div>
           {v.publications.length === 0 ? <div style={{ color: C.muted, fontSize: 13 }}>{L("还没有报告。", "No reports yet.", "لا توجد تقارير بعد.")}</div> : v.publications.map((x) => { const [l, bg, fg] = STATUS[x.status]; return (
             <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "9px 0", borderTop: `1px solid ${C.line}` }}>
-              <div><b style={{ fontSize: 13.5 }}>{KIND[x.kind]} · {x.periodLabel}</b>{x.adminNote && <div style={{ fontSize: 12.5, color: x.status === "rejected" ? C.red : C.muted }}>LEAP: {x.adminNote}</div>}</div>
+              <div><b style={{ fontSize: 13.5 }}>{KIND[x.kind]} · {x.periodLabel}</b>{x.data && x.data.net != null && <span style={{ fontSize: 12.5, color: n(x.data.net) < 0 ? C.red : C.muted, marginInlineStart: 8 }}>{L("实际利润", "Actual profit", "الربح الفعلي")} {p.currency} {fmt(x.data.net)}{x.kind === "half_year" && x.data.perShare != null ? ` · ${L("每份", "per share", "لكل حصة")} ${fmt(x.data.perShare)}` : ""}</span>}{x.adminNote && <div style={{ fontSize: 12.5, color: x.status === "rejected" ? C.red : C.muted }}>LEAP: {x.adminNote}</div>}</div>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                 <span style={pill(bg, fg)}>{l}</span>{x.paidOn && <span style={pill(C.greenBg, C.green)}>{L("已支付", "Paid", "تم الصرف")} {x.paidOn}</span>}
                 {["draft", "rejected"].includes(x.status) && <>
@@ -205,6 +325,17 @@ export default function InvestorsPage({ onSessionExpired }) {
                   <button type="button" style={btn(false)} onClick={() => run(() => call("POST", `/publications/${x.id}`, { action: "delete" }))}>{L("删除", "Delete", "حذف")}</button></>}
               </div>
             </div>); })}
+        </div>
+        <div style={card} data-testid="distributions">
+          <div style={{ fontSize: 16, fontWeight: 800 }}>{L("已分配给投资人", "Distributions to investors", "التوزيعات على المستثمرين")}</div>
+          <div style={{ fontSize: 13, color: C.muted, margin: "2px 0 8px" }}>{L("每个已发布的半年结算：每份金额及投资人部分。", "Each published half-year close: the amount per share and the investors' part.", "كل إقفال نصف سنوي منشور: المبلغ لكل حصة ونصيب المستثمرين.")}</div>
+          {halves.length === 0 ? <div style={{ color: C.muted, fontSize: 13 }}>{L("还没有已发布的半年结算。", "No published half-year close yet.", "لا يوجد إقفال نصف سنوي منشور بعد.")}</div> : <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", minWidth: 460 }}>
+            <thead><tr>{[L("半年", "Half-year", "النصف"), L("每份", "Per share", "لكل حصة"), L("投资人部分", "Investors' part", "نصيب المستثمرين"), L("支付", "Paid", "الصرف")].map((h, i) => <th key={i} style={{ fontSize: 12, color: C.muted, textAlign: "start", padding: 7, borderBottom: `1px solid ${C.line}` }}>{h}</th>)}</tr></thead>
+            <tbody>{halves.slice().reverse().map((h) => { const d = h.data || {}; const td = { padding: 7, borderBottom: `1px solid ${C.line}`, fontSize: 13, whiteSpace: "nowrap" }; return (
+              <tr key={h.id}><td style={{ ...td, fontWeight: 700 }}>{h.periodLabel}</td><td style={td}>{p.currency} {fmt(d.perShare)}</td><td style={td}>{p.currency} {fmt(d.investorsPart)}</td>
+                <td style={td}>{h.paidOn ? <span style={pill(C.greenBg, C.green)}>{L("已支付", "Paid", "تم الصرف")} {h.paidOn}</span> : <span style={pill(C.amberBg, C.amber)}>{L("等待 Leap 支付", "LEAP has not marked it paid", "لم يؤكد LEAP الصرف")}</span>}</td></tr>); })}</tbody>
+          </table></div>}
+          {paidPerShare > 0 && <div style={{ fontSize: 13, marginTop: 8 }}>{L("自开始以来每份已分配", "Paid per share since the start", "المصروف لكل حصة منذ البداية")}: <b>{p.currency} {fmt(paidPerShare)}</b></div>}
         </div>
       </>}
 
