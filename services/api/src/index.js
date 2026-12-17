@@ -252,7 +252,8 @@ app.use('/supplier-holidays', require('./modules/supplierHolidays/routes'));    
 app.use('/supplier-gaps', require('./modules/supplierGaps/routes'));      // patch-supplier-gaps (migration 175): Leap is hiring (gaps per model, hiring marks, leads)
 app.use('/supplier-changes', require('./modules/supplierChanges/routes'));      // patch-supplier-lock (migration 174): documents and payout account changes wait for an admin; the 3-sheet export
 app.use('/supplier', supplierRoutes);
-app.use('/product-photos', require('./modules/productPhotos/routes'));      // patch-product-photos: grey backgrounds for every product photo (admin rules, photos to check, supplier's photos to improve)
+app.use('/product-photos', require('./modules/productPhotos/routes'));
+app.use('/catalog-version', require('./modules/catalogVersion/routes'));      // patch-live-catalog: the website asks for fresh products as soon as one changes      // patch-product-photos: grey backgrounds for every product photo (admin rules, photos to check, supplier's photos to improve)
 app.use('/support', supportRoutes);
 app.use('/bug-reports', require('./modules/bugReports/routes'));
 app.use('/returns', returnsRoutes);

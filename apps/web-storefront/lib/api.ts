@@ -149,9 +149,31 @@ async function withCountry(path: string): Promise<string> {
   return country ? `${path}${path.includes("?") ? "&" : "?"}country=${country}` : path;
 }
 
+// patch-live-catalog: the shop's "catalog version" goes up whenever something a buyer sees about a product changes (a photo, a price, stock, a name,
+// the cars it fits). The website's server reads it (at most once a second, a tiny local request) and puts it in the address of what it asks
+// the shop about products: a new number is a new address, so the page shows the change at once instead of up to a minute later.
+// In the browser, or when the shop does not answer, nothing is added and the usual one-minute freshness applies.
+let versionMemo: { at: number; value: Promise<string | null> } | null = null;
+export async function catalogVersion(): Promise<string | null> {
+  if (typeof window !== "undefined") return null;
+  const now = Date.now();
+  if (versionMemo && now - versionMemo.at < 1000) return versionMemo.value;
+  const value = fetch(`${API_BASE_URL}/catalog-version`, { cache: "no-store", signal: AbortSignal.timeout(1500) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: { v?: unknown } | null) => (d && (typeof d.v === "string" || typeof d.v === "number") ? String(d.v) : null))
+    .catch(() => null);
+  versionMemo = { at: now, value };
+  return value;
+}
+async function versioned(path: string): Promise<string> {
+  if (!/^\/(catalog|fitment)\//.test(path)) return path;
+  const v = await catalogVersion();
+  return v ? `${path}${path.includes("?") ? "&" : "?"}v=${encodeURIComponent(v)}` : path;
+}
+
 async function apiGet<T>(path: string): Promise<T | null> {
   try {
-    const res = await netFetch(`${API_BASE_URL}${await withCountry(path)}`, {
+    const res = await netFetch(`${API_BASE_URL}${await withCountry(await versioned(path))}`, {
       next: { revalidate: REVALIDATE_SECONDS },
     });
     if (!res.ok) return null;
@@ -250,6 +272,8 @@ export async function fetchProductsPaginated(params: {
   if (params.more) query.set("more", "1");
   query.set("page", String(params.page || 1));
   query.set("limit", String(params.limit || 24));
+  const version = await catalogVersion();      // patch-live-catalog
+  if (version) query.set("v", version);
   const country = await serverCountry();      // patch-price-country
   if (country) query.set("country", country);
   let res: Response;
