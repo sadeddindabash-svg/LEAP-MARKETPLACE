@@ -85,8 +85,19 @@ function findCar(list, { texts = [], brandText = '', hint = '', years: yearsCell
   if (!brands.length) brands = findBrands(hint);
   // the models named in the text: the longest names first, each part of the text used once ("x70plus" before "x70")
   const ctext = compact(text.replace(/(?<!\d)\d\.\d\s*[TL]?(?![a-z])/gi, ' ').replace(/(?<!\d)(\d{2}|\d{4})\s*款/g, ' ').replace(/\((?:19|20)\d{2}[^)]*\)/g, ' ').replace(/(?<!\d)(?:19|20)\d{2}(?:\s*[-~+]\s*(?:(?:19|20)\d{2})?)?(?!\d)/g, ' '));
+  // patch-car-brand-gap: the brand's own name is taken out of the text first. Written together ("BAIC EU5" -> "baiceu5"), the brand's
+  // last letter stood right before a short model name, and the check against "l7 inside xl7x" then refused EU5, X70, H6, U5...
+  let base = ctext;
+  for (const bk of list.brandKeys.filter((x) => brands.some((b) => b.id === x.brand.id))) {
+    for (const k of [...bk.keys].sort((x, y) => y.length - x.length)) { if (k.length >= 2) base = base.split(k).join('|'.repeat(k.length)); }
+  }
   const pick = (cands) => {
-    const hits = []; let rest = ctext;
+    const first = pickIn(cands, ctext);      // as written ("Haval Jolion" is the model's own name)
+    const more = pickIn(cands, base).filter((m) => !first.some((f) => f.model.id === m.model.id));      // and without the brand ("BAIC EU5")
+    return [...first, ...more];
+  };
+  const pickIn = (cands, from) => {
+    const hits = []; let rest = from;
     const flat = cands.flatMap((m) => m.aliases.map((a) => ({ a, m }))).sort((x, y) => y.a.length - x.a.length);
     for (const { a, m } of flat) {
       const at = rest.indexOf(a);

@@ -5,4 +5,5 @@
      OS before Flutter even starts. -->
 <resources>
     <color name="leap_gold">#FFF2A71B</color>
+	<color name="ic_launcher_background">#F9B317</color>
 </resources>

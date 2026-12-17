@@ -27,7 +27,9 @@ class ThemeState extends ChangeNotifier {
   // a real, already-made explicit choice: _init below only ever
   // changes _mode away from this default when a real stored value
   // genuinely exists.
-  ThemeMode _mode = ThemeMode.system;
+  // patch-app-first-start: a new install starts LIGHT, whatever the phone's own setting (confirmed with the person via mockup).
+  // A stored choice (light, dark, or system) still wins, as before.
+  ThemeMode _mode = ThemeMode.light;
   bool _isReady = false;
 
   ThemeMode get mode => _mode;

@@ -71,6 +71,11 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/icon/icon.png"
   min_sdk_android: 21
+  # patch-app-first-start: a full gold square icon (no more round logo on a white tile). Android draws the gold background and the
+  # logo separately, so every phone shapes the corners itself; iOS gets the square without transparency.
+  adaptive_icon_background: "#F9B317"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  remove_alpha_ios: true
 
 # Real splash screen config for flutter_native_splash (new) -- the
 # real logo centered, on each real theme's own already-established

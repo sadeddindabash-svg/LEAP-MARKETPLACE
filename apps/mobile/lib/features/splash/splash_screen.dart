@@ -39,6 +39,7 @@ class _SplashScreenState extends State<SplashScreen> {
           builder: (context, constraints) => LeapLogoAnimation(
             size: math.min(constraints.maxWidth * 0.8, 360),
             showCircle: false,
+            zoomFrom: 0.85,      // patch-app-first-start: grows from 85% to full size while it is written
             onFinished: _finished,
           ),
         ),

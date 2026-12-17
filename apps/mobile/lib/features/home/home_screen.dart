@@ -16,7 +16,7 @@ import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
 import '../../widgets/product_card.dart';
 import '../../widgets/skeleton.dart';
-import '../../widgets/onboarding_overlay.dart';
+// patch-app-first-start: the first-run walkthrough (3 screens) is no longer shown (widgets/onboarding_overlay.dart stays, unused)
 import '../../widgets/brand_logo_marquee.dart';
 import '../../widgets/home_search_bar.dart';
 import '../../widgets/home_banner.dart';
@@ -103,7 +103,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     // available to show a dialog with.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // patch-visitors: after the first-run walkthrough, the visit-counting notice (asked once)
-      if (mounted) OnboardingOverlay.showIfFirstRun(context).then((_) { if (mounted) VisitCounter.instance.askIfNeeded(context); });
+      // patch-app-first-start: no walkthrough any more; the visit-counting question is still asked once, straight away
+      if (mounted) VisitCounter.instance.askIfNeeded(context);
     });
   }
 

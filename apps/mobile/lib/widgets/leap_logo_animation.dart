@@ -7,7 +7,10 @@ import 'package:flutter/material.dart';
 /// The letters are the logo's own lines (traced from the logo, in the logo's 1664 x 1664 frame), so it matches the logo at any size.
 /// People whose phone asks for less movement see the finished logo straight away.
 class LeapLogoAnimation extends StatefulWidget {
-  const LeapLogoAnimation({super.key, this.size = 240, this.showCircle = true, this.onFinished});
+  const LeapLogoAnimation({super.key, this.size = 240, this.showCircle = true, this.onFinished, this.zoomFrom = 1.0});
+
+  /// patch-app-first-start: the logo grows from this share of its size to full size while it is written (1.0 = no zoom, as before).
+  final double zoomFrom;
 
   /// The width and height of the logo.
   final double size;
@@ -66,7 +69,7 @@ class _LeapLogoAnimationState extends State<LeapLogoAnimation> with SingleTicker
         dimension: widget.size,
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (context, _) => CustomPaint(painter: _LeapLogoPainter(seconds: _controller.value * _total.inMilliseconds / 1000, showCircle: widget.showCircle)),
+          builder: (context, _) => CustomPaint(painter: _LeapLogoPainter(seconds: _controller.value * _total.inMilliseconds / 1000, showCircle: widget.showCircle, zoomFrom: widget.zoomFrom)),
         ),
       ),
     );
@@ -74,10 +77,11 @@ class _LeapLogoAnimationState extends State<LeapLogoAnimation> with SingleTicker
 }
 
 class _LeapLogoPainter extends CustomPainter {
-  _LeapLogoPainter({required this.seconds, required this.showCircle});
+  _LeapLogoPainter({required this.seconds, required this.showCircle, this.zoomFrom = 1.0});
 
   final double seconds;
   final bool showCircle;
+  final double zoomFrom;      // patch-app-first-start
 
   static const _navy = Color(0xFF0A3144);
   static const _gold = Color(0xFFF9B317);
@@ -116,6 +120,12 @@ class _LeapLogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
+    if (zoomFrom < 1) {      // patch-app-first-start: zooms in while the word is written, fast at first, settling at full size as it ends
+      final z = zoomFrom + (1 - zoomFrom) * _easeOut((seconds / (_start + _draw + 0.6)).clamp(0.0, 1.0));
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.scale(z);
+      canvas.translate(-size.width / 2, -size.height / 2);
+    }
     canvas.scale(size.width / _frame);
     if (showCircle) canvas.drawCircle(const Offset(832, 832), 801, Paint()..color = _gold);
 
@@ -166,5 +176,5 @@ class _LeapLogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LeapLogoPainter old) => old.seconds != seconds || old.showCircle != showCircle;
+  bool shouldRepaint(_LeapLogoPainter old) => old.seconds != seconds || old.showCircle != showCircle || old.zoomFrom != zoomFrom;
 }
