@@ -225,7 +225,7 @@ class _ProductCardState extends State<ProductCard> {
                       ),
                     ),
                   ),
-                  if (widget.showConfirmedFitBadge)
+                  if (widget.showConfirmedFitBadge && !widget.product.fitUnconfirmed) // patch-exact-fit: the seller gave no years: no "Confirmed fit"
                     Positioned(
                       top: 6,
                       left: 6,

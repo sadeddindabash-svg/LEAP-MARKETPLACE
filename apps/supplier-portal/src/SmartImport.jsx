@@ -25,6 +25,10 @@ const T = {
     tellLeap: "告诉 Leap 添加这些车型", told: "已告诉 Leap", again: "添加更多文件", prev: "上一页", next: "下一页", fixedOe: "OE 编号中的俄文字母已更正",
     sending: "正在发送文件…", readingIt: "Leap 正在读取…", ready: "完成 ✓", fileOf: (a, b) => `第 ${a} / ${b} 个文件`, filesRead: (n) => `已读取 ${n} 个文件`, steps: ['发送', '读取', '待检查'],      // patch-import-progress
     noFiles: "还没有文件。", page: (a, b) => `第 ${a} / ${b} 页`, none: "没有符合的商品。", dupOf: "与上面的商品相同",
+    // patch-exact-fit
+    whichYears: "适用哪一代？（文件中没有年款）", whichSub: "为每个车型选择配件适用的一代或几代。不选择的话，买家会看到「卖家未提供年款，请核对 OE 编号」，而不是「确认适配」。",
+    parts: (n) => `${n} 个商品`, notSure: "不确定（全部年份）", fromOe: "按 OE 编号（Leap 已有）", fromName: "按名称", confirm: "确认", confirmed: "已确认",
+    confirmAll: (n) => `确认全部 ${n} 个名称提示`, chosenAbove: "按上面的选择", notGiven: "全部年份 · 未提供", versionsOf: "版本",
   },
   en: {
     title: "Add products from a file", drop: "Drop your catalogue here, or choose files", dropSub: "Several files at once are fine. Your own format: no template needed.", choose: "Choose files",
@@ -39,6 +43,10 @@ const T = {
     tellLeap: "Tell Leap to add these cars", told: "Leap has been told", again: "Add more files", prev: "Previous", next: "Next", fixedOe: "Russian letters in the OE number were corrected",
     sending: "Sending the file…", readingIt: "Leap is reading it…", ready: "Done ✓", fileOf: (a, b) => `file ${a} of ${b}`, filesRead: (n) => `${n} files read`, steps: ['Send', 'Read', 'Ready to check'],      // patch-import-progress
     noFiles: "No file yet.", page: (a, b) => `Page ${a} of ${b}`, none: "No product matches.", dupOf: "Same as a product above",
+    // patch-exact-fit
+    whichYears: "Which generation? (the file gives no years)", whichSub: "Pick the generation(s) the parts of each car are for. Without it, buyers see \"years not given by the seller — check the OE number\" instead of \"Confirmed fit\".",
+    parts: (n) => `${n} products`, notSure: "Not sure (all years)", fromOe: "From the OE number (already in Leap)", fromName: "From the name", confirm: "Confirm", confirmed: "Confirmed",
+    confirmAll: (n) => `Confirm all ${n} name clues`, chosenAbove: "as chosen above", notGiven: "all years · not given", versionsOf: "versions",
   },
 };
 
@@ -59,6 +67,9 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   const [result, setResult] = useState(null);
   const [told, setTold] = useState(false);
   const [error, setError] = useState(null);
+  // patch-exact-fit: the cars the files give no years for (key "brand|model" -> { key, label, count, generations }) and the generation(s) picked for each
+  const [groups, setGroups] = useState({});
+  const [picked, setPicked] = useState({});      // key -> [generation ids] (none = not sure)
   const inputRef = useRef(null);
   // patch-import-progress: the drop box shows a percentage donut while files are sent and read.
   // Each file has an equal share. Sending = the first 40% of a file's share (measured); reading = the other 60%, estimated from the
@@ -84,6 +95,14 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
       try {
         const r = await readImportFile(getStoredToken(), f, onProgress);
         setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'done', summary: r.file, problems: r.problems } : x)));
+        setGroups((prev) => {      // patch-exact-fit: the same car in several files is one group
+          const next = { ...prev };
+          for (const g of r.carGroups || []) {
+            const old = next[g.key];
+            next[g.key] = old ? { ...old, generations: [...old.generations, ...g.generations.filter((x) => !old.generations.some((o) => o.id === x.id))] } : g;
+          }
+          return next;
+        });
         setRows((prev) => {
           const seen = new Set(prev.map(rowKey));
           return [...prev, ...r.products.map((p) => { const k = rowKey(p); const dup = seen.has(k); seen.add(k); return { ...p, dup, price: p.price ?? '', stock: p.stock ?? '' }; })];
@@ -122,6 +141,22 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
     setTicked(new Set()); setBulkPrice('');
   };
 
+  // patch-exact-fit: what a row's car is narrowed to: the OE number already in Leap, a name clue the supplier confirmed, or the generation(s) picked for the car above
+  const fitOf = (p) => {
+    const f = p.fit;
+    if (!f) return null;
+    if (f.source === 'oe') return { generationIds: f.generationIds, years: f.years || undefined, versions: f.versions || undefined, how: 'oe' };
+    if (f.source === 'name' && p.fitOk) {
+      const gens = f.generationIds || (f.versions ? Object.keys(f.versions) : null) || picked[f.group] || null;
+      if (gens && gens.length) return { generationIds: gens, versions: f.versions || undefined, how: 'name' };
+    }
+    const g = picked[f.group];
+    return g && g.length ? { generationIds: g, how: 'picked' } : null;
+  };
+  const yearsOfGens = (key, ids) => ((groups[key] && groups[key].generations) || []).filter((g) => (ids || []).map(String).includes(String(g.id))).map((g) => g.years).join(', ');
+  const nameClues = rows.filter((p) => p.fit && p.fit.source === 'name' && !p.fitOk);
+  const groupList = Object.values(groups);
+
   const save = async () => {
     setError(null);
     const items = saveable.map((p) => {
@@ -129,7 +164,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
       return {
         oemNumber: p.oe, itemName: name, nameZh: p.nameZh ? [p.nameZh, p.note && p.note.length <= 20 ? p.note : ''].filter(Boolean).join(' ') : undefined, nameEn: p.nameEn || undefined,
         price: Number(p.price) > 0 ? Number(p.price) : undefined, stockQuantity: Number.isInteger(Number(p.stock)) && Number(p.stock) >= 1 ? Math.min(100, Number(p.stock)) : undefined,
-        car: { brand: p.car.brand, model: p.car.model, years: p.car.years || '' }, category: p.category || undefined, part: p.part || undefined, position: p.position || undefined, images: p.photos || [],
+        car: { brand: p.car.brand, model: p.car.model, years: p.car.years || '' }, fit: (() => { const f = fitOf(p); return f ? { generationIds: f.generationIds, years: f.years, versions: f.versions } : undefined; })(), category: p.category || undefined, part: p.part || undefined, position: p.position || undefined, images: p.photos || [],
       };
     });
     const out = { review: 0, drafts: 0, updated: 0, unchanged: 0, errors: [] };
@@ -147,7 +182,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
         }
         setSaving({ done: Math.min(items.length, k + BATCH), total: items.length });
       }
-      setResult(out); setRows([]); setFiles([]); setTicked(new Set());
+      setResult(out); setRows([]); setFiles([]); setTicked(new Set()); setGroups({}); setPicked({});
       if (onSaved) onSaved();
     } catch (err) {
       if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; }
@@ -244,6 +279,40 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
         </div>
       </Card>
 
+      {rows.length > 0 && groupList.length > 0 && <Card title={t.whichYears}>      {/* patch-exact-fit */}
+        <div style={{ padding: '12px 18px 16px', display: 'grid', gap: 14 }} data-testid="smart-groups">
+          <div style={{ fontSize: 12.5, color: C.muted }}>{t.whichSub}</div>
+          {groupList.map((g) => {
+            const sel = picked[g.key] || [];
+            const toggle = (id) => setPicked((prev) => { const cur = prev[g.key] || []; return { ...prev, [g.key]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }; });
+            return (
+              <div key={g.key} data-testid="smart-group" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 12px' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><b style={{ fontSize: 14 }}>{g.label}</b><span style={pill('#EEF0F3', C.muted)}>{t.parts(g.count)}</span></div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {g.generations.map((gen) => {
+                    const on = sel.includes(gen.id);
+                    return (
+                      <button key={gen.id} type="button" data-testid="smart-gen" aria-pressed={on} onClick={() => toggle(gen.id)}
+                        style={{ ...font, width: 132, padding: 6, borderRadius: 10, cursor: 'pointer', textAlign: 'center', border: `2px solid ${on ? C.navy : C.line}`, background: on ? '#EEF4F8' : '#fff' }}>
+                        <div style={{ height: 62, borderRadius: 7, background: '#F3F5F7', display: 'grid', placeItems: 'center', overflow: 'hidden', marginBottom: 4 }}>
+                          {gen.photoUrl ? <img src={imgUrl(gen.photoUrl)} alt="" loading="lazy" style={{ maxWidth: '100%', maxHeight: 62, objectFit: 'contain' }} /> : <span style={{ fontSize: 22, color: '#B9C6D3' }}>🚗</span>}
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: C.ink }}>{on ? '✓ ' : ''}{gen.years}</div>
+                        {gen.name && <div style={{ fontSize: 11, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{gen.name}</div>}
+                      </button>
+                    );
+                  })}
+                  <button type="button" data-testid="smart-gen-none" aria-pressed={!sel.length} onClick={() => setPicked((prev) => ({ ...prev, [g.key]: [] }))}
+                    style={{ ...font, width: 132, minHeight: 96, padding: 6, borderRadius: 10, cursor: 'pointer', border: `2px dashed ${!sel.length ? C.amber : C.line}`, background: !sel.length ? C.amberBg : '#fff', color: !sel.length ? C.amber : C.muted, fontSize: 12.5, fontWeight: 700 }}>{t.notSure}</button>
+                </div>
+              </div>
+            );
+          })}
+          {nameClues.length > 0 && <div><button type="button" data-testid="smart-confirm-all" style={{ ...btn(false), minHeight: 34 }}
+            onClick={() => setRows((prev) => prev.map((p) => (p.fit && p.fit.source === 'name' ? { ...p, fitOk: true } : p)))}>✓ {t.confirmAll(nameClues.length)}</button></div>}
+        </div>
+      </Card>}
+
       {rows.length > 0 && <Card title={`${t.review} · ${rows.length}`} action={<button type="button" data-testid="smart-save" style={btn(true)} disabled={!saveable.length || Boolean(saving) || reading} onClick={save}>{saving ? `${t.saving} ${saving.done}/${saving.total}` : t.save}</button>}>
         <div style={{ padding: '12px 18px 0', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {[['all', t.all, counts.all], ['needPrice', t.needPrice, counts.needPrice], ['carMissing', t.carMissing, counts.carMissing], ['inShop', t.inShop, counts.inShop], ['dup', t.dup, counts.dup]].filter(([k, , n]) => k === 'all' || n > 0)
@@ -270,7 +339,20 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontFamily: 'ui-monospace, monospace', fontWeight: 700, whiteSpace: 'nowrap' }}>{p.oe}{p.oeFixed && <div title={t.fixedOe} style={{ fontSize: 10.5, color: C.amber, fontFamily: 'inherit' }}>✎ {t.fixedOe}</div>}</td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><b>{p.nameZh || p.nameEn}</b>{p.nameZh && p.nameEn && <div style={{ fontSize: 12, color: C.muted }}>{p.nameEn}</div>}{p.note && <div style={{ fontSize: 11.5, color: C.muted }}>{p.note}</div>}{p.dup && <div style={{ fontSize: 11.5, color: C.amber }}>{t.dupOf}</div>}{p.inShop && <span style={pill('#E8F0FB', '#1D4E89')}>{t.inShop}</span>}</td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}>{p.car.ok
-                  ? <span><span style={{ color: C.gauge, fontWeight: 800 }}>✓</span> {p.car.label}{p.car.allYears && <span style={{ color: C.muted }}> · {t.allYears}</span>}</span>
+                  ? <span><span style={{ color: C.gauge, fontWeight: 800 }}>✓</span> {p.car.label}{p.car.allYears && !p.fit && <span style={{ color: C.muted }}> · {t.allYears}</span>}
+                    {p.fit && (() => {      /* patch-exact-fit: where the years come from */
+                      const f = fitOf(p);
+                      if (p.fit.source === 'name' && !p.fitOk) {
+                        const yrs = p.fit.generationIds ? yearsOfGens(p.fit.group, p.fit.generationIds) : '';
+                        return <div data-testid="smart-fit-clue" style={{ fontSize: 11.5, marginTop: 3, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={pill('#E8F0FB', '#1D4E89')}>{t.fromName}: {(p.fit.clues || []).join(' · ')}{yrs ? ` → ${yrs}` : ''}{p.fit.versions ? ` (${t.versionsOf})` : ''}</span>
+                          <button type="button" data-testid="smart-fit-confirm" onClick={() => setRow(i, { fitOk: true })} style={{ ...font, fontSize: 11.5, fontWeight: 800, border: `1px solid ${C.gauge}`, color: C.gauge, background: '#fff', borderRadius: 999, padding: '1px 8px', cursor: 'pointer' }}>✓ {t.confirm}</button>
+                        </div>;
+                      }
+                      if (!f) return <div data-testid="smart-fit-none" style={{ marginTop: 3 }}><span style={pill(C.amberBg, C.amber)}>{t.notGiven}</span></div>;
+                      const label = f.how === 'oe' ? t.fromOe : f.how === 'name' ? `${t.fromName} · ${t.confirmed}` : t.chosenAbove;
+                      return <div data-testid={`smart-fit-${f.how}`} style={{ marginTop: 3 }}><span style={pill(C.gaugeBg, C.gauge)}>✓ {yearsOfGens(p.fit.group, f.generationIds)}{f.versions ? ` (${t.versionsOf})` : ''} · {label}</span></div>;
+                    })()}</span>
                   : <span style={pill(C.redBg, C.red)}>⚠ {(p.car.text || '—').replace(/\s+/g, ' ')}</span>}</td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontSize: 12.5, color: p.part ? C.ink : C.muted }}>{p.part ? `${p.category} › ${p.part}` : '—'}</td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input aria-label={`${t.price} ${p.oe}`} type="number" min="0.01" step="0.01" value={p.price} onChange={(e) => setRow(i, { price: e.target.value })} style={{ ...inp, borderColor: p.car.ok && needPrice(p) ? C.signal : C.line, background: p.car.ok && needPrice(p) ? '#FFFBEF' : '#fff' }} /></td>

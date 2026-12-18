@@ -5163,6 +5163,15 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
           </div>
           <div style={panel}>
             {sectionTitle(`Vehicle fitment (${fitment.length})`)}
+            {product.fitUnconfirmed && (      // patch-exact-fit: the supplier's file gave no years for this car
+              <div data-testid="fit-unconfirmed" style={{ ...body, fontSize: 12.5, color: "#7a4e00", background: "#fff8e5", border: "1px solid #f0d9a0", borderRadius: 10, padding: "10px 12px", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <span style={{ flex: "1 1 260px" }}><b>All years: not given by the supplier.</b> Buyers see "years not given — check the OE number" instead of "Confirmed fit". Remove the years that don't fit and save, or confirm the list as it is.</span>
+                <button type="button" onClick={async () => {
+                  try { await updateAdminProduct(getStoredToken(), productId, { fitConfirmed: true }); setProduct((p) => ({ ...p, fitUnconfirmed: false })); }
+                  catch (e) { setError(e.message); }
+                }} style={{ ...body, fontSize: 12.5, fontWeight: 800, border: "1px solid #7a4e00", background: "#fff", color: "#7a4e00", borderRadius: 8, padding: "6px 12px", cursor: "pointer" }}>✓ Years are right</button>
+              </div>
+            )}
             <FitmentSummary fitment={fitment} />
             {fitment.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, marginBottom: 12 }}>No vehicles yet. Add the cars this part fits below.</div>}
             <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>

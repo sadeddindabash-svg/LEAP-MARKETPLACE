@@ -92,6 +92,8 @@ export interface ProductDetail extends ProductSummary {
   /** The cars of this part that are narrowed to some versions ({ "generation|year": [version ids] }) and the names of those versions. A car that is not in it fits every version. */
   fitVersions?: Record<string, string[]>;
   fitVersionNames?: Record<string, { name: string; nameAr?: string | null; nameZh?: string | null }>;
+  /** patch-exact-fit: the seller's file gave no years for the car: the part is listed for every year of it, but that is not confirmed (no green "Confirmed fit"). */
+  fitUnconfirmed?: boolean;
   /** EVERY model the part fits with its year ranges, in the order they were added; [] = fits every vehicle; absent = an older server (or the fitment could not be read). */
   fitGroups?: FitGroup[];
   /** How many models in all (the list is capped at 60) and how many different vehicles (a generation and a year). */

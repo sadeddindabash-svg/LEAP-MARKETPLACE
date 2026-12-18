@@ -96,6 +96,7 @@ async function readSupplierFile(db, supplierId, { name, data }) {
       photos: photos.slice(0, 4), inShop: Boolean(it.oe && inShop.has(it.oe)), missing,
     };
   });
+  const carGroups = await fitHints(db, products).catch((err) => { console.error(`[smart-import] fit hints: ${err.message}`); return []; });      // patch-exact-fit
   const summary = files.find((f) => f.file === name) || { file: name, products: 0, photos: 0, prices: 0 };
   const cars = new Map();
   for (const p of products) { const k = p.car.ok ? p.car.label : `✗ ${p.car.text || '—'}`; cars.set(k, (cars.get(k) || 0) + 1); }
@@ -104,8 +105,11 @@ async function readSupplierFile(db, supplierId, { name, data }) {
       cars: [...cars.entries()].map(([label, count]) => ({ label, count, ok: !label.startsWith('✗ ') })).sort((a, b) => b.count - a.count).slice(0, 12),
       scanned: Boolean(summary.scanned), noTable: products.length === 0 },
     products,
+    carGroups,      // patch-exact-fit: the cars with no years in the file, with their generations, for the review screen
     problems,
   };
 }
+
+const { fitHints } = require('./fitHints');      // patch-exact-fit
 
 module.exports = { readSupplierFile, readInWorker, keepPhoto };

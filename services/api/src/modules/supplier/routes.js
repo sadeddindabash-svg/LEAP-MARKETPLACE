@@ -1098,6 +1098,36 @@ const MAX_BULK_IMPORT_ITEMS = 1000;
 const { oeKey, nameKey, oeNameKey, findSameCarProducts } = require('./sameCar');      // patch-bulk-same-oe-names: + names
 const { resolveRowCar, hasCar } = require('./rowCars');      // patch-supplier-bulk-cars
 
+/**
+ * patch-exact-fit: the cars of a file row with no years, narrowed to what the supplier confirmed on the review screen:
+ *   fit = { generationIds: [...], years?: { genId: [years] }, versions?: { genId: [versionIds] } }
+ * Only generations of the row's own model(s) and versions of those generations count. Returns [{ generationId, year, versionIds }] or null (nothing usable confirmed).
+ */
+async function exactFitEntries(client, rowCar, fit) {
+  if (!fit || !Array.isArray(fit.generationIds) || !fit.generationIds.length) return null;
+  const rowGens = [...new Set(rowCar.entries.map((e) => String(e.generationId)))];
+  if (!rowGens.length) return null;
+  const { rows: gens } = await client.query(
+    `SELECT id, year_start, year_end FROM vehicle_generations
+     WHERE model_id IN (SELECT model_id FROM vehicle_generations WHERE id = ANY($1)) AND id = ANY($2)`,
+    [rowGens, fit.generationIds.map(String).slice(0, 50)]);
+  if (!gens.length) return null;
+  const wantVersions = fit.versions && typeof fit.versions === 'object' ? fit.versions : {};
+  const ids = [...new Set(Object.values(wantVersions).flat().map(String))].slice(0, 200);
+  const { rows: vers } = ids.length ? await client.query('SELECT id, generation_id FROM vehicle_versions WHERE id = ANY($1)', [ids]) : { rows: [] };
+  const lastYear = new Date().getFullYear() + 1;
+  const out = [];
+  for (const g of gens) {
+    const own = [];
+    for (let y = g.year_start; y <= Math.min(g.year_end ?? new Date().getFullYear(), lastYear); y += 1) own.push(y);
+    const given = fit.years && Array.isArray(fit.years[g.id]) ? fit.years[g.id].map(Number).filter((y) => own.includes(y)) : [];
+    const years = given.length ? given : own;
+    const v = (wantVersions[g.id] || []).map(String).filter((x) => vers.some((r) => String(r.id) === x && String(r.generation_id) === String(g.id)));
+    for (const y of years) out.push({ generationId: g.id, year: y, versionIds: v.length ? v : null });
+  }
+  return out.length ? out : null;
+}
+
 // POST /me/products/bulk-import/match { names: [itemName, ...] } -- before importing, each row's Category and Part class found from its
 // item name (see bulkMatch.js), and the whole catalog for the portal's dropdowns. Reads only; saves nothing.
 router.post('/me/products/bulk-import/match', requireAuth, requireRole('supplier'), async (req, res, next) => {
@@ -1427,8 +1457,13 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
           dims.weightKg, dims.lengthCm, dims.widthCm, dims.heightCm, videoUrl, stock,
         ]
       );
-      if (rowCar) {      // patch-supplier-bulk-cars: every year of every model in the row (all versions)
+      const exactFit = fromFile && rowCar && rowCar.allYears ? await exactFitEntries(client, rowCar, item.fit) : null;      // patch-exact-fit
+      if (exactFit) {      // patch-exact-fit: the generation(s) / versions the supplier confirmed for a car the file gave no years for
+        for (const e of exactFit) await insertFitmentEntry(client, id, { generationId: e.generationId, year: e.year }, e.versionIds);
+      } else if (rowCar) {      // patch-supplier-bulk-cars: every year of every model in the row (all versions)
         for (const e of rowCar.entries) await insertFitmentEntry(client, id, { generationId: e.generationId, year: e.year }, null);
+        // patch-exact-fit: a car from a file with no years and no generation picked: "all years: not given" (no green "Confirmed fit" for the buyer)
+        if (fromFile && rowCar.allYears) await client.query('UPDATE products SET fit_unconfirmed = true WHERE id = $1', [id]);
       } else {
         await insertFitmentEntry(client, id, { generationId, year, engineId, transmissionId }, versionChoice.ids);
       }

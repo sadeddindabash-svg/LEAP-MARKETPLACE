@@ -65,6 +65,7 @@ class Product {
   final double? widthCm;
   final double? heightCm;
   final List<String> fitsVehicleIds; // BUY-013: fitment-confirmed vehicles
+  final bool fitUnconfirmed; // patch-exact-fit: the seller's file gave no years for the car (no "Confirmed fit" badge)
   // The cars of this part narrowed to some VERSIONS ({ "generationId|year": [version ids] }) and those versions' names: a car that is not in it fits every version (an older server sends none).
   final Map<String, List<String>> fitVersions;
   final Map<String, Map<String, String?>> fitVersionNames;
@@ -121,6 +122,7 @@ class Product {
     this.attributes = const [],
     this.videoUrl,
     this.videoMuted = true,
+    this.fitUnconfirmed = false,
   });
 
   bool fitsVehicle(String vehicleId) => fitsVehicleIds.contains(vehicleId);
@@ -157,6 +159,7 @@ class Product {
         widthCm: (json['widthCm'] as num?)?.toDouble(),
         heightCm: (json['heightCm'] as num?)?.toDouble(),
         fitsVehicleIds: (json['fitsVehicleIds'] as List?)?.cast<String>() ?? const [],
+        fitUnconfirmed: json['fitUnconfirmed'] == true,
         fitVersions: parseFitVersions(json['fitVersions']),
         fitVersionNames: parseFitVersionNames(json['fitVersionNames']),
         fitGroups: FitGroup.listFromJson(json['fitGroups']),

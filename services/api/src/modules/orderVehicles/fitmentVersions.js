@@ -88,12 +88,19 @@ async function insertFitmentEntry(client, productId, { generationId, year, engin
 // Returns { error } (nothing was changed by this call: roll the transaction back) or {}.
 async function replaceProductFitment(client, productId, fitment) {
   const kept = await readRestrictionsByKey(client, productId);
+  const { rows: before } = await client.query('SELECT generation_id, year FROM product_fitment_entries WHERE product_id = $1', [productId]);      // patch-exact-fit
   await client.query('DELETE FROM product_fitment_entries WHERE product_id = $1', [productId]);
   for (const f of fitment) {
     const choice = f.versionIds !== undefined ? await resolveVersionChoice(client, f.generationId, f.versionIds) : { ids: kept.get(entryKey(f)) || [] };
     if (choice.error) return { error: choice.error };
     await insertFitmentEntry(client, productId, f, choice.ids);
   }
+  // patch-exact-fit: a changed car list (cars added or removed, or versions chosen) is the editor's own choice: the part's fit is no longer "years not given"
+  const keyOf = (g, y) => `${g}|${y}`;
+  const was = new Set(before.map((r) => keyOf(r.generation_id, r.year)));
+  const now = new Set(fitment.map((f) => keyOf(f.generationId, f.year)));
+  const changed = was.size !== now.size || [...now].some((k) => !was.has(k)) || fitment.some((f) => Array.isArray(f.versionIds) && f.versionIds.length);
+  if (changed) await client.query('UPDATE products SET fit_unconfirmed = false WHERE id = $1 AND fit_unconfirmed', [productId]);
   return {};
 }
 

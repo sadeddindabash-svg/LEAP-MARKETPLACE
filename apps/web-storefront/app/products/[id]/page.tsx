@@ -17,6 +17,7 @@ import SellerSignals from "@/components/SellerSignals";
 import PriceBlock from "@/components/PriceBlock";
 import ProductNameBand, { type NameBandTitle } from "@/components/ProductNameBand";
 import DescriptionMore from "@/components/DescriptionMore";
+import UnconfirmedFitNote from "@/components/UnconfirmedFitNote";      // patch-exact-fit
 import {
   fetchCategories,
   fetchOemAlternatives,
@@ -140,6 +141,9 @@ export default async function ProductPage({ params }: PageProps) {
           <div className="mt-2 flex flex-wrap gap-2">
             <ProductChips product={product} lang={lang} />
           </div>
+          {product.fitUnconfirmed && (
+            <UnconfirmedFitNote lang={lang} oe={product.oemNumber} car={(product.fitGroups ?? []).map((g) => [pickName(lang, g.brand ?? "", g.brandAr), pickName(lang, g.model ?? "", g.modelAr)].filter(Boolean).join(" ")).filter(Boolean).slice(0, 3).join(", ") || [product.brand, product.model].filter(Boolean).join(" ")} />
+          )}
           {/* Like the mobile app: the stock box with the delivery date, who ships it, then the price (with the old price and the discount when there is one). The description is under the name here AND in the specifications card (with the part number). */}
           <StockBanner stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />
           {/* patch-supplier-holidays: the seller is on holiday; the date above already includes it */}

@@ -114,6 +114,7 @@ function toBuyerProductDto(row, lang) {
     part: row.part,
     position: row.position,
     oemNumber: row.oem_number,
+    fitUnconfirmed: Boolean(row.fit_unconfirmed),      // patch-exact-fit: the seller gave no years for the car: no "Confirmed fit" badge anywhere
     currencyCode: 'USD', // confirmed: buyer-facing price is always USD for now
     rating: row.rating != null ? Number(row.rating) : null,
     reviewCount: row.review_count,
@@ -638,7 +639,8 @@ router.get('/products/:id', async (req, res, next) => {
     dto = await attachDeliveryEstimate(dto, await resolveDestinationIsoCode(req));
     res.json({
       ...dto,
-      fitsVehicleIds: fitmentResult.rows.map((r) => r.vehicle_id),
+      // patch-exact-fit: a part whose seller gave no years sends no "fits" list (so no app shows the green "Confirmed fit"), and says so
+      fitsVehicleIds: rows[0].fit_unconfirmed ? [] : fitmentResult.rows.map((r) => r.vehicle_id),
       videoUrl: rows[0].video_url || null,      // patch-storefront-video: the supplier's video (the storefront shows it after the photos)
       videoMuted: rows[0].video_muted !== false,      // patch-buyer-video-muted: the storefront plays the video with no sound
       partPhotoUrl: await loadPartPhoto(rows[0]),      // the part class's photo (shown beside the part chip)
@@ -1394,6 +1396,7 @@ router.get('/admin/products/:id', requireAuth, requireRole('admin'), requirePage
       description: row.description,
       descriptionAr: row.description_ar,
       nameZh: row.name_zh || null, descriptionZh: row.description_zh || null,      // patch-admin-product-names: the supplier's original, read only
+      fitUnconfirmed: Boolean(row.fit_unconfirmed),      // patch-exact-fit: the file gave no years: "all years: not given"
       category: row.category,
       part: row.part,
       position: row.position,
@@ -1614,6 +1617,8 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
         return res.status(400).json({ error: replaced.error });
       }
     }
+    // patch-exact-fit: the admin confirmed the years of a part whose file gave none ("Years are right"); an edited car list clears it by itself (replaceProductFitment)
+    if (req.body && req.body.fitConfirmed === true) await client.query('UPDATE products SET fit_unconfirmed = false WHERE id = $1', [req.params.id]);
 
     await client.query('COMMIT');
     await logAdminAction(req, 'product_edited', 'product', req.params.id, {});
