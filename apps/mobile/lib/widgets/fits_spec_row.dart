@@ -49,7 +49,7 @@ class _FitsSpecRowState extends State<FitsSpecRow> {
                             children: [
                               Expanded(child: Text(g.name(isAr), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.ink))),
                               const SizedBox(width: 8),
-                              Text(g.years, style: TextStyle(fontSize: 13, color: palette.muted)),
+                              Text(g.ranges.isEmpty ? tr(context, 'fit_years_not_given') : g.years, style: TextStyle(fontSize: 13, color: palette.muted)),      // patch-model-only-fit
                             ],
                           ),
                         ),

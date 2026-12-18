@@ -21,7 +21,7 @@ export function fitChipText(lang: Lang, p: Pick<ProductDetail, "brand" | "model"
     const first = p.fitGroups[0];
     const more = Math.max((p.fitGroupCount ?? p.fitGroups.length) - 1, 0);
     const moreText = more === 0 ? "" : ` ${more === 1 ? t(lang, "fits_chip_more_one") : t(lang, "fits_chip_more", { n: more })}`;
-    return `${t(lang, "fits_label")} ${fitGroupName(lang, first)} ${formatRanges(first.ranges)}${moreText}`;
+    return `${t(lang, "fits_label")} ${fitGroupName(lang, first)}${first.ranges.length ? ` ${formatRanges(first.ranges)}` : ""}${moreText}`;      // patch-model-only-fit: no years
   }
   if (!p.brand) return null;
   return `${t(lang, "fits_label")} ${p.year ? `${p.year} ` : ""}${p.brand} ${p.model || ""}`;

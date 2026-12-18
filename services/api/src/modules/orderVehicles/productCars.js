@@ -83,18 +83,22 @@ async function loadProductCars(q, productIds) {
 async function loadBuyerFit(q, productId) {
   try {
     const entries = (await readFitment(q, [productId])).get(productId) || [];
-    const groups = groupFit(entries);
+    // patch-model-only-fit: the seller gave no years: every model with no years (the buyer sees the brand, the model and the part number)
+    const { rows: [flag] } = await q.query('SELECT fit_unconfirmed FROM products WHERE id = $1', [productId]);
+    const modelOnly = Boolean(flag && flag.fit_unconfirmed);
+    const groups = groupFit(entries).map((g) => (modelOnly ? { ...g, ranges: [], vehicleCount: 0 } : g));
     return {
       fitCarCount: entries.length,
       fitCars: entries.slice(0, MAX_BUYER_CARS).map((r) => ({ generationId: r.generation_id, year: r.year, brand: r.brand, brandAr: r.brand_ar || null, model: r.model, modelAr: r.model_ar || null })),
       fitKeys: entries.slice(0, MAX_KEYS).map((r) => `${r.generation_id}|${r.year}`),
       fitModelIds: [...new Set(entries.map((r) => r.model_id))],      // patch-garage-optional-year: for a garage car saved without its year
       // The cars of this part that are NARROWED to some versions ({ "generation|year": [version ids] }) and the names of those versions. A car that is not in it fits EVERY version.
-      ...buyerVersionRules(entries.slice(0, MAX_KEYS)),
+      ...(modelOnly ? { fitVersions: {}, fitVersionNames: {} } : buyerVersionRules(entries.slice(0, MAX_KEYS))),      // patch-model-only-fit: no versions
       // Every model it fits with its year ranges, how many models in all, and how many different vehicles (a generation and a year): see groupFit. Left OUT when the fitment could not be read, so an error never looks like "fits every vehicle".
       fitGroups: groups.slice(0, MAX_FIT_GROUPS),
       fitGroupCount: groups.length,
-      fitVehicleCount: new Set(entries.map((r) => `${r.generation_id}|${r.year}`)).size,
+      fitVehicleCount: modelOnly ? 0 : new Set(entries.map((r) => `${r.generation_id}|${r.year}`)).size,
+      fitModelOnly: modelOnly,      // patch-model-only-fit
     };
   } catch (err) {
     console.error(`[product-fit] could not read the fitment of product ${productId}: ${err.message}`);

@@ -1558,7 +1558,8 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       } else if (rowCar) {      // patch-supplier-bulk-cars: every year of every model in the row (all versions)
         for (const e of rowCar.entries) await insertFitmentEntry(client, id, { generationId: e.generationId, year: e.year }, null);
         // patch-exact-fit: a car from a file with no years and no generation picked: "all years: not given" (no green "Confirmed fit" for the buyer)
-        if (fromFile && rowCar.allYears) await client.query('UPDATE products SET fit_unconfirmed = true WHERE id = $1', [id]);
+        // patch-model-only-fit: any row with no years (a file or the bulk template): listed for the model only (brand, model, part number)
+        if (rowCar.allYears) await client.query('UPDATE products SET fit_unconfirmed = true WHERE id = $1', [id]);
       } else {
         await insertFitmentEntry(client, id, { generationId, year, engineId, transmissionId }, versionChoice.ids);
       }

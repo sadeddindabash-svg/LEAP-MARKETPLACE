@@ -51,6 +51,11 @@ List<_Tok> _titleTokens(Map<String, dynamic>? t, String name, bool isAr) {
   final model = t['model'] as String?;
   if (t['allCars'] == true) {
     out..add(sep)..addAll(_words(isAr ? 'جميع السيارات' : 'All cars', 'fit'));
+  } else if (t['modelOnly'] == true && (brand != null || model != null)) {
+    // patch-model-only-fit: the seller gave no years: "name · NETA U · part number" (no versions, no years)
+    out..add(sep)..addAll(_words([brand, model].whereType<String>().join(' '), 'fit'));
+    final more = (t['moreCars'] as num?)?.toInt() ?? 0;
+    if (more > 0) out.addAll(_words(_more(more, isAr), 'more'));
   } else if (brand != null || model != null) {
     out..add(sep)..addAll(_words([brand, model].whereType<String>().join(' '), 'fit'))..add(sep);
     final listed = (t['versions'] as List?)?.whereType<String>().toList() ?? const <String>[];

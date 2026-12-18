@@ -29,8 +29,9 @@ function CarIcon({ className = "" }: { className?: string }) {
 
 const CARD = "group flex h-12 w-full min-w-0 items-center justify-end gap-3 text-ink";
 const CAR_BOX = "relative h-12 w-40 shrink-0";                                                       // the car's place in the row (48 px high, like the row)
-const CAR_RISE = "pointer-events-none absolute inset-x-0 top-1/2 z-10 h-[68px] -translate-y-1/2";      // the car itself: centred on the row, 10 px out above and below
-const CAR_SHADOW = "absolute inset-x-[14%] -bottom-0.5 h-1.5 rounded-[50%] bg-[radial-gradient(closest-side,rgba(11,49,70,0.28),transparent)]";
+// patch-model-only-fit (the header car): the car (or the brand's logo) is exactly as tall as the row: top to top, bottom to bottom, never cut (it reached
+// 10 px out above and below, and a logo's white square covered the strip under the menu); no shadow under it any more
+const CAR_RISE = "pointer-events-none absolute inset-0 z-10 overflow-hidden";
 
 export default function VehicleBar({ where }: { where: "menu" | "row" }) {
   const { user, isLoading } = useAuth();
@@ -74,7 +75,6 @@ export default function VehicleBar({ where }: { where: "menu" | "row" }) {
       </span>
       <span data-testid="vehicle-card-picture" className={CAR_BOX}>
         <span data-testid="vehicle-card-car" className={CAR_RISE}>
-          <span aria-hidden="true" className={CAR_SHADOW} />
           {photo ? (
             <Image src={resolveImageUrl(photo)} alt="" fill sizes="160px" unoptimized className="object-contain" onError={() => setFailedPhotos((f) => [...f, photo])} />
           ) : (

@@ -18,6 +18,6 @@ describe("a garage car without its year", () => {
   });
   it("a car with its year is unchanged", () => {
     expect(fitVerdict({ generationId: "g1", year: 2021, modelId: "m1" }, { fitKeys: ["g1|2021"], fitModelIds: ["m1"] }, "en").kind).toBe("fits");
-    expect(vehicleLabel("en", { ...car, generationId: "g1", year: 2021 })).toBe("BAIC EU5 · 2021");
+    expect(vehicleLabel("en", { ...car, year: 2021 })).toBe("BAIC EU5 · 2021");      // patch-model-only-fit: the type check
   });
 });

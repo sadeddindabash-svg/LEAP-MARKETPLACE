@@ -528,6 +528,7 @@ const EN = {
   detail_fits: "Fits",
   detail_fits_universal: "Universal: fits all vehicles",
   fits_more_model_one: "+1 more model",
+  fit_years_not_given: "years not given",      // patch-model-only-fit
   fits_more_models: "+{n} more models",
   fits_vehicles_in_all: "{n} vehicles in all",
   fits_show_fewer: "Show fewer",
@@ -1622,6 +1623,7 @@ const AR: Record<DictKey, string> = {
   detail_fits: "تناسب",
   detail_fits_universal: "عامة: تناسب جميع المركبات",
   fits_more_model_one: "+1 موديل آخر",
+  fit_years_not_given: "لم تُحدد السنوات",      // patch-model-only-fit
   fits_more_models: "+{n} موديلات أخرى",
   fits_vehicles_in_all: "{n} مركبة إجمالاً",
   fits_show_fewer: "عرض أقل",

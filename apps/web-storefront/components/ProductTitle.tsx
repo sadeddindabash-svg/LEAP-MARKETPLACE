@@ -25,6 +25,7 @@ export interface FitTitle {
   yearTo?: number | null;
   moreCars?: number;
   forYourCar?: boolean;
+  modelOnly?: boolean;      // patch-model-only-fit: the seller gave no years: the brand and model only
 }
 
 type Tok = { k: "n" | "fit" | "yr" | "more" | "sep" | "pn"; s: string };
@@ -43,6 +44,9 @@ export function titleTokens(title: FitTitle | null | undefined, name: string, la
   const out: Tok[] = [...words(title.name || name, "n")];
   if (title.allCars) {
     out.push(sep, ...words(w.allCars, "fit"));
+  } else if (title.modelOnly && (title.brand || title.model)) {      // patch-model-only-fit: "name · NETA U · Part No."
+    out.push(sep, ...words([title.brand, title.model].filter(Boolean).join(" "), "fit"));
+    if ((title.moreCars ?? 0) > 0) out.push(...words(w.more(title.moreCars!), "more"));
   } else if (title.brand || title.model) {
     out.push(sep, ...words([title.brand, title.model].filter(Boolean).join(" "), "fit"), sep);
     const listed = title.versions ?? [];

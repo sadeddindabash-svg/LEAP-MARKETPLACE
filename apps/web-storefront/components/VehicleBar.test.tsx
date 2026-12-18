@@ -53,12 +53,12 @@ describe("the car's picture", () => {
       const c = car(over); m.garage.current = { defaultVehicle: c, loading: false }; const view = show(); expect(screen.getByTestId("car-photo").getAttribute("src")).toBe(`https://api.example.com${vehiclePhoto(c as never)}`); view.unmount();
     }
   });
-  it("no border and no background; the car sits exactly in the middle of the row (68 px tall, 10 px out above and below), with a shadow; it is decoration (empty alt)", () => {
+  it("no border and no background; the car is exactly as tall as the row (patch-model-only-fit (the header car): never out above or below, no shadow); it is decoration (empty alt)", () => {
     m.garage.current = { defaultVehicle: car({ brandPhotoUrl: "/b.png" }), loading: false }; show();
     for (const c of ["border", "bg-chalk", "rounded-[10px]", "overflow-hidden"]) expect(card().className.split(" "), c).not.toContain(c);
     const place = screen.getByTestId("vehicle-card-picture").className.split(" "); for (const c of ["relative", "h-12", "w-40"]) expect(place, c).toContain(c);
-    const rise = screen.getByTestId("vehicle-card-car").className.split(" "); for (const c of ["absolute", "top-1/2", "-translate-y-1/2", "h-[68px]", "z-10", "pointer-events-none"]) expect(rise, c).toContain(c); expect(rise).not.toContain("bottom-0");
-    expect(screen.getByTestId("vehicle-card-car").querySelector("[aria-hidden=true]")!.className).toContain("rounded-[50%]");
+    const rise = screen.getByTestId("vehicle-card-car").className.split(" "); for (const c of ["absolute", "inset-0", "overflow-hidden", "z-10", "pointer-events-none"]) expect(rise, c).toContain(c); expect(rise).not.toContain("h-[68px]");
+    expect(screen.getByTestId("vehicle-card-car").querySelector(".rounded-\\[50\\%\\]")).toBeNull();
     expect(screen.getByTestId("car-photo").getAttribute("alt")).toBe("");
   });
 });

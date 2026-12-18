@@ -27,7 +27,7 @@ export default function FitsRow({ groups, groupCount, vehicleCount }: { groups: 
       {shown.map((g) => (
         <div key={`${g.brand}|${g.model}`} data-testid="fit-line" className="flex gap-3.5">
           <span>{fitGroupName(lang, g)}</span>
-          <span className="min-w-[5.25rem] text-start font-medium text-muted">{formatRanges(g.ranges)}</span>
+          <span className="min-w-[5.25rem] text-start font-medium text-muted">{g.ranges.length ? formatRanges(g.ranges) : t("fit_years_not_given")}</span>{/* patch-model-only-fit */}
         </div>
       ))}
       {open && unlisted > 0 && <div data-testid="fit-unlisted" className="font-medium text-muted">{t("fits_more_models", { n: unlisted })}</div>}

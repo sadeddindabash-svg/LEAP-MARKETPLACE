@@ -19,6 +19,7 @@ export interface NameBandTitle {
   yearFrom?: number | null;
   yearTo?: number | null;
   moreCars?: number;
+  modelOnly?: boolean;      // patch-model-only-fit
 }
 
 const WORDS = {
@@ -34,7 +35,10 @@ export function nameBandParts(title: NameBandTitle | null | undefined, name: str
   let years: string | null = null;
   let more: string | null = null;
   if (title.allCars) car = w.allCars;
-  else if (title.brand || title.model) {
+  else if (title.modelOnly && (title.brand || title.model)) {      // patch-model-only-fit: the seller gave no years: "NETA U", no versions, no years
+    car = [title.brand, title.model].filter(Boolean).join(" ");
+    if ((title.moreCars ?? 0) > 0) more = w.more(title.moreCars!);
+  } else if (title.brand || title.model) {
     const listed = title.versions ?? [];
     const count = title.versionCount ?? listed.length;
     const version = title.allVersions || count === 0 ? w.allVersions : count > listed.length ? w.versions(count) : listed.join(" / ");

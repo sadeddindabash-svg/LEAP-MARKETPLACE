@@ -12,12 +12,12 @@ const pick = (en, ar, lang) => (lang === 'ar' && ar ? ar : en) || null;
 async function fitTitleFor(q, productId, lang, opts = {}) {
   try {
     let { name, partNumber } = opts;
-    if (name === undefined || partNumber === undefined) {
-      const { rows } = await q.query('SELECT name, name_ar, oem_number FROM products WHERE id = $1', [productId]);
-      if (!rows[0]) return null;
-      if (name === undefined) name = pick(rows[0].name, rows[0].name_ar, lang);
-      if (partNumber === undefined) partNumber = rows[0].oem_number;
-    }
+    // patch-model-only-fit: + fit_unconfirmed (the seller gave no years: the title names the brand and model only)
+    const { rows } = await q.query('SELECT name, name_ar, oem_number, fit_unconfirmed FROM products WHERE id = $1', [productId]);
+    if (!rows[0]) return null;
+    if (name === undefined) name = pick(rows[0].name, rows[0].name_ar, lang);
+    if (partNumber === undefined) partNumber = rows[0].oem_number;
+    const modelOnly = Boolean(rows[0].fit_unconfirmed);
     partNumber = typeof partNumber === 'string' && partNumber.trim() ? partNumber.trim() : null;
     const { rows: entries } = await q.query(
       `SELECT pfe.id AS entry_id, pfe.generation_id, pfe.year, vm.id AS model_id, vb.name AS brand, vb.name_ar AS brand_ar, vm.name AS model, vm.name_ar AS model_ar
@@ -48,6 +48,10 @@ async function fitTitleFor(q, productId, lang, opts = {}) {
     const first = group[0];
     const years = group.map((e) => Number(e.year)).filter((y) => Number.isFinite(y) && y > 0);
 
+    if (modelOnly) {      // patch-model-only-fit: "NETA U" and the part number: no versions, no years
+      return { name, partNumber, allCars: false, brand: pick(first.brand, first.brand_ar, lang), model: pick(first.model, first.model_ar, lang), modelOnly: true,
+        allVersions: false, versions: [], versionCount: 0, yearFrom: null, yearTo: null, moreCars: models.length - 1, forYourCar };
+    }
     const versionsOf = await readVersionsByEntry(q, group.map((e) => e.entry_id));
     const allVersions = group.some((e) => !versionsOf.get(e.entry_id) || versionsOf.get(e.entry_id).length === 0);
     const names = [];
