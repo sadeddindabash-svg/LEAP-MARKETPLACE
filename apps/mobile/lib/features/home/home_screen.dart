@@ -669,11 +669,15 @@ class _NavyCarCard extends StatelessWidget {
                           height: 75,
                           padding: const EdgeInsets.all(5),
                           child: photo != null
-                              ? CachedNetworkImage(
-                                  imageUrl: ApiClient.resolveMediaUrl(photo),
-                                  fit: BoxFit.contain,
-                                  fadeInDuration: const Duration(milliseconds: 300),
-                                  errorWidget: (context, url, error) => icon,
+                              ? _maybeNoWhite(
+                                  // patch-logo-no-background: the brand's logo (no photo of the car): its white background is taken away, the logo keeps its colours
+                                  photo == car?.brandPhotoUrl,
+                                  CachedNetworkImage(
+                                    imageUrl: ApiClient.resolveMediaUrl(photo),
+                                    fit: BoxFit.contain,
+                                    fadeInDuration: const Duration(milliseconds: 300),
+                                    errorWidget: (context, url, error) => icon,
+                                  ),
                                 )
                               : icon,
                         ),
@@ -744,3 +748,12 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
+// patch-logo-no-background: white (and near-white) becomes see-through, every other colour stays as it is: new alpha = 3 x alpha - (R + G + B),
+// so pure white is 0, a light grey edge fades, and black or any strong colour stays fully visible. A real car photo is shown unchanged.
+const ColorFilter _noWhite = ColorFilter.matrix(<double>[
+  1, 0, 0, 0, 0,
+  0, 1, 0, 0, 0,
+  0, 0, 1, 0, 0,
+  -1, -1, -1, 3, 0,
+]);
+Widget _maybeNoWhite(bool isLogo, Widget child) => isLogo ? ColorFiltered(colorFilter: _noWhite, child: child) : child;
