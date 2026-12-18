@@ -1,3 +1,4 @@
+// patch-stock-defaults: a new product starts at 100 pieces
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLang } from "./langContext";
 import { tx } from "./i18n";
@@ -38,7 +39,7 @@ export default function OneRowAdd({ onCreated, onDetailed }) {
   const { lang } = useLang();
   const L = (zh, en) => tx(lang, zh, en);
   const both = (zh, en) => (lang === "zh" && zh && zh !== en ? `${zh} / ${en}` : en);
-  const [f, setF] = useState({ oe: "", name: "", price: "", stock: 10, brandId: "", modelId: "", from: "", to: "", category: "", part: "", position: "" });
+  const [f, setF] = useState({ oe: "", name: "", price: "", stock: 100, brandId: "", modelId: "", from: "", to: "", category: "", part: "", position: "" });
   const [brands, setBrands] = useState([]);
   const [models, setModels] = useState([]);
   const [years, setYears] = useState([]);
@@ -131,7 +132,7 @@ export default function OneRowAdd({ onCreated, onDetailed }) {
       setSaved({ status: r.status, name: f.name.trim(), car: r.car, warning: r.nameWarning });
       if (onCreated) onCreated();
       setImages([]); setVideo(null); setPartGuess(false);
-      setF((x) => (again ? { ...x, oe: "", name: "", price: "", part: "", position: "" } : { oe: "", name: "", price: "", stock: 10, brandId: "", modelId: "", from: "", to: "", category: "", part: "", position: "" }));
+      setF((x) => (again ? { ...x, oe: "", name: "", price: "", part: "", position: "" } : { oe: "", name: "", price: "", stock: 100, brandId: "", modelId: "", from: "", to: "", category: "", part: "", position: "" }));
     } catch (err) { failed(err); } finally { setBusy(false); }
   };
 

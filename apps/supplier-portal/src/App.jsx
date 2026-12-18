@@ -1271,7 +1271,7 @@ function AddProductForm({ onCancel, onCreated, prefill, staysOpenAfterSave = fal
   const [isLoadingParts, setIsLoadingParts] = useState(false);
   const [oemNumber, setOemNumber] = useState("");
   const [price, setPrice] = useState("");
-  const [stock, setStock] = useState("");
+  const [stock, setStock] = useState("100");      // patch-stock-defaults: 100 pieces unless the supplier changes it
   const stockN = Number(stock);      // patch-stock-video-progress: stock 1 to 100
   const stockBad = stock !== "" && (!Number.isInteger(stockN) || stockN < 1 || stockN > 100);
   const [weightKg, setWeightKg] = useState("");
@@ -2193,7 +2193,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
   const L = (zh, en) => tx(lang, zh, en);
 
   const [step, setStep] = useState('setup'); // 'setup' | 'preview' | 'results'
-  const [stockEach, setStockEach] = useState(10);      // patch-supplier-mass-ready: the stock of every row that has none in the file (1 to 100)
+  const [stockEach, setStockEach] = useState(100);      // patch-stock-defaults: was 10      // patch-supplier-mass-ready: the stock of every row that has none in the file (1 to 100)
   const [error, setError] = useState(null);
   const [isParsing, setIsParsing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);

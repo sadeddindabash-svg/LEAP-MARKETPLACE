@@ -1047,7 +1047,7 @@ router.post('/me/products', requireAuth, requireRole('supplier'), async (req, re
           weight_kg, length_cm, width_cm, height_cm, video_url)
        VALUES ($1, $2, $3, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11, 'translating', $12, $13, $14, $15, $16)`,
       [id, req.user.supplierId, nameZh, descriptionZh || null, category, part, derivedPosition, oemNumber,
-        price, supplierCurrency, stockQuantity || 0,
+        price, supplierCurrency, stockQuantity === undefined || stockQuantity === null || stockQuantity === '' ? 100 : Number(stockQuantity) || 0,      // patch-stock-defaults: none given = 100
         // a product whose part has a weight and size stores none of its own: it always uses the part's (migration 104)
         shippingFromPart ? null : weightKg, shippingFromPart ? null : lengthCm, shippingFromPart ? null : widthCm, shippingFromPart ? null : heightCm, videoUrl || null]
     );
@@ -1367,9 +1367,9 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
         continue;
       }
       if (noPrice) price = 0;      // patch-smart-import: a draft until the supplier adds the price
-      // patch-supplier-mass-ready: the row's stock, 1 to 100 as for one product (the portal sends the file's Stock column, else the number on the page); none: 1
+      // patch-supplier-mass-ready: the row's stock, 1 to 100 as for one product (the portal sends the file's Stock column, else the number on the page); none: 100 (patch-stock-defaults)
       const stockGiven = item.stockQuantity !== undefined && item.stockQuantity !== null && item.stockQuantity !== '';
-      const stock = stockGiven ? Number(item.stockQuantity) : 1;
+      const stock = stockGiven ? Number(item.stockQuantity) : 100;
       if (!Number.isInteger(stock) || stock < 1 || stock > 100) {
         results.push({ index: i, success: false, error: 'Stock must be a whole number from 1 to 100' });
         continue;
