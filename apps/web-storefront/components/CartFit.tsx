@@ -51,9 +51,14 @@ export function useCartFit(productId: string): CartFitResult {
     const q = new URLSearchParams();
     if (f.category) q.set("category", f.category);
     if (f.part) q.set("part", f.part);
-    q.set("generationId", defaultVehicle.generationId);
-    q.set("year", String(defaultVehicle.year));
-    if (defaultVehicle.versionId) q.set("versionId", defaultVehicle.versionId);
+    if (defaultVehicle.modelId) {      // patch-search-no-year: the car's brand and model, every year
+      if (defaultVehicle.brandId) q.set("brandId", defaultVehicle.brandId);
+      q.set("modelId", defaultVehicle.modelId);
+    } else {
+      q.set("generationId", defaultVehicle.generationId);
+      q.set("year", String(defaultVehicle.year));
+      if (defaultVehicle.versionId) q.set("versionId", defaultVehicle.versionId);
+    }
     return `/search?${q.toString()}`;
   })();
   if (verdict.kind === "fits" || verdict.kind === "fits_versions") return { kind: "fit", car };

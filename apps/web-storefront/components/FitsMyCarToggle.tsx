@@ -14,11 +14,14 @@ export default function FitsMyCarToggle() {
   const lang = useLang();
   const t = useT();
   if (!car) return null;
-  const active = params.get("generationId") === car.generationId && params.get("year") === String(car.year);
+  // patch-search-no-year: the garage car's brand and model (every year); a car from before the server sent them keeps the old year filter
+  const byModel = Boolean(car.modelId);
+  const active = byModel ? params.get("modelId") === car.modelId && !params.get("year") : params.get("generationId") === car.generationId && params.get("year") === String(car.year);
   const toggle = () => {
     const next = new URLSearchParams(params.toString());
     next.delete("brandId"); next.delete("modelId");          // the car chosen step by step gives way to the garage car (and goes with it)
-    if (active) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); } else { next.set("generationId", car.generationId); next.set("year", String(car.year)); if (car.versionId) next.set("versionId", car.versionId); else next.delete("versionId"); }
+    if (byModel) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); if (!active) { if (car.brandId) next.set("brandId", car.brandId); next.set("modelId", car.modelId as string); } }
+    else if (active) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); } else { next.set("generationId", car.generationId); next.set("year", String(car.year)); if (car.versionId) next.set("versionId", car.versionId); else next.delete("versionId"); }
     next.delete("page");
     router.push(`/search?${next.toString()}`);
   };

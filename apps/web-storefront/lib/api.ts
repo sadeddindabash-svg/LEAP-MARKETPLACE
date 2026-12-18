@@ -1344,6 +1344,8 @@ export async function sendSupportTicketMessage(ticketId: string, message: string
 export interface GarageVehicle {
   generationId: string;
   year: number;
+  brandId?: string | null;      // patch-search-no-year: searching uses the brand and model only
+  modelId?: string | null;
   brand: string;
   brandAr?: string | null;
   model: string;

@@ -23,7 +23,11 @@ class VehicleFilterSelection {
   // (e.g. My Garage saving "my exact car") has a real, sensible
   // fallback here instead of a null.
   final int yearStart;
-  const VehicleFilterSelection({required this.generationId, required this.label, required this.yearStart, this.year});
+  // patch-search-no-year: Search picks only a brand and a model (every year). Then generationId is '' and these two are set.
+  final String? brandId;
+  final String? modelId;
+  const VehicleFilterSelection({required this.generationId, required this.label, required this.yearStart, this.year, this.brandId, this.modelId});
+  bool get isModelOnly => modelId != null && generationId.isEmpty;
 }
 
 /// Real Brand -> Model -> Generation -> Year picker for the search
@@ -45,7 +49,10 @@ class VehicleFilterSelection {
 /// confirmed directly that file doesn't exist anywhere in this real
 /// codebase, corrected rather than left to mislead the next read).
 class VehicleFilterSheet extends StatefulWidget {
-  const VehicleFilterSheet({super.key});
+  /// patch-search-no-year: true for Search: the sheet stops at the model (brand -> model, no generation or year). My Garage and a part
+  /// request still go on to the generation and year.
+  final bool modelOnly;
+  const VehicleFilterSheet({super.key, this.modelOnly = false});
 
   @override
   State<VehicleFilterSheet> createState() => _VehicleFilterSheetState();
@@ -162,6 +169,11 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
         return;
       }
 
+      if (widget.modelOnly) {      // patch-search-no-year: the model is the whole car for Search
+        _selectedBrand = matchedBrand;
+        if (mounted) _popModel(matchedModel);
+        return;
+      }
       final generations = await ApiClient().fetchGenerationsForModel(matchedModel['id'] as String);
       final matchedGeneration = decodedYear == null
           ? null
@@ -211,7 +223,20 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
     return null;
   }
 
+  /// patch-search-no-year: the brand and model as the whole car (Search)
+  void _popModel(Map<String, dynamic> model) {
+    final brand = _selectedBrand?['name'] as String? ?? '';
+    Navigator.of(context).pop(VehicleFilterSelection(
+      generationId: '',
+      label: '$brand · ${model['name'] as String? ?? ''}',
+      yearStart: 0,
+      brandId: _selectedBrand?['id'] as String?,
+      modelId: model['id'] as String,
+    ));
+  }
+
   Future<void> _selectModel(Map<String, dynamic> model) async {
+    if (widget.modelOnly) { _pendingVinYear = null; _popModel(model); return; }
     setState(() {
       _selectedModel = model;
       _generationsFuture = ApiClient().fetchGenerationsForModel(model['id'] as String);

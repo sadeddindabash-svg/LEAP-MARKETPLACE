@@ -17,9 +17,10 @@ const m = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: m.push, replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/find" }));
 vi.mock("./GarageProvider", () => ({ useGarage: () => m.garage.current }));
-vi.mock("./VehicleCascade", () => ({
-  default: ({ onChange, idPrefix }: { onChange: (c: { generationId: string; year: number; label: string } | null) => void; idPrefix: string }) => (
-    <button type="button" onClick={() => onChange({ generationId: "g9", year: 2020, label: "BYD Seal · 2020" })}>{`pick ${idPrefix}`}</button>
+// patch-search-no-year: the wizard and the VIN fallback pick a brand and a model
+vi.mock("./ModelPicker", () => ({
+  default: ({ onChange, idPrefix }: { onChange: (c: { brandId: string; modelId: string; label: string } | null) => void; idPrefix: string }) => (
+    <button type="button" onClick={() => onChange({ brandId: "b9", modelId: "m9", label: "BYD Seal" })}>{`pick ${idPrefix}`}</button>
   ),
 }));
 vi.mock("@/lib/api", () => ({
@@ -77,7 +78,7 @@ describe("the which-part wizard", () => {
     expect(lastPush()).toBe("/search?category=brake&part=Front+Brake+Disc&generationId=g1&year=2024");
   });
 
-  it("another car can be chosen instead (brand, model, year), and 'show all of the section' keeps that car", async () => {
+  it("another car can be chosen instead (brand and model: patch-search-no-year), and 'show all of the section' keeps that car", async () => {
     tool();
     expect(screen.queryByRole("button", { name: /Use my car/ })).not.toBeInTheDocument();      // no saved car, so no shortcut
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
@@ -85,7 +86,7 @@ describe("the which-part wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Brake System" }));
     const all = await screen.findByRole("link", { name: "Show all of Brake System" });
-    expect(all.getAttribute("href")).toBe("/search?category=brake&generationId=g9&year=2020");
+    expect(all.getAttribute("href")).toBe("/search?category=brake&brandId=b9&modelId=m9");
   });
 
   it("the buyer may go on without choosing a car: then nothing about a car is added to the search", async () => {
@@ -139,7 +140,7 @@ describe("find a car by its VIN", () => {
     await lookUp("lgxc16dg2n0000001");                                                      // typed in lower case
     expect(await screen.findByText("Found: BYD Seal DM-i · 2024")).toBeInTheDocument();
     expect(m.decode).toHaveBeenCalledWith("LGXC16DG2N0000001");                             // sent in capitals
-    expect(screen.getByRole("link", { name: "Show parts that fit" }).getAttribute("href")).toBe("/search?generationId=gen1&year=2024");
+    expect(screen.getByRole("link", { name: "Show parts that fit" }).getAttribute("href")).toBe("/search?brandId=b1&modelId=m1");      // patch-search-no-year
     fireEvent.click(screen.getByRole("button", { name: "Add to my garage" }));
     await waitFor(() => expect(m.garage.current.add).toHaveBeenCalledWith("gen1", 2024));
     expect(await screen.findByRole("button", { name: "Added to your garage" })).toBeDisabled();
@@ -224,7 +225,7 @@ describe("find a car by its VIN", () => {
     expect(await screen.findByText("Decoded: BYD Atto 99 (2024). Please choose your model below.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "pick vinpick" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "pick vinpick" }));
-    expect(screen.getByRole("link", { name: "Show parts that fit" }).getAttribute("href")).toBe("/search?generationId=g9&year=2020");
+    expect(screen.getByRole("link", { name: "Show parts that fit" }).getAttribute("href")).toBe("/search?brandId=b9&modelId=m9");      // patch-search-no-year
   });
 
   it("a brand we do not carry, and a VIN that cannot be decoded, each say so", async () => {

@@ -132,10 +132,10 @@ describe("in Arabic", () => {
 });
 
 describe("the car, step by step (each step filters at once)", () => {
-  it("CRITICAL: a brand alone filters to that brand: the model and year wait for it", async () => {
+  it("CRITICAL: a brand alone filters to that brand: the model waits for it (patch-search-no-year: there is no year choice)", async () => {
     await show("category=lights");
     expect(screen.getByRole("button", { name: /Model:\s*Choose a brand first/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Year:\s*Choose a model first/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Year:/ })).toBeNull();
     fireEvent.click(within(opened(/Brand:/)).getByRole("button", { name: "Changan" }));
     expect(pushed().search).toBe("?category=lights&brandId=changan");
   });
@@ -147,20 +147,12 @@ describe("the car, step by step (each step filters at once)", () => {
     expect(pushed().search).toBe("?category=lights&brandId=changan&modelId=cs75");
   });
 
-  it("CRITICAL: then a year narrows to that year; when only one generation was made that year it is chosen too", async () => {
+  it("CRITICAL (patch-search-no-year): a model is the whole car: no Year or Generation choice, even for an address that has a year", async () => {
     await show("brandId=changan&modelId=cs75");
-    const dialog = opened(/Year:/);
-    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toContain("2022");
-    fireEvent.click(within(dialog).getByRole("button", { name: "2022" }));
-    expect(pushed().search).toBe("?brandId=changan&modelId=cs75&generationId=cs75_g2&year=2022");
-  });
-
-  it("a year in which two generations were made filters by the model and year, and offers the generation as an extra step", async () => {
+    expect(screen.queryByRole("button", { name: /Year:/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Generation:/ })).toBeNull();
     await show("brandId=changan&modelId=cs75&year=2020");
-    fireEvent.click(within(opened(/Year:/)).getByRole("button", { name: "2020" }));
-    expect(pushed().search).toBe("?brandId=changan&modelId=cs75&year=2020");
-    fireEvent.click(within(opened(/Generation:/)).getByRole("button", { name: "CS75 Plus" }));
-    expect(pushed().searchParams.get("generationId")).toBe("cs75_g2");
+    expect(screen.queryByRole("button", { name: /Year:/ })).toBeNull();
   });
 
   it("a new brand drops the old model and year; 'All brands' removes the car", async () => {

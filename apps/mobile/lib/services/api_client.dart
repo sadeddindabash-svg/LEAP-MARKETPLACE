@@ -197,12 +197,14 @@ class ApiClient {
   /// for the full multi-word matching logic). Empty/whitespace-only
   /// queries are the caller's responsibility to avoid; this method
   /// doesn't special-case that.
-  Future<List<Product>> searchProducts(String query, {String lang = 'en', String? generationId, int? year, String? sort, num? minPrice, num? maxPrice, int? maxDeliveryDays}) async {
+  Future<List<Product>> searchProducts(String query, {String lang = 'en', String? generationId, int? year, String? brandId, String? modelId, String? sort, num? minPrice, num? maxPrice, int? maxDeliveryDays}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       if (query.isNotEmpty) 'search': query,
       'lang': lang,
       if (generationId != null) 'generationId': generationId,
       if (year != null) 'year': '$year',
+      if (brandId != null) 'brandId': brandId,      // patch-search-no-year: a brand and model, every year
+      if (modelId != null) 'modelId': modelId,
       if (sort != null) 'sort': sort,
       if (minPrice != null) 'minPrice': '$minPrice',
       if (maxPrice != null) 'maxPrice': '$maxPrice',

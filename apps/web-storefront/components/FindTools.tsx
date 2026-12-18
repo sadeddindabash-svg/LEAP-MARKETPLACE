@@ -12,7 +12,7 @@ import { useGarage } from "./GarageProvider";
 import { useLang, useT } from "./LangProvider";
 import PhotoBox from "./PhotoBox";
 import { useLocRouter } from "./useLocRouter";
-import VehicleCascade, { type VehicleChoice } from "./VehicleCascade";
+import ModelPicker, { type ModelChoice } from "./ModelPicker";      // patch-search-no-year: searching takes a brand and a model, no year
 
 export type FindTab = "vehicle" | "vin" | "part" | "symptom";
 const TABS: Array<[FindTab, DictKey]> = [["vehicle", "tab_vehicle"], ["vin", "tab_vin"], ["part", "tab_part_number"], ["symptom", "tab_symptom"]];
@@ -22,10 +22,13 @@ const primary = "inline-flex min-h-12 items-center justify-center rounded-[10px]
 const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-navy px-4 text-[15px] font-bold text-navy hover:bg-chalk disabled:opacity-50";
 const field = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
 
-/** The search address for a vehicle choice (or none) plus any extra filters. */
-function searchHref(extra: Record<string, string>, car: { generationId: string; year: number } | null): string {
+/** The search address for a car (or none) plus any extra filters. patch-search-no-year: a car is searched by its brand and model, every year
+ *  (a garage car from before the server sent its brand and model keeps the old year address). */
+type SearchCar = { brandId?: string | null; modelId?: string | null; generationId?: string; year?: number };
+function searchHref(extra: Record<string, string>, car: SearchCar | null): string {
   const params = new URLSearchParams(extra);
-  if (car) { params.set("generationId", car.generationId); params.set("year", String(car.year)); }
+  if (car?.modelId) { if (car.brandId) params.set("brandId", car.brandId); params.set("modelId", car.modelId); }
+  else if (car?.generationId && car.year) { params.set("generationId", car.generationId); params.set("year", String(car.year)); }
   return `/search?${params.toString()}`;
 }
 
@@ -36,8 +39,8 @@ function VehicleWizard({ categories }: { categories: ProductCategory[] }) {
   const router = useLocRouter();
   const { defaultVehicle } = useGarage();
   const [step, setStep] = useState<"vehicle" | "section" | "part">("vehicle");
-  const [car, setCar] = useState<{ generationId: string; year: number } | null>(null);
-  const [picked, setPicked] = useState<VehicleChoice | null>(null);
+  const [car, setCar] = useState<SearchCar | null>(null);
+  const [picked, setPicked] = useState<ModelChoice | null>(null);
   const [section, setSection] = useState<ProductCategory | null>(null);
   const [parts, setParts] = useState<CategoryPart[] | null>(null);
 
@@ -68,14 +71,14 @@ function VehicleWizard({ categories }: { categories: ProductCategory[] }) {
         <div>
           <h2 id="wizard-h" className="mb-3 text-xl font-bold">{t("wizard_which_car")}</h2>
           {defaultVehicle && (
-            <button type="button" className={`${secondary} mb-4 w-full sm:w-auto`} onClick={() => { setCar({ generationId: defaultVehicle.generationId, year: defaultVehicle.year }); setStep("section"); }}>
+            <button type="button" className={`${secondary} mb-4 w-full sm:w-auto`} onClick={() => { setCar({ brandId: defaultVehicle.brandId, modelId: defaultVehicle.modelId, generationId: defaultVehicle.generationId, year: defaultVehicle.year }); setStep("section"); }}>
               {t("wizard_use_garage", { car: vehicleLabel(lang, defaultVehicle) })}
             </button>
           )}
           <p className="mb-2 text-sm text-muted">{t("wizard_or_pick")}</p>
-          <VehicleCascade idPrefix="wz" onChange={setPicked} />
+          <ModelPicker idPrefix="wz" onChange={setPicked} />
           <div className="mt-5 flex flex-wrap items-center gap-4">
-            <button type="button" className={primary} disabled={!picked} onClick={() => { if (picked) { setCar({ generationId: picked.generationId, year: picked.year }); setStep("section"); } }}>{t("continue_label")}</button>
+            <button type="button" className={primary} disabled={!picked} onClick={() => { if (picked) { setCar({ brandId: picked.brandId, modelId: picked.modelId }); setStep("section"); } }}>{t("continue_label")}</button>
             <button type="button" className="text-sm font-semibold text-navy underline underline-offset-4" onClick={() => { setCar(null); setStep("section"); }}>{t("wizard_skip_vehicle")}</button>
           </div>
         </div>
@@ -124,10 +127,10 @@ function VehicleWizard({ categories }: { categories: ProductCategory[] }) {
 // ------------------------------------------------------------------------------------------------ 2. a car, by its VIN
 function PickAndGo() {
   const t = useT();
-  const [choice, setChoice] = useState<VehicleChoice | null>(null);
+  const [choice, setChoice] = useState<ModelChoice | null>(null);
   return (
     <div className="mt-4">
-      <VehicleCascade idPrefix="vinpick" onChange={setChoice} />
+      <ModelPicker idPrefix="vinpick" onChange={setChoice} />
       <Link href={choice ? searchHref({}, choice) : "#"} aria-disabled={!choice} onClick={(e) => { if (!choice) e.preventDefault(); }} className={`${primary} mt-4 ${choice ? "" : "pointer-events-none opacity-50"}`}>{t("picker_cta")}</Link>
     </div>
   );
@@ -197,7 +200,7 @@ function VinLookup() {
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Link href={searchHref({}, { generationId: match.generation.id, year: match.year })} className={primary}>{t("picker_cta")}</Link>
+              <Link href={searchHref({}, { brandId: match.brand.id, modelId: match.model.id })} className={primary}>{t("picker_cta")}</Link>
               {garage.signedIn ? (
                 <button type="button" className={secondary} disabled={added || garageFull || (versions.length > 0 && !versionId)} onClick={async () => { try { await (versionId ? garage.add(match.generation.id, match.year, versionId) : garage.add(match.generation.id, match.year)); setAdded(true); } catch (err) { setSaveError(err instanceof Error && err.message ? err.message : t("generic_error")); } }}>
                   {added ? t("vin_added") : t("garage_add_button")}

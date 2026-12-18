@@ -197,7 +197,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final selection = await showModalBottomSheet<VehicleFilterSelection>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const VehicleFilterSheet(),
+      builder: (_) => const VehicleFilterSheet(modelOnly: true),      // patch-search-no-year: brand and model only
     );
     if (selection == null) return;
     setState(() => _vehicleFilter = selection);
@@ -261,8 +261,11 @@ class _SearchScreenState extends State<SearchScreen> {
       final results = await ApiClient().searchProducts(
         query,
         lang: language,
-        generationId: _vehicleFilter?.generationId,
+        // patch-search-no-year: a brand and model (every year); a car picked before this version kept its generation
+        generationId: (_vehicleFilter?.generationId ?? '').isEmpty ? null : _vehicleFilter?.generationId,
         year: _vehicleFilter?.year,
+        brandId: _vehicleFilter?.brandId,
+        modelId: _vehicleFilter?.modelId,
         sort: _sortAndPrice?.sort,
         minPrice: _sortAndPrice?.minPrice,
         maxPrice: _sortAndPrice?.maxPrice,
@@ -569,7 +572,7 @@ class _SearchScreenState extends State<SearchScreen> {
             // (these results are already fitment-filtered server-side
             // whenever a real vehicle filter is applied -- see
             // ApiClient().searchProducts's own generationId param above).
-            return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _vehicleFilter != null);
+            return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _vehicleFilter != null && _vehicleFilter!.year != null);      // patch-search-no-year: a model has many years: no "Confirmed fit" from a model alone
           },
         );
       },

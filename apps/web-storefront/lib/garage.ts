@@ -33,8 +33,9 @@ export function defaultVehicle(list: GarageVehicle[]): GarageVehicle | null {
   return list.find((v) => v.isDefault) ?? list[0] ?? null;
 }
 
-/** The search address for a car's parts. */
-export function searchHrefFor(v: Pick<GarageVehicle, "generationId" | "year">): string {
+/** The search address for a car's parts: its brand and model, every year (patch-search-no-year). A car from before the server sent them keeps the old address. */
+export function searchHrefFor(v: Pick<GarageVehicle, "generationId" | "year"> & { brandId?: string | null; modelId?: string | null }): string {
+  if (v.modelId) return `/search?${v.brandId ? `brandId=${encodeURIComponent(v.brandId)}&` : ""}modelId=${encodeURIComponent(v.modelId)}`;
   return `/search?generationId=${encodeURIComponent(v.generationId)}&year=${v.year}`;
 }
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { fetchGeneration, fetchGenerationsForModel, fetchModelsForBrand, fetchPartsForCategory, fetchVehicleBrands, type CategoryPart, type VehicleBrand, type VehicleGeneration, type VehicleModel } from "@/lib/api";
+import { fetchGeneration, fetchModelsForBrand, fetchPartsForCategory, fetchVehicleBrands, type CategoryPart, type VehicleBrand, type VehicleGeneration, type VehicleModel } from "@/lib/api";
 import { pickName, type DictKey } from "@/lib/i18n";
-import { DELIVERY_DAYS, filterHref, modelYears, noCar, pricePresets, readExtraFilters, toUsd } from "@/lib/searchFilters";
+import { DELIVERY_DAYS, filterHref, noCar, pricePresets, readExtraFilters, toUsd } from "@/lib/searchFilters";
 import { useCurrency } from "./CurrencyProvider";
 import FitsMyCarToggle from "./FitsMyCarToggle";
 import { useLang, useT } from "./LangProvider";
@@ -112,29 +112,13 @@ export function SearchFilters({ sections, heading }: { sections: FilterSection[]
     fetchModelsForBrand(carBrand).then((list) => { if (current) setModels({ brand: carBrand, list }); }).catch(() => { if (current) setModels({ brand: carBrand, list: [] }); });
     return () => { current = false; };
   }, [carBrand]);
-  const [gens, setGens] = useState<{ model: string; list: VehicleGeneration[] } | null>(null);
-  useEffect(() => {
-    if (!carModel) return;
-    let current = true;
-    fetchGenerationsForModel(carModel).then((list) => { if (current) setGens({ model: carModel, list }); }).catch(() => { if (current) setGens({ model: carModel, list: [] }); });
-    return () => { current = false; };
-  }, [carModel]);
   const brandModels = models?.brand === carBrand ? models.list : null;
-  const modelGens = gens?.model === carModel ? gens.list : null;
-  const years = modelGens ? modelYears(modelGens) : [];
-  const thisYear = new Date().getFullYear();
-  const gensOfYear = yearParam && modelGens ? modelGens.filter((g) => yearParam >= g.yearStart && yearParam <= (g.yearEnd ?? thisYear)) : [];
   const brandInfo = brands?.find((b) => b.id === carBrand);
   const modelInfo = brandModels?.find((m) => m.id === carModel);
   const brandName = brandInfo ? pickName(lang, brandInfo.name, brandInfo.nameAr) : "";
   const modelName = modelInfo ? pickName(lang, modelInfo.name, modelInfo.nameAr) : "";
-  const genName = modelGens?.find((g) => g.id === generationId)?.name ?? "";
   const [brandQuery, setBrandQuery] = useState("");
   const shownBrands = (brands ?? []).filter((b) => !brandQuery.trim() || `${b.name} ${b.nameAr ?? ""}`.toLowerCase().includes(brandQuery.trim().toLowerCase()));
-  const chooseYear = (y: number) => {
-    const fitting = (modelGens ?? []).filter((g) => y >= g.yearStart && y <= (g.yearEnd ?? thisYear));
-    go({ ...noCar(), brandId: carBrand, modelId: carModel, year: y, generationId: fitting.length === 1 ? fitting[0].id : null });   // one generation that year: it is the car
-  };
 
   const go = (change: Record<string, string | number | null>) => { setOpen(null); router.push(filterHref(params, change)); };
 
@@ -209,22 +193,7 @@ export function SearchFilters({ sections, heading }: { sections: FilterSection[]
             ))}
           </div>
         </Drop>
-        <Drop id="year" label={t("sf_year")} value={yearParam ? String(yearParam) : t("sf_all_years")} active={!!yearParam} open={open} setOpen={setOpen} disabled={!carModel} phoneHidden={!carModel} waitText={carModel ? undefined : t("sf_pick_model_first")}>
-          <div className="grid max-h-80 grid-cols-3 gap-0.5 overflow-y-auto">
-            <button type="button" className={`${optionRow(!yearParam)} col-span-3`} onClick={() => go({ ...noCar(), brandId: carBrand, modelId: carModel })}><Radio on={!yearParam} />{t("sf_all_years")}</button>
-            {modelGens === null ? <p className="col-span-3 px-2 py-2 text-sm text-muted">{t("search_loading")}</p> : years.map((y) => (
-              <button key={y} type="button" className={`${optionRow(y === yearParam)} justify-center`} onClick={() => chooseYear(y)}>{y}</button>
-            ))}
-          </div>
-        </Drop>
-        {gensOfYear.length > 1 && (
-          <Drop id="generation" label={t("sf_generation")} value={genName || t("sf_any_generation")} active={!!generationId} open={open} setOpen={setOpen}>
-            <div className="grid gap-0.5">
-              <button type="button" className={optionRow(!generationId)} onClick={() => go({ generationId: null, versionId: null })}><Radio on={!generationId} />{t("sf_any_generation")}</button>
-              {gensOfYear.map((g) => <button key={g.id} type="button" className={optionRow(g.id === generationId)} onClick={() => go({ generationId: g.id, versionId: null })}><Radio on={g.id === generationId} />{g.name}</button>)}
-            </div>
-          </Drop>
-        )}
+        {/* patch-search-no-year: no Year or Generation choice here: the car is searched by its brand and model, every year (the cards say which years each part fits) */}
       </div>
 
       {/* Line 2: what kind of part, and how it is listed. */}
