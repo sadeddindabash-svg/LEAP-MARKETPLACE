@@ -3246,7 +3246,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
   useEffect(() => { loadPhotoCount(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [showDelete, setShowDelete] = useState(false);
   useEffect(() => {
-    if (tab !== "bulkEdit") return undefined;
+    if (tab !== "bulkEdit" && tab !== "all") return undefined;      // patch-products-tabs-merge: Bulk edit is part of All
     let live = true;
     fetchMySupplierProfile(getStoredToken()).then((p) => { if (live) setCanDelete(Boolean(p && p.canDeleteProducts)); }).catch(() => {});
     return () => { live = false; };
@@ -3301,9 +3301,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },      // patch-supplier-tabs-order: after the two Add tabs
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
     { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
-    { id: "bulkEdit", label: t.products.bulkPriceUpdate },      // patch-tab-names-brand-logos: no count in the tab name (the count shows on the buttons)
-    { id: "priceStock", label: sayTab("价格库存文件", "Price & stock file", "Fiyat ve stok dosyası", "ملف السعر والمخزون") },      // patch-supplier-bulk-cars
-    { id: "photos", label: sayTab("待改进照片", "Photos to improve", "Fotoğrafları iyileştir", "صور للتحسين") + (photoCount > 0 ? ` (${photoCount})` : "") },      // patch-product-photos
+    // patch-products-tabs-merge: "Bulk edit" is now part of "All" (tick products there); "Price & stock file" and "Photos to improve" are removed
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: productTabs.length }}      // patch-remove-bulk-tab: every tab shown, no "More"
     tabsAside={null} />;      // patch-supplier-info-tips: no "Search by name or OEM number" box (the search at the top finds products)
@@ -3399,9 +3397,9 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
           <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
             reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)}
-            selectable={tab === "bulkEdit"}      /* patch-products-select-tabs: cards are ticked only in Bulk edit (and Export) */
+            selectable={tab === "bulkEdit" || tab === "all"}      /* patch-products-tabs-merge: All ticks cards and has Bulk edit's buttons (Export ticks its own) */
             belowFilters={successMessage ? <div data-testid="products-success" style={{ padding: "10px 14px", borderRadius: 8, background: C.gaugeBg, color: C.gauge, fontSize: 12.5, fontWeight: 700 }}>{successMessage}</div> : null}      /* patch-filters-first */
-            bulkAction={tab === "bulkEdit" ? (
+            bulkAction={tab === "bulkEdit" || tab === "all" ? (
               <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") }}>
                 <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (canDelete ? tx(lang, "请先勾选要调整价格或删除的商品", "Tick the products to change their prices or delete them") : tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>      {/* patch-supplier-delete-products: + or delete */}
                 <button type="button" disabled={selectedIds.size === 0} onClick={() => setShowBulkPriceModal(true)}
