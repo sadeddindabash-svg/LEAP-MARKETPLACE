@@ -398,7 +398,7 @@ class AppStrings {
     'fits_universal': {'en': 'Universal: fits all vehicles', 'ar': 'عامة: تناسب جميع المركبات'},
     // patch-model-only-fit: a part whose seller gave no years
     'fit_years_not_given': {'en': 'years not given', 'ar': 'لم تُحدد السنوات'},
-    'fit_unconfirmed_note': {'en': 'For {car} · years not given by the seller. Compare the part number {oe} with your old part before you buy.', 'ar': 'مخصصة لـ {car} · لم يحدد البائع سنوات الصنع. قارن رقم القطعة {oe} مع قطعتك القديمة قبل الشراء.'},
+    'fit_check_oe': {'en': 'Please check that the OE number {oe} matches your car.', 'ar': 'يرجى التأكد من أن رقم OE \u200f{oe} يطابق سيارتك.'},      // patch-all-first-oe-note
     'fits_more_model_one': {'en': '+1 more model', 'ar': '+1 موديل آخر'},
     'fits_more_models': {'en': '+{n} more models', 'ar': '+{n} موديلات أخرى'},
     'fits_vehicles_in_all': {'en': '{n} vehicles in all', 'ar': '{n} مركبة إجمالاً'},

@@ -306,6 +306,16 @@ class _ProductDetailBody extends StatelessWidget {
                 children: [
             // patch-product-sliver-bar: the photos (and the confirmed-fit badge) are in the top bar now
             ProductTitle(title: product.fitTitle, name: product.name, full: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: palette.ink)),
+            // patch-all-first-oe-note: the seller gave no years: one short line right under the part number (no more text: the page stays light)
+            if (product.fitUnconfirmed && (product.oemNumber ?? '').trim().isNotEmpty)
+              Container(
+                key: const Key('fit-unconfirmed-note'),
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0xFFFFF8E5), border: Border.all(color: const Color(0xFFF0D9A0)), borderRadius: BorderRadius.circular(10)),
+                child: Text(tr(context, 'fit_check_oe').replaceAll('{oe}', product.oemNumber!.trim()), style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xFF7A4E00))),
+              ),
             FitVersionNote(verdict: fitResult, vehicle: defaultVehicle, versionNames: product.fitVersionNames, onChooseVersion: () => context.push('/garage')),
             const SizedBox(height: 12),
             Column(
@@ -437,20 +447,6 @@ class _ProductDetailBody extends StatelessWidget {
                             _SpecRow(index: 2, label: _lYear, value: product.year?.toString() ?? _lNotSpecified),
                           ],
                           _SpecRow(index: fitGroups != null ? 1 : 3, label: _lPartNo, value: product.oemNumber ?? _lNotSpecified),
-                          // patch-model-only-fit: the seller gave no years: say so, and ask the buyer to compare the part number (like the website)
-                          if (product.fitUnconfirmed && fitGroups != null && fitGroups.isNotEmpty)
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.symmetric(vertical: 8),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(color: const Color(0xFFFFF8E5), border: Border.all(color: const Color(0xFFF0D9A0)), borderRadius: BorderRadius.circular(10)),
-                              child: Text(
-                                tr(context, 'fit_unconfirmed_note')
-                                    .replaceAll('{car}', fitGroups.take(3).map((g) => g.name(_isAr)).join(', '))
-                                    .replaceAll('{oe}', product.oemNumber ?? ''),
-                                style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xFF7A4E00)),
-                              ),
-                            ),
                         ];
                         // Confirmed with the person, seeded from their
                         // own real spreadsheet: every real attribute

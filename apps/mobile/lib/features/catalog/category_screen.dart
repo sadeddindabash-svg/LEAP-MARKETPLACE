@@ -70,9 +70,10 @@ class _CategoryScreenState extends State<CategoryScreen> {
     }
   }
 
-  // patch-category-visibility: the saved car still filters first, but the screen says so and one tap shows every car.
-  bool _allCars = false;
-  Future<int>? _otherCarsCount;
+  // patch-all-first-oe-note (category): the page opens with EVERY product of the category; "My car" (the garage's default car) is one tap away.
+  bool _allCars = true;
+  Future<int>? _otherCarsCount;      // every product (shown when none fit the car)
+  Future<int>? _carCount;            // the products for the car (under the "My car" button)
 
   // patch-system-load-safe: the category arrives 40 products at a time; the next page loads as the buyer nears the end of the list
   List<Product> _items = const [];
@@ -127,6 +128,11 @@ class _CategoryScreenState extends State<CategoryScreen> {
       _otherCarsCount = filterCar == null
           ? null
           : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, lang: language, limit: 1).then((p) => p.total).catchError((_) => 0);
+      // patch-all-first-oe-note (category): how many fit the car, for the "My car" button (one product asked for, the total read from the answer)
+      final car = _defaultVehicle;
+      _carCount = car == null
+          ? null
+          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, limit: 1).then((p) => p.total).catchError((_) => 0);
     }
   }
 
@@ -144,39 +150,68 @@ class _CategoryScreenState extends State<CategoryScreen> {
     return v.hasYear ? '$brand $model ${v.year}' : '$brand $model';      // patch-garage-optional-year
   }
 
+  // patch-all-first-oe-note (category): two buttons on top, "All products" (with how many) and "My car" (the car and how many fit it). With no car
+  // saved, "My car" says "add a car" and opens the garage.
   Widget _carBar(BuildContext context, bool ar, int? count) {
     final palette = LeapPalette.of(context);
-    if (_defaultVehicle == null) return const SizedBox.shrink();
-    final filtering = !_allCars;
+    Widget seg({required Key key, required bool on, required String title, required Widget sub, required VoidCallback onTap}) => Expanded(
+          child: Material(
+            color: on ? const Color(0xFF0B3146) : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(11),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: on ? Colors.white : palette.muted)),
+                    const SizedBox(height: 2),
+                    DefaultTextStyle(style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11, color: on ? Colors.white70 : palette.muted), maxLines: 1, overflow: TextOverflow.ellipsis, child: sub),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    final car = _defaultVehicle;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(
-          color: filtering ? const Color(0xFF0B3146) : palette.card,
-          borderRadius: BorderRadius.circular(12),
-          border: filtering ? null : Border.all(color: palette.line),
-        ),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: palette.line.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14)),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                filtering
-                    ? (ar ? 'قطع لسيارتك: ${_carLabel(ar)}' : 'Parts for ${_carLabel(ar)}')
-                    : (ar ? 'كل السيارات${count == null ? '' : ' · $count'}' : 'All cars${count == null ? '' : ' · $count parts'}'),
-                style: TextStyle(color: filtering ? Colors.white : palette.ink, fontWeight: FontWeight.w700, fontSize: 13),
+            seg(
+              key: const Key('category-all-products'),
+              on: _allCars,
+              title: ar ? 'كل المنتجات' : 'All products',
+              sub: FutureBuilder<int>(
+                future: _allCars ? Future.value(count ?? 0) : _otherCarsCount,
+                builder: (context, s) => Text(s.data == null ? ' ' : (ar ? '${s.data} قطعة' : '${s.data} parts')),
               ),
+              onTap: () { if (!_allCars) _setAllCars(true); },
             ),
-            TextButton(
-              key: const Key('category-car-toggle'),
-              onPressed: () => _setAllCars(filtering),
-              style: TextButton.styleFrom(
-                foregroundColor: filtering ? Colors.white : const Color(0xFF0B3146),
-                backgroundColor: filtering ? Colors.white.withValues(alpha: 0.14) : const Color(0xFFFFF3D0),
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: Text(filtering ? (ar ? 'كل السيارات' : 'Show all cars') : (ar ? 'سيارتي فقط' : 'Only my car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            const SizedBox(width: 4),
+            seg(
+              key: const Key('category-my-car'),
+              on: !_allCars && car != null,
+              title: ar ? 'سيارتي' : 'My car',
+              sub: car == null
+                  ? Text(ar ? 'أضف سيارة' : 'add a car')
+                  : FutureBuilder<int>(
+                      future: !_allCars ? Future.value(count ?? 0) : _carCount,
+                      builder: (context, s) => Text('${_carLabel(ar)}${s.data == null ? '' : ' · ${s.data}'}'),
+                    ),
+              onTap: () {
+                if (car == null) {
+                  context.push('/garage').then((_) { if (mounted) _loadDefaultVehicle(); });
+                } else if (_allCars) {
+                  _setAllCars(false);
+                }
+              },
             ),
           ],
         ),
@@ -235,13 +270,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
                                     Text(ar ? 'لا توجد قطع لسيارتك ${_carLabel(ar)} بعد' : 'None fit your ${_carLabel(ar)} yet', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                                     if (others > 0) ...[
                                       const SizedBox(height: 6),
-                                      Text(ar ? '$others قطعة لسيارات أخرى' : '$others for other cars', style: TextStyle(color: LeapPalette.of(context).muted)),
+                                      Text(ar ? '$others قطعة لسيارات أخرى في هذا القسم' : '$others parts for other cars in this category', textAlign: TextAlign.center, style: TextStyle(color: LeapPalette.of(context).muted)),
                                       const SizedBox(height: 12),
                                       FilledButton(
                                         key: const Key('category-show-all'),
                                         onPressed: () => _setAllCars(true),
                                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF9B317), foregroundColor: const Color(0xFF0B3146)),
-                                        child: Text(ar ? 'عرض الكل ($others)' : 'Show all $others', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                        child: Text(ar ? 'كل المنتجات' : 'All products', style: const TextStyle(fontWeight: FontWeight.w800)),      // patch-all-first-oe-note (category)
                                       ),
                                     ],
                                   ],

@@ -3,10 +3,10 @@
 import { t, type Lang } from "@/lib/i18n";
 
 export default function UnconfirmedFitNote({ car, oe, lang }: { car: string; oe?: string | null; lang: Lang }) {
-  if (!car.trim()) return null;
+  if (!car.trim() && !oe) return null;      // patch-all-first-oe-note
   return (
-    <div role="note" data-testid="fit-unconfirmed" className="mt-3 shrink-0 rounded-xl border border-[#f0d9a0] bg-[#fff8e5] px-4 py-3 text-sm leading-relaxed text-[#7a4e00]">
-      <p><strong><bdi>{t(lang, "fit_unconfirmed_title", { car })}</bdi></strong></p>
+    <div role="note" data-testid="fit-unconfirmed" className="mt-2 shrink-0 rounded-xl md:-mt-3 border border-[#f0d9a0] bg-[#fff8e5] px-4 py-2.5 text-sm leading-relaxed text-[#7a4e00]">
+      {/* patch-all-first-oe-note: one short line only (the page stays light); the car is in the name band above */}
       <p>{oe ? t(lang, "fit_unconfirmed_check_oe", { oe }) : t(lang, "fit_unconfirmed_check")}</p>
     </div>
   );

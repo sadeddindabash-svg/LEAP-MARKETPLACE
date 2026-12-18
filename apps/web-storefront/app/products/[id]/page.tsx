@@ -132,6 +132,10 @@ export default async function ProductPage({ params }: PageProps) {
           <h1 title={product.name} className="font-display shrink-0 rounded-2xl bg-[linear-gradient(160deg,#1f5574_-30%,#0b3146_45%,#07202f_100%)] px-4 py-3 text-white shadow-[0_8px_14px_-8px_rgba(11,49,70,0.45)] [overflow-wrap:anywhere] sm:px-[18px] sm:py-3.5">
             <ProductNameBand title={(product as { fitTitle?: NameBandTitle | null }).fitTitle} name={product.name} lang={lang} partNumber={product.oemNumber} />
           </h1>
+          {/* patch-all-first-oe-note: the "check the OE number" line right under the name band with the part number */}
+          {product.fitUnconfirmed && (
+            <UnconfirmedFitNote lang={lang} oe={product.oemNumber} car={(product.fitGroups ?? []).map((g) => [pickName(lang, g.brand ?? "", g.brandAr), pickName(lang, g.model ?? "", g.modelAr)].filter(Boolean).join(" ")).filter(Boolean).slice(0, 3).join(", ") || [product.brand, product.model].filter(Boolean).join(" ")} />
+          )}
           {/* In this order (confirmed with the person via mockup): the name, the description, then the chips (the part class and the car it fits), then the stock box. */}
           {product.description?.trim() && (
             // patch-product-name-compact: the first 2 lines with "… Read more" at the end of the 2nd line (inside the text); shrink-0 so the
@@ -141,9 +145,6 @@ export default async function ProductPage({ params }: PageProps) {
           <div className="mt-2 flex flex-wrap gap-2">
             <ProductChips product={product} lang={lang} />
           </div>
-          {product.fitUnconfirmed && (
-            <UnconfirmedFitNote lang={lang} oe={product.oemNumber} car={(product.fitGroups ?? []).map((g) => [pickName(lang, g.brand ?? "", g.brandAr), pickName(lang, g.model ?? "", g.modelAr)].filter(Boolean).join(" ")).filter(Boolean).slice(0, 3).join(", ") || [product.brand, product.model].filter(Boolean).join(" ")} />
-          )}
           {/* Like the mobile app: the stock box with the delivery date, who ships it, then the price (with the old price and the discount when there is one). The description is under the name here AND in the specifications card (with the part number). */}
           <StockBanner stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />
           {/* patch-supplier-holidays: the seller is on holiday; the date above already includes it */}
