@@ -61,6 +61,8 @@ const T = {
 const imgUrl = (u) => (u && !/^https?:/.test(u) ? `${API_BASE_URL}${u}` : u);
 const rowKey = (p) => `${p.oe}|${(p.nameZh || p.nameEn || '').replace(/\s+/g, '')}|${p.car && p.car.ok ? `${p.car.brand}|${p.car.model}|${p.car.years}` : ''}`;
 
+const IMPORT_MAX_MB = 200;      // patch-big-import-files: the same limit as the server
+
 export default function SmartImport({ onSaved, onSessionExpired }) {
   const { lang } = useLang();
   const font = useBodyFont();
@@ -100,6 +102,11 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
     setResult(null); setError(null);
     setFiles((prev) => [...prev, ...chosen.map((f) => ({ name: f.name, state: 'reading' }))]);
     for (const [i, f] of chosen.entries()) {      // one file at a time: the big PDFs take a while
+      if ((f.size || 0) > IMPORT_MAX_MB * 1048576) {      // patch-big-import-files: say so straight away, before a long upload
+        const mbText = Math.round(f.size / 1048576);
+        setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'error', error: `This file is ${mbText} MB; the most Leap can read is ${IMPORT_MAX_MB} MB. Split it into smaller files, or make the pictures smaller in Excel: click a picture → Picture Format → Compress Pictures → untick "Apply only to this picture" → choose 150 ppi → OK, then save.` } : x)));
+        continue;
+      }
       const mb = Math.max(0.3, (f.size || 0) / 1048576);
       const readMs = Math.min(120000, Math.max(1000, (/\.pdf$/i.test(f.name) ? 1500 : /\.csv$/i.test(f.name) ? 300 : 600) * mb));
       setProg({ i, n: chosen.length, name: f.name, phase: 'send', send: 0, readStart: 0, readMs });

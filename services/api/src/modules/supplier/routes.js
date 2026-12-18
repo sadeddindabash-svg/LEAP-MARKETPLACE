@@ -1203,19 +1203,41 @@ router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'
 
 // patch-smart-import: "Add from a file": one supplier file (Excel .xlsx or .xls, CSV, PDF) read into products for the review screen. Saves no
 // product (the portal saves with bulk-import, fromFile). At most 40 MB, and two files read at the same time across all suppliers.
-const smartUpload = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 1 }, defParamCharset: 'utf8' });
+// patch-big-import-files: files up to 200 MB (catalogues full of big photos). The upload goes to a temporary file on disk (not memory);
+// a file over 40 MB is read alone (about 1 GB of memory for a 144 MB file, tested), and the temporary file is always deleted.
+const SMART_MAX_MB = 200;
+const SMART_BIG_MB = 40;
+const smartTmp = require('path').join(require('os').tmpdir(), 'leap-import');
+const smartUpload = require('multer')({
+  storage: require('multer').diskStorage({
+    destination: (req, file, cb) => require('fs').mkdir(smartTmp, { recursive: true }, (err) => cb(err, smartTmp)),
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${require('crypto').randomBytes(6).toString('hex')}`),
+  }),
+  limits: { fileSize: SMART_MAX_MB * 1024 * 1024, files: 1 }, defParamCharset: 'utf8',
+});
 let smartReading = 0;
+let smartBigReading = false;
 router.post('/me/products/import-file', requireAuth, requireRole('supplier'), (req, res, next) => smartUpload.single('file')(req, res, async (upErr) => {
-  if (upErr) return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? 'This file is larger than 40 MB: split it, or save the photos smaller.' : upErr.message });
+  const tmpPath = req.file && req.file.path;
+  const dropTmp = () => { if (tmpPath) require('fs').unlink(tmpPath, () => {}); };
+  if (upErr) { dropTmp(); return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? `This file is larger than ${SMART_MAX_MB} MB: split it, or compress its pictures in Excel (Picture Format → Compress Pictures).` : upErr.message, code: upErr.code === 'LIMIT_FILE_SIZE' ? 'too_big' : undefined }); }
   if (!req.file) return res.status(400).json({ error: 'Choose a file' });
-  if (smartReading >= 2) return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' });
+  const big = req.file.size > SMART_BIG_MB * 1024 * 1024;
+  if (smartReading >= 2 || (big && (smartBigReading || smartReading >= 1))) {
+    dropTmp();
+    return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' });
+  }
   smartReading += 1;
+  if (big) smartBigReading = true;
   try {
-    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(req.file.originalname || 'file').slice(0, 200), data: req.file.buffer }));
+    const data = await require('fs').promises.readFile(tmpPath);
+    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(req.file.originalname || 'file').slice(0, 200), data }));
   } catch (err) {
     next(err);
   } finally {
     smartReading -= 1;
+    if (big) smartBigReading = false;
+    dropTmp();
   }
 }));
 // patch-smart-import: the cars of a supplier's file that Leap's car list doesn't have yet: the admins are told (the products are not saved)
