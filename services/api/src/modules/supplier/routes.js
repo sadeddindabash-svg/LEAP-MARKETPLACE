@@ -1202,44 +1202,117 @@ router.post('/me/products/bulk-import/cars', requireAuth, requireRole('supplier'
 });
 
 // patch-smart-import: "Add from a file": one supplier file (Excel .xlsx or .xls, CSV, PDF) read into products for the review screen. Saves no
-// product (the portal saves with bulk-import, fromFile). At most 40 MB, and two files read at the same time across all suppliers.
+// product (the portal saves with bulk-import, fromFile). Two files read at the same time across all suppliers.
 // patch-big-import-files: files up to 200 MB (catalogues full of big photos). The upload goes to a temporary file on disk (not memory);
 // a file over 40 MB is read alone (about 1 GB of memory for a 144 MB file, tested), and the temporary file is always deleted.
+// patch-import-file-pieces: a big file comes in pieces of 20 MB (Cloudflare refuses one upload over 100 MB, the web server over 60 MB):
+// /import-file/part keeps each piece on disk, /import-file/finish joins them and reads the file. The temporary files are on the disk
+// (the server's /tmp is in memory), in IMPORT_TMP_DIR or ~/.leap-import; pieces left over for 2 hours are deleted.
 const SMART_MAX_MB = 200;
 const SMART_BIG_MB = 40;
-const smartTmp = require('path').join(require('os').tmpdir(), 'leap-import');
-const smartUpload = require('multer')({
-  storage: require('multer').diskStorage({
-    destination: (req, file, cb) => require('fs').mkdir(smartTmp, { recursive: true }, (err) => cb(err, smartTmp)),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${require('crypto').randomBytes(6).toString('hex')}`),
-  }),
-  limits: { fileSize: SMART_MAX_MB * 1024 * 1024, files: 1 }, defParamCharset: 'utf8',
+const SMART_PART_MB = 25;
+const SMART_MAX_PARTS = 20;
+const smartTmp = process.env.IMPORT_TMP_DIR || require('path').join(require('os').homedir(), '.leap-import');
+const smartStorage = require('multer').diskStorage({
+  destination: (req, file, cb) => require('fs').mkdir(smartTmp, { recursive: true }, (err) => cb(err, smartTmp)),
+  filename: (req, file, cb) => cb(null, `up-${Date.now()}-${require('crypto').randomBytes(6).toString('hex')}`),
 });
+const smartUpload = require('multer')({ storage: smartStorage, limits: { fileSize: SMART_MAX_MB * 1024 * 1024, files: 1 }, defParamCharset: 'utf8' });
+const smartPartUpload = require('multer')({ storage: smartStorage, limits: { fileSize: SMART_PART_MB * 1024 * 1024, files: 1 }, defParamCharset: 'utf8' });
+const smartTooBig = `This file is larger than ${SMART_MAX_MB} MB: split it, or compress its pictures in Excel (Picture Format → Compress Pictures).`;
 let smartReading = 0;
 let smartBigReading = false;
-router.post('/me/products/import-file', requireAuth, requireRole('supplier'), (req, res, next) => smartUpload.single('file')(req, res, async (upErr) => {
-  const tmpPath = req.file && req.file.path;
-  const dropTmp = () => { if (tmpPath) require('fs').unlink(tmpPath, () => {}); };
-  if (upErr) { dropTmp(); return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? `This file is larger than ${SMART_MAX_MB} MB: split it, or compress its pictures in Excel (Picture Format → Compress Pictures).` : upErr.message, code: upErr.code === 'LIMIT_FILE_SIZE' ? 'too_big' : undefined }); }
-  if (!req.file) return res.status(400).json({ error: 'Choose a file' });
-  const big = req.file.size > SMART_BIG_MB * 1024 * 1024;
-  if (smartReading >= 2 || (big && (smartBigReading || smartReading >= 1))) {
-    dropTmp();
-    return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' });
-  }
+const smartBusy = (size) => smartReading >= 2 || (size > SMART_BIG_MB * 1024 * 1024 && (smartBigReading || smartReading >= 1));
+/** Reads one whole file (its bytes from loadData()) and answers with the products; at most two files at once, a big one alone. */
+async function smartRead(req, res, next, size, name, loadData) {
+  const big = size > SMART_BIG_MB * 1024 * 1024;
   smartReading += 1;
   if (big) smartBigReading = true;
   try {
-    const data = await require('fs').promises.readFile(tmpPath);
-    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(req.file.originalname || 'file').slice(0, 200), data }));
+    const data = await loadData();
+    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(name || 'file').slice(0, 200), data }));
   } catch (err) {
     next(err);
   } finally {
     smartReading -= 1;
     if (big) smartBigReading = false;
+  }
+}
+const smartRm = (p) => require('fs').promises.rm(p, { recursive: true, force: true }).catch(() => {});
+/** Pieces and uploads left over (a closed browser): deleted after 2 hours. */
+async function smartSweep() {
+  const fs = require('fs').promises; const path = require('path');
+  const names = await fs.readdir(smartTmp).catch(() => []);
+  for (const n of names) {
+    const p = path.join(smartTmp, n);
+    const st = await fs.stat(p).catch(() => null);
+    if (st && Date.now() - st.mtimeMs > 2 * 3600 * 1000) await smartRm(p);
+  }
+}
+const smartPartsDir = (supplierId, id) => require('path').join(smartTmp, `parts-${String(supplierId).replace(/[^\w-]/g, '')}-${id}`);
+const smartId = (v) => (/^[a-f0-9]{16,40}$/.test(String(v || '')) ? String(v) : null);
+
+router.post('/me/products/import-file', requireAuth, requireRole('supplier'), (req, res, next) => smartUpload.single('file')(req, res, async (upErr) => {
+  const tmpPath = req.file && req.file.path;
+  const dropTmp = () => (tmpPath ? smartRm(tmpPath) : null);
+  if (upErr) { dropTmp(); return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? smartTooBig : upErr.message, code: upErr.code === 'LIMIT_FILE_SIZE' ? 'too_big' : undefined }); }
+  if (!req.file) return res.status(400).json({ error: 'Choose a file' });
+  if (smartBusy(req.file.size)) { dropTmp(); return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' }); }
+  try {
+    await smartRead(req, res, next, req.file.size, req.file.originalname, () => require('fs').promises.readFile(tmpPath));
+  } finally {
     dropTmp();
   }
 }));
+// patch-import-file-pieces: one piece of a big file (fields uploadId, index, total, then the file)
+router.post('/me/products/import-file/part', requireAuth, requireRole('supplier'), (req, res, next) => smartPartUpload.single('file')(req, res, async (upErr) => {
+  const tmpPath = req.file && req.file.path;
+  const dropTmp = () => (tmpPath ? smartRm(tmpPath) : null);
+  try {
+    if (upErr) { dropTmp(); return res.status(400).json({ error: upErr.code === 'LIMIT_FILE_SIZE' ? `A piece is larger than ${SMART_PART_MB} MB.` : upErr.message }); }
+    if (!req.file) return res.status(400).json({ error: 'Choose a file' });
+    const id = smartId(req.body && req.body.uploadId);
+    const index = Number(req.body && req.body.index);
+    const total = Number(req.body && req.body.total);
+    if (!id || !Number.isInteger(total) || total < 1 || total > SMART_MAX_PARTS || !Number.isInteger(index) || index < 0 || index >= total) { dropTmp(); return res.status(400).json({ error: 'This piece of the file is not valid.' }); }
+    smartSweep().catch(() => {});
+    const fs = require('fs').promises; const path = require('path');
+    const dir = smartPartsDir(req.user.supplierId, id);
+    await fs.mkdir(dir, { recursive: true });
+    let have = 0;
+    for (const n of await fs.readdir(dir)) if (n !== String(index)) have += (await fs.stat(path.join(dir, n))).size;
+    if (have + req.file.size > SMART_MAX_MB * 1024 * 1024) { dropTmp(); await smartRm(dir); return res.status(400).json({ error: smartTooBig, code: 'too_big' }); }
+    await fs.rename(tmpPath, path.join(dir, String(index)));
+    res.json({ ok: true });
+  } catch (err) {
+    dropTmp();
+    next(err);
+  }
+}));
+// patch-import-file-pieces: all pieces are in: join them and read the file ({ uploadId, total, name }). Busy: the pieces are kept, try again.
+router.post('/me/products/import-file/finish', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  const fs = require('fs').promises; const path = require('path');
+  const id = smartId(req.body && req.body.uploadId);
+  const total = Number(req.body && req.body.total);
+  if (!id || !Number.isInteger(total) || total < 1 || total > SMART_MAX_PARTS) return res.status(400).json({ error: 'This upload is not valid.' });
+  const dir = smartPartsDir(req.user.supplierId, id);
+  let size = 0;
+  for (let i = 0; i < total; i += 1) {
+    const st = await fs.stat(path.join(dir, String(i))).catch(() => null);
+    if (!st) { await smartRm(dir); return res.status(400).json({ error: 'A piece of the file did not arrive. Please choose the file again.' }); }
+    size += st.size;
+  }
+  if (smartBusy(size)) return res.status(503).json({ error: 'Leap is reading other files right now. Please try again in a minute.', code: 'busy' });
+  try {
+    await smartRead(req, res, next, size, req.body.name, async () => {
+      const parts = [];
+      for (let i = 0; i < total; i += 1) parts.push(await fs.readFile(path.join(dir, String(i))));
+      return Buffer.concat(parts, size);
+    });
+  } finally {
+    await smartRm(dir);
+  }
+});
 // patch-smart-import: the cars of a supplier's file that Leap's car list doesn't have yet: the admins are told (the products are not saved)
 router.post('/me/products/import-file/missing-cars', requireAuth, requireRole('supplier'), async (req, res, next) => {
   try {

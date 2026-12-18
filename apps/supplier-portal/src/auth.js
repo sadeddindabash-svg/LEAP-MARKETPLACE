@@ -435,7 +435,58 @@ export async function resubmitRejectedProduct(token, productId, payload) {
 // patch-smart-import: "Add from a file": one file read by Leap into products for review (nothing is saved). Reading a big PDF takes a while.
 // patch-import-progress: sent with XMLHttpRequest so the browser reports how much of the file is sent;
 // onProgress({ phase: 'send', fraction }) while sending, then onProgress({ phase: 'read' }) once Leap has it all and reads it.
+// patch-import-file-pieces: a file over 20 MB goes in pieces of 20 MB (Cloudflare and the web server refuse one big upload, which the
+// browser showed as "Network error"); Leap joins them and reads the file. A piece that fails is sent again once; Leap busy: wait and retry.
+const IMPORT_PART_BYTES = 20 * 1024 * 1024;
+function sendImportPiece(token, form, onSent) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/supplier/me/products/import-file/part`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    if (xhr.upload) xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onSent(e.loaded / e.total); };
+    xhr.onload = () => {
+      if (xhr.status === 401) return reject(new SessionExpiredError(apiMessage("Your session has expired. Please log in again.")));
+      let data = {}; try { data = JSON.parse(xhr.responseText || "{}"); } catch { data = {}; }
+      if (xhr.status < 200 || xhr.status >= 300) { const err = apiError(data.error || `Request failed (${xhr.status})`); err.retry = xhr.status >= 500; return reject(err); }
+      resolve(data);
+    };
+    xhr.onerror = () => { const err = apiError("Network error. Check your connection and try again."); err.retry = true; reject(err); };
+    xhr.send(form);
+  });
+}
+async function readImportFileInPieces(token, file, onProgress) {
+  const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const total = Math.ceil(file.size / IMPORT_PART_BYTES);
+  for (let i = 0; i < total; i += 1) {
+    const start = i * IMPORT_PART_BYTES;
+    const piece = file.slice(start, Math.min(file.size, start + IMPORT_PART_BYTES));
+    for (let attempt = 0; ; attempt += 1) {
+      const form = new FormData();
+      form.append("uploadId", uploadId);
+      form.append("index", String(i));
+      form.append("total", String(total));
+      form.append("file", piece, `${file.name}.part${i}`);
+      try {
+        await sendImportPiece(token, form, (f) => { if (onProgress) onProgress({ phase: "send", fraction: (start + f * piece.size) / file.size }); });
+        break;
+      } catch (err) {
+        if (!err.retry || attempt >= 1) throw err;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  if (onProgress) onProgress({ phase: "read" });
+  for (let wait = 0; ; wait += 1) {
+    const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file/finish`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ uploadId, total, name: file.name }) });
+    if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 503 && data.code === "busy" && wait < 12) { await new Promise((r) => setTimeout(r, 10000)); continue; }      // Leap is reading another big file: up to 2 minutes
+    if (!response.ok) throw apiError(data.error || `Request failed (${response.status})`);
+    return data;
+  }
+}
 export function readImportFile(token, file, onProgress) {
+  if (file.size > IMPORT_PART_BYTES) return readImportFileInPieces(token, file, onProgress);      // patch-import-file-pieces
   const form = new FormData();
   form.append("file", file, file.name);
   return new Promise((resolve, reject) => {
