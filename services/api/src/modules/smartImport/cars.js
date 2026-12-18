@@ -7,7 +7,7 @@
 const compact = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\-_.·/\\()（）【】\[\],，'"]+/g, '');
 // other names suppliers use for a brand (pinyin, short English)
 const BRAND_ALIASES = { 'li auto': ['lixiang', '理想', 'li'], 'mercedes-benz': ['mercedes', 'benz', '奔驰', 'mercedesbenz'], 'great wall': ['长城', 'gwm'],
-  haval: ['哈弗', '哈佛'], jetour: ['捷途'], chery: ['奇瑞'], geely: ['吉利'], byd: ['比亚迪'], changan: ['长安'], tesla: ['特斯拉'], volkswagen: ['vw', '大众'] };
+  haval: ['哈弗', '哈佛'], neta: ['哪吒', 'hozon', '合众'], jetour: ['捷途'], chery: ['奇瑞'], geely: ['吉利'], byd: ['比亚迪'], changan: ['长安'], tesla: ['特斯拉'], volkswagen: ['vw', '大众'] };
 
 /** Leap's car list, read once per import: brands with their names, and every model with its names and the years Leap has for it. */
 async function loadCarList(db) {
@@ -22,7 +22,8 @@ async function loadCarList(db) {
   }
   const brandById = new Map(brands.map((b) => [b.id, b]));
   const brandKeys = brands.map((b) => {
-    const keys = new Set([b.name, b.name_zh].filter(Boolean).flatMap((n) => String(n).split('/')).map(compact).filter((k) => k.length >= 2));
+    // patch-car-short-models: "Hozon (Neta)" -> "hozon" and "neta" too (the name in brackets is a name of its own)
+    const keys = new Set([b.name, b.name_zh].filter(Boolean).flatMap((n) => String(n).split('/')).flatMap((n) => [n, ...String(n).split(/[()（）]/)]).map(compact).filter((k) => k.length >= 2));
     for (const [k, extra] of Object.entries(BRAND_ALIASES)) if (keys.has(compact(k)) || extra.some((e) => keys.has(compact(e)))) extra.forEach((e) => keys.add(compact(e)));
     return { brand: b, keys: [...keys] };
   });
@@ -37,7 +38,14 @@ async function loadCarList(db) {
     }
     // too short or only digits: never matched on their own ("01", "5")
     const usable = [...aliases].filter((a) => a.length >= 2 && !/^\d+$/.test(a));
-    return { model: m, brand: b, aliases: usable, years: [...(yearsOf.get(m.id) || [])].sort((x, y) => x - y) };
+    // patch-car-short-models: a one-letter or digits-only name ("U", "V", "S", "01", "5") is matched only right after the brand's name
+    // ("NETA U" -> Neta U, "Lynk & Co 01"), never on its own; a model whose own name starts with the brand ("Neta U") gives "u" too
+    const short = new Set([...aliases].filter((a) => a && !usable.includes(a)));
+    for (const n of [m.name, m.name_zh].filter(Boolean).flatMap((x) => String(x).split('/'))) {
+      const c = compact(n);
+      for (const k of bk) if (c.startsWith(k) && c.length > k.length && c.length <= k.length + 1) short.add(c.slice(k.length));
+    }
+    return { model: m, brand: b, aliases: usable, short: [...short], years: [...(yearsOf.get(m.id) || [])].sort((x, y) => x - y) };
   });
   return { brands, brandKeys, models: modelList };
 }
@@ -112,6 +120,11 @@ function findCar(list, { texts = [], brandText = '', hint = '', years: yearsCell
   };
   let found = [];
   if (brands.length) found = pick(list.models.filter((m) => brands.some((b) => b.id === m.brand.id)));
+  if (!found.length && brands.length) {      // patch-car-short-models: "NETA U": the brand's name, then a one-letter or number model
+    const tokens = base.split(/\|+/).filter(Boolean);
+    const after = base.startsWith('|') || base !== ctext ? tokens : [];
+    found = list.models.filter((m) => brands.some((b) => b.id === m.brand.id) && (m.short || []).some((a) => after.includes(a)));
+  }
   if (!found.length) {
     const any = pick(list.models);
     const byBrand = new Set(any.map((m) => m.brand.id));
