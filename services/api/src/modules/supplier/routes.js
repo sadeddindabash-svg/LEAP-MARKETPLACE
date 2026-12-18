@@ -2250,4 +2250,70 @@ router.get('/me/overview', requireAuth, requireRole('supplier'), async (req, res
   }
 });
 
+// patch-category-from-name: the categories a supplier chose in "Add from a file" are remembered for the words of the product's name
+// ("日行灯饰条" -> Lighting / Daytime Running Light), for the next files of every supplier. Body: { words: [{ words, category, part }] } (at most 500).
+const cleanWords = (w) => String(w || '').normalize('NFKC').toLowerCase().replace(/[\s\-_/\\.,:;'"，。、：；()（）[\]【】]+/g, '').slice(0, 40);
+router.post('/me/category-words', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const list = Array.isArray(req.body && req.body.words) ? req.body.words.slice(0, 500) : [];
+    let saved = 0;
+    for (const w of list) {
+      const words = cleanWords(w && w.words);
+      if (!w || words.length < 2 || typeof w.category !== 'string' || typeof w.part !== 'string') continue;
+      const { rows: [part] } = await db.query('SELECT category_id, name_en FROM category_parts WHERE category_id = $1 AND name_en = $2', [w.category, w.part]);
+      if (!part) continue;
+      // an admin's choice is not overwritten by a supplier
+      const { rowCount } = await db.query(
+        `INSERT INTO category_words (words, category_id, part_name, supplier_id, learned_by) VALUES ($1, $2, $3, $4, 'supplier')
+         ON CONFLICT (words) DO UPDATE SET category_id = EXCLUDED.category_id, part_name = EXCLUDED.part_name, supplier_id = EXCLUDED.supplier_id, updated_at = now()
+         WHERE category_words.learned_by <> 'admin'`, [words, part.category_id, part.name_en, req.user.supplierId || null]);
+      saved += rowCount;
+    }
+    res.json({ saved });
+  } catch (err) { next(err); }
+});
+
+// patch-category-from-name: Admin › Products › Category words: the learned words (delete a wrong one) and the built-in words whose part Leap's list doesn't have
+const wordsAdmin = [requireAuth, requireRole('admin'), requirePageAccess('products')];
+router.get('/admin/category-words', ...wordsAdmin, async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT w.id, w.words, w.category_id, w.part_name, w.learned_by, w.updated_at, s.name AS supplier_name, c.name_en AS category_name,
+              (SELECT COUNT(*)::int FROM category_parts p WHERE p.category_id = w.category_id AND p.name_en = w.part_name) AS part_exists
+       FROM category_words w LEFT JOIN suppliers s ON s.id = w.supplier_id LEFT JOIN product_categories c ON c.id = w.category_id
+       ORDER BY w.updated_at DESC LIMIT 2000`);
+    const { missing } = await require('../smartImport/categoryGuess').loadGuesser(db);
+    const { rows: cats } = await db.query('SELECT id, name_en FROM product_categories ORDER BY sort_order, name_en');
+    const { rows: parts } = await db.query('SELECT category_id, name_en FROM category_parts ORDER BY sort_order, name_en');
+    res.json({
+      catalog: cats.map((c) => ({ id: c.id, nameEn: c.name_en, parts: parts.filter((p) => p.category_id === c.id).map((p) => p.name_en) })),
+      learned: rows.map((r) => ({ id: String(r.id), words: r.words, category: r.category_id, categoryName: r.category_name || r.category_id, part: r.part_name,
+        by: r.learned_by === 'admin' ? 'Admin' : (r.supplier_name || 'A supplier'), updatedAt: r.updated_at, partExists: r.part_exists > 0 })),
+      missingParts: missing,
+    });
+  } catch (err) { next(err); }
+});
+router.post('/admin/category-words', ...wordsAdmin, async (req, res, next) => {
+  try {
+    const words = cleanWords(req.body && req.body.words);
+    if (words.length < 2) return res.status(400).json({ error: 'Type at least 2 characters of the name' });
+    const { rows: [part] } = await db.query('SELECT category_id, name_en FROM category_parts WHERE category_id = $1 AND name_en = $2', [req.body.category, req.body.part]);
+    if (!part) return res.status(400).json({ error: 'Choose a category and a part from Leap\'s list' });
+    await db.query(
+      `INSERT INTO category_words (words, category_id, part_name, learned_by) VALUES ($1, $2, $3, 'admin')
+       ON CONFLICT (words) DO UPDATE SET category_id = EXCLUDED.category_id, part_name = EXCLUDED.part_name, supplier_id = NULL, learned_by = 'admin', updated_at = now()`,
+      [words, part.category_id, part.name_en]);
+    await logAdminAction(req, 'category_word_saved', 'category_word', words, { category: part.category_id, part: part.name_en });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+router.delete('/admin/category-words/:id', ...wordsAdmin, async (req, res, next) => {
+  try {
+    const { rows: [gone] } = await db.query('DELETE FROM category_words WHERE id = $1 RETURNING words', [String(req.params.id).replace(/\D/g, '') || '0']);
+    if (!gone) return res.status(404).json({ error: 'Not found' });
+    await logAdminAction(req, 'category_word_deleted', 'category_word', gone.words, {});
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 module.exports = router;

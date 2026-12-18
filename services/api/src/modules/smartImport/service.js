@@ -72,7 +72,8 @@ async function readSupplierFile(db, supplierId, { name, data }) {
   const { tables, problems } = await readInWorker([{ name, data }]);
   const { items, files } = interpret(tables);
   const list = await loadCarList(db);
-  const { flat } = await loadCatalog(db);
+  const { catalog } = await loadCatalog(db);
+  const guesser = await loadGuesser(db);      // patch-category-from-name
   const { rows: mine } = await db.query('SELECT oem_number FROM products WHERE supplier_id = $1 AND deleted_at IS NULL', [supplierId]);
   const inShop = new Set(mine.map((r) => String(r.oem_number || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase()));
   const seen = new Map();
@@ -81,7 +82,7 @@ async function readSupplierFile(db, supplierId, { name, data }) {
     for (const im of it.images) { const url = await keepPhoto(im, seen); if (url && !photos.includes(url)) photos.push(url); }
     const car = findCar(list, { texts: it.carTexts || [it.carText], brandText: it.carBrand, hint: it.hint, years: it.years });
     const nameForMatch = [it.nameZh, it.nameEn].filter(Boolean).join(' ');
-    const m = it.category ? { state: 'given', category: it.category, part: it.part } : matchName(nameForMatch, flat);
+    const m = it.category ? { state: 'given', category: it.category, part: it.part, source: 'file' } : guesser.guess(nameForMatch);      // patch-category-from-name
     const missing = [];
     if (!it.oe) missing.push('oe');
     if (!it.nameZh && !it.nameEn) missing.push('name');
@@ -92,7 +93,8 @@ async function readSupplierFile(db, supplierId, { name, data }) {
       nameZh: it.nameZh, nameEn: it.nameEn, note: it.note,
       car, price: it.price > 0 ? it.price : null, stock: Number.isInteger(it.stock) && it.stock >= 1 ? Math.min(100, it.stock) : null,
       category: m.category || null, part: m.part || null, partMatch: m.state, candidates: m.candidates || [],
-      position: it.position || (m.part ? positionFromPartName(m.part) : null),
+      partSource: m.source || null, partKey: m.key || null, words: coreWords(it.nameZh || it.nameEn),      // patch-category-from-name: how it was found, and the words a choice is learned for
+      position: it.position || guesser.position(nameForMatch, m.category, m.part),
       photos: photos.slice(0, 4), inShop: Boolean(it.oe && inShop.has(it.oe)), missing,
     };
   });
@@ -105,11 +107,13 @@ async function readSupplierFile(db, supplierId, { name, data }) {
       cars: [...cars.entries()].map(([label, count]) => ({ label, count, ok: !label.startsWith('✗ ') })).sort((a, b) => b.count - a.count).slice(0, 12),
       scanned: Boolean(summary.scanned), noTable: products.length === 0 },
     products,
-    carGroups,      // patch-exact-fit: the cars with no years in the file, with their generations, for the review screen
+    carGroups,      // patch-exact-fit
+    catalog: catalog.map((c) => ({ id: c.id, nameEn: c.nameEn, nameZh: c.nameZh, parts: c.parts.map((x) => ({ nameEn: x.nameEn, nameZh: x.nameZh })) })),      // patch-category-from-name: for the review's lists: the cars with no years in the file, with their generations, for the review screen
     problems,
   };
 }
 
 const { fitHints } = require('./fitHints');      // patch-exact-fit
+const { loadGuesser, coreWords } = require('./categoryGuess');      // patch-category-from-name
 
 module.exports = { readSupplierFile, readInWorker, keepPhoto };

@@ -29,6 +29,7 @@ import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecisi
 import RefundsPanel from "./RefundsPanel";
 import StaffChip from "./StaffChip";      // patch-flags-simple: the hub person (photo, name, email)
 import { FlagDecisionCard, FlagRulesCard, supplierSaid } from "./FlagsSimple";
+import CategoryWords from "./CategoryWords";      // patch-category-from-name
 import { ProductPhotoRules, PhotosToCheck } from "./ProductPhotos";      // patch-product-photos      // patch-flags-simple
 import ReturnLanes from "./ReturnLanes";      // patch-return-lanes      // patch-hub-checkout-fixes: the yellow "Shipping cost needs you" bar on the order page
 // patch-admin-supply-offers: how long an offer has waited ("3 h", "2 days")
@@ -4159,6 +4160,7 @@ const PRODUCT_VIEWS = {
   hidden: ["Hidden products", "Products the admin hid or rejected: buyers cannot see them. Send them back to review, or delete them"],
   requirements: ["Product requirements", "What every product must have before a supplier can send it"],
   photos: ["Photos to check", "Improved product photos Leap was not sure about: approve them, keep the original, or ask the supplier"],      // patch-product-photos
+  words: ["Category words", "The words Leap uses to set a product's category from its name in \"Add from a file\""],      // patch-category-from-name
 };
 function AllProductsPage({ onSessionExpired, view = "all" }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -4167,7 +4169,7 @@ function AllProductsPage({ onSessionExpired, view = "all" }) {
   return (
     <div>
       <TopBar title={title} subtitle={subtitle} />
-      {view === "photos" ? <PhotosToCheck onSessionExpired={onSessionExpired} /> : view === "requirements"      /* patch-product-photos */
+      {view === "words" ? <CategoryWords onSessionExpired={onSessionExpired} /> : view === "photos" ? <PhotosToCheck onSessionExpired={onSessionExpired} /> : view === "requirements"      /* patch-product-photos */ /* patch-category-from-name: + words */
         ? <div style={{ padding: 24 }}><ProductRequirementsSettings onSessionExpired={onSessionExpired} /></div>
         : <ProductListPage view={view} onSelect={setSelectedId} onSessionExpired={onSessionExpired} />}
     </div>
@@ -13039,7 +13041,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
     const list = [];
     if (canAll) list.push({ id: "allProducts", label: "All products" });
     if (hasAccess("moderation")) list.push({ id: "moderation", label: "Moderation" });
-    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" }, { id: "allProducts:photos", label: "Photos to check" });      // patch-product-photos: + Photos to check
+    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" }, { id: "allProducts:photos", label: "Photos to check" }, { id: "allProducts:words", label: "Category words" });      // patch-product-photos: + Photos to check      // patch-category-from-name: + Category words
     pageTabs = { label: tabGroup.label, tabs: list, activeId: page === "allProducts" && productsView !== "all" ? `allProducts:${productsView}` : page,
       onSelect: (id) => { const [p, v] = id.split(":"); setPage(p); if (p === "allProducts") setProductsView(v || "all"); setMessageSupplier(null); } };
   } else if (!detailOpen && tabGroup) {

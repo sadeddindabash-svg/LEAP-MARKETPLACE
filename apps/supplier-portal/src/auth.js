@@ -370,6 +370,17 @@ export async function fetchTemplateLists(token) {
 export function checkBulkCars(token, cars) { return authedMutate("POST", "/supplier/me/products/bulk-import/cars", token, { cars }); }
 export function updatePriceStock(token, items) { return authedMutate("PATCH", "/supplier/me/products/price-stock", token, { items }); }
 
+// patch-category-from-name: the categories the supplier chose in "Add from a file", remembered for the words of the names (best effort)
+export async function learnCategoryWords(token, words) {
+  const response = await fetch(`${API_BASE_URL}/supplier/me/category-words`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ words }),
+  });
+  if (!response.ok) throw apiError(`Request failed (${response.status})`);
+  return response.json();
+}
+
 export async function bulkImportProducts(token, payload) {
   const response = await fetch(`${API_BASE_URL}/supplier/me/products/bulk-import`, {
     method: "POST",

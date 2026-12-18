@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, useBodyFont } from "./theme";
 import { Card } from "./components/ui";
 import { useLang } from "./langContext";
-import { API_BASE_URL, getStoredToken, readImportFile, sendMissingCars, bulkImportProducts, SessionExpiredError } from "./auth";
+import { API_BASE_URL, getStoredToken, readImportFile, sendMissingCars, bulkImportProducts, learnCategoryWords, SessionExpiredError } from "./auth";
 
 const PAGE = 100;
 const BATCH = 400;
@@ -29,6 +29,10 @@ const T = {
     whichYears: "适用哪一代？（文件中没有年款）", whichSub: "为每个车型选择配件适用的一代或几代。不选择的话，买家会看到「卖家未提供年款，请核对 OE 编号」，而不是「确认适配」。",
     parts: (n) => `${n} 个商品`, notSure: "不确定（全部年份）", fromOe: "按 OE 编号（Leap 已有）", fromName: "按名称", confirm: "确认", confirmed: "已确认",
     confirmAll: (n) => `确认全部 ${n} 个名称提示`, chosenAbove: "按上面的选择", notGiven: "全部年份 · 未提供", versionsOf: "版本",
+    // patch-category-from-name
+    catCheck: "请核对分类", catNone: "没有分类", srcLearned: "✓ 已学习", srcList: "✓ Leap 部件表", srcWord: "✓ 词库", srcYou: "✓ 您的选择", srcFile: "✓ 文件中", srcCheck: "请核对", srcNone: "请选择",
+    chooseCat: "— 分类 —", choosePart: "— 部件 —", position: "位置", learnedFor: (w) => `之前为“${w}”选择过`, remember: (w, c, n) => `Leap 会记住：“${w}” → ${c}${n ? ` · 另外 ${n} 行已更新` : ''}`,
+    learnNote: "更改任何一行的分类，Leap 会为这些词记住它（对所有供应商有效）。名称相同的其他行会立即跟着改变。",
   },
   en: {
     title: "Add products from a file", drop: "Drop your catalogue here, or choose files", dropSub: "Several files at once are fine. Your own format: no template needed.", choose: "Choose files",
@@ -47,6 +51,10 @@ const T = {
     whichYears: "Which generation? (the file gives no years)", whichSub: "Pick the generation(s) the parts of each car are for. Without it, buyers see \"years not given by the seller — check the OE number\" instead of \"Confirmed fit\".",
     parts: (n) => `${n} products`, notSure: "Not sure (all years)", fromOe: "From the OE number (already in Leap)", fromName: "From the name", confirm: "Confirm", confirmed: "Confirmed",
     confirmAll: (n) => `Confirm all ${n} name clues`, chosenAbove: "as chosen above", notGiven: "all years · not given", versionsOf: "versions",
+    // patch-category-from-name
+    catCheck: "Please check the category", catNone: "No category", srcLearned: "✓ Learned", srcList: "✓ Leap's list", srcWord: "✓ Word list", srcYou: "✓ Your choice", srcFile: "✓ From the file", srcCheck: "Please check", srcNone: "Pick",
+    chooseCat: "— category —", choosePart: "— part —", position: "Position", learnedFor: (w) => `chosen before for “${w}”`, remember: (w, c, n) => `Leap will remember: “${w}” → ${c}${n ? ` · ${n} more row${n > 1 ? 's' : ''} updated` : ''}`,
+    learnNote: "Change any row's category and Leap remembers it for those words, for every supplier. Other rows with the same words follow straight away.",
   },
 };
 
@@ -70,6 +78,10 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   // patch-exact-fit: the cars the files give no years for (key "brand|model" -> { key, label, count, generations }) and the generation(s) picked for each
   const [groups, setGroups] = useState({});
   const [picked, setPicked] = useState({});      // key -> [generation ids] (none = not sure)
+  // patch-category-from-name: Leap's categories and parts (for the lists), the choices to remember, and the last "Leap will remember" note
+  const [catalog, setCatalog] = useState([]);
+  const [chosen, setChosen] = useState({});      // words -> { category, part }
+  const [rememberNote, setRememberNote] = useState('');
   const inputRef = useRef(null);
   // patch-import-progress: the drop box shows a percentage donut while files are sent and read.
   // Each file has an equal share. Sending = the first 40% of a file's share (measured); reading = the other 60%, estimated from the
@@ -103,6 +115,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
           }
           return next;
         });
+        if (Array.isArray(r.catalog) && r.catalog.length) setCatalog(r.catalog);      // patch-category-from-name
         setRows((prev) => {
           const seen = new Set(prev.map(rowKey));
           return [...prev, ...r.products.map((p) => { const k = rowKey(p); const dup = seen.has(k); seen.add(k); return { ...p, dup, price: p.price ?? '', stock: p.stock ?? '' }; })];
@@ -126,8 +139,9 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   const counts = useMemo(() => ({
     all: rows.length, needPrice: rows.filter((p) => p.car.ok && !p.dup && needPrice(p)).length, carMissing: rows.filter((p) => !p.car.ok).length,
     inShop: rows.filter((p) => p.inShop).length, dup: rows.filter((p) => p.dup).length,
+    catCheck: rows.filter((p) => !p.part && p.partMatch === 'many').length, catNone: rows.filter((p) => !p.part && p.partMatch !== 'many').length,      // patch-category-from-name
   }), [rows]);
-  const shown = useMemo(() => rows.map((p, i) => ({ p, i })).filter(({ p }) => (filter === 'all' ? true : filter === 'needPrice' ? p.car.ok && !p.dup && needPrice(p) : filter === 'carMissing' ? !p.car.ok : filter === 'inShop' ? p.inShop : p.dup)), [rows, filter]);
+  const shown = useMemo(() => rows.map((p, i) => ({ p, i })).filter(({ p }) => (filter === 'all' ? true : filter === 'needPrice' ? p.car.ok && !p.dup && needPrice(p) : filter === 'carMissing' ? !p.car.ok : filter === 'inShop' ? p.inShop : filter === 'catCheck' ? !p.part && p.partMatch === 'many' : filter === 'catNone' ? !p.part && p.partMatch !== 'many' : p.dup)), [rows, filter]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
   const saveable = rows.filter((p) => p.car.ok && !p.dup && p.oe && (p.nameZh || p.nameEn));
@@ -157,6 +171,23 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   const nameClues = rows.filter((p) => p.fit && p.fit.source === 'name' && !p.fitOk);
   const groupList = Object.values(groups);
 
+  // patch-category-from-name: the supplier's category for a row: the rows with the same words follow, and Leap remembers it on save
+  const catName = (id) => { const c = catalog.find((x) => x.id === id); return c ? ((lang === 'zh' && c.nameZh) || c.nameEn) : id; };
+  const partName = (cid, en) => { const c = catalog.find((x) => x.id === cid); const x = c && c.parts.find((y) => y.nameEn === en); return x ? ((lang === 'zh' && x.nameZh) || x.nameEn) : en; };
+  const chooseCat = (i, category, part) => {
+    const row = rows[i];
+    if (!part) { setRow(i, { category: category || null, part: null, partSource: null, partMatch: 'none' }); return; }
+    const words = row.words;
+    let more = 0;
+    setRows(rows.map((p, k) => {
+      if (k === i) return { ...p, category, part, partSource: 'you', partMatch: 'found', position: p.position };
+      if (words && p.words === words && (p.category !== category || p.part !== part) && p.partSource !== 'file') { more += 1; return { ...p, category, part, partSource: 'learned', partMatch: 'found', partKey: words }; }
+      return p;
+    }));
+    if (words && words.length >= 2) setChosen((prev) => ({ ...prev, [words]: { category, part } }));
+    setRememberNote(t.remember(words || '', `${catName(category)} · ${partName(category, part)}`, more));
+  };
+
   const save = async () => {
     setError(null);
     const items = saveable.map((p) => {
@@ -182,7 +213,9 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
         }
         setSaving({ done: Math.min(items.length, k + BATCH), total: items.length });
       }
-      setResult(out); setRows([]); setFiles([]); setTicked(new Set()); setGroups({}); setPicked({});
+      const learn = Object.entries(chosen).map(([words, c]) => ({ words, category: c.category, part: c.part }));      // patch-category-from-name: best effort
+      if (learn.length) learnCategoryWords(getStoredToken(), learn).catch(() => {});
+      setResult(out); setRows([]); setFiles([]); setTicked(new Set()); setGroups({}); setPicked({}); setChosen({}); setRememberNote('');
       if (onSaved) onSaved();
     } catch (err) {
       if (err instanceof SessionExpiredError) { if (onSessionExpired) onSessionExpired(); return; }
@@ -315,7 +348,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
 
       {rows.length > 0 && <Card title={`${t.review} · ${rows.length}`} action={<button type="button" data-testid="smart-save" style={btn(true)} disabled={!saveable.length || Boolean(saving) || reading} onClick={save}>{saving ? `${t.saving} ${saving.done}/${saving.total}` : t.save}</button>}>
         <div style={{ padding: '12px 18px 0', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          {[['all', t.all, counts.all], ['needPrice', t.needPrice, counts.needPrice], ['carMissing', t.carMissing, counts.carMissing], ['inShop', t.inShop, counts.inShop], ['dup', t.dup, counts.dup]].filter(([k, , n]) => k === 'all' || n > 0)
+          {[['all', t.all, counts.all], ['needPrice', t.needPrice, counts.needPrice], ['carMissing', t.carMissing, counts.carMissing], ['inShop', t.inShop, counts.inShop], ['dup', t.dup, counts.dup], ['catCheck', t.catCheck, counts.catCheck], ['catNone', t.catNone, counts.catNone]].filter(([k, , n]) => k === 'all' || n > 0)
             .map(([k, l, n]) => <button key={k} type="button" data-testid={`smart-filter-${k}`} style={chip(filter === k)} onClick={() => { setFilter(k); setPage(0); }}>{l} {n}</button>)}
           <span style={{ flex: 1 }} />
           <button type="button" style={{ ...btn(false), minHeight: 34 }} onClick={() => setTicked(new Set(pageRows.map(({ i }) => i)))}>{t.tickShown}</button>
@@ -354,13 +387,39 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
                       return <div data-testid={`smart-fit-${f.how}`} style={{ marginTop: 3 }}><span style={pill(C.gaugeBg, C.gauge)}>✓ {yearsOfGens(p.fit.group, f.generationIds)}{f.versions ? ` (${t.versionsOf})` : ''} · {label}</span></div>;
                     })()}</span>
                   : <span style={pill(C.redBg, C.red)}>⚠ {(p.car.text || '—').replace(/\s+/g, ' ')}</span>}</td>
-                <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontSize: 12.5, color: p.part ? C.ink : C.muted }}>{p.part ? `${p.category} › ${p.part}` : '—'}</td>
+                <td data-testid="smart-cat" style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}`, fontSize: 12.5, minWidth: 250 }}>      {/* patch-category-from-name */}
+                  {catalog.length > 0 ? <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    <select aria-label={`${t.chooseCat} ${p.oe}`} value={p.category || ''} onChange={(e) => chooseCat(i, e.target.value, null)} style={{ ...inp, padding: '3px 4px', fontSize: 12.5, maxWidth: 130 }}>
+                      <option value="">{t.chooseCat}</option>
+                      {catalog.map((c) => <option key={c.id} value={c.id}>{(lang === 'zh' && c.nameZh) || c.nameEn}</option>)}
+                    </select>
+                    <select aria-label={`${t.choosePart} ${p.oe}`} value={p.part || ''} disabled={!p.category} onChange={(e) => chooseCat(i, p.category, e.target.value)} style={{ ...inp, padding: '3px 4px', fontSize: 12.5, maxWidth: 170 }}>
+                      <option value="">{t.choosePart}</option>
+                      {((catalog.find((c) => c.id === p.category) || {}).parts || []).map((x) => <option key={x.nameEn} value={x.nameEn}>{(lang === 'zh' && x.nameZh) || x.nameEn}</option>)}
+                    </select>
+                  </div> : <span style={{ color: p.part ? C.ink : C.muted }}>{p.part ? `${p.category} › ${p.part}` : '—'}</span>}
+                  {!p.part && p.partMatch === 'many' && (p.candidates || []).length > 0 && <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                    {p.candidates.map((c) => <button key={`${c.category}|${c.part}`} type="button" data-testid="smart-cat-pick" onClick={() => chooseCat(i, c.category, c.part)}
+                      style={{ ...font, fontSize: 11.5, border: `1px solid ${C.amber}`, color: C.amber, background: '#fff', borderRadius: 999, padding: '1px 8px', cursor: 'pointer' }}>{catName(c.category)} · {partName(c.category, c.part)}</button>)}
+                  </div>}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                    {(() => {
+                      const src = !p.part ? (p.partMatch === 'many' ? ['srcCheck', C.amberBg, C.amber] : ['srcNone', C.redBg, C.red])
+                        : p.partSource === 'you' ? ['srcYou', '#E8F0FB', '#1D4E89'] : p.partSource === 'learned' ? ['srcLearned', '#E8F0FB', '#1D4E89']
+                        : p.partSource === 'word' ? ['srcWord', C.gaugeBg, C.gauge] : p.partSource === 'file' || p.partMatch === 'given' ? ['srcFile', '#EEF0F3', '#3D4955'] : ['srcList', '#EEF0F3', '#3D4955'];
+                      return <span data-testid={`smart-src-${src[0]}`} style={pill(src[1], src[2])}>{t[src[0]]}</span>;
+                    })()}
+                    {p.partSource === 'learned' && p.partKey && <span style={{ fontSize: 11, color: C.muted }}>{t.learnedFor(p.partKey)}</span>}
+                    {p.position && p.position !== 'Universal' && <span style={{ fontSize: 11.5, color: C.muted }}>{t.position}: <b style={{ color: C.ink }}>{p.position}</b></span>}
+                  </div>
+                </td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input aria-label={`${t.price} ${p.oe}`} type="number" min="0.01" step="0.01" value={p.price} onChange={(e) => setRow(i, { price: e.target.value })} style={{ ...inp, borderColor: p.car.ok && needPrice(p) ? C.signal : C.line, background: p.car.ok && needPrice(p) ? '#FFFBEF' : '#fff' }} /></td>
                 <td style={{ padding: '6px 10px', borderBottom: `1px solid ${C.line}` }}><input aria-label={`${t.stock} ${p.oe}`} type="number" min="1" max="100" step="1" value={p.stock} placeholder="1" onChange={(e) => setRow(i, { stock: e.target.value })} style={{ ...inp, width: 64 }} /></td>
               </tr>)}
             </tbody>
           </table>
         </div>
+        {catalog.length > 0 && <div data-testid="smart-learn-note" style={{ margin: '10px 18px 0', padding: '8px 12px', borderRadius: 10, background: rememberNote ? '#E8F0FB' : '#F3F7FB', border: '1px solid #D9E5F1', fontSize: 12.5, color: '#2B4A66' }}>{rememberNote || t.learnNote}</div>}
         {pages > 1 && <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', padding: '10px 18px' }}>
           <button type="button" style={{ ...btn(false), minHeight: 34 }} disabled={page === 0} onClick={() => setPage(page - 1)}>{t.prev}</button>
           <span style={{ fontSize: 12.5, color: C.muted }}>{t.page(page + 1, pages)}</span>
