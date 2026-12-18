@@ -79,7 +79,7 @@ function NewRequest() {
         draftId ? <p className="text-muted" aria-busy="true">{t("search_loading")}</p> : (
           <section className="rounded-[14px] border border-line bg-white p-6" aria-labelledby="qr-car">
             <h2 id="qr-car" className="mb-3 text-xl font-bold">{t("wizard_which_car")}</h2>
-            {defaultVehicle && <button type="button" className={`${outline} mb-4`} disabled={busy} onClick={() => start(defaultVehicle)}>{t("wizard_use_garage", { car: vehicleLabel(lang, defaultVehicle) })}</button>}
+            {defaultVehicle?.generationId && defaultVehicle.year && <button type="button" className={`${outline} mb-4`} disabled={busy} onClick={() => start({ generationId: defaultVehicle.generationId as string, year: defaultVehicle.year as number })}>      {/* patch-garage-optional-year: a car without its year is picked below instead */}{t("wizard_use_garage", { car: vehicleLabel(lang, defaultVehicle) })}</button>}
             <p className="mb-2 text-sm text-muted">{t("wizard_or_pick")}</p>
             <VehicleCascade idPrefix="qr" onChange={setPicked} />
             <button type="button" className={`${primary} mt-5`} disabled={!picked || busy} onClick={() => picked && start(picked)}>{t("start_request")}</button>

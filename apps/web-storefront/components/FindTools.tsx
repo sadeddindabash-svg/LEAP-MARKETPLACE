@@ -24,7 +24,7 @@ const field = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg
 
 /** The search address for a car (or none) plus any extra filters. patch-search-no-year: a car is searched by its brand and model, every year
  *  (a garage car from before the server sent its brand and model keeps the old year address). */
-type SearchCar = { brandId?: string | null; modelId?: string | null; generationId?: string; year?: number };
+type SearchCar = { brandId?: string | null; modelId?: string | null; generationId?: string | null; year?: number | null };      // patch-garage-optional-year: a garage car may have no year
 function searchHref(extra: Record<string, string>, car: SearchCar | null): string {
   const params = new URLSearchParams(extra);
   if (car?.modelId) { if (car.brandId) params.set("brandId", car.brandId); params.set("modelId", car.modelId); }

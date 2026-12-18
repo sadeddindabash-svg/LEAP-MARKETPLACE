@@ -21,7 +21,7 @@ export default function FitsMyCarToggle() {
     const next = new URLSearchParams(params.toString());
     next.delete("brandId"); next.delete("modelId");          // the car chosen step by step gives way to the garage car (and goes with it)
     if (byModel) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); if (!active) { if (car.brandId) next.set("brandId", car.brandId); next.set("modelId", car.modelId as string); } }
-    else if (active) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); } else { next.set("generationId", car.generationId); next.set("year", String(car.year)); if (car.versionId) next.set("versionId", car.versionId); else next.delete("versionId"); }
+    else if (active) { next.delete("generationId"); next.delete("year"); next.delete("versionId"); } else { next.set("generationId", car.generationId ?? ""); next.set("year", String(car.year ?? ""));      /* patch-garage-optional-year: only an old car without brand and model ids comes here */ if (car.versionId) next.set("versionId", car.versionId); else next.delete("versionId"); }
     next.delete("page");
     router.push(`/search?${next.toString()}`);
   };

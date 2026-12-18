@@ -330,6 +330,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
   Future<void> _loadGarage(String token) async {
     List<Vehicle> list;
     try { list = await ApiClient().fetchMyGarage(token); } catch (_) { list = []; }
+    list = list.where((v) => v.hasYear).toList();      // patch-garage-optional-year: a quotation needs the year: a car saved without it is chosen as another car
     if (mounted) setState(() => _garage = list);
   }
 

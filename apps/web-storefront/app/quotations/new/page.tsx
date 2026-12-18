@@ -40,7 +40,9 @@ type QItem = { productId: string; name: string; price: number; image: string | n
  */
 export default function NewQuotationPage() {
   const { user, isLoading: authLoading } = useAuth();
-  const { vehicles, add: addToGarage } = useGarage();
+  const { vehicles: allVehicles, add: addToGarage } = useGarage();
+  // patch-garage-optional-year: a quotation needs the car's year: a garage car saved without it is chosen as "another car" instead
+  const vehicles = allVehicles.filter((v): v is typeof v & { generationId: string; year: number } => Boolean(v.generationId && v.year));
   const { code: currencyCode } = useCurrency();
   const lang = useLang();
   const t = useT();
@@ -164,7 +166,7 @@ export default function NewQuotationPage() {
         shares: sharesFor(payMode, pct), addressId: address.id, lang, displayCurrency: currencyCode,
       });
       // "Save it to My garage" (ticked): the car chosen under "Another car" joins My garage. The quotation is made either way.
-      if (!garageCar && otherCar && saveCar && vehicles.length < MAX_GARAGE_VEHICLES) await addToGarage(otherCar.generationId, otherCar.year, otherCar.versionId).catch(() => {});
+      if (!garageCar && otherCar && saveCar && allVehicles.length < MAX_GARAGE_VEHICLES) await addToGarage(otherCar.generationId, otherCar.year, otherCar.versionId).catch(() => {});
       router.push(`/quotations/${encodeURIComponent(q.id)}`);
     } catch (err) {
       const notFit = err instanceof Error && "code" in err && (err as { code: unknown }).code === "quote_not_fit";

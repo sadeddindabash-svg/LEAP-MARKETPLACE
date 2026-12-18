@@ -23,6 +23,7 @@ function ChooseVersion({ car, busy, onSave }: { car: GarageVehicle; busy: boolea
   useEffect(() => {
     if (!open) return;
     let current = true;
+    if (!car.generationId) return;      // patch-garage-optional-year: never offered for a car without its year
     fetchVersionsForGeneration(car.generationId).then((list) => { if (current) setVersions(list); });
     return () => { current = false; };
   }, [open, car.generationId]);
@@ -61,7 +62,12 @@ function CarCard({ car, busy, onDefault, onRemove, onChooseVersion }: { car: Gar
       <div className="min-w-0">
         <strong className="block text-base leading-snug [overflow-wrap:anywhere] xl:text-2xl">{vehicleName(lang, car)}</strong>
         {car.generation && car.generation !== String(car.year) && <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere] xl:text-base">{car.generation}</p>}
-        <p className="text-sm text-muted xl:text-base">{t("garage_year", { year: car.year })}</p>
+        {car.year ? <p className="text-sm text-muted xl:text-base">{t("garage_year", { year: car.year })}</p> : (      /* patch-garage-optional-year */
+          <div className="mt-1" data-testid="car-no-year">
+            <span className="inline-flex rounded-full bg-[#eef1f3] px-2.5 py-0.5 text-xs font-bold text-muted">{t("garage_no_year")}</span>
+            <p className="mt-1 text-[13px] text-muted">{t("garage_add_year_hint")}</p>
+          </div>
+        )}
         {car.version && (
           <div className="mt-1" data-testid="car-version">
             <p className="text-sm font-semibold [overflow-wrap:anywhere] xl:text-lg">{pickName(lang, car.version.name, car.version.nameAr)}</p>
@@ -69,7 +75,7 @@ function CarCard({ car, busy, onDefault, onRemove, onChooseVersion }: { car: Gar
             <p className="text-sm text-muted xl:text-base">{seatsText(lang, car.version.seats)}</p>
           </div>
         )}
-        {!car.version && (car.versionCount ?? 0) > 0 && <ChooseVersion car={car} busy={busy} onSave={onChooseVersion} />}
+        {!car.version && car.generationId && (car.versionCount ?? 0) > 0 && <ChooseVersion car={car} busy={busy} onSave={onChooseVersion} />}
         {car.isDefault && <span className="mt-2 inline-flex rounded-full bg-navy px-3 py-0.5 text-xs font-bold text-white">{t("shopping_for_this")}</span>}
       </div>
       <div className="col-span-2 flex flex-col gap-2 xl:col-span-1 xl:self-end">
@@ -87,6 +93,7 @@ export default function GaragePage() {
   const garage = useGarage();
   const t = useT();
   const [choice, setChoice] = useState<VehicleChoice | null>(null);
+  const [model, setModel] = useState<{ brandId: string; modelId: string } | null>(null);      // patch-garage-optional-year: the brand and model alone can be saved
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -120,7 +127,7 @@ export default function GaragePage() {
           ) : (
             <ul className="grid gap-4">
               {garage.vehicles.map((car) => (
-                <CarCard key={vehicleKey(car)} car={car} busy={busy} onChooseVersion={(versionId) => run(() => garage.chooseVersion(car, versionId))} onDefault={() => run(() => garage.makeDefault(car))} onRemove={() => run(() => garage.remove(car))} />
+                <CarCard key={vehicleKey(car)} car={car} busy={busy} onChooseVersion={(versionId) => run(() => (car.generationId && car.year ? garage.chooseVersion({ generationId: car.generationId, year: car.year }, versionId) : Promise.resolve()))} onDefault={() => run(() => garage.makeDefault(car))} onRemove={() => run(() => garage.remove(car))} />
               ))}
             </ul>
           )}
@@ -133,9 +140,10 @@ export default function GaragePage() {
         ) : (
           <section className="self-start rounded-[14px] border border-line border-t-[6px] border-t-signal bg-white p-6" aria-labelledby="g-add">
             <h2 id="g-add" className="mb-4 text-xl font-bold">{t("garage_add_car")}</h2>
-            <form onSubmit={(e) => { e.preventDefault(); if (choice) run(() => (choice.versionId ? garage.add(choice.generationId, choice.year, choice.versionId) : garage.add(choice.generationId, choice.year))); }}>
-              <div className="[&>div]:grid-cols-1"><VehicleCascade idPrefix="ga" onChange={setChoice} withVersions /></div>
-              <button type="submit" disabled={!choice || busy} className="mt-4 min-h-12 w-full rounded-[10px] bg-signal font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50">{busy ? t("saving") : t("garage_add_button")}</button>
+            <form onSubmit={(e) => { e.preventDefault(); if (choice) run(() => (choice.versionId ? garage.add(choice.generationId, choice.year, choice.versionId) : garage.add(choice.generationId, choice.year))); else if (model) run(() => garage.addModel(model.modelId)); }}>
+              <div className="[&>div]:grid-cols-1"><VehicleCascade idPrefix="ga" onChange={setChoice} onModel={setModel} withVersions optional /></div>
+              <p className="mt-2 text-[13px] text-muted" data-testid="garage-optional-note">{t("garage_optional_note")}</p>
+              <button type="submit" disabled={(!choice && !model) || busy} className="mt-4 min-h-12 w-full rounded-[10px] bg-signal font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50">{busy ? t("saving") : t("garage_add_button")}</button>
             </form>
             <p className="mt-3"><Link href="/find?tab=vin" className="text-sm font-semibold text-navy underline underline-offset-4">{t("garage_add_by_vin")}</Link></p>
             {problem && <p role="alert" className="mt-3 text-sm font-semibold text-[#a12a21]">{problem}</p>}

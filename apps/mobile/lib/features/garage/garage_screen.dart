@@ -97,7 +97,10 @@ class _GarageScreenState extends State<GarageScreen> {
       // directly from the real DELETE response. Set directly into
       // _vehicles (a plain field, not wrapped in a new Future handed to
       // a FutureBuilder) -- see this file's own header comment for why.
-      final updatedGarage = await ApiClient().removeVehicleFromGarage(auth.token!, v.generationId, v.year, versionId: v.versionId);
+      // patch-garage-optional-year: a car saved without its year is found by its model
+      final updatedGarage = v.hasYear
+          ? await ApiClient().removeVehicleFromGarage(auth.token!, v.generationId, v.year, versionId: v.versionId)
+          : await ApiClient().removeModelFromGarage(auth.token!, v.modelId ?? '');
       if (mounted) {
         setState(() => _vehicles = updatedGarage);
         context.read<GarageState>().notifyGarageChanged();
@@ -113,7 +116,9 @@ class _GarageScreenState extends State<GarageScreen> {
       // Same safe, direct pattern as add/_remove above -- see this
       // file's own header comment for why a Future.value()/
       // FutureBuilder replacement was never used here.
-      final updatedGarage = await ApiClient().setDefaultVehicle(auth.token!, v.generationId, v.year, versionId: v.versionId);
+      final updatedGarage = v.hasYear      // patch-garage-optional-year
+          ? await ApiClient().setDefaultVehicle(auth.token!, v.generationId, v.year, versionId: v.versionId)
+          : await ApiClient().setDefaultModel(auth.token!, v.modelId ?? '');
       if (mounted) {
         setState(() => _vehicles = updatedGarage);
         context.read<GarageState>().notifyGarageChanged();
@@ -154,11 +159,19 @@ class _GarageScreenState extends State<GarageScreen> {
     final selection = await showModalBottomSheet<VehicleFilterSelection>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const VehicleFilterSheet(),
+      builder: (_) => const VehicleFilterSheet(allowModelSave: true),      // patch-garage-optional-year: the year is optional
     );
     if (selection == null) return;
     final auth = context.read<AuthState>();
     try {
+      if (selection.isModelOnly) {      // patch-garage-optional-year: saved as just the brand and model
+        final saved = await ApiClient().addModelToGarage(auth.token!, selection.modelId!);
+        if (mounted) {
+          setState(() => _vehicles = saved);
+          context.read<GarageState>().notifyGarageChanged();
+        }
+        return;
+      }
       // addVehicleToGarage already returns the real, updated list --
       // POST /garage/me itself only returns the single newly-added
       // vehicle (a real backend constraint), so this makes its own
@@ -173,13 +186,14 @@ class _GarageScreenState extends State<GarageScreen> {
       // genuinely means "don't narrow." Falls back to the generation's
       // own real starting year, never a placeholder.
       final year = selection.year ?? selection.yearStart;
-      // A year that has versions needs its version chosen (the server asks for it too): the buyer taps one in a list. Closing the list saves nothing.
+      // A year that has versions offers them; the version is optional (patch-garage-optional-year): "Skip" saves the car without it. Closing the list saves nothing.
       String? versionId;
       final versions = await ApiClient().fetchVersionsForGeneration(selection.generationId);
       if (versions.isNotEmpty) {
         if (!mounted) return;
-        versionId = await _pickVersion(versions);
+        versionId = await _pickVersion(versions, allowSkip: true);
         if (versionId == null) return;
+        if (versionId.isEmpty) versionId = null;
       }
       final updatedGarage = await ApiClient().addVehicleToGarage(auth.token!, selection.generationId, year, versionId: versionId);
       if (mounted) {
@@ -192,7 +206,7 @@ class _GarageScreenState extends State<GarageScreen> {
   }
 
   /// The list of a year's versions (name, engine and seats): the buyer taps one. Null when the list is closed without choosing.
-  Future<String?> _pickVersion(List<dynamic> versions) {
+  Future<String?> _pickVersion(List<dynamic> versions, {bool allowSkip = false}) {
     final isAr = context.read<LanguageState>().isArabic;
     return showModalBottomSheet<String>(
       context: context,
@@ -213,6 +227,12 @@ class _GarageScreenState extends State<GarageScreen> {
                 onTap: () => Navigator.of(sheetContext).pop(v['id'] as String),
               );
             }),
+            if (allowSkip)      // patch-garage-optional-year: '' = save without a version
+              ListTile(
+                title: Text(tr(sheetContext, 'skip_version'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(tr(sheetContext, 'skip_version_note')),
+                onTap: () => Navigator.of(sheetContext).pop(''),
+              ),
           ],
         ),
       ),
@@ -350,13 +370,13 @@ class _GarageScreenState extends State<GarageScreen> {
                   // The model name has the whole width (the card's buttons sit side by side under the details).
                   Text(v.labelFor(isAr), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: palette.ink)),
                   const SizedBox(height: 2),
-                  Text(v.subLabel, style: TextStyle(fontSize: 12.5, color: palette.muted)),
+                  Text(v.hasYear ? v.subLabel : tr(context, 'garage_no_year'), style: TextStyle(fontSize: 12.5, color: palette.muted)),      // patch-garage-optional-year
                   if (v.hasVersion) ...[
                     const SizedBox(height: 4),
                     Text(v.versionNameFor(isAr) ?? '', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.ink)),
                     if ((v.versionEngineFor(isAr) ?? '').isNotEmpty) Text(v.versionEngineFor(isAr)!, style: TextStyle(fontSize: 12.5, color: palette.muted)),
                     if (v.versionSeats != null) Text(seatsText(isAr, v.versionSeats!), style: TextStyle(fontSize: 12.5, color: palette.muted)),
-                  ] else if (v.versionCount > 0) ...[
+                  ] else if (v.hasYear && v.versionCount > 0) ...[
                     const SizedBox(height: 4),
                     Text(tr(context, 'garage_no_version'), style: TextStyle(fontSize: 12.5, color: palette.muted)),
                     TextButton(onPressed: () => _chooseVersion(v), child: Text(tr(context, 'garage_choose_version'))),

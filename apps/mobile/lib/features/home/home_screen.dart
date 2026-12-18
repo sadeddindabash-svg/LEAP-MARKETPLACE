@@ -150,7 +150,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     if (_feedFilter == 'newest') {
       _feedFuture = ApiClient().fetchProducts(sort: 'newest', lang: language);
     } else if (myCarVehicle != null) {
-      _feedFuture = ApiClient().fetchProducts(generationId: myCarVehicle.generationId, year: myCarVehicle.year, lang: language);
+      _feedFuture = myCarVehicle.hasYear      // patch-garage-optional-year: a car saved without its year shows its model's parts
+          ? ApiClient().fetchProducts(generationId: myCarVehicle.generationId, year: myCarVehicle.year, lang: language)
+          : ApiClient().fetchProducts(modelId: myCarVehicle.modelId, lang: language);
     } else {
       _feedFuture = Future.value(const []); // no saved vehicle -- real empty state shown separately, not an error
     }
@@ -550,7 +552,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               // ever shown for genuine My Car results,
                               // which are already always fitment-filtered
                               // server-side (see _ensureFeedLoaded).
-                              showConfirmedFitBadge: _feedFilter == 'my_car',
+                              showConfirmedFitBadge: _feedFilter == 'my_car' && (firstVehicle?.hasYear ?? false),      // patch-garage-optional-year
                             );
                       },
                     );
@@ -694,7 +696,7 @@ class _NavyCarCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       car != null
                           ? Text(
-                              '${car.labelFor(isAr)} · ${car.subLabel}',
+                              car.hasYear ? '${car.labelFor(isAr)} · ${car.subLabel}' : car.labelFor(isAr),      // patch-garage-optional-year
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 10.5, letterSpacing: 0.6, color: Colors.white),

@@ -81,9 +81,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
   bool _loadingMore = false;
   int _loadId = 0;      // a page from an older load (language or car changed) is ignored
 
-  Future<List<Product>> _loadFirst(String language, String? generationId) async {
+  // patch-garage-optional-year: a saved car without its year filters by its model
+  String? _carGeneration(Vehicle? v) => v == null || !v.hasYear ? null : v.generationId;
+  String? _carModel(Vehicle? v) => v == null || v.hasYear ? null : v.modelId;
+
+  Future<List<Product>> _loadFirst(String language, Vehicle? car) async {
     final id = ++_loadId;
-    final first = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: generationId, lang: language);
+    final first = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language);
     if (id == _loadId) {
       _items = first.items;
       _total = first.total;
@@ -99,7 +103,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
     final id = _loadId;
     _loadingMore = true;
     try {
-      final next = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: (_allCars ? null : _defaultVehicle)?.generationId, lang: language, page: _page + 1);
+      final car = _allCars ? null : _defaultVehicle;
+      final next = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, page: _page + 1);
       if (!mounted || id != _loadId) return;
       setState(() {
         _items = [..._items, ...next.items];
@@ -117,7 +122,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
     if (_loadedForLanguage != language) {
       _loadedForLanguage = language;
       final filterCar = _allCars ? null : _defaultVehicle;
-      _productsFuture = _loadFirst(language, filterCar?.generationId);      // patch-system-load-safe
+      _productsFuture = _loadFirst(language, filterCar);      // patch-system-load-safe      // patch-garage-optional-year: the car itself (year or model)
       // how many there are for every car: offered when none fit the saved car (one product asked for, the total read from the answer)
       _otherCarsCount = filterCar == null
           ? null
@@ -136,7 +141,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
     final v = _defaultVehicle!;
     final brand = ar && (v.brandAr ?? '').isNotEmpty ? v.brandAr! : v.brand;
     final model = ar && (v.modelAr ?? '').isNotEmpty ? v.modelAr! : v.model;
-    return '$brand $model ${v.year}';
+    return v.hasYear ? '$brand $model ${v.year}' : '$brand $model';      // patch-garage-optional-year
   }
 
   Widget _carBar(BuildContext context, bool ar, int? count) {
@@ -274,7 +279,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       itemCount: products.length,
                       itemBuilder: (context, i) {
                         final p = products[i];
-                        return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _defaultVehicle != null && !_allCars);
+                        return ProductCard(product: p, onTap: () => context.push('/product/${p.id}'), showConfirmedFitBadge: _defaultVehicle != null && _defaultVehicle!.hasYear && !_allCars);      // patch-garage-optional-year: a model alone confirms no year
                       },
                     ));
                   },

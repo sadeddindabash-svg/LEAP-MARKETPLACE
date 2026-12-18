@@ -8,7 +8,7 @@ import { pickName } from "@/lib/i18n";
 import { useGarage } from "./GarageProvider";
 import { useLang, useT } from "./LangProvider";
 
-type Fit = Partial<Pick<ProductDetail, "fitCars" | "fitCarCount" | "fitKeys" | "fitsVehicleIds" | "fitVersions" | "fitVersionNames">>;
+type Fit = Partial<Pick<ProductDetail, "fitCars" | "fitCarCount" | "fitKeys" | "fitsVehicleIds" | "fitVersions" | "fitVersionNames" | "fitModelIds">>;
 type Props = Fit & { productId?: string };
 
 const TEXT = {
@@ -50,6 +50,7 @@ export default function FitCheck({ productId, fitCars, fitCarCount, fitKeys, fit
   if (!defaultVehicle || !fit) return null;
 
   const verdict = fitVerdict(defaultVehicle, fit, lang);
+  if (verdict.kind === "model_only") return <p role="status" data-testid="fit-model-only" className="mt-3 text-sm text-muted">{t("fit_model_only", { car: vehicleLabel(lang, defaultVehicle) })}</p>;      // patch-garage-optional-year
   if (verdict.kind === "fits" || verdict.kind === "fits_versions") {
     return (
       <>

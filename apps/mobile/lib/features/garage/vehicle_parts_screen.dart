@@ -32,14 +32,16 @@ class _VehiclePartsScreenState extends State<VehiclePartsScreen> {
     if (_loadedForLanguage == language) return;
     _loadedForLanguage = language;
     _category = null;
-    _future = ApiClient().fetchProducts(generationId: widget.vehicle.generationId, year: widget.vehicle.year, lang: language, limit: 200);
+    _future = widget.vehicle.hasYear      // patch-garage-optional-year: a car saved without its year: every part of its model
+        ? ApiClient().fetchProducts(generationId: widget.vehicle.generationId, year: widget.vehicle.year, lang: language, limit: 200)
+        : ApiClient().fetchProducts(modelId: widget.vehicle.modelId, lang: language, limit: 200);
   }
 
   String _name(bool isAr) {
     final v = widget.vehicle;
     final brand = (isAr && (v.brandAr ?? '').isNotEmpty) ? v.brandAr! : v.brand;
     final model = (isAr && (v.modelAr ?? '').isNotEmpty) ? v.modelAr! : v.model;
-    return '$brand $model · ${v.year}';
+    return v.hasYear ? '$brand $model · ${v.year}' : '$brand $model';      // patch-garage-optional-year
   }
 
   @override

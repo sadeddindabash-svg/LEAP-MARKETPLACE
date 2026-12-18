@@ -52,7 +52,9 @@ class VehicleFilterSheet extends StatefulWidget {
   /// patch-search-no-year: true for Search: the sheet stops at the model (brand -> model, no generation or year). My Garage and a part
   /// request still go on to the generation and year.
   final bool modelOnly;
-  const VehicleFilterSheet({super.key, this.modelOnly = false});
+  /// patch-garage-optional-year: My Garage: the generation list starts with "Save without the year" (the year and version are optional)
+  final bool allowModelSave;
+  const VehicleFilterSheet({super.key, this.modelOnly = false, this.allowModelSave = false});
 
   @override
   State<VehicleFilterSheet> createState() => _VehicleFilterSheetState();
@@ -378,12 +380,27 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
         );
       case _Step.model:
         return _buildList(future: _modelsFuture!, onTap: (m) => _selectModel(m), labelOf: (m) => (isAr ? m['nameAr'] as String? : null) ?? m['name'] as String);
-      case _Step.generation:
-        return _buildList(
+      case _Step.generation: {
+        final genList = _buildList(
           future: _generationsFuture!,
           onTap: _selectGeneration,
           labelOf: (g) => generationDisplay(g['name'] as String, g['yearStart'] as int, g['yearEnd'] as int?),
         );
+        final pickedModel = _selectedModel;
+        if (!widget.allowModelSave || pickedModel == null) return genList;
+        return Column(      // patch-garage-optional-year
+          children: [
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: Text(tr(context, 'save_without_year'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr(context, 'save_without_year_note')),
+              onTap: () => _popModel(pickedModel),
+            ),
+            const Divider(height: 1),
+            Expanded(child: genList),
+          ],
+        );
+      }
       case _Step.year:
         return _buildYearList();
     }

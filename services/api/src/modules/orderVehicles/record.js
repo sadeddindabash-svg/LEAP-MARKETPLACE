@@ -1,7 +1,7 @@
 // Records, for each line of an order that has just been written, WHICH CAR the part is for (see choose.js for the rule). It is called INSIDE the order's own transaction, just before it
 // commits, and it is built so that it can NEVER stop an order: everything it does runs in a SAVEPOINT, so if anything unexpected happens it is undone, the problem is logged, and the order
 // still goes through without a car (the supplier simply sees no car for it).
-const { chooseCar } = require('./choose');
+const { chooseCar } = require('./choose');      // patch-garage-optional-year: only cars saved with a year say which exact car a part is for
 
 async function writeOrderVehicles(client, { orderId, userId }) {
   const { rows: lines } = await client.query(
@@ -12,7 +12,7 @@ async function writeOrderVehicles(client, { orderId, userId }) {
   const entriesOf = new Map();
   for (const f of fit) { if (!entriesOf.has(f.product_id)) entriesOf.set(f.product_id, []); entriesOf.get(f.product_id).push(f); }
   const garage = userId
-    ? (await client.query('SELECT generation_id, year, version_id, is_default, created_at FROM user_saved_generations WHERE buyer_id = $1 ORDER BY is_default DESC, created_at DESC', [userId])).rows
+    ? (await client.query('SELECT generation_id, year, version_id, is_default, created_at FROM user_saved_generations WHERE buyer_id = $1 AND generation_id IS NOT NULL ORDER BY is_default DESC, created_at DESC', [userId])).rows
     : [];
 
   const decisions = lines.map((line) => ({ line, ...chooseCar(entriesOf.get(line.product_id) || [], garage) }));

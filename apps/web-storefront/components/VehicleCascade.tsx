@@ -20,7 +20,9 @@ const select = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] b
  * picker, the search filter, a part request) the cascade stops at the year: parts are matched by year.
  */
 // progressive (the home page's finder): on a phone only Brand shows at first; Model appears once a brand is chosen, Year once a model is (to save space).
-export default function VehicleCascade({ idPrefix, onChange, withVersions = false, progressive = false }: { idPrefix: string; onChange: (choice: VehicleChoice | null) => void; withVersions?: boolean; progressive?: boolean }) {
+// patch-garage-optional-year: optional (My Garage): the year and the version are extras. onModel tells the parent the brand and model as soon as a model is chosen
+// (the car can be saved like that); a year completes the choice at once, and a version, when chosen, is added to it.
+export default function VehicleCascade({ idPrefix, onChange, withVersions = false, progressive = false, optional = false, onModel }: { idPrefix: string; onChange: (choice: VehicleChoice | null) => void; withVersions?: boolean; progressive?: boolean; optional?: boolean; onModel?: (m: { brandId: string; modelId: string; label: string } | null) => void }) {
   const lang = useLang();
   const t = useT();
   const [brands, setBrands] = useState<VehicleBrand[]>([]);
@@ -59,8 +61,14 @@ export default function VehicleCascade({ idPrefix, onChange, withVersions = fals
   }, [generations]);
 
   const clearVersions = () => { latestYear.current += 1; setVersions([]); setVersionId(""); setBase(null); };
-  const chooseBrand = (id: string) => { if (id === brandId) return; setBrandId(id); setModelId(""); setModels([]); setGenerations([]); setChoice(""); clearVersions(); onChange(null); };
-  const chooseModel = (id: string) => { if (id === modelId) return; setModelId(id); setGenerations([]); setChoice(""); clearVersions(); onChange(null); };
+  const chooseBrand = (id: string) => { if (id === brandId) return; setBrandId(id); setModelId(""); setModels([]); setGenerations([]); setChoice(""); clearVersions(); onChange(null); onModel?.(null); };
+  const chooseModel = (id: string) => {
+    if (id === modelId) return;
+    setModelId(id); setGenerations([]); setChoice(""); clearVersions(); onChange(null);
+    const brand = brands.find((b) => b.id === brandId);
+    const model = models.find((m) => m.id === id);
+    onModel?.(id ? { brandId, modelId: id, label: `${brand ? pickName(lang, brand.name, brand.nameAr) : ""} ${model ? pickName(lang, model.name, model.nameAr) : ""}`.trim() } : null);
+  };
   const chooseYear = (value: string) => {
     setChoice(value);
     clearVersions();
@@ -70,7 +78,7 @@ export default function VehicleCascade({ idPrefix, onChange, withVersions = fals
     const model = models.find((m) => m.id === modelId);
     const car: VehicleChoice = { generationId, year: Number(year), label: `${brand ? pickName(lang, brand.name, brand.nameAr) : ""} ${model ? pickName(lang, model.name, model.nameAr) : ""} · ${year}`.trim() };
     if (!withVersions) return onChange(car);
-    onChange(null);                                                  // not complete until we know whether this year has versions
+    if (optional) onChange(car); else onChange(null);                // not complete until we know whether this year has versions (optional: the version is an extra)
     const ticket = latestYear.current;
     fetchVersionsForGeneration(generationId).then((list) => {
       if (ticket !== latestYear.current) return;                     // the buyer has chosen something else since
@@ -82,7 +90,7 @@ export default function VehicleCascade({ idPrefix, onChange, withVersions = fals
   const chooseVersion = (id: string) => {
     setVersionId(id);
     const version = versions.find((v) => v.id === id);
-    if (!id || !version || !base) return onChange(null);
+    if (!id || !version || !base) return onChange(optional ? base : null);
     onChange({ ...base, versionId: version.id, version, label: `${base.label} · ${pickName(lang, version.name, version.nameAr)}` });
   };
 
@@ -107,7 +115,7 @@ export default function VehicleCascade({ idPrefix, onChange, withVersions = fals
       <div className={progressive && !modelId ? "max-md:hidden" : undefined}>
         <label htmlFor={`${idPrefix}-year`} className="mb-1.5 block text-[13px] font-bold text-navy">{t("picker_year")}</label>
         <select id={`${idPrefix}-year`} className={select} value={choice} disabled={!modelId} onChange={(e) => chooseYear(e.target.value)}>
-          <option value="">{t("picker_choose_year")}</option>
+          <option value="">{optional ? t("picker_year_optional") : t("picker_choose_year")}</option>
           {years.map(([year, generationId]) => <option key={year} value={`${generationId}:${year}`}>{year}</option>)}
         </select>
       </div>
@@ -115,10 +123,10 @@ export default function VehicleCascade({ idPrefix, onChange, withVersions = fals
         <div className="col-span-full">          {/* the whole width, however many columns the page gives the dropdowns (a fixed three-column span would invent extra columns in a one-column layout) */}
           <label htmlFor={`${idPrefix}-version`} className="mb-1.5 block text-[13px] font-bold text-navy">{t("picker_version")}</label>
           <select id={`${idPrefix}-version`} className={select} value={versionId} onChange={(e) => chooseVersion(e.target.value)}>
-            <option value="">{t("picker_choose_version")}</option>
+            <option value="">{optional ? t("picker_version_optional") : t("picker_choose_version")}</option>
             {versions.map((v) => <option key={v.id} value={v.id}>{`${pickName(lang, v.name, v.nameAr)} · ${pickName(lang, v.engine, v.engineAr)} · ${seatsText(lang, v.seats)}`}</option>)}
           </select>
-          {!chosen && <p className="mt-1.5 text-[13px] text-muted">{t("picker_version_needed")}</p>}
+          {!chosen && !optional && <p className="mt-1.5 text-[13px] text-muted">{t("picker_version_needed")}</p>}
           {chosen && (
             <div className="mt-3 flex items-center gap-3 rounded-[10px] bg-chalk p-3" data-testid="version-preview">
               <div className="relative size-16 flex-none overflow-hidden rounded-lg bg-[#e6edf2]">

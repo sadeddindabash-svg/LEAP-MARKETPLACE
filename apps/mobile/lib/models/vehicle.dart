@@ -49,6 +49,10 @@ class Vehicle {
   final int? versionSeats;
   final String? versionPhotoUrl;
   final int versionCount;
+  // patch-garage-optional-year: a car can be saved as just its brand and model. Then generationId is '' and year is 0 (never shown), and these say which model.
+  final String? brandId;
+  final String? modelId;
+  bool get hasYear => generationId.isNotEmpty && year > 0;
 
   const Vehicle({
     required this.generationId,
@@ -72,6 +76,8 @@ class Vehicle {
     this.versionSeats,
     this.versionPhotoUrl,
     this.versionCount = 0,
+    this.brandId,
+    this.modelId,
   });
 
   /// The picture of this vehicle: the YEAR photo first (a photo of this exact vehicle), then the BRAND's; null when there is none (callers then show a
@@ -88,7 +94,7 @@ class Vehicle {
   // pair, not this string, since that composite is the real backend
   // primary key (migration 044).
   // Two versions of one year are two cars, so the version is part of the id.
-  String get id => '$generationId-$year-${versionId ?? ''}';
+  String get id => hasYear ? '$generationId-$year-${versionId ?? ''}' : 'model-${modelId ?? ''}';      // patch-garage-optional-year
 
   bool get hasVersion => versionId != null;
   // The version's name and engine in the app's language (the English text where there is no Arabic one).
@@ -116,19 +122,19 @@ class Vehicle {
   // has no real name_ar column at all. The year itself is already
   // language-neutral.
   // A year added through Vehicle Data is a one-year entry named by the year (generation "2021", year 2021): show just "2021", not "2021 · 2021".
-  String get subLabel => generation.trim() == '$year' ? '$year' : '$generation · $year';
+  String get subLabel => !hasYear ? '' : generation.trim() == '$year' ? '$year' : '$generation · $year';      // patch-garage-optional-year: '' for a car without its year
 
   factory Vehicle.fromJson(Map<String, dynamic> json) {
     final version = json['version'] as Map<String, dynamic>?;
     return Vehicle(
-      generationId: json['generationId'] as String,
-      year: json['year'] as int,
+      generationId: json['generationId'] as String? ?? '',      // patch-garage-optional-year: none for a car saved as just its brand and model
+      year: json['year'] as int? ?? 0,
       brand: json['brand'] as String,
       brandAr: json['brandAr'] as String?,
       model: json['model'] as String,
       modelAr: json['modelAr'] as String?,
-      generation: json['generation'] as String,
-      yearStart: json['yearStart'] as int,
+      generation: json['generation'] as String? ?? '',
+      yearStart: json['yearStart'] as int? ?? 0,
       yearEnd: json['yearEnd'] as int?,
       isDefault: json['isDefault'] as bool? ?? false,
       brandPhotoUrl: json['brandPhotoUrl'] as String?,
@@ -142,12 +148,16 @@ class Vehicle {
       versionSeats: version?['seats'] as int?,
       versionPhotoUrl: version?['photoUrl'] as String?,
       versionCount: json['versionCount'] as int? ?? 0,
+      brandId: json['brandId'] as String?,
+      modelId: json['modelId'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'generationId': generationId,
-        'year': year,
+        'generationId': hasYear ? generationId : null,
+        'year': hasYear ? year : null,
+        'brandId': brandId,
+        'modelId': modelId,
         'brand': brand,
         'brandAr': brandAr,
         'model': model,

@@ -9,13 +9,13 @@ import { pickName } from "@/lib/i18n";
 import { useGarage } from "./GarageProvider";
 import { useLang, useT } from "./LangProvider";
 
-type Fit = Partial<Pick<ProductDetail, "fitCars" | "fitCarCount" | "fitKeys" | "fitsVehicleIds" | "fitVersions" | "fitVersionNames" | "fitUnconfirmed" | "category" | "part">>;
+type Fit = Partial<Pick<ProductDetail, "fitCars" | "fitCarCount" | "fitKeys" | "fitsVehicleIds" | "fitVersions" | "fitVersionNames" | "fitUnconfirmed" | "fitModelIds" | "category" | "part">>;
 
 // What a basket line fits is read once per part and remembered, so the basket does not ask again for every redraw. A part that cannot be read shows nothing.
 const remembered = new Map<string, Promise<Fit | null>>();
 function loadFit(productId: string): Promise<Fit | null> {
   if (!remembered.has(productId)) {
-    remembered.set(productId, fetchProductById(productId).then((p) => (p ? { fitCars: p.fitCars, fitCarCount: p.fitCarCount, fitKeys: p.fitKeys, fitsVehicleIds: p.fitsVehicleIds, fitVersions: p.fitVersions, fitVersionNames: p.fitVersionNames, fitUnconfirmed: p.fitUnconfirmed, category: p.category, part: p.part } : null)).catch(() => null));
+    remembered.set(productId, fetchProductById(productId).then((p) => (p ? { fitCars: p.fitCars, fitCarCount: p.fitCarCount, fitKeys: p.fitKeys, fitsVehicleIds: p.fitsVehicleIds, fitVersions: p.fitVersions, fitVersionNames: p.fitVersionNames, fitUnconfirmed: p.fitUnconfirmed, fitModelIds: p.fitModelIds, category: p.category, part: p.part } : null)).catch(() => null));
   }
   return remembered.get(productId) as Promise<Fit | null>;
 }
@@ -26,6 +26,7 @@ export type CartFitResult =
   | { kind: "not_fit"; forText: string; car: string; findHref: string }
   | { kind: "need_version"; car: string; versions: string }
   | { kind: "unconfirmed"; car: string }
+  | { kind: "model_only"; car: string }
   | null;
 
 /**
@@ -55,8 +56,8 @@ export function useCartFit(productId: string): CartFitResult {
       if (defaultVehicle.brandId) q.set("brandId", defaultVehicle.brandId);
       q.set("modelId", defaultVehicle.modelId);
     } else {
-      q.set("generationId", defaultVehicle.generationId);
-      q.set("year", String(defaultVehicle.year));
+      q.set("generationId", defaultVehicle.generationId ?? "");
+      q.set("year", String(defaultVehicle.year ?? ""));
       if (defaultVehicle.versionId) q.set("versionId", defaultVehicle.versionId);
     }
     return `/search?${q.toString()}`;
@@ -64,6 +65,7 @@ export function useCartFit(productId: string): CartFitResult {
   if (verdict.kind === "fits" || verdict.kind === "fits_versions") return { kind: "fit", car };
   if (verdict.kind === "need_version") return { kind: "need_version", car, versions: verdict.versions.join(", ") };
   if (verdict.kind === "unconfirmed") return { kind: "unconfirmed", car };      // patch-exact-fit: no ribbon, ask to check the OE number
+  if (verdict.kind === "model_only") return { kind: "model_only", car };      // patch-garage-optional-year: no ribbon, suggest adding the year
   if (verdict.kind === "wrong_version") return { kind: "not_fit", forText: verdict.versions.join(", "), car, findHref };
   const cars = f.fitCars ?? [];
   const total = f.fitCarCount ?? cars.length;
@@ -76,7 +78,7 @@ export function useCartFit(productId: string): CartFitResult {
 /** The ribbon across the corner of the line's photo: green "✓ FIT" / red "✕ NOT FIT" (it moves to the other corner in Arabic). Draws nothing otherwise. */
 export function FitRibbon({ fit }: { fit: CartFitResult }) {
   const t = useT();
-  if (!fit || fit.kind === "need_version" || fit.kind === "unconfirmed") return null;
+  if (!fit || fit.kind === "need_version" || fit.kind === "unconfirmed" || fit.kind === "model_only") return null;
   const ok = fit.kind === "fit";
   return (
     <span data-testid="fit-ribbon" data-fit={ok ? "fit" : "not_fit"} aria-hidden="true"
@@ -98,6 +100,9 @@ export function CartFitLine({ fit }: { fit: CartFitResult }) {
         {t("fit_need_version", { car: fit.car, versions: fit.versions })} <a href={lang === "ar" ? "/ar/garage" : "/garage"} className="font-bold underline">{t("fit_choose_version")}</a>
       </p>
     );
+  }
+  if (fit.kind === "model_only") {      // patch-garage-optional-year
+    return <p role="status" data-testid="cart-fit-model-only" className="mt-2 text-sm text-muted"><bdi>{t("cart_fit_model_only", { car: fit.car })}</bdi></p>;
   }
   if (fit.kind === "unconfirmed") {      // patch-exact-fit
     return <p role="status" data-testid="cart-fit-unconfirmed" className="mt-2 text-sm text-[#7a4e00]"><bdi>{t("fit_unconfirmed_cart", { car: fit.car })}</bdi></p>;

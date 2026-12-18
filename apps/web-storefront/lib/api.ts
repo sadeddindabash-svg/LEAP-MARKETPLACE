@@ -94,6 +94,7 @@ export interface ProductDetail extends ProductSummary {
   fitVersionNames?: Record<string, { name: string; nameAr?: string | null; nameZh?: string | null }>;
   /** patch-exact-fit: the seller's file gave no years for the car: the part is listed for every year of it, but that is not confirmed (no green "Confirmed fit"). */
   fitUnconfirmed?: boolean;
+  fitModelIds?: string[];      // patch-garage-optional-year: the models the part fits (for a garage car saved without its year)
   /** EVERY model the part fits with its year ranges, in the order they were added; [] = fits every vehicle; absent = an older server (or the fitment could not be read). */
   fitGroups?: FitGroup[];
   /** How many models in all (the list is capped at 60) and how many different vehicles (a generation and a year). */
@@ -1342,16 +1343,17 @@ export async function sendSupportTicketMessage(ticketId: string, message: string
 
 /** A car the buyer saved: one generation and one year, with the names in both languages and the photo to show. */
 export interface GarageVehicle {
-  generationId: string;
-  year: number;
+  /** patch-garage-optional-year: null for a car saved as just its brand and model (the year and version are optional) */
+  generationId: string | null;
+  year: number | null;
   brandId?: string | null;      // patch-search-no-year: searching uses the brand and model only
   modelId?: string | null;
   brand: string;
   brandAr?: string | null;
   model: string;
   modelAr?: string | null;
-  generation: string;
-  yearStart: number;
+  generation: string | null;
+  yearStart: number | null;
   yearEnd: number | null;
   isDefault: boolean;
   brandPhotoUrl?: string | null;
@@ -1412,6 +1414,10 @@ const versionQuery = (versionId?: string | null) => (versionId ? `?versionId=${e
 export const addVehicleToGarage = (token: string, generationId: string, year: number, versionId?: string | null) => authedJson<GarageVehicle>(token, "/garage/me", "POST", "Failed to save the vehicle", { generationId, year, ...(versionId ? { versionId } : {}) });
 export const removeVehicleFromGarage = (token: string, generationId: string, year: number, versionId?: string | null) => authedJson<void>(token, `/garage/me/${encodeURIComponent(generationId)}/${year}${versionQuery(versionId)}`, "DELETE", "Failed to remove the vehicle");
 export const setDefaultVehicle = (token: string, generationId: string, year: number, versionId?: string | null) => authedJson<void>(token, `/garage/me/${encodeURIComponent(generationId)}/${year}/default${versionQuery(versionId)}`, "PATCH", "Failed to set the default vehicle");
+// patch-garage-optional-year: a car saved as just its brand and model (no year): save it, make it the default, remove it
+export const addModelToGarage = (token: string, modelId: string) => authedJson<GarageVehicle>(token, "/garage/me", "POST", "Failed to save the vehicle", { modelId });
+export const setDefaultModel = (token: string, modelId: string) => authedJson<void>(token, `/garage/me/model/${encodeURIComponent(modelId)}/default`, "PATCH", "Failed to set the default vehicle");
+export const removeModelFromGarage = (token: string, modelId: string) => authedJson<void>(token, `/garage/me/model/${encodeURIComponent(modelId)}`, "DELETE", "Failed to remove the vehicle");
 /** Gives a car saved before versions existed (a car with no version) its version. Answers the whole garage. */
 export const chooseGarageVersion = (token: string, generationId: string, year: number, versionId: string) => authedJson<GarageVehicle[]>(token, `/garage/me/${encodeURIComponent(generationId)}/${year}/version`, "PATCH", "Failed to save the version", { versionId });
 

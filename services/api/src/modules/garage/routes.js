@@ -28,8 +28,8 @@ const router = express.Router();
 
 function toSavedGenerationDto(row) {
   return {
-    generationId: row.generation_id,
-    year: row.year,
+    generationId: row.generation_id,      // patch-garage-optional-year: null for a car saved as just a brand and model
+    year: row.year,                       // null for such a car (the year is optional: it gives the exact fit check)
     brandId: row.brand_id, modelId: row.model_id,      // patch-search-no-year: search by the car's brand and model (every year)
     brand: row.brand_name,
     // Real Arabic brand name (new) -- nullable, not every brand has
@@ -72,8 +72,8 @@ const SAVED_GENERATION_SELECT = `
     ver.seats AS version_seats, ver.photo_url AS version_photo_url,
     (SELECT COUNT(*)::int FROM vehicle_versions vv WHERE vv.generation_id = usg.generation_id) AS version_count
   FROM user_saved_generations usg
-  JOIN vehicle_generations vg ON vg.id = usg.generation_id
-  JOIN vehicle_models vm ON vm.id = vg.model_id
+  LEFT JOIN vehicle_generations vg ON vg.id = usg.generation_id      -- patch-garage-optional-year: none for a brand-and-model car
+  JOIN vehicle_models vm ON vm.id = COALESCE(vg.model_id, usg.model_id)
   JOIN vehicle_brands vb ON vb.id = vm.brand_id
     LEFT JOIN vehicle_versions ver ON ver.id = usg.version_id
 `;
@@ -101,6 +101,8 @@ router.post('/me', requireAuth, async (req, res, next) => {
   try {
     const { generationId, year } = req.body || {};
     const versionId = (req.body || {}).versionId || null;
+    // patch-garage-optional-year: { modelId } alone saves the car as a brand and model (the year and version are optional)
+    if (!generationId && !year && (req.body || {}).modelId) return saveModelOnly(req, res, String(req.body.modelId));
     if (!generationId || !year) return res.status(400).json({ error: 'generationId and year are required' });
 
     const { rows: genRows } = await db.query('SELECT * FROM vehicle_generations WHERE id = $1', [generationId]);
@@ -118,23 +120,29 @@ router.post('/me', requireAuth, async (req, res, next) => {
     // A year that has versions needs one chosen (the car is the exact version the buyer owns); a year without versions takes none.
     const { rows: versionRows } = await db.query('SELECT id FROM vehicle_versions WHERE generation_id = $1', [generationId]);
     if (versionId && !versionRows.some((v) => v.id === versionId)) return res.status(400).json({ error: 'That version does not belong to this year' });
-    if (!versionId && versionRows.length > 0) return res.status(400).json({ error: CHOOSE_VERSION_MESSAGE });
+    // patch-garage-optional-year: the version is optional now (it only sharpens the fit check); CHOOSE_VERSION_MESSAGE stays for older apps' wording
     const client = await db.getPool().connect();
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`garage:${req.user.sub}`]);
-      const { rows: saved } = await client.query('SELECT generation_id, year, version_id FROM user_saved_generations WHERE buyer_id = $1', [req.user.sub]);
+      const { rows: saved } = await client.query('SELECT generation_id, year, version_id, model_id, is_default FROM user_saved_generations WHERE buyer_id = $1', [req.user.sub]);
       const alreadySaved = saved.some((r) => r.generation_id === generationId && Number(r.year) === yearNum && (r.version_id || null) === versionId);
+      // patch-garage-optional-year: adding the year to a car saved as just its brand and model replaces that car (it keeps being the default)
+      const modelOnly = saved.find((r) => r.generation_id === null && r.model_id === gen.model_id);
+      if (!alreadySaved && modelOnly) {
+        await client.query('DELETE FROM user_saved_generations WHERE buyer_id = $1 AND generation_id IS NULL AND model_id = $2', [req.user.sub, gen.model_id]);
+        saved.splice(saved.indexOf(modelOnly), 1);
+      }
       if (!alreadySaved && saved.length >= MAX_GARAGE_VEHICLES) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: GARAGE_FULL_MESSAGE });
       }
       // Real, reasonable default (new) -- a buyer's very FIRST saved vehicle automatically becomes their real default, since there's no meaningful choice to
       // make with only one. Decided from the same rows counted above, so it genuinely reflects "had zero before this."
-      const isFirstVehicle = saved.length === 0;
+      const isFirstVehicle = saved.length === 0 || Boolean(modelOnly && modelOnly.is_default && !alreadySaved);
       await client.query(
-        `INSERT INTO user_saved_generations (buyer_id, generation_id, year, version_id, is_default) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-        [req.user.sub, generationId, yearNum, versionId, isFirstVehicle]
+        `INSERT INTO user_saved_generations (buyer_id, generation_id, year, version_id, is_default, model_id) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+        [req.user.sub, generationId, yearNum, versionId, isFirstVehicle, gen.model_id]
       );
       await client.query('COMMIT');
     } catch (err) {
@@ -148,6 +156,71 @@ router.post('/me', requireAuth, async (req, res, next) => {
       [req.user.sub, generationId, yearNum, versionId]
     );
     res.status(201).json(toSavedGenerationDto(rows[0]));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-garage-optional-year: a car saved as just its brand and model. Saving a model the buyer already has (with or without a year) changes nothing.
+async function saveModelOnly(req, res, modelId) {
+  const { rows: [model] } = await db.query('SELECT id FROM vehicle_models WHERE id = $1', [modelId]);
+  if (!model) return res.status(404).json({ error: 'Vehicle model not found in the reference catalog' });
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`garage:${req.user.sub}`]);
+    const { rows: saved } = await client.query('SELECT generation_id, model_id FROM user_saved_generations WHERE buyer_id = $1', [req.user.sub]);
+    const already = saved.some((r) => r.model_id === modelId);
+    if (!already && saved.length >= MAX_GARAGE_VEHICLES) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: GARAGE_FULL_MESSAGE });
+    }
+    if (!already) {
+      await client.query(
+        `INSERT INTO user_saved_generations (buyer_id, generation_id, year, version_id, is_default, model_id) VALUES ($1, NULL, NULL, NULL, $2, $3) ON CONFLICT DO NOTHING`,
+        [req.user.sub, saved.length === 0, modelId]);
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  const { rows } = await db.query(`${SAVED_GENERATION_SELECT} WHERE usg.buyer_id = $1 AND COALESCE(vg.model_id, usg.model_id) = $2 ORDER BY (usg.generation_id IS NULL) DESC, usg.created_at DESC LIMIT 1`, [req.user.sub, modelId]);
+  return res.status(201).json(toSavedGenerationDto(rows[0]));
+}
+
+const promoteNewest = (buyerId) => db.query(
+  `UPDATE user_saved_generations SET is_default = true
+   WHERE ctid = (SELECT ctid FROM user_saved_generations WHERE buyer_id = $1 ORDER BY created_at DESC LIMIT 1)
+     AND NOT EXISTS (SELECT 1 FROM user_saved_generations WHERE buyer_id = $1 AND is_default)`, [buyerId]);
+
+// patch-garage-optional-year: the default and removal of a brand-and-model car (no year)
+router.patch('/me/model/:modelId/default', requireAuth, async (req, res, next) => {
+  const client = await db.getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: own } = await client.query('SELECT 1 FROM user_saved_generations WHERE buyer_id = $1 AND generation_id IS NULL AND model_id = $2', [req.user.sub, req.params.modelId]);
+    if (own.length === 0) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Saved vehicle not found' }); }
+    await client.query('UPDATE user_saved_generations SET is_default = false WHERE buyer_id = $1', [req.user.sub]);
+    await client.query('UPDATE user_saved_generations SET is_default = true WHERE buyer_id = $1 AND generation_id IS NULL AND model_id = $2', [req.user.sub, req.params.modelId]);
+    await client.query('COMMIT');
+    const { rows } = await db.query(`${SAVED_GENERATION_SELECT} WHERE usg.buyer_id = $1 ORDER BY usg.created_at DESC`, [req.user.sub]);
+    res.json(rows.map(toSavedGenerationDto));
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally {
+    client.release();
+  }
+});
+router.delete('/me/model/:modelId', requireAuth, async (req, res, next) => {
+  try {
+    const { rows: gone } = await db.query('DELETE FROM user_saved_generations WHERE buyer_id = $1 AND generation_id IS NULL AND model_id = $2 RETURNING is_default', [req.user.sub, req.params.modelId]);
+    if (gone.length && gone[0].is_default) await promoteNewest(req.user.sub);
+    const { rows } = await db.query(`${SAVED_GENERATION_SELECT} WHERE usg.buyer_id = $1 ORDER BY usg.created_at DESC`, [req.user.sub]);
+    res.json(rows.map(toSavedGenerationDto));
   } catch (err) {
     next(err);
   }
@@ -207,15 +280,7 @@ router.delete('/me/:generationId/:year', requireAuth, async (req, res, next) => 
     // becomes the new default automatically, rather than silently
     // leaving the buyer with none at all until they notice and pick
     // one themselves.
-    if (deletedRows.length > 0 && deletedRows[0].is_default) {
-      await db.query(
-        `UPDATE user_saved_generations SET is_default = true
-         WHERE buyer_id = $1 AND (generation_id, year, COALESCE(version_id, '')) = (
-           SELECT generation_id, year, COALESCE(version_id, '') FROM user_saved_generations WHERE buyer_id = $1 ORDER BY created_at DESC LIMIT 1
-         )`,
-        [req.user.sub]
-      );
-    }
+    if (deletedRows.length > 0 && deletedRows[0].is_default) await promoteNewest(req.user.sub);      // patch-garage-optional-year: works for a brand-and-model car too
     const { rows } = await db.query(
       `${SAVED_GENERATION_SELECT} WHERE usg.buyer_id = $1 ORDER BY usg.created_at DESC`,
       [req.user.sub]

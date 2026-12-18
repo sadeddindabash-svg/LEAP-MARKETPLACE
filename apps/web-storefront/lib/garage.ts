@@ -8,7 +8,7 @@ export function vehicleName(lang: Lang, v: Pick<GarageVehicle, "brand" | "brandA
 
 /** "BYD Seal DM-i · 2024", and "AITO M5 · 2022 · AWD Flagship" when the car has a version (in the page's language). */
 export function vehicleLabel(lang: Lang, v: Pick<GarageVehicle, "brand" | "brandAr" | "model" | "modelAr" | "year"> & { version?: { name: string; nameAr?: string | null } | null }): string {
-  const base = `${vehicleName(lang, v)} · ${v.year}`;
+  const base = v.year ? `${vehicleName(lang, v)} · ${v.year}` : vehicleName(lang, v);      // patch-garage-optional-year: a car saved without its year
   return v.version ? `${base} · ${pickName(lang, v.version.name, v.version.nameAr)}` : base;
 }
 
@@ -18,7 +18,8 @@ export function vehiclePhoto(v: Pick<GarageVehicle, "generationPhotoUrl" | "bran
 }
 
 /** What tells two saved cars apart: the year's id, the year, and the version (two versions of one year are two cars; no version is its own kind). */
-export function vehicleKey(v: Pick<GarageVehicle, "generationId" | "year"> & { versionId?: string | null }): string {
+export function vehicleKey(v: Pick<GarageVehicle, "generationId" | "year"> & { versionId?: string | null; modelId?: string | null }): string {
+  if (!v.generationId) return `model:${v.modelId ?? ""}`;      // patch-garage-optional-year: a car saved as just its brand and model
   return `${v.generationId}:${v.year}:${v.versionId ?? ""}`;
 }
 
@@ -34,9 +35,9 @@ export function defaultVehicle(list: GarageVehicle[]): GarageVehicle | null {
 }
 
 /** The search address for a car's parts: its brand and model, every year (patch-search-no-year). A car from before the server sent them keeps the old address. */
-export function searchHrefFor(v: Pick<GarageVehicle, "generationId" | "year"> & { brandId?: string | null; modelId?: string | null }): string {
+export function searchHrefFor(v: Pick<GarageVehicle, "generationId" | "year"> & { brandId?: string | null; modelId?: string | null }): string {      // patch-garage-optional-year: no year needed
   if (v.modelId) return `/search?${v.brandId ? `brandId=${encodeURIComponent(v.brandId)}&` : ""}modelId=${encodeURIComponent(v.modelId)}`;
-  return `/search?generationId=${encodeURIComponent(v.generationId)}&year=${v.year}`;
+  return `/search?generationId=${encodeURIComponent(v.generationId ?? "")}&year=${v.year ?? ""}`;
 }
 
 /**

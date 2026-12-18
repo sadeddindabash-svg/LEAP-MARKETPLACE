@@ -32,6 +32,7 @@ class CartFit {
     final cars = await _garage!;
     if (cars.isEmpty) return null;
     final car = cars.firstWhere((v) => v.isDefault, orElse: () => cars.first);
+    if (!car.hasYear) return null;      // patch-garage-optional-year: a car saved without its year cannot be checked exactly: nothing to say
     final lang = arabic ? 'ar' : 'en';
     final p = await (_products['$productId|$lang'] ??= ApiClient().fetchProductById(productId, lang: lang).then<Product?>((p) => p).catchError((_) => null));
     if (p == null || p.fitsVehicleIds.isEmpty) return null; // fits any car: nothing to say

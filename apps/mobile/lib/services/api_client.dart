@@ -127,11 +127,12 @@ class ApiClient {
 
   /// patch-system-load-safe: one page of a category (40 products) and how many there are in all (the X-Total-Count header). The category
   /// screen loads the next page as the buyer scrolls, instead of the whole category at once.
-  Future<CategoryPage> fetchCategoryPage(String categoryId, {String? part, String? generationId, String lang = 'en', int page = 1, int limit = 40}) async {
+  Future<CategoryPage> fetchCategoryPage(String categoryId, {String? part, String? generationId, String? modelId, String lang = 'en', int page = 1, int limit = 40}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       'category': categoryId,
       if (part != null) 'part': part,
       if (generationId != null) 'generationId': generationId,
+      if (modelId != null) 'modelId': modelId,      // patch-garage-optional-year: a garage car saved without its year
       'lang': lang,
       'page': '$page',
       'limit': '$limit',
@@ -174,11 +175,12 @@ class ApiClient {
   /// codebase ever wrote a real row into -- it silently returned
   /// nothing meaningful this whole time. Now takes generationId/year,
   /// the same real, populated filter the search vehicle picker uses.
-  Future<List<Product>> fetchProducts({String? sort, String? generationId, int? year, String lang = 'en', int? limit, int? page}) async {
+  Future<List<Product>> fetchProducts({String? sort, String? generationId, int? year, String? modelId, String lang = 'en', int? limit, int? page}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       if (sort != null) 'sort': sort,
       if (generationId != null) 'generationId': generationId,
       if (year != null) 'year': '$year',
+      if (modelId != null) 'modelId': modelId,      // patch-garage-optional-year: a garage car saved without its year
       if (limit != null) 'limit': '$limit',
       if (page != null) 'page': '$page',
       'lang': lang,
@@ -454,6 +456,35 @@ class ApiClient {
       throw ApiException(body['error'] as String? ?? 'Failed to save vehicle (${response.statusCode})');
     }
     return fetchMyGarage(token);
+  }
+
+  /// patch-garage-optional-year: saves a car as just its brand and model (no year). Answers the whole garage.
+  Future<List<Vehicle>> addModelToGarage(String token, String modelId) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/garage/me'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+      body: jsonEncode({'modelId': modelId}),
+    );
+    if (response.statusCode >= 400) {
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      throw ApiException(body['error'] as String? ?? 'Failed to save vehicle (${response.statusCode})');
+    }
+    return fetchMyGarage(token);
+  }
+
+  /// patch-garage-optional-year: removing / making the default a car saved without its year (found by its model)
+  Future<List<Vehicle>> removeModelFromGarage(String token, String modelId) async {
+    final response = await _client.delete(Uri.parse('$baseUrl/garage/me/model/${Uri.encodeComponent(modelId)}'), headers: {'Authorization': 'Bearer $token'});
+    if (response.statusCode != 200) throw ApiException('Failed to remove vehicle (${response.statusCode})');
+    final list = jsonDecode(response.body) as List;
+    return list.map((v) => Vehicle.fromJson(v as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Vehicle>> setDefaultModel(String token, String modelId) async {
+    final response = await _client.patch(Uri.parse('$baseUrl/garage/me/model/${Uri.encodeComponent(modelId)}/default'), headers: {'Authorization': 'Bearer $token'});
+    if (response.statusCode != 200) throw ApiException('Failed to set default vehicle (${response.statusCode})');
+    final list = jsonDecode(response.body) as List;
+    return list.map((v) => Vehicle.fromJson(v as Map<String, dynamic>)).toList();
   }
 
   Future<List<Vehicle>> removeVehicleFromGarage(String token, String generationId, int year, {String? versionId}) async {

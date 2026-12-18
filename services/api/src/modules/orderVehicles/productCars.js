@@ -34,7 +34,7 @@ const names = (en, ar, zh) => (en ? { en, ar: ar || null, zh: zh || null } : nul
 
 async function readFitment(q, productIds) {
   const { rows } = await q.query(
-    `SELECT pfe.id AS entry_id, pfe.product_id, pfe.generation_id, pfe.year, b.name AS brand, b.name_ar AS brand_ar, b.name_zh AS brand_zh, m.name AS model, m.name_ar AS model_ar, m.name_zh AS model_zh,
+    `SELECT pfe.id AS entry_id, pfe.product_id, pfe.generation_id, pfe.year, m.id AS model_id, b.name AS brand,      -- patch-garage-optional-year: + the model b.name_ar AS brand_ar, b.name_zh AS brand_zh, m.name AS model, m.name_ar AS model_ar, m.name_zh AS model_zh,
             g.name AS generation_name, g.year_start AS generation_start, g.year_end AS generation_end, (SELECT COUNT(*)::int FROM vehicle_versions vv WHERE vv.generation_id = pfe.generation_id) AS version_count,
             g.photo_url AS generation_photo, m.photo_url AS model_photo, b.photo_url AS brand_photo, e.name AS engine, t.name AS transmission
      FROM product_fitment_entries pfe
@@ -87,6 +87,7 @@ async function loadBuyerFit(q, productId) {
       fitCarCount: entries.length,
       fitCars: entries.slice(0, MAX_BUYER_CARS).map((r) => ({ generationId: r.generation_id, year: r.year, brand: r.brand, brandAr: r.brand_ar || null, model: r.model, modelAr: r.model_ar || null })),
       fitKeys: entries.slice(0, MAX_KEYS).map((r) => `${r.generation_id}|${r.year}`),
+      fitModelIds: [...new Set(entries.map((r) => r.model_id))],      // patch-garage-optional-year: for a garage car saved without its year
       // The cars of this part that are NARROWED to some versions ({ "generation|year": [version ids] }) and the names of those versions. A car that is not in it fits EVERY version.
       ...buyerVersionRules(entries.slice(0, MAX_KEYS)),
       // Every model it fits with its year ranges, how many models in all, and how many different vehicles (a generation and a year): see groupFit. Left OUT when the fitment could not be read, so an error never looks like "fits every vehicle".

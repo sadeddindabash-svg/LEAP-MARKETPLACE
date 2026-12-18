@@ -282,7 +282,7 @@ class _ProductDetailBody extends StatelessWidget {
     // real default vehicle exists AND this real product's own real
     // fitsVehicleIds genuinely includes it.
     // The buyer's VERSION counts when the part is narrowed to some versions (a part that is not narrowed fits every version, as before).
-    final fitResult = defaultVehicle == null
+    final fitResult = defaultVehicle == null || !defaultVehicle!.hasYear      // patch-garage-optional-year: no exact check without the year
         ? null
         : fitVerdict(generationId: defaultVehicle!.generationId, year: defaultVehicle!.year, versionId: defaultVehicle!.versionId, fitsVehicleIds: product.fitsVehicleIds, fitVersions: product.fitVersions);
     final isConfirmedFit = fitResult != null && fitResult.confirmed;

@@ -199,6 +199,12 @@ class AppStrings {
     'garage_no_version': {'en': 'No version chosen', 'ar': 'لم تُحدَّد الفئة'},
     'garage_choose_version': {'en': 'Choose its version', 'ar': 'اختر فئة هذه المركبة'},
     'choose_version_title': {'en': 'Choose the version', 'ar': 'اختر الفئة'},
+    // patch-garage-optional-year
+    'skip_version': {'en': 'Skip: save without the version', 'ar': 'تخطَّ: احفظ بدون الفئة'},
+    'skip_version_note': {'en': 'The version is optional', 'ar': 'الفئة اختيارية'},
+    'save_without_year': {'en': 'Save without the year', 'ar': 'احفظ بدون السنة'},
+    'save_without_year_note': {'en': 'Or choose the year below for an exact fit check', 'ar': 'أو اختر السنة بالأسفل لفحص توافق دقيق'},
+    'garage_no_year': {'en': 'No year saved', 'ar': 'لم تُحفظ السنة'},
     'add_a_vehicle': {'en': 'Add a vehicle', 'ar': 'أضف مركبة'},
     'garage_limit_note': {'en': 'You can save up to 5 vehicles. Remove one to add another.', 'ar': 'يمكنك حفظ 5 مركبات كحد أقصى. احذف إحداها لإضافة مركبة أخرى.'},
 
