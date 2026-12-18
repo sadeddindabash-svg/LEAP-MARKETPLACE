@@ -32,9 +32,10 @@ function groupFit(entries) {
 
 const names = (en, ar, zh) => (en ? { en, ar: ar || null, zh: zh || null } : null);
 
+// patch-fit-names-fix: the brand and model names of a part's cars (an SQL comment had cut them off; patch-garage-optional-year adds m.id AS model_id)
 async function readFitment(q, productIds) {
   const { rows } = await q.query(
-    `SELECT pfe.id AS entry_id, pfe.product_id, pfe.generation_id, pfe.year, m.id AS model_id, b.name AS brand,      -- patch-garage-optional-year: + the model b.name_ar AS brand_ar, b.name_zh AS brand_zh, m.name AS model, m.name_ar AS model_ar, m.name_zh AS model_zh,
+    `SELECT pfe.id AS entry_id, pfe.product_id, pfe.generation_id, pfe.year, m.id AS model_id, b.name AS brand, b.name_ar AS brand_ar, b.name_zh AS brand_zh, m.name AS model, m.name_ar AS model_ar, m.name_zh AS model_zh,
             g.name AS generation_name, g.year_start AS generation_start, g.year_end AS generation_end, (SELECT COUNT(*)::int FROM vehicle_versions vv WHERE vv.generation_id = pfe.generation_id) AS version_count,
             g.photo_url AS generation_photo, m.photo_url AS model_photo, b.photo_url AS brand_photo, e.name AS engine, t.name AS transmission
      FROM product_fitment_entries pfe
