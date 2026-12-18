@@ -50,7 +50,20 @@ export default function CheckoutPage() {
   const [chosenPayment, setChosenPayment] = useState<string | null>(null);
   const [methodsFor, setMethodsFor] = useState<{ country: string; methods: PaymentMethod[] } | null>(null);
   const [waitAll, setWaitAll] = useState(false);
-  const [togetherInfo, setTogetherInfo] = useState(false);      // patch-ship-together: the "i" 
+  const [togetherInfo, setTogetherInfo] = useState(false);
+  // patch-checkout-summary-fit: the summary stays in view beside the form only while it is shorter than the screen (a long one scrolls with the page)
+  const summaryRef = useRef<HTMLElement | null>(null);
+  const [summaryFits, setSummaryFits] = useState(true);
+  useEffect(() => {
+    const el = summaryRef.current;
+    if (!el || typeof window === "undefined") return;
+    const check = () => setSummaryFits(el.offsetHeight + 120 < window.innerHeight);
+    check();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener("resize", check);
+    return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", check); };
+  });      // patch-ship-together: the "i" 
   // patch-two-country-orders: "wait and ship together" only when every supplier is in one country
   const [together, setTogether] = useState<{ key: string; info: ShipTogether | null } | null>(null);
   const togetherKey = (cart?.items ?? []).map((i) => i.productId).sort().join(",");
@@ -325,11 +338,11 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        <aside className={`${card} lg:sticky lg:top-[calc(var(--header-h,0px)+0.5rem)] lg:max-h-[calc(100vh-var(--header-h,0px)-1rem)] lg:overflow-y-auto`} aria-labelledby="co-summary" data-testid="checkout-summary">{/* // patch-hub-checkout-fixes: stays in view while the page scrolls (as the basket) */}
+        <aside ref={summaryRef} className={`${card} min-w-0 ${summaryFits ? "lg:sticky lg:top-[calc(var(--header-h,0px)+0.5rem)]" : ""}`} aria-labelledby="co-summary" data-testid="checkout-summary">{/* patch-checkout-summary-fit: as tall as it needs (no scroll bar); kept in view only while it fits the screen */}{/* // patch-hub-checkout-fixes: stays in view while the page scrolls (as the basket) */}
           <h2 id="co-summary" className="mb-4 text-xl font-bold">{t("order_summary")}</h2>
           <ul className="mb-3 grid gap-2 text-sm">
             {cart.items.map((i) => (
-              <li key={i.productId} className="flex justify-between gap-3"><span className="min-w-0 truncate">{i.name} × {i.quantity}{i.quotation?.id && <span className="block text-[11px] font-extrabold text-signal-dark" dir="ltr">📄 {i.quotation.id}</span>}{(i.lines?.length ?? 0) > 1 && <span data-testid="checkout-price-lines" className="block text-[11px] text-muted">{i.lines!.map((l, k) => <span key={k} className="me-2 inline-block">{l.quantity} × <Price usd={l.price} /> · {t(l.isNew ? "cart_line_new" : "cart_line_held")}</span>)}</span>}</span>{/* no struck-through price here: the savings lines below show it */}<Price usd={i.price * i.quantity} className="font-semibold" /></li>
+              <li key={i.productId} data-testid="checkout-summary-line" className="flex items-start justify-between gap-3 leading-snug"><span className="min-w-0 [overflow-wrap:anywhere]">{i.name}<span className="block text-xs text-muted" dir="ltr">× {i.quantity}</span>{/* patch-checkout-summary-fit: the whole name, on as many lines as it needs */}{i.quotation?.id && <span className="block text-[11px] font-extrabold text-signal-dark" dir="ltr">📄 {i.quotation.id}</span>}{(i.lines?.length ?? 0) > 1 && <span data-testid="checkout-price-lines" className="block text-[11px] text-muted">{i.lines!.map((l, k) => <span key={k} className="me-2 inline-block">{l.quantity} × <Price usd={l.price} /> · {t(l.isNew ? "cart_line_new" : "cart_line_held")}</span>)}</span>}</span>{/* no struck-through price here: the savings lines below show it */}<Price usd={i.price * i.quantity} className="shrink-0 whitespace-nowrap font-semibold" /></li>
             ))}
           </ul>
           <PartsDiscountRows summary={summary} />
