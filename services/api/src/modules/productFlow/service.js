@@ -15,7 +15,8 @@ class RulesError extends Error { constructor(m) { super(m); this.name = 'RulesEr
 
 const NAME_MAX = 100;
 const DESC_MIN = 100;
-const DESC_MAX = 150;
+const DESC_MAX = 250;      // patch-human-descriptions: about 250 characters (was 150)
+const { describe, isOldAuto } = require('./describe');      // patch-human-descriptions
 const HAS_CHINESE = /[㐀-鿿豈-﫿]/;
 const oeKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -79,8 +80,12 @@ function yearsText(years) {
 async function facts(ids, q = db) {
   if (!ids.length) return [];
   const [{ rows: products }, { rows: cars }, { rows: photos }] = await Promise.all([
-    q.query(`SELECT p.*, s.verification_status, s.frozen_at, s.distrusted_at, s.created_at AS supplier_created_at
-             FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1)`, [ids]),
+    q.query(`SELECT p.*, s.verification_status, s.frozen_at, s.distrusted_at, s.created_at AS supplier_created_at,
+                    pc.name_en AS category_name, cp.name_ar AS part_name_ar      -- patch-human-descriptions
+             FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id
+             LEFT JOIN product_categories pc ON pc.id = p.category
+             LEFT JOIN category_parts cp ON cp.category_id = p.category AND cp.name_en = p.part
+             WHERE p.id = ANY($1)`, [ids]),
     q.query(`SELECT pfe.product_id, pfe.generation_id, pfe.year, vb.name AS brand, vb.name_ar AS brand_ar, vm.name AS model, vm.name_ar AS model_ar, vg.year_start
              FROM product_fitment_entries pfe JOIN vehicle_generations vg ON vg.id = pfe.generation_id
              JOIN vehicle_models vm ON vm.id = vg.model_id JOIN vehicle_brands vb ON vb.id = vm.brand_id
@@ -144,9 +149,15 @@ function withCar(name, p, min, ar) {
   return n.length > NAME_MAX ? n.slice(0, NAME_MAX).replace(/\s+\S*$/, '') : n;
 }
 
-/** Fills the empty English/Arabic names and descriptions of these products. Returns how many were filled. Needs DeepL or Google. */
+/** patch-human-descriptions: the English and Arabic descriptions Leap writes itself (describe.js), for a product of facts() */
+function humanTexts(p, version = null) {
+  return describe({ ...p, cars: p.cars }, version);
+}
+
+/** Fills the empty English/Arabic names and descriptions of these products. Returns how many were filled.
+ *  Names need DeepL or Google; descriptions are written by Leap itself (patch-human-descriptions), with or without them. */
 async function fillTexts(list, mins) {
-  if (!mt.isConfigured()) return 0;
+  if (!mt.isConfigured()) return fillDescriptionsOnly(list);
   const todo = list.filter((p) => !p.name_ar || !p.description || !p.description_ar || !p.name || HAS_CHINESE.test(p.name));
   if (!todo.length) return 0;
   const source = (p) => clean(p.name_zh || p.name);
@@ -162,15 +173,17 @@ async function fillTexts(list, mins) {
   const arName = new Map();
   if (arNamesZh.length) (await mt.translateMany(arNamesZh.map(source), 'zh', 'ar')).forEach((t, k) => arName.set(arNamesZh[k].id, t));
   if (arNamesEn.length) (await mt.translateMany(arNamesEn.map(source), 'en', 'ar')).forEach((t, k) => arName.set(arNamesEn[k].id, t));
-  const descEn = todo.map((p, i) => englishDescription(p, clean(enNames[i])));
-  const descAr = await mt.translateMany(descEn, 'en', 'ar');
+  // patch-human-descriptions: written by Leap from the part, the name's details and the car (no translation needed)
+  const written = todo.map((p) => humanTexts(p));
+  const descEn = written.map((w) => w.en);
+  const descAr = written.map((w) => w.ar);
   let filled = 0;
   for (let i = 0; i < todo.length; i += 1) {
     const p = todo[i];
     const nameEn = (!p.name || HAS_CHINESE.test(p.name)) ? withCar(enNames[i], p, mins.en, false) : null;
     const nameAr = !p.name_ar ? withCar(arName.get(p.id) || '', p, mins.ar, true) : null;
     const dEn = !p.description ? descEn[i] : null;
-    const dAr = !p.description_ar ? fitArabic(descAr[i]) : null;
+    const dAr = !p.description_ar ? descAr[i] : null;      // patch-human-descriptions
     // only empty texts (and an English name that is still Chinese); the row must still be waiting for review
     const { rows: updated } = await db.query(
       `UPDATE products SET name = COALESCE($2, name), name_ar = COALESCE($3, name_ar), description = COALESCE($4, description),
@@ -184,6 +197,30 @@ async function fillTexts(list, mins) {
     }
   }
   return filled;
+}
+
+/** patch-human-descriptions: no translation service: only the empty descriptions are written (names wait for a person) */
+async function fillDescriptionsOnly(list) {
+  let filled = 0;
+  for (const p of list) {
+    if (p.description && p.description_ar) continue;
+    const w = humanTexts(p);
+    const { rows } = await db.query(
+      `UPDATE products SET description = COALESCE(NULLIF(description, ''), $2), description_ar = COALESCE(NULLIF(description_ar, ''), $3), texts_auto = true
+       WHERE id = $1 AND status = 'translating' RETURNING description, description_ar`, [p.id, w.en, w.ar]);
+    if (rows.length) { filled += 1; Object.assign(p, { description: rows[0].description, description_ar: rows[0].description_ar, texts_auto: true }); }
+  }
+  return filled;
+}
+
+/** patch-human-descriptions: Moderation's "Write again": a product's descriptions in version v (its own version when v is not given).
+ *  replaceable: its saved English description is empty or Leap's old automatic text (the review screen then fills the new one in). */
+async function writeDescriptions(productId, version = null) {
+  const [p] = await facts([productId]);
+  if (!p) return null;
+  const w = humanTexts(p, version);
+  return { descriptionEn: w.en, descriptionAr: w.ar, version: w.version, versions: w.versions, from: w.from,
+    replaceable: !clean(p.description) || isOldAuto(p.description), oldEn: p.description || '', oldAr: p.description_ar || '' };
 }
 
 // ---------------------------------------------------------------- checks
@@ -405,4 +442,5 @@ async function history(productId) {
 module.exports = {
   RulesError, getRules, saveRules, processNew, processSoon, afterModeration, runProductFlow, history, adminSummary, supplierNews,
   englishDescription, fitText, fitArabic, yearsText, checkProduct, trust, facts, fillTexts,
+  writeDescriptions, humanTexts,      // patch-human-descriptions
 };

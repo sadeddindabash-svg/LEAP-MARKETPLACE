@@ -23,6 +23,15 @@ router.put('/', ...guard, async (req, res, next) => {
 router.get('/history/:productId', ...guard, async (req, res, next) => {
   try { res.json(await flow.history(req.params.productId)); } catch (err) { next(err); }
 });
+// patch-human-descriptions: Moderation's descriptions written by Leap (?v=0..3 for another version)
+router.get('/describe/:productId', ...guard, async (req, res, next) => {
+  try {
+    const v = req.query.v === undefined || req.query.v === '' ? null : Number(req.query.v);
+    const out = await flow.writeDescriptions(req.params.productId, Number.isFinite(v) ? v : null);
+    if (!out) return res.status(404).json({ error: 'Product not found' });
+    res.json(out);
+  } catch (err) { next(err); }
+});
 // run the checks now (instead of waiting up to 15 minutes)
 router.post('/run', ...guard, async (req, res, next) => {
   try { res.json(await flow.processNew(null, { limit: 300 })); } catch (err) { next(err); }

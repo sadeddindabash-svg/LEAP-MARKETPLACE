@@ -103,7 +103,7 @@ function validateNameLength(name, fieldLabel, min = MIN_NAME_LENGTH) {
 // real admin to write one in at the real moderation step, same as
 // they always have.
 const MIN_DESCRIPTION_LENGTH = 100;
-const MAX_DESCRIPTION_LENGTH = 150;
+const MAX_DESCRIPTION_LENGTH = 250;      // patch-human-descriptions: about 250 characters (was 150)
 function validateDescriptionLength(description, fieldLabel) {
   return validateTextLength(description, fieldLabel, MIN_DESCRIPTION_LENGTH, MAX_DESCRIPTION_LENGTH);
 }

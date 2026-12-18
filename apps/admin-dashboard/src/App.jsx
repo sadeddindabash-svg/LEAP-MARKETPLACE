@@ -3169,6 +3169,22 @@ function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoReq
 function ModerationPage({ onSessionExpired }) {
   const [mediaReq, setMediaReq] = useState({ minPhotos: 4, videoRequired: true, max: 8 });      // patch-moderation-media-zoom
   const [textVersion, setTextVersion] = useState(null);      // patch-moderation-text-sync: the copy of the names and descriptions being reviewed
+  // patch-human-descriptions: the descriptions Leap wrote for the product being reviewed ({ productId, from, version, versions, oldEn, oldAr, showOld, busy })
+  const [leapWrote, setLeapWrote] = useState(null);
+  const writeDescriptions = async (productId, version, { fill }) => {
+    setLeapWrote((w) => (w && w.productId === productId ? { ...w, busy: true } : { productId, busy: true }));
+    try {
+      const res = await fetch(`${API_BASE_URL}/product-rules/describe/${encodeURIComponent(productId)}${version == null ? "" : `?v=${version}`}`, { headers: { Authorization: `Bearer ${getStoredToken()}` } });
+      if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `Request failed (${res.status})`);
+      if (fill || d.replaceable) { setDescriptionEn(d.descriptionEn); setDescriptionAr(d.descriptionAr); }
+      setLeapWrote({ productId, from: d.from || [], version: d.version, versions: d.versions, oldEn: d.oldEn, oldAr: d.oldAr, showOld: false, busy: false, used: Boolean(fill || d.replaceable) });
+    } catch (err) {
+      setLeapWrote(null);
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+    }
+  };
   const [textNote, setTextNote] = useState(null);      // { conflict, text }
   const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
@@ -3223,6 +3239,7 @@ function ModerationPage({ onSessionExpired }) {
     setNameAr(m.nameAr || "");
     setDescriptionAr(m.descriptionAr || "");
     setTextVersion(m.textVersion || null); setTextNote(null);
+    setLeapWrote(null); writeDescriptions(m.id, null, { fill: !(m.descriptionEn || "").trim() });      // patch-human-descriptions: an empty or old automatic text is replaced
   };
   // patch-moderation-text-sync: "Save, approve later"
   const saveTextOnly = async (productId) => {
@@ -3535,13 +3552,15 @@ function ModerationPage({ onSessionExpired }) {
                       </div>
                       <div>
                         <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 5 }}>English description (required to approve)</div>
-                        <input
+                        <textarea      /* patch-human-descriptions: about 250 characters, so a box of three lines */
                           value={descriptionEn}
                           onChange={(e) => setDescriptionEn(e.target.value)}
-                          maxLength={150}
-                          style={{ ...body, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, boxSizing: "border-box" }}
+                          maxLength={250}
+                          rows={3}
+                          data-testid="moderation-desc-en"
+                          style={{ ...body, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, boxSizing: "border-box", resize: "vertical", lineHeight: 1.45 }}
                         />
-                        <span style={{ ...body, fontSize: 10.5, color: descriptionEn.length > 0 && (descriptionEn.length < 100 || descriptionEn.length > 150) ? C.red : C.muted }}>{descriptionEn.length}/150 (min 100)</span>
+                        <span style={{ ...body, fontSize: 10.5, color: descriptionEn.length > 0 && (descriptionEn.length < 100 || descriptionEn.length > 250) ? C.red : C.muted }}>{descriptionEn.length}/250 (min 100)</span>
                       </div>
                       <div>
                         <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 5 }}>Arabic name (required to approve)</div>
@@ -3556,16 +3575,41 @@ function ModerationPage({ onSessionExpired }) {
                       </div>
                       <div>
                         <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, marginBottom: 5 }}>Arabic description (required to approve)</div>
-                        <input
+                        <textarea      /* patch-human-descriptions */
                           value={descriptionAr}
                           onChange={(e) => setDescriptionAr(e.target.value)}
                           dir="rtl"
-                          maxLength={150}
-                          style={{ ...body, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, boxSizing: "border-box" }}
+                          maxLength={250}
+                          rows={3}
+                          data-testid="moderation-desc-ar"
+                          style={{ ...body, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, boxSizing: "border-box", resize: "vertical", lineHeight: 1.6 }}
                         />
-                        <span style={{ ...body, fontSize: 10.5, color: descriptionAr.length > 0 && (descriptionAr.length < 100 || descriptionAr.length > 150) ? C.red : C.muted }}>{descriptionAr.length}/150 (min 100)</span>
+                        <span style={{ ...body, fontSize: 10.5, color: descriptionAr.length > 0 && (descriptionAr.length < 100 || descriptionAr.length > 250) ? C.red : C.muted }}>{descriptionAr.length}/250 (min 100)</span>
                       </div>
                     </div>
+                    {leapWrote && leapWrote.productId === m.id && (      /* patch-human-descriptions */
+                      <div data-testid="leap-wrote" style={{ ...body, marginTop: 12, padding: "9px 12px", borderRadius: 10, background: "#fff", border: `1px solid ${C.line}`, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
+                        {leapWrote.used && <b style={{ fontSize: 12 }}>Written by Leap from:</b>}
+                        {!leapWrote.used && <b style={{ fontSize: 12 }}>Leap can write the descriptions from:</b>}
+                        {(leapWrote.from || []).map((f, k) => {
+                          const tone = f.kind === "library" ? ["#E8F0FB", "#1D4E89"] : f.kind === "fit" ? [C.gaugeBg || "#E7F5EC", C.gauge || "#1F8A4C"] : f.kind === "nofit" || f.kind === "none" || f.kind === "category" ? ["#FFF4DC", "#9A6200"] : ["#EEF0F3", "#3D4955"];
+                          return <span key={k} style={{ borderRadius: 999, padding: "2px 9px", fontWeight: 700, background: tone[0], color: tone[1] }}>{f.text}{f.kind === "library" ? " · library" : f.kind === "category" ? " · category text" : f.kind === "fit" ? " · confirmed fit" : ""}</span>;
+                        })}
+                        <span style={{ flex: 1 }} />
+                        <button type="button" data-testid="leap-write-again" disabled={leapWrote.busy}
+                          onClick={() => writeDescriptions(m.id, leapWrote.version == null ? null : (leapWrote.version + (leapWrote.used ? 1 : 0)) % (leapWrote.versions || 4), { fill: true })}
+                          style={{ ...body, padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.gauge}`, background: "#fff", color: C.gauge, fontSize: 12, fontWeight: 800, cursor: leapWrote.busy ? "default" : "pointer" }}>
+                          {leapWrote.used ? "↻ Write again" : "✎ Use Leap's text"}</button>
+                        {leapWrote.used && leapWrote.version != null && <span style={{ color: C.muted }}>Version {leapWrote.version + 1} of {leapWrote.versions}</span>}
+                        {leapWrote.used && (leapWrote.oldEn || leapWrote.oldAr) && <button type="button" data-testid="leap-show-old" onClick={() => setLeapWrote((w) => ({ ...w, showOld: !w.showOld }))}
+                          style={{ ...body, padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{leapWrote.showOld ? "Hide the old text" : "Show the old text"}</button>}
+                        {leapWrote.showOld && <div data-testid="leap-old" style={{ flexBasis: "100%", marginTop: 4, padding: "8px 10px", borderRadius: 8, background: "#FFF6F6", border: "1px solid #F0D4D4", color: "#7A3B3B" }}>
+                          <div><b>Old English:</b> {leapWrote.oldEn || "(empty)"}</div><div dir="rtl" style={{ marginTop: 4 }}><b>العربي السابق:</b> {leapWrote.oldAr || "(فارغ)"}</div>
+                          <button type="button" onClick={() => { setDescriptionEn(leapWrote.oldEn); setDescriptionAr(leapWrote.oldAr); setLeapWrote((w) => ({ ...w, used: false, showOld: false })); }}
+                            style={{ ...body, marginTop: 6, padding: "4px 10px", borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", fontSize: 11.5, cursor: "pointer" }}>Put the old text back</button>
+                        </div>}
+                      </div>
+                    )}
                     {textNote && (      /* patch-moderation-text-sync */
                       <div role={textNote.conflict ? "alert" : "status"} data-testid="moderation-text-note" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: textNote.conflict ? "#FBF0DC" : "#E3F4EC", color: textNote.conflict ? "#8A5A12" : "#13714B" }}>
                         <span>{textNote.text}</span>
@@ -4908,7 +4952,7 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   useEffect(() => { if (loadState === "ready" && savedSnapshot === null) setSavedSnapshot(editSnapshot); }, [loadState]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (saveSuccess) setSavedSnapshot(editSnapshot); }, [saveSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
   const isDirty = savedSnapshot !== null && editSnapshot !== savedSnapshot;
-  const DESC_MIN = 100; const DESC_MAX = 150;      // patch-admin-description-bar: the same limits as the API (productValidation.js)
+  const DESC_MIN = 100; const DESC_MAX = 250;      // patch-admin-description-bar: the same limits as the API (productValidation.js)      // patch-human-descriptions: 250
 
   if (loadState === "loading") return <div style={{ padding: 24 }}><span style={{ ...body, color: C.muted }}>Loading…</span></div>;
   if (loadState === "error" || !product) return (
