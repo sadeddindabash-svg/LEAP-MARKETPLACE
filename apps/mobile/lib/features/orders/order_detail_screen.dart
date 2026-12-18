@@ -448,6 +448,33 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with WidgetsBindi
               padding: const EdgeInsets.only(top: 4),
               child: Text('${tr(context, 'shipping_fees')}: +\$${(_order!['shippingFee'] as num).toStringAsFixed(2)}', style: TextStyle(color: LeapPalette.of(context).muted, fontSize: 12.5)),
             ),
+          // patch-ship-together: the order ships together: the date everything arrives, and how many parcels the China hub still waits for
+          if (_order!['shipTogether'] is Map && (_order!['shipTogether'] as Map)['released'] != true) ...(() {
+            final st = _order!['shipTogether'] as Map;
+            final isAr = context.watch<LanguageState>().isArabic;
+            final by = st['by'] as String?;
+            final total = (st['total'] as num?)?.toInt() ?? 0;
+            final here = (st['here'] as num?)?.toInt() ?? 0;
+            String date(String iso) {
+              final d = DateTime.tryParse(iso);
+              if (d == null) return iso;
+              const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              const ar = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+              return '${d.day} ${(isAr ? ar : en)[d.month - 1]}';
+            }
+            return <Widget>[
+              if (by != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(tr(context, 'ship_together_all_on').replaceAll('{date}', date(by)), key: const Key('order-together-date'), style: const TextStyle(color: Color(0xFF145C33), fontWeight: FontWeight.w600, fontSize: 13)),
+                ),
+              if (st['held'] == true && here > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(tr(context, 'ship_together_waiting').replaceAll('{n}', '${total - here}').replaceAll('{total}', '$total'), style: TextStyle(color: LeapPalette.of(context).muted, fontSize: 12.5)),
+                ),
+            ];
+          })(),
           // The quotations this order came from (migration 141): tap one to open it.
           for (final quote in ((_order!['quotations'] as List?) ?? const []).cast<Map<String, dynamic>>())
             Padding(

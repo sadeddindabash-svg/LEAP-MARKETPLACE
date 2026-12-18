@@ -360,6 +360,7 @@ if (require.main === module) {
   require('./modules/supplierGaps/alerts').startScheduledGapDigest();      // patch-supplier-gaps-2: the weekly "new gaps in your brands" email (Mondays)
   require('./modules/supplierHolidays/helpers').startScheduledHolidayCheck();      // patch-supplier-holidays: the reminder 3 days before a holiday (every hour)
   require('./modules/supplierVerification/license').startScheduledLicenseCheck();      // patch-license-expiry: license reminders and the freeze 10 days after expiry (every 6 hours)
+  require('./modules/shipTogether/service').startScheduledCheck();      // patch-ship-together: an order waiting 7 days for its last parcel (every hour)
   require('./modules/returns/reminders').startScheduledReturnReminders();      // a supplier who has not answered a return in 48 hours (every 30 minutes)      // discount ended / ends soon / hold ended (every 15 minutes)
   require('./modules/deliveryEstimate/summary').startDeliverySummaryCheck();      // Delivery Rules > How it works > step 6
   require('./modules/payment/cardOrders').startScheduledCardPaymentCheck();      // patch-card-payments: unpaid card orders (every minute)

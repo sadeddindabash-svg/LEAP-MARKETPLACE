@@ -251,6 +251,18 @@ class ApiClient {
     return jsonDecode(response.body) as List<dynamic>;
   }
 
+  // patch-ship-together: can these parts wait and ship together (2+ suppliers, all in China)? { suppliers, countries: [{en, ar}], allowed, allBy }
+  Future<Map<String, dynamic>> fetchShipTogether(List<String> productIds, {String? country}) async {
+    final ids = [...productIds]..sort();
+    final uri = Uri.parse('$baseUrl/order/ship-together').replace(queryParameters: {
+      'productIds': ids.join(','),
+      if (country != null && country.isNotEmpty) 'country': country,
+    });
+    final response = await _client.get(uri);
+    if (response.statusCode != 200) throw ApiException('Failed to check shipping together (${response.statusCode})');
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<List<dynamic>> fetchModelsForBrand(String brandId) async {
     final response = await _client.get(Uri.parse('$baseUrl/fitment/brands/$brandId/models'));
     if (response.statusCode != 200) throw ApiException('Failed to load models (${response.statusCode})');

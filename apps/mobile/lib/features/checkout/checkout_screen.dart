@@ -57,6 +57,32 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // false (ship as available), matching the only real behavior that
   // existed before this.
   bool _waitForAllShipments = false;
+  // patch-ship-together: offered only for 2+ suppliers all in China (asked of the server, like the website); the "i" opens the explanation
+  Map<String, dynamic>? _together;
+  String? _togetherKey;
+  bool _togetherInfo = false;
+  bool get _togetherAllowed => _together?['allowed'] == true;
+  void _checkTogether(List<String> productIds, String? country) {
+    final key = '${([...productIds]..sort()).join(',')}|${country ?? ''}';
+    if (key == _togetherKey) return;
+    _togetherKey = key;
+    ApiClient().fetchShipTogether(productIds, country: country).then((r) {
+      if (mounted && _togetherKey == key) setState(() => _together = r);
+    }).catchError((_) {
+      if (mounted && _togetherKey == key) setState(() => _together = null);
+    });
+  }
+  String? _togetherCountry() {
+    final address = _savedAddresses.firstWhere((a) => a['id'] == _selectedAddressId, orElse: () => null);
+    return address == null ? null : address['country'] as String?;
+  }
+  static String _shortDate(String iso, bool ar) {
+    final d = DateTime.tryParse(iso);
+    if (d == null) return iso;
+    const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const arM = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    return '${d.day} ${(ar ? arM : en)[d.month - 1]}';
+  }
   String? _errorMessage;
 
   // Real checkout step progress (new) -- closes a real gap: no
@@ -390,7 +416,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         promoCode: cart.appliedPromoCode,
         addressId: addressId,
         address: inlineAddress,
-        waitForAllShipments: _waitForAllShipments,
+        waitForAllShipments: _waitForAllShipments && _togetherAllowed,      // patch-ship-together
         displayCurrency: context.read<CurrencyState>().currencyCode,
         cartId: cart.cartId,
         paymentMethod: _selectedPayment,      // patch-card-payment-screens
@@ -490,7 +516,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             promoCode: cart.appliedPromoCode,
             addressId: addressId,
             address: inlineAddress,
-            waitForAllShipments: _waitForAllShipments,
+            waitForAllShipments: _waitForAllShipments && _togetherAllowed,      // patch-ship-together
           );
           if (mounted) {
             setState(() => _errorMessage = null);
@@ -873,20 +899,68 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           // than one real supplier (via each real CartItem's own
           // supplierName). A single-supplier order has nothing real
           // to consolidate or wait for.
+          // patch-ship-together: like the website: the switch only for 2+ suppliers all in China; parts from 2+ countries: the "separate
+          // parcels" note instead; the explanation behind an "i"; turned on: the date everything arrives (the latest date of the parts)
           if (cart.items.map((i) => i.supplierName).toSet().length > 1) ...[
-            // the payment methods above already end with an 8 gap
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: Premium.card(context, radius: 10),
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _waitForAllShipments,
-                onChanged: (v) => setState(() => _waitForAllShipments = v),
-                title: Text(tr(context, 'wait_for_all_shipments_title')),
-                subtitle: Text(tr(context, 'wait_for_all_shipments_subtitle'), style: TextStyle(fontSize: 12, color: LeapPalette.of(context).muted)),
-              ),
-            ),
+            Builder(builder: (context) {
+              final isAr = context.watch<LanguageState>().isArabic;
+              WidgetsBinding.instance.addPostFrameCallback((_) => _checkTogether(cart.items.map((i) => i.productId).toList(), _togetherCountry()));
+              final countries = ((_together?['countries'] as List?) ?? const []).cast<Map>();
+              if (!_togetherAllowed) {
+                if (countries.length < 2) return const SizedBox.shrink();
+                final names = countries.map((c) => (isAr && (c['ar'] ?? '').toString().isNotEmpty ? c['ar'] : c['en']).toString()).join(isAr ? '، ' : ', ');
+                return Container(
+                  key: const Key('separate-parcels'),
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: Premium.card(context, radius: 10),
+                  child: Text('📦 ${tr(context, 'ship_together_countries').replaceAll('{n}', '${countries.length}').replaceAll('{list}', names)}', style: const TextStyle(fontSize: 13)),
+                );
+              }
+              final by = _together?['allBy'] as String?;
+              return Container(
+                key: const Key('ship-together'),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.fromLTRB(12, 6, 4, 10),
+                decoration: Premium.card(context, radius: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(child: Text(tr(context, 'wait_for_all_shipments_title'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          key: const Key('ship-together-info'),
+                          customBorder: const CircleBorder(),
+                          onTap: () => setState(() => _togetherInfo = !_togetherInfo),
+                          child: Container(
+                            width: 22, height: 22, alignment: Alignment.center,
+                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: LeapPalette.of(context).muted, width: 1.5)),
+                            child: Text('i', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: LeapPalette.of(context).muted)),
+                          ),
+                        ),
+                        const Spacer(),
+                        Switch(value: _waitForAllShipments, onChanged: (v) => setState(() => _waitForAllShipments = v)),
+                      ],
+                    ),
+                    if (_togetherInfo)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4, right: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(color: const Color(0xFF0B3146), borderRadius: BorderRadius.circular(8)),
+                        child: Text(tr(context, 'ship_together_info_text'), style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.35)),
+                      ),
+                    if (_waitForAllShipments && by != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(tr(context, 'ship_together_all_on').replaceAll('{date}', _shortDate(by, isAr)), key: const Key('ship-together-date'), style: const TextStyle(color: Color(0xFF145C33), fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
+                  ],
+                ),
+              );
+            }),
           ],
           // (the box above ends with an 8 gap)
           KeyedSubtree(key: _summarySectionKey, child: Text(tr(context, 'order_summary'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),

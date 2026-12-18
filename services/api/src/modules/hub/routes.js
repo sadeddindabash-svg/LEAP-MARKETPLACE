@@ -38,6 +38,7 @@ const { deliveryNotificationEmail, shippingNotificationEmail } = require('../ema
 const router = express.Router();
 
 const { STATUS_ORDER } = require('../shared/hubStatusOrder');
+const shipTogether = require('../shipTogether/service');      // patch-ship-together
 
 function toHubDto(row) {
   return { id: row.id, name: row.name, region: row.region, address: row.address, dailyCapacity: row.daily_capacity, createdAt: row.created_at };
@@ -335,6 +336,10 @@ router.patch('/flagged/:id/resolve', requireAuth, requireRole('admin'), requireP
 router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('hubs'), async (req, res, next) => {
   try {
     const { hubId, direct } = req.body || {};
+    // patch-ship-together: the parts of a "ship together" order all go through ONE hub: never straight to the buyer, and the other parts follow
+    const { rows: [togetherRow] } = await db.query(
+      'SELECT o.id FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id WHERE so.id = $1 AND o.wait_for_all_shipments AND o.together_released_at IS NULL', [req.params.subOrderId]);
+    if (togetherRow && direct === true) return res.status(409).json({ error: 'The buyer asked for one delivery: every part of this order goes through the same hub.', code: 'ship_together' });
     // patch-route-choice: or "Direct to buyer (photo check)" for an order still waiting for its route. The supplier gets it now and their answer
     // time starts; after accepting they send photos for Leap's check, then ship straight to the buyer (patch-direct-inspection).
     if (direct === true) {
@@ -388,7 +393,36 @@ router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePa
         await notifySupplierUsers(assigned.supplier_id, messages.supplierOrderReady(assigned.order_id, hours), assigned.order_id);
       } catch (err) { console.warn('[hub-first] supplier notice (non-fatal):', err.message); }
     }
-    res.json({ subOrderId: assigned.id, hubId: assigned.hub_id, respondBy: assigned.respond_by || null, sentToSupplier: sentNow });
+    // patch-ship-together: the other parts of a ship-together order that have not reached a hub yet go to the same hub (each as if assigned by hand)
+    const followed = [];
+    if (togetherRow) {
+      const { rows: others } = await db.query(
+        `SELECT so.id FROM supplier_sub_orders so LEFT JOIN hub_shipments hs ON hs.sub_order_id = so.id
+         WHERE so.order_id = $1 AND so.id <> $2 AND so.status <> 'cancelled' AND NOT COALESCE(so.direct_ship, false) AND hs.id IS NULL
+           AND (so.hub_id IS DISTINCT FROM $3)`, [assigned.order_id, assigned.id, assigned.hub_id]);
+      for (const o of others) {
+        try {
+          const { rows: [b] } = await db.query(
+            `WITH prev AS (SELECT id, awaiting_hub FROM supplier_sub_orders WHERE id = $2 FOR UPDATE)
+             UPDATE supplier_sub_orders so SET hub_id = $1, hub_assigned_at = COALESCE(so.hub_assigned_at, now()),
+               respond_by = CASE WHEN prev.awaiting_hub AND so.status = 'pending'
+                                 THEN now() + make_interval(hours => COALESCE((SELECT wait_hours FROM order_no_answer_rules WHERE id = 1), 24))
+                                 ELSE so.respond_by END,
+               awaiting_hub = false
+             FROM prev WHERE so.id = prev.id
+             RETURNING so.id, so.order_id, so.supplier_id, so.status, so.respond_by, prev.awaiting_hub AS was_waiting`, [assigned.hub_id, o.id]);
+          followed.push(o.id);
+          if (b && b.was_waiting && b.status === 'pending') {
+            const hours = Math.max(1, Math.round((new Date(b.respond_by).getTime() - Date.now()) / 3600000));
+            try {
+              const { notifySupplierUsers, messages } = require('../orderResponse/helpers');
+              await notifySupplierUsers(b.supplier_id, messages.supplierOrderReady(b.order_id, hours), b.order_id);
+            } catch (err) { console.warn('[ship-together] supplier notice (non-fatal):', err.message); }
+          }
+        } catch (err) { console.warn(`[ship-together] could not move part ${o.id} to the hub (non-fatal):`, err.message); }
+      }
+    }
+    res.json({ subOrderId: assigned.id, hubId: assigned.hub_id, respondBy: assigned.respond_by || null, sentToSupplier: sentNow, followed });
   } catch (err) {
     next(err);
   }
@@ -505,8 +539,15 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
       [req.user.hubId]
     );
     const family = await parcelFamily(db, rows.map((r) => r.id));      // patch-hub-family-green
+    // patch-ship-together: the parcels of a "ship together" order (only orders with a parcel still at the hub are looked at)
+    const togetherOf = new Map();
+    for (const r of rows) {
+      if (togetherOf.has(r.order_id) || ['shipped_to_buyer', 'delivered'].includes(r.status)) continue;
+      togetherOf.set(r.order_id, await shipTogether.statusOf(r.order_id).catch(() => null));
+    }
     const list = rows.map((r) => ({      // patch-hub-light-photos: the list, then its version
       ...(family.get(Number(r.id)) || {}),      // patch-hub-family-green: familyDelivered, flagOpen, replacementPending, refunded (the colours)
+      together: togetherOf.get(r.order_id) || null,      // patch-ship-together: { total, here, allHere, held, released, waitingFor }
       id: r.id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
       subOrderId: r.sub_order_id, orderId: r.order_id, supplierName: r.supplier_name,
       replacementFor: r.replacement_of || null, // a free REPLACEMENT for a faulty unit (migration 095): the order the buyer paid for
@@ -625,6 +666,7 @@ router.get('/me/shipments/:id', requireAuth, requireRole('hub_staff'), async (re
       ...((await parcelFamily(db, [rows[0].id])).get(Number(rows[0].id)) || {}),      // patch-hub-family-green
       id: rows[0].id, status: rows[0].status, createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
       orderId: rows[0].order_id, supplierName: rows[0].supplier_name,
+      together: await shipTogether.statusOf(rows[0].order_id).catch(() => null),      // patch-ship-together
       // Outcome of a flag once an admin has resolved it (migration 090); null until then. The admin's
       // internal note (resolution_notes) is deliberately NOT included: hub staff need the outcome, not
       // the platform's private remarks.
@@ -841,6 +883,14 @@ router.post('/me/shipments/:id/events', requireAuth, requireRole('hub_staff'), a
 
     // The supplier's striped "hub use only" label must be removed or fully covered before the parcel is packed for the buyer, so a delivery driver
     // never scans the wrong code. ALLOW_TEST_SHORTCUTS=true in services/api/.env (automated tests only) skips it.
+    // patch-ship-together: a parcel of a "ship together" order is packed only when every parcel of the order is at the hub
+    if (step === 'packed') {
+      const together = await shipTogether.packCheck(client, shipment);
+      if (!together.ok) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: together.error, code: together.code });
+      }
+    }
     if (step === 'packed' && (req.body || {}).supplierLabelCovered !== true && process.env.ALLOW_TEST_SHORTCUTS !== 'true') {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: "Remove the supplier's striped \"hub use only\" label, or cover it fully with the delivery label, and tick it before \"Confirm Packed\".", code: 'supplier_label_not_covered' });

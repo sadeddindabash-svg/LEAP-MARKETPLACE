@@ -337,9 +337,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
     // patch-two-country-orders: "wait and ship together" only when every supplier is in the same country (two countries = two parcels)
     let waitTogether = Boolean(waitForAllShipments);
     if (waitTogether) {
-      const supplierIds = [...new Set(items.map((i) => productById[i.productId].supplier_id))];
-      const { rows: countryRows } = await client.query("SELECT DISTINCT lower(trim(COALESCE(country, ''))) AS c FROM suppliers WHERE id = ANY($1::text[])", [supplierIds]);
-      if (supplierIds.length < 2 || countryRows.length !== 1 || !countryRows[0].c) waitTogether = false;
+      // patch-ship-together: only when 2+ suppliers are ALL in China (they all go through the China hub)
+      if (!(await require('../shipTogether/service').checkProducts(items.map((i) => i.productId), client)).allowed) waitTogether = false;
     }
     const orderId = await nextOrderId(client);
     // the currency the buyer saw prices in, and today's rate for it (migration 123): the receipt shows the amounts in it, at this rate
@@ -350,6 +349,16 @@ router.post('/', optionalAuth, async (req, res, next) => {
       `INSERT INTO orders (id, buyer_id, guest_email, status, total, currency_code, promo_code, discount_amount, wait_for_all_shipments, idempotency_key, shipping_fee, display_currency, display_rate) VALUES ($1, $2, $3, 'to_ship', $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [orderId, userId || null, normalizeEmail(guestEmail) || null, total, currencyCode, appliedPromoCode, discountUsd, waitTogether, idempotencyKey || null, shippingFee, shownRate ? shownCurrency : null, shownRate]
     );
+    if (waitTogether) {      // patch-ship-together: the date the buyer was told they get everything (the latest date of the parts)
+      try {
+        // the delivery address's country (the same the checkout asked about), else the buyer's usual one
+        let dest = address && address.country ? String(address.country) : null;
+        if (!dest && addressId && userId) dest = ((await client.query('SELECT country FROM buyer_addresses WHERE id = $1 AND buyer_id = $2', [addressId, userId])).rows[0] || {}).country || null;
+        const destIso = dest ? require('../shared/countries').isoCodeForName(dest) || (dest.trim().length === 2 ? dest.trim().toUpperCase() : null) : null;
+        const by = await require('../shipTogether/service').latestDate(items.map((i) => i.productId), destIso || await require('../deliveryEstimate/engine').resolveDestinationIsoCode(req));
+        if (by) await client.query('UPDATE orders SET together_by = $1 WHERE id = $2', [by, orderId]);
+      } catch (err) { console.warn('[ship-together] date (non-fatal):', err.message); }
+    }
     if (appliedPromoCode) {
       await recordRedemption(appliedPromoCode, userId || null, orderId, client);
     }
@@ -591,17 +600,28 @@ router.post('/', optionalAuth, async (req, res, next) => {
 // otherwise wrongly swallow "me" as if it were a real order ID.
 // GET /order/ship-together?productIds=a,b,c   patch-two-country-orders: can these parts wait and ship together? Only when every supplier is in one
 // country (parts from two countries never travel in one parcel). Gives the suppliers' countries (English and Arabic), no supplier names.
+// patch-ship-together: allowed only when every supplier is in China; + allBy: the latest delivery date of the parts ("You'll get them all on …")
 router.get('/ship-together', async (req, res, next) => {
   try {
     const ids = String(req.query.productIds || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
-    if (ids.length === 0) return res.json({ suppliers: 0, countries: [], allowed: false });
-    const { rows } = await db.query(
-      `SELECT COUNT(DISTINCT p.supplier_id)::int AS suppliers,
-              COALESCE(json_agg(DISTINCT jsonb_build_object('en', COALESCE(NULLIF(trim(s.country), ''), '?'), 'ar', s.country_ar)) , '[]') AS countries
-       FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::text[])`, [ids]);
-    const countries = rows[0].countries || [];
-    const keys = new Set(countries.map((c) => String(c.en).toLowerCase()));
-    res.json({ suppliers: rows[0].suppliers, countries, allowed: rows[0].suppliers > 1 && keys.size === 1 && !keys.has('?') });
+    const together = require('../shipTogether/service');
+    const out = await together.checkProducts(ids);
+    let allBy = null;
+    if (out.allowed) {
+      try { allBy = await together.latestDate(ids, await require('../deliveryEstimate/engine').resolveDestinationIsoCode(req)); } catch (err) { console.warn('[ship-together] date (non-fatal):', err.message); }
+    }
+    res.json({ ...out, allBy });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-ship-together: "Ship what is here now" (admin): the parcels of a ship-together order at the hub no longer wait for the last one
+router.post('/:id/ship-together/release', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+  try {
+    const done = await require('../shipTogether/service').release(req.params.id, req);
+    if (!done) return res.status(409).json({ error: 'This order is not waiting to ship together.' });
+    res.json({ released: true });
   } catch (err) {
     next(err);
   }
@@ -799,6 +819,7 @@ router.get('/:id', optionalAuth, requirePageAccessIfAdmin('orders'), async (req,
       promoCode: order.promo_code,
       currencyCode: order.currency_code,
       waitForAllShipments: Boolean(order.wait_for_all_shipments) && new Set(subOrders.map((s) => String(s.supplier_country || '').trim().toLowerCase())).size <= 1,      // patch-two-country-orders: never "together" across countries
+      shipTogether: await require('../shipTogether/service').statusOf(order.id),      // patch-ship-together: where the one delivery stands (null: not one)
       placedAt: order.placed_at,
       address,
       addressEnglish, // the same address in English letters, for the inspection hub (migration 094); source 'auto' = not yet confirmed by anyone

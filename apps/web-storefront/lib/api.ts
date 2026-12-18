@@ -545,10 +545,11 @@ export interface PaymentMethod { id: string; nameEn: string; nameAr: string; pho
 
 /** The payment methods active for a country (its English name or its code). An unknown country simply has none. */
 // patch-two-country-orders: can these parts wait and ship together (only when all the suppliers are in one country)? null = unknown
-export interface ShipTogether { suppliers: number; countries: { en: string; ar: string | null }[]; allowed: boolean }
-export async function fetchShipTogether(productIds: string[]): Promise<ShipTogether | null> {
+export interface ShipTogether { suppliers: number; countries: { en: string; ar: string | null }[]; allowed: boolean; allBy?: string | null }      // patch-ship-together: allowed = all in China; allBy = the latest date of the parts
+export async function fetchShipTogether(productIds: string[], country?: string): Promise<ShipTogether | null> {
   if (productIds.length === 0) return null;
-  return apiGet<ShipTogether>(`/order/ship-together?productIds=${encodeURIComponent([...productIds].sort().join(","))}`);
+  // patch-ship-together: + the delivery country, for "You'll get them all on …"
+  return apiGet<ShipTogether>(`/order/ship-together?productIds=${encodeURIComponent([...productIds].sort().join(","))}${country ? `&country=${encodeURIComponent(country)}` : ""}`);
 }
 
 export async function fetchPaymentMethodsForCountry(country: string, token?: string | null): Promise<PaymentMethod[]> {
@@ -850,6 +851,8 @@ export interface OrderDetail {
   shippingFee?: number;
   promoCode: string | null;
   currencyCode: string;
+  /** patch-ship-together: where the one delivery stands (null: the order does not ship together) */
+  shipTogether?: { by: string | null; released: boolean; total: number; here: number; allHere: boolean; held: boolean } | null;
   waitForAllShipments?: boolean;
   placedAt: string;
   address: OrderAddress | null;

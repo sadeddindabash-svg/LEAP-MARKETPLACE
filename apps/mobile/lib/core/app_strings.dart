@@ -240,6 +240,11 @@ class AppStrings {
     'have_account_login_instead': {'en': 'Have an account? Log in instead', 'ar': 'لديك حساب؟ سجّل الدخول بدلاً من ذلك'},
     'payment_method': {'en': 'Payment method', 'ar': 'طريقة الدفع'},
     'wait_for_all_shipments_title': {'en': 'Wait and ship together', 'ar': 'الانتظار والشحن معًا'},
+    // patch-ship-together
+    'ship_together_info_text': {'en': 'Your parts come from several suppliers. With this on, we keep the parts that arrive first at our hub and send everything to you in one delivery.', 'ar': 'قطعك من عدة موردين. عند التفعيل نحتفظ بالقطع التي تصل أولاً في مركزنا ونرسل لك كل شيء في توصيلة واحدة.'},
+    'ship_together_all_on': {'en': "You'll get them all on {date}.", 'ar': 'ستستلمها كلها في {date}.'},
+    'ship_together_waiting': {'en': 'Waiting for {n} of {total} parcels at our China hub, then everything ships together.', 'ar': 'بانتظار {n} من {total} طرود في مركزنا في الصين، ثم يُشحن كل شيء معًا.'},
+    'ship_together_countries': {'en': 'Your parts come from {n} countries ({list}), so they arrive in separate parcels.', 'ar': 'قطعك تأتي من {n} دول ({list})، لذلك تصل في طرود منفصلة.'},
     'wait_for_all_shipments_subtitle': {'en': 'Get all items in one delivery instead of as each supplier ships.', 'ar': 'استلم جميع القطع في شحنة واحدة بدلاً من شحنها فور توفرها من كل مورد.'},
     'delivery_address': {'en': 'Delivery address', 'ar': 'عنوان الشحن'},
     'item_count_label': {'en': 'item(s)', 'ar': 'عنصر'},

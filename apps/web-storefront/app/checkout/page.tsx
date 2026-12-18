@@ -50,15 +50,17 @@ export default function CheckoutPage() {
   const [chosenPayment, setChosenPayment] = useState<string | null>(null);
   const [methodsFor, setMethodsFor] = useState<{ country: string; methods: PaymentMethod[] } | null>(null);
   const [waitAll, setWaitAll] = useState(false);
+  const [togetherInfo, setTogetherInfo] = useState(false);      // patch-ship-together: the "i" 
   // patch-two-country-orders: "wait and ship together" only when every supplier is in one country
   const [together, setTogether] = useState<{ key: string; info: ShipTogether | null } | null>(null);
   const togetherKey = (cart?.items ?? []).map((i) => i.productId).sort().join(",");
+  const [togetherCountry, setTogetherCountry] = useState("");      // patch-ship-together: the delivery country (for the date)
   useEffect(() => {
     if (!togetherKey) return;
     let current = true;
-    fetchShipTogether(togetherKey.split(",")).then((info) => { if (current) setTogether({ key: togetherKey, info }); }).catch(() => { if (current) setTogether({ key: togetherKey, info: null }); });
+    fetchShipTogether(togetherKey.split(","), togetherCountry).then((info) => { if (current) setTogether({ key: togetherKey, info }); }).catch(() => { if (current) setTogether({ key: togetherKey, info: null }); });
     return () => { current = false; };
-  }, [togetherKey]);
+  }, [togetherKey, togetherCountry]);
   const shipInfo = together?.key === togetherKey ? together.info : null;
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -110,6 +112,7 @@ export default function CheckoutPage() {
   };
   const savedPick = user && selectedId !== "new" ? savedAddresses?.find((a) => a.id === selectedId) : undefined;
   const country = savedPick ? savedPick.country : fields.country;
+  useEffect(() => { setTogetherCountry(country || ""); }, [country]);      // patch-ship-together
 
   // the payment methods for the country being delivered to
   useEffect(() => {
@@ -178,7 +181,7 @@ export default function CheckoutPage() {
         who,
         savedPick ? { addressId: savedPick.id } : { address: address! },
         cart.appliedPromoCode ?? undefined,
-        { waitForAllShipments: waitAll && several && shipInfo?.allowed !== false, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode, paymentMethod: payment },
+        { waitForAllShipments: waitAll && several && shipInfo?.allowed === true /* patch-ship-together */, idempotencyKey: keyRef.current, lang, displayCurrency: currencyCode, paymentMethod: payment },
       );
       // a new address typed by a signed-in buyer is kept for next time (best effort: the order is already placed)
       const token = getAuthToken();
@@ -300,18 +303,25 @@ export default function CheckoutPage() {
             )}
           </section>
 
-          {several && shipInfo?.allowed === false && (
+          {several && shipInfo?.allowed === false && shipInfo.countries.length > 1 && (      /* patch-ship-together: the note only when the parts come from 2+ countries */
             <p data-testid="separate-parcels" className={`${card} text-sm text-ink`}>{/* // patch-two-country-orders */}
               📦 {lang === "ar"
                 ? `قطعك تأتي من ${shipInfo.countries.length} دول (${shipInfo.countries.map((c) => c.ar || c.en).join("، ")})، لذلك تصل في طرود منفصلة.`
                 : `Your parts come from ${shipInfo.countries.length} countries (${shipInfo.countries.map((c) => c.en).join(", ")}), so they arrive in separate parcels.`}
             </p>
           )}
-          {several && shipInfo?.allowed !== false && (
-            <label className={`${card} flex cursor-pointer items-start gap-3`}>
-              <input type="checkbox" role="switch" className="mt-1 size-5 accent-[#0b3146]" checked={waitAll} onChange={(e) => setWaitAll(e.target.checked)} />
-              <span><strong className="block">{t("wait_for_all_shipments_title")}</strong><span className="text-sm text-muted">{t("wait_for_all_shipments_subtitle")}</span></span>
-            </label>
+          {several && shipInfo?.allowed === true && (      /* patch-ship-together: 2+ suppliers, all in China; the explanation behind the "i" */
+            <div className={`${card} flex items-start gap-3`} data-testid="ship-together">
+              <input id="ship-together" type="checkbox" role="switch" className="mt-1 size-5 cursor-pointer accent-[#0b3146]" checked={waitAll} onChange={(e) => setWaitAll(e.target.checked)} />
+              <div className="min-w-0">
+                <span className="flex items-center gap-2">
+                  <label htmlFor="ship-together" className="cursor-pointer font-bold">{t("wait_for_all_shipments_title")}</label>
+                  <button type="button" aria-label={t("ship_together_info")} aria-expanded={togetherInfo} onClick={() => setTogetherInfo((v) => !v)} className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-muted text-[11px] font-extrabold italic text-muted">i</button>
+                </span>
+                {togetherInfo && <p data-testid="ship-together-info" className="mt-1.5 max-w-sm rounded-lg bg-navy px-3 py-2 text-[13px] leading-snug text-white">{t("ship_together_info_text")}</p>}
+                {waitAll && shipInfo.allBy && <p data-testid="ship-together-date" className="mt-1 text-sm font-semibold text-[#145c33]">{t("ship_together_all_on", { date: new Date(`${shipInfo.allBy}T00:00:00`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "short" }) })}</p>}
+              </div>
+            </div>
           )}
         </div>
 

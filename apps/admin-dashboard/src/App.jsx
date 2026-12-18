@@ -2361,6 +2361,44 @@ function OrderAddressCard({ order, onSessionExpired, navy = false }) {
   );
 }
 
+// patch-ship-together: the buyer asked for ONE delivery (2+ suppliers, all in China): how many parcels are at the hub, and, while they wait,
+// "Ship what is here now" (admin only): the parcels at the hub stop waiting for the last one and the buyer is told.
+function ShipTogetherBox({ orderId, together, onChanged, onSessionExpired }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const release = async () => {
+    if (!window.confirm("Ship the parcels that are at the hub now, without waiting for the rest? The buyer will be told.")) return;
+    setBusy(true); setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/order/${encodeURIComponent(orderId)}/ship-together/release`, { method: "POST", headers: { Authorization: `Bearer ${getStoredToken()}` } });
+      if (res.status === 401) { if (onSessionExpired) onSessionExpired(); return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const t = together;
+  const tone = t.released ? { bg: C.surfaceHigh, ink: C.muted } : t.allHere ? { bg: C.gaugeBg || "#e6f4ec", ink: C.gaugeInk || "#145c33" } : { bg: C.amberBg, ink: C.amberInk };
+  return (
+    <div data-testid="ship-together-box" style={{ ...body, margin: "12px 20px 0", padding: "12px 14px", borderRadius: 12, background: tone.bg, color: tone.ink, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 260px", fontSize: 13, lineHeight: 1.45 }}>
+        <strong>📦 Ship together</strong> — the buyer asked for one delivery{t.by ? ` (told: by ${t.by})` : ""}.{" "}
+        {t.released ? "The parcels are no longer held (shipping what is there)." : t.allHere ? `All ${t.total} parcels are at the hub: they ship together.` : `${t.here} of ${t.total} parcels are at the hub${t.waitingFor && t.waitingFor.length ? `, waiting for ${t.waitingFor.join(", ")}` : ""}.`}
+        {error && <div style={{ color: C.redInk, marginTop: 4 }}>{error}</div>}
+      </div>
+      {t.held && (
+        <button type="button" onClick={release} disabled={busy} style={{ ...body, height: 36, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.navy}`, background: C.navy, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
+          {busy ? "Saving…" : "Ship what is here now"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOpenSupplierMessages, onOpenShippingCosts }) {
   const [order, setOrder] = useState(null);
   const [loadState, setLoadState] = useState("loading");
@@ -2503,6 +2541,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
             </div>
           </div>
 
+          {order.shipTogether && <ShipTogetherBox orderId={order.id} together={order.shipTogether} onChanged={load} onSessionExpired={onSessionExpired} />}{/* patch-ship-together */}
           {parts.map((so, i) => {
             const hm = getHubStatusMeta(effectiveHubStatus(so.hubShipment));
             const events = so.hubShipment?.events || [];

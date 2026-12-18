@@ -268,6 +268,11 @@ const STATUS_COLOR = {
 const displayStatusOf = (shipment) => (shipment.status === "flagged" && shipment.resolvedAt ? "closed"
   : ["returned_to_supplier", "discarded_at_hub"].includes(shipment.status) && !shipment.resolvedAt ? "waiting_leap" : shipment.status);      // patch-hub-flagged-done
 
+// patch-ship-together: the buyer asked for ONE delivery (2+ suppliers, all in China): the parcels of the order wait for each other here
+const togetherChip = (tg, lang) => !tg || tg.released ? null : tg.allHere
+  ? { text: lang === "zh" ? `✓ 已全部到齐 · 合并发货 (${tg.total})` : `✓ All ${tg.total} here · ship together`, bg: "#DFF3E6", ink: "#13714B" }
+  : { text: lang === "zh" ? `⏸ 合并发货 · 已到 ${tg.here}/${tg.total}` : `⏸ Ship together · ${tg.here} of ${tg.total} here`, bg: "#FFF1D6", ink: "#8A5A00" };
+
 function Badge({ status }) {
   const { t } = useLang();
   const [color, bg] = STATUS_COLOR[status] || [C.muted, "#EEEFF1"];
@@ -466,6 +471,15 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
         </div>
         {cameraOpen && <HubScanner purpose="parcel" onResult={cameraRead} onClose={() => { setCameraOpen(false); if (searchRef.current) searchRef.current.focus(); }} />}
       </div>
+      {(() => {      // patch-ship-together: every parcel of an order is here: pack them together
+        const ready = [...new Set(shipments.filter((s) => s.together && !s.together.released && s.together.allHere && ["received", "opened", "inspected"].includes(s.status)).map((s) => s.orderId))];
+        if (ready.length === 0) return null;
+        return (
+          <div data-testid="together-ready" style={{ ...body, background: "#DFF3E6", color: "#13714B", fontSize: 13, fontWeight: 700, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
+            {ready.map((id) => <div key={id}>🔔 {lang === "zh" ? `${id}：所有包裹已到齐——请装进同一个箱子，用同一个运单号发出。` : `${id}: all parcels are here. Pack them in one box and ship with one tracking number.`}</div>)}
+          </div>
+        );
+      })()}
       <div data-hub-chips="" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "12px 14px", background: C.card, borderBottom: `1px solid ${C.line}` }}>
         {FILTER_IDS.map((id) => (
           <button
@@ -508,6 +522,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
                 <div style={{ ...body, fontWeight: 800, fontSize: 14.5, color: fill.ink, letterSpacing: "0.01em", fontFamily: "'JetBrains Mono', monospace" }}>
                   {s.orderId}
                   {s.replacementFor && <span style={{ ...body, marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: C.amberBg, color: C.amberInk, fontSize: 10.5, fontWeight: 800 }}>{t.detail.replacementTag}</span>}
+                  {togetherChip(s.together, lang) && <span data-testid="together-chip" style={{ ...body, marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: togetherChip(s.together, lang).bg, color: togetherChip(s.together, lang).ink, fontSize: 10.5, fontWeight: 800 }}>{togetherChip(s.together, lang).text}</span>}{/* patch-ship-together */}
                 </div>
                 <Badge status={shown} />
               </div>
@@ -832,6 +847,14 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
             </div>
           )}
 
+          {shipment.together && !shipment.together.released && !["shipped_to_buyer", "flagged"].includes(shipment.status) && (      /* patch-ship-together */
+            <div data-testid="together-banner" style={{ ...body, fontSize: 13, lineHeight: 1.5, borderRadius: 12, padding: 12, ...(shipment.together.allHere ? { color: "#145C33", background: "#EAF7EF", border: "1px solid #9FD6B4" } : { color: "#7A4E00", background: "#FFF8E5", border: "1px solid #F0D9A0" }) }}>
+              {shipment.together.allHere
+                ? (lang === "zh" ? `✓ 此订单的 ${shipment.together.total} 个包裹已全部到齐：请装进同一个箱子，每个包裹填写同一个运单号。` : `✓ All ${shipment.together.total} parcels of this order are here: pack them in one box, and give each the same tracking number.`)
+                : (lang === "zh" ? `⏸ 买家要求合并发货。请照常接收并检查此包裹，然后放在暂存架上。还在等待：${(shipment.together.waitingFor || []).join("、")}（已到 ${shipment.together.here}/${shipment.together.total}）。` : `⏸ The buyer asked for one delivery. Receive and inspect this parcel as usual, then keep it on the hold shelf. Still waiting for: ${(shipment.together.waitingFor || []).join(", ")} (${shipment.together.here} of ${shipment.together.total} here).`)}
+            </div>
+          )}
+
           {errorMessage && (
             <div style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, border: `1px solid ${C.red}44`, borderRadius: 10, padding: 10 }}>{errorMessage}</div>
           )}
@@ -885,7 +908,8 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
               {info.next === "packed" && <SupplierLabelTick checked={labelCovered} onChange={setLabelCovered} />}
 
               {(() => {
-                const blocked = isSubmitting || (info.next === "shipped_to_buyer" && !mayShip) || (info.next === "packed" && !labelCovered) || (info.next === "inspected" && !inspection.ready);
+                const togetherWait = info.next === "packed" && Boolean(shipment.together && shipment.together.held);      // patch-ship-together
+                const blocked = isSubmitting || togetherWait || (info.next === "shipped_to_buyer" && !mayShip) || (info.next === "packed" && !labelCovered) || (info.next === "inspected" && !inspection.ready);
                 return (
                   <div data-hub-actions="" style={{ display: "flex", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
                     <button
@@ -893,7 +917,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                       disabled={blocked}
                       style={{ ...body, flex: "2 1 220px", height: 48, padding: "0 16px", borderRadius: 12, border: blocked ? "none" : "1px solid #E39F0C", background: blocked ? "#D1D5DB" : C.signal, color: C.onSignal, fontWeight: 800, fontSize: 15, cursor: blocked ? "default" : "pointer", boxShadow: blocked ? "none" : "0 1px 0 rgba(255,255,255,0.45) inset, 0 3px 8px rgba(227,159,12,0.35)" }}
                     >
-                      {isSubmitting ? t.detail.saving : stepText.actionLabel}
+                      {isSubmitting ? t.detail.saving : togetherWait ? (lang === "zh" ? `等待其他包裹（${shipment.together.total - shipment.together.here}）` : `Waiting for ${shipment.together.total - shipment.together.here} more parcel${shipment.together.total - shipment.together.here === 1 ? "" : "s"}`) : stepText.actionLabel}
                     </button>
                     <button
                       onClick={() => { setShowFlagForm(true); setPhotos([]); setNotes(""); setDamageType(""); setErrorMessage(null); }}

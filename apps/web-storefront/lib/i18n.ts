@@ -625,6 +625,10 @@ const EN = {
   no_payment_methods_for_country: "No payment methods are available for this address yet.",
   wait_for_all_shipments_title: "Wait and ship together",
   wait_for_all_shipments_subtitle: "Get all items in one delivery instead of as each supplier ships.",
+  ship_together_info: "What is this?",      // patch-ship-together
+  ship_together_info_text: "Your parts come from several suppliers. With this on, we keep the parts that arrive first at our hub and send everything to you in one delivery.",
+  ship_together_all_on: "You'll get them all on {date}.",
+  ship_together_waiting: "Waiting for {n} of {total} parcels at our China hub, then everything ships together.",
   place_order: "Place order",
   // patch-card-payment-screens: card payment through Amazon Payment Services
   status_to_pay: "To pay",
@@ -1718,6 +1722,10 @@ const AR: Record<DictKey, string> = {
   no_payment_methods_for_country: "لا توجد طرق دفع متاحة لهذا العنوان بعد.",
   wait_for_all_shipments_title: "الانتظار والشحن معًا",
   wait_for_all_shipments_subtitle: "استلم جميع القطع في شحنة واحدة بدلاً من شحنها فور توفرها من كل مورد.",
+  ship_together_info: "ما هذا؟",      // patch-ship-together
+  ship_together_info_text: "قطعك من عدة موردين. عند التفعيل نحتفظ بالقطع التي تصل أولاً في مركزنا ونرسل لك كل شيء في توصيلة واحدة.",
+  ship_together_all_on: "ستستلمها كلها في {date}.",
+  ship_together_waiting: "بانتظار {n} من {total} طرود في مركزنا في الصين، ثم يُشحن كل شيء معًا.",
   place_order: "إتمام الطلب",
   // patch-card-payment-screens
   status_to_pay: "بانتظار الدفع",

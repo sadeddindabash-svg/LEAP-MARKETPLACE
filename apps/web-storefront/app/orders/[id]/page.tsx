@@ -222,6 +222,13 @@ function OrderView({ orderId }: { orderId: string }) {
             <p className="text-muted"><bdi>{order.address.streetAddress}, {order.address.city}</bdi>, {countryName(lang, order.address.country)}</p>
             <p className="text-sm text-muted" dir="ltr">{order.address.phone}</p>
             {order.waitForAllShipments && <p className="mt-2 text-sm font-semibold text-navy">{t("wait_ship_together_note")}</p>}
+            {/* patch-ship-together: the date they get everything, and how many parcels the China hub still waits for */}
+            {order.shipTogether && !order.shipTogether.released && order.shipTogether.by && (
+              <p data-testid="order-together-date" className="mt-1 text-sm font-semibold text-[#145c33]">{t("ship_together_all_on", { date: new Date(`${order.shipTogether.by}T00:00:00`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "short" }) })}</p>
+            )}
+            {order.shipTogether && order.shipTogether.held && order.shipTogether.here > 0 && (
+              <p data-testid="order-together-waiting" className="mt-1 text-sm text-muted">{t("ship_together_waiting", { n: order.shipTogether.total - order.shipTogether.here, total: order.shipTogether.total })}</p>
+            )}
           </section>
         )}
         <section className="rounded-[16px] border border-line bg-white p-5" aria-labelledby="order-sum">
