@@ -162,12 +162,14 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
     <input type="number" min="0" inputMode="decimal" aria-label={`${L.price} ${label}`} placeholder={label} value={value} onChange={(e) => set(e.target.value)}
       style={{ ...font, width: 70, height: 26, border: `1px solid ${C.line}`, borderRadius: 7, padding: "0 7px", fontSize: 12, boxSizing: "border-box" }} />
   );
+  // patch-products-no-filters: the filter box (status, stock, category, part, car brand, price, sort) is not shown on any Products tab; the tabs and the search choose
+  const SHOW_FILTERS = false;
   const row = { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" };
   const sep = { ...row, marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${C.line}` };
 
   return (
     <div data-testid="supplier-product-browser">
-      {phone && (() => {      /* patch-supplier-phone-header-filters: one row: (own search) + Filter (with how many are on) + Sort */
+      {phone && (SHOW_FILTERS || query == null) && (() => {      /* patch-supplier-phone-header-filters: one row: (own search) + Filter (with how many are on) + Sort */
         const F = { zh: ["筛选", "筛选商品", "显示", "个商品", "清除全部"], en: ["Filter", "Filter products", "Show", "products", "Clear all"], tr: ["Filtre", "Ürünleri filtrele", "Göster:", "ürün", "Tümünü temizle"], ar: ["تصفية", "تصفية المنتجات", "عرض", "منتج", "مسح الكل"] }[lang] || null;
         const on = [status !== "all", stock !== "all", Boolean(category), Boolean(part), Boolean(brand), priceMin !== "" || priceMax !== ""].filter(Boolean).length;
         return (
@@ -178,11 +180,11 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", width: "100%", minWidth: 0, color: C.ink }} />
               </span>
             )}
-            <button type="button" data-testid="pb-filter-open" onClick={() => setSheet(true)} aria-label={(F || ["Filter"])[0]}
+            {SHOW_FILTERS && <button type="button" data-testid="pb-filter-open" onClick={() => setSheet(true)} aria-label={(F || ["Filter"])[0]}
               style={{ ...font, flex: "none", display: "inline-flex", alignItems: "center", gap: 6, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${on ? C.navy : C.line}`, background: on ? C.navy : "#fff", color: on ? "#fff" : C.ink, fontSize: 13.5, fontWeight: 800, cursor: "pointer" }}>
               <SlidersHorizontal size={16} />{(F || ["Filter"])[0]}
               {on > 0 && <b style={{ minWidth: 18, height: 18, borderRadius: 999, background: C.signal, color: C.navy, fontSize: 11, display: "inline-grid", placeItems: "center", padding: "0 5px", boxSizing: "border-box" }}>{on}</b>}
-            </button>
+            </button>}
             {query != null && (
               <span data-pb-bar-sort="" style={{ marginInlineStart: "auto", minWidth: 0 }}>
                 <Pick label={L.sort} value={sort === "newest" ? "" : sort} onChange={(v) => setSort(v || "newest")} font={font} allText={L.sorts.newest} options={Object.entries(L.sorts).filter(([id]) => id !== "newest")} />
@@ -191,6 +193,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           </div>
         );
       })()}
+      {SHOW_FILTERS && (
       <div data-pb-filters={phone ? (sheet ? "open" : "closed") : undefined} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
         {phone && sheet && (
           <div data-pb-sheet-head="" style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 10, padding: "14px 0", margin: "0 0 4px", background: "#fff", borderBottom: `1px solid ${C.line}` }}>
@@ -236,10 +239,20 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
           </div>
         )}
       </div>
+      )}
+      {!SHOW_FILTERS && query == null && !phone && (      /* patch-products-no-filters: a page without the header search keeps its own search box (a phone has it in its own bar) */
+        <div data-pb-search="" style={{ ...row, marginBottom: 14 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8, height: 38, boxSizing: "border-box", border: `1px solid ${C.line}`, borderRadius: 10, padding: "0 12px", width: 360, maxWidth: "100%", background: "#fff" }}>
+            <Search size={14} color={C.muted} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} style={{ ...font, border: "none", outline: "none", background: "none", fontSize: 12.5, width: "100%" }} />
+          </span>
+        </div>
+      )}
       {belowFilters && <div data-testid="products-below-filters" style={{ marginBottom: 12 }}>{belowFilters}</div>}      {/* patch-filters-first: the filter box is always the first box */}
 
       <div style={{ ...font, display: "flex", alignItems: "center", gap: 12, marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: C.muted }}>
         <span data-testid="products-showing">{L.showing(shown.length, products.length)}</span>
+        {!SHOW_FILTERS && bulkAction && <span data-testid="products-bulk-action">{bulkAction}</span>}      {/* patch-products-no-filters: Bulk edit moves beside the count */}
         {selectable && shown.length > 0 && (
           <label style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: C.ink, cursor: "pointer" }}>
             <input type="checkbox" checked={allShownPicked}
