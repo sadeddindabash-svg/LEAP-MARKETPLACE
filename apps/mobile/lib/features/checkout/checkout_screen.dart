@@ -61,7 +61,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // patch-ship-together: offered only for 2+ suppliers all in China (asked of the server, like the website); the "i" opens the explanation
   Map<String, dynamic>? _together;
   String? _togetherKey;
-  bool _togetherInfo = false;
   bool get _togetherAllowed => _together?['allowed'] == true;
   void _checkTogether(List<String> productIds, String? country) {
     final key = '${([...productIds]..sort()).join(',')}|${country ?? ''}';
@@ -933,28 +932,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     Row(
                       children: [
                         Flexible(child: Text(tr(context, 'wait_for_all_shipments_title'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
-                        const SizedBox(width: 4),
-                        InkWell(
-                          key: const Key('ship-together-info'),
-                          customBorder: const CircleBorder(),
-                          onTap: () => setState(() => _togetherInfo = !_togetherInfo),
-                          child: Container(
-                            width: 22, height: 22, alignment: Alignment.center,
-                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: LeapPalette.of(context).muted, width: 1.5)),
-                            child: Text('i', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: LeapPalette.of(context).muted)),
-                          ),
-                        ),
+                        InfoDot(tr(context, 'ship_together_info_text'), color: LeapPalette.of(context).muted, size: 20),      // patch-info-box-full: the same "i" as everywhere
                         const Spacer(),
                         Switch(value: _waitForAllShipments, onChanged: (v) => setState(() => _waitForAllShipments = v)),
                       ],
                     ),
-                    if (_togetherInfo)
-                      Container(
-                        margin: const EdgeInsets.only(top: 4, right: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(color: const Color(0xFF0B3146), borderRadius: BorderRadius.circular(8)),
-                        child: Text(tr(context, 'ship_together_info_text'), style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.35)),
-                      ),
                     if (_waitForAllShipments && by != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

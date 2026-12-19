@@ -51,7 +51,6 @@ export default function CheckoutPage() {
   const [chosenPayment, setChosenPayment] = useState<string | null>(null);
   const [methodsFor, setMethodsFor] = useState<{ country: string; methods: PaymentMethod[] } | null>(null);
   const [waitAll, setWaitAll] = useState(false);
-  const [togetherInfo, setTogetherInfo] = useState(false);
   // patch-checkout-summary-fit: the summary stays in view beside the form only while it is shorter than the screen (a long one scrolls with the page)
   const summaryRef = useRef<HTMLElement | null>(null);
   const [summaryFits, setSummaryFits] = useState(true);
@@ -327,11 +326,10 @@ export default function CheckoutPage() {
             <div className={`${card} flex items-start gap-3`} data-testid="ship-together">
               <input id="ship-together" type="checkbox" role="switch" className="mt-1 size-5 cursor-pointer accent-[#0b3146]" checked={waitAll} onChange={(e) => setWaitAll(e.target.checked)} />
               <div className="min-w-0">
-                <span className="flex items-center gap-2">
+                <span className="flex items-center">
                   <label htmlFor="ship-together" className="cursor-pointer font-bold">{t("wait_for_all_shipments_title")}</label>
-                  <button type="button" aria-label={t("ship_together_info")} aria-expanded={togetherInfo} onClick={() => setTogetherInfo((v) => !v)} className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-muted text-[11px] font-extrabold italic text-muted">i</button>
+                  <InfoDot text={t("ship_together_info_text")} label={t("ship_together_info")} />{/* patch-info-box-full: the same "i" box as everywhere */}
                 </span>
-                {togetherInfo && <p data-testid="ship-together-info" className="mt-1.5 max-w-sm rounded-lg bg-navy px-3 py-2 text-[13px] leading-snug text-white">{t("ship_together_info_text")}</p>}
                 {waitAll && shipInfo.allBy && <p data-testid="ship-together-date" className="mt-1 text-sm font-semibold text-[#145c33]">{t("ship_together_all_on", { date: new Date(`${shipInfo.allBy}T00:00:00`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "short" }) })}</p>}
               </div>
             </div>
