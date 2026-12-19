@@ -140,11 +140,7 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
   }
   const all = data.brands.flatMap((b) => b.models.map((m) => ({ ...m, brandLabel: nameOf(lang, b), brandPhoto: b.photoUrl || null, brandId: b.id })));
   if (!all.length) return null;
-  const top = [...all].sort((a, b) => (b.hiring ? 1 : 0) - (a.hiring ? 1 : 0) || scoreOf(b) - scoreOf(a)).slice(0, 3);
-  const maxScore = Math.max(1, ...top.map(scoreOf));
   const n = data.totals.models;
-  const stat = (v, label) => <span style={{ whiteSpace: "nowrap" }}><b style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, color: "#fff", marginInlineEnd: 3 }}>{v}</b>{label}</span>;
-  const fmtDay = (at) => new Date(at).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short" });
   return (
     <div data-testid="opportunities-box" style={shell}>
       <style>{BOX_CSS}</style>
@@ -170,50 +166,14 @@ export function OpportunitiesBox({ onOpen, onPickBrands }) {
             })}
             </span>
           </div>
-          {data.ownCategories && (
-            <div data-opp-who="" style={{ fontSize: 12.5, color: ON_NAVY, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
-              <span data-opp-cap="">{say(lang, "您的主营类目：", "Your main categories:", "Ana kategorileriniz:", "فئاتك الرئيسية:")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainCategoryPhotos data={data} lang={lang} /></span>
-            </div>
-          )}
+          {/* patch-overview-range: no "Your main categories" line here any more (it stays on the Opportunities page) */}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {/* patch-drop-change-brands: no "Change brands" button in the dashboard box */}
           <button type="button" data-testid="opportunities-see-all" onClick={onOpen} style={btn(true)}>{say(lang, `查看全部 ${n} 个 →`, `See all ${n} →`, `Tümünü gör (${n}) →`, `عرض الكل (${n}) ←`)}</button>
         </div>
       </div>
-      <div style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginTop: 16 }}>
-        {top.map((m) => {
-          const hire = Boolean(m.hiring);
-          const won = m.bonusWon && m.bonusWon.active;
-          return (
-            <div key={m.id} data-lf-card="" data-testid="opportunities-card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
-              style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", borderRadius: 12, cursor: "pointer", minWidth: 0,
-                border: `1px solid ${hire ? "rgba(249,179,23,0.6)" : "rgba(255,255,255,0.12)"}`, background: hire ? "linear-gradient(160deg, rgba(249,179,23,0.16), rgba(255,255,255,0.05))" : "rgba(255,255,255,0.07)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>      {/* patch-gap-car-photos */}
-                <CarPhoto photo={m.photoUrl} brandPhoto={m.brandPhoto} brandLabel={m.brandLabel} title={`${m.brandLabel} ${nameOf(lang, m)}`} sub={m.years} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${m.brandLabel} ${nameOf(lang, m)}`}>{m.brandLabel} {nameOf(lang, m)}</div>
-                  {m.years && <div style={{ fontSize: 11.5, color: ON_NAVY }}>{m.years}</div>}
-                </div>
-              </div>
-              <div data-opp-stats="" style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: ON_NAVY }}>
-                {stat(m.demand.garage, say(lang, "位买家", "buyers", "alıcı", "مشترٍ"))}
-                {stat(m.demand.searches, say(lang, "次搜索", "searches", "arama", "بحث"))}
-                {stat(m.demand.quotes, say(lang, "次询价", "quotes", "teklif", "طلب سعر"))}
-              </div>
-              <div style={{ height: 5, borderRadius: 999, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
-                <i style={{ display: "block", height: "100%", width: `${Math.max(6, Math.round((scoreOf(m) * 100) / maxScore))}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} />
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
-                {won ? <span style={{ flexBasis: "100%", fontSize: 11, fontWeight: 700, color: "#8FE0BE" }}>🏆 {say(lang, `您的奖励至 ${fmtDay(m.bonusWon.endsAt)}`, `Your bonus until ${fmtDay(m.bonusWon.endsAt)}`, `Bonusunuz ${fmtDay(m.bonusWon.endsAt)} tarihine kadar`, `مكافأتك حتى ${fmtDay(m.bonusWon.endsAt)}`)}</span>
-                  : hire && m.hiring.bonus ? <span style={{ flexBasis: "100%", fontSize: 11, fontWeight: 700, color: C.signal }}>⭐ {say(lang, `首位供应商奖励 · ${m.hiring.bonus.days} 天`, `First supplier bonus · ${m.hiring.bonus.days} days`, `İlk tedarikçi bonusu · ${m.hiring.bonus.days} gün`, `مكافأة أول مورّد · ${m.hiring.bonus.days} يومًا`)}</span> : null}
-                <KindPill lang={lang} m={m} />      {/* patch-gap-car-photos: the status beside "+ Add parts" */}
-                <button type="button" data-testid="opportunities-add" onClick={(e) => { e.stopPropagation(); addParts(m); }} style={{ ...btn(hire), height: 30, fontSize: 12, padding: "0 11px", marginInlineStart: "auto" }}>+ {say(lang, "添加配件", "Add parts", "Parça ekle", "أضف قطعًا")}</button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* patch-overview-range: no car cards in the dashboard box any more; "See all" opens them on the Opportunities page */}
     </div>
   );
 }

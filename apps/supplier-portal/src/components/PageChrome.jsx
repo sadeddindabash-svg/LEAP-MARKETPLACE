@@ -33,7 +33,7 @@ export function BrandLogo({ size = 36, tint = C.signal, label = "" }) {
       </svg>
     );
   }
-  return <img src={tried === 0 ? LOGO_ANIMATED_URL : LOGO_URL} alt={label} width={size} height={size} onError={() => setTried((n) => n + 1)} style={{ width: size, height: size, objectFit: "contain", borderRadius: "50%", flexShrink: 0, display: "block", boxShadow: "0 0 0 2px rgba(255, 255, 255, 0.85)" }} />;      // a thin white ring: the round gold logo stays clear on the gold menu
+  return <img src={tried === 0 ? LOGO_ANIMATED_URL : LOGO_URL} alt={label} width={size} height={size} onError={() => setTried((n) => n + 1)} style={{ width: size, height: size, objectFit: "contain", flexShrink: 0, display: "block" }} />;      // patch-overview-range: only the gold circle (no ring, not clipped: the logo's own smooth round edge)
 }
 
 // ---- Motion: when a tab is clicked, its highlight SLIDES from the tab before to the new one (the side menu and the tabs in the pages), and

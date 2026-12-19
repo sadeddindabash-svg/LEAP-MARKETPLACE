@@ -455,11 +455,48 @@ function TopBar({ title, subtitle, tabs, tabsAside = null }) {
 // summary. Shared shape used by both this supplier portal's own
 // Overview page (below) and the admin dashboard's equivalent section
 // (an admin picks which real supplier to view).
+// patch-overview-range: "Today / Last 7 days / Last month" on the Revenue and the Orders-per-day boxes (each box remembers its choice).
+// A day counts when its day began less than 1, 7 or 30 days ago (today = the day that is going on now).
+const RANGES = ["today", "7", "30"];
+const rangeName = (lang, k) => (k === "today" ? tx(lang, "今天", "Today") : k === "7" ? tx(lang, "近 7 天", "Last 7 days") : tx(lang, "近一个月", "Last month"));
+const inRange = (day, r) => { const age = Date.now() - new Date(day).getTime(); return age >= 0 && age < (r === "today" ? 1 : Number(r)) * 86400000; };
+function useRange(key, first) {
+  const [r, setR] = useState(() => { try { const v = window.localStorage.getItem("leap.overviewRange." + key); return RANGES.includes(v) ? v : first; } catch { return first; } });
+  const set = (v) => { setR(v); try { window.localStorage.setItem("leap.overviewRange." + key, v); } catch { /* storage blocked: the choice lasts until the page closes */ } };
+  return [r, set];
+}
+function RangeSelect({ value, onChange, lang, testId }) {
+  return (
+    <label style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
+      <select data-testid={testId} value={value} onChange={(e) => onChange(e.target.value)} aria-label={tx(lang, "时间范围", "Time range")}
+        style={{ appearance: "none", WebkitAppearance: "none", background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 8, padding: "5px 28px 5px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+        {RANGES.map((k) => <option key={k} value={k} style={{ color: "#14171C" }}>{rangeName(lang, k)}</option>)}
+      </select>
+      <span aria-hidden="true" style={{ position: "absolute", insetInlineEnd: 10, top: "50%", transform: "translateY(-52%)", color: "#F9B317", fontSize: 12, pointerEvents: "none" }}>▾</span>
+    </label>
+  );
+}
+// Today: two big numbers instead of one lonely bar
+function TodayNumbers({ items }) {
+  return (
+    <div style={{ display: "flex", gap: 36, alignItems: "center", height: "100%", padding: "0 8px" }}>
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{label}</div>
+          <div style={{ fontSize: 30, fontWeight: 800, color: C.ink, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
   // An order status in the supplier's language (the order lists use the same names).
   const { t } = useLang();
   const statusName = (k) => (t && t.statusOrder && t.statusOrder[k]) || String(k).replace(/_/g, " ");
-  const revenueTrend = analytics.revenueAndVolume.map((d) => ({
+  const [range, setRange] = useRange("revenue", "30");      // patch-overview-range
+  const inPeriod = analytics.revenueAndVolume.filter((d) => inRange(d.day, range));
+  const revenueTrend = inPeriod.map((d) => ({
     d: new Date(d.day).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" }),
     revenue: d.revenue,
     orders: d.orderCount,
@@ -499,10 +536,12 @@ function SupplierAnalyticsSection({ analytics, lang, part = "all" }) {
 
       {(part === "all" || part === "rest") && (
       <>
-      <Card title={l.revenueTitle}>
+      <Card title={`${tx(lang, "收入", "Revenue")} · ${rangeName(lang, range)}`} action={<RangeSelect value={range} onChange={setRange} lang={lang} testId="revenue-range" />}>      {/* patch-overview-range */}
         <div style={{ padding: "10px 18px 4px", height: 140 }}>
-          {revenueTrend.length === 0 ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", fontSize: 12.5, color: C.muted }}>{l.noRevenue}</div>
+          {range === "today" ? (
+            <TodayNumbers items={[[tx(lang, "今日收入", "Today's revenue"), cny(inPeriod.reduce((s, d) => s + d.revenue, 0))], [tx(lang, "今日订单", "Today's orders"), inPeriod.reduce((s, d) => s + d.orderCount, 0)]]} />
+          ) : revenueTrend.length === 0 ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", fontSize: 12.5, color: C.muted }}>{range === "7" ? tx(lang, "近 7 天暂无收入数据", "No revenue in the last 7 days.") : l.noRevenue}</div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={revenueTrend} margin={{ insetInlineStart: 0, insetInlineEnd: 10, top: 6, bottom: 0 }}>
@@ -999,6 +1038,7 @@ function AnswerBlock({ order, onUpdated }) {
 function OverviewPage({ onSessionExpired }) {
   const { t, lang } = useLang();
   const font = useBodyFont();
+  const [ordersRange, setOrdersRange] = useRange("orders", "7");      // patch-overview-range
   const [data, setData] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -1031,7 +1071,12 @@ function OverviewPage({ onSessionExpired }) {
     );
   }
 
-  const dayTrend = data.ordersByDay.map(d => ({ d: new Date(d.day).toLocaleDateString(uiLocale(), { weekday: "short" }), v: d.count }));
+  // patch-overview-range: Last 7 days = the days of the week, as before; Last month = each day of the last 30 (from the revenue figures); Today = a number
+  const monthRows = data.analytics ? data.analytics.revenueAndVolume.filter((d) => inRange(d.day, "30")) : [];
+  const ordersToday = (data.analytics ? data.analytics.revenueAndVolume : []).filter((d) => inRange(d.day, "today")).reduce((s, d) => s + d.orderCount, 0);
+  const dayTrend = ordersRange === "30"
+    ? monthRows.map((d) => ({ d: new Date(d.day).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" }), v: d.orderCount }))
+    : data.ordersByDay.map(d => ({ d: new Date(d.day).toLocaleDateString(uiLocale(), { weekday: "short" }), v: d.count }));
   const l = {
     totalOrders: tx(lang, "总订单数", "Total orders"),
     pendingOrders: tx(lang, "待处理订单", "Pending orders"),
@@ -1056,7 +1101,9 @@ function OverviewPage({ onSessionExpired }) {
         {/* patch-overview-rows: Row 1: Payout summary | Order status breakdown | Orders | Top products (by units sold).
             Row 2: Orders per day | Recent orders | Low-stock products | Top-selling products. Row 3: Revenue trend (last 30 days). On a narrow window the rows wrap. */}
         {/* patch-overview-70: the boxes are 70% of their old height (row 1 230 px, row 2 245 px); a long list scrolls inside its box */}
-        <style>{"[data-testid=overview-row-1]>div{height:230px;overflow-y:auto}[data-testid=overview-row-2]>div{height:245px;overflow-y:auto}[data-testid=overview-row-1]>div,[data-testid=overview-row-2]>div{scrollbar-width:thin}"}</style>
+        {/* patch-overview-corners: the box itself is round and keeps its shadow; only its list scrolls inside it (before, a square scroll area around
+            the box cut its corners and shadow) */}
+        <style>{"[data-testid=overview-row-1]>div{height:230px}[data-testid=overview-row-2]>div{height:245px}[data-testid^=overview-row-]>div>*{flex:1 1 auto;min-height:0}[data-testid^=overview-row-] [style*=\"border-radius: 14px\"]{min-height:0;overflow:hidden!important;display:flex;flex-direction:column}[data-testid^=overview-row-] [style*=\"border-radius: 14px\"]>div:last-child{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;margin:0 4px 8px 0}[data-testid^=overview-row-] [style*=\"border-radius: 14px\"]>div:last-child::-webkit-scrollbar{width:6px}[data-testid^=overview-row-] [style*=\"border-radius: 14px\"]>div:last-child::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:6px}"}</style>
         {/* patch-supplier-gaps: "Leap is looking for": the top gaps in the supplier's main brands (opens Opportunities) */}
         <OpportunitiesBox onOpen={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "opportunities" }))} onPickBrands={() => window.dispatchEvent(new CustomEvent("leap:go", { detail: "settings:verification" }))} />
         <div data-testid="overview-row-1" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
@@ -1091,10 +1138,12 @@ function OverviewPage({ onSessionExpired }) {
 
         <div data-testid="overview-row-2" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column" }}>
-            <Card title={l.trendTitle} style={{ flex: 1 }}>
+            <Card title={`${tx(lang, "订单", "Orders")} · ${rangeName(lang, ordersRange)}`} action={<RangeSelect value={ordersRange} onChange={setOrdersRange} lang={lang} testId="orders-range" />} style={{ flex: 1 }}>      {/* patch-overview-range */}
               <div style={{ padding: "10px 14px 4px", height: 150 }}>
-                {dayTrend.length === 0 ? (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", ...font, fontSize: 12.5, color: C.muted }}>{l.noOrders}</div>
+                {ordersRange === "today" ? (
+                  <TodayNumbers items={[[tx(lang, "今日订单", "Today's orders"), ordersToday]]} />
+                ) : dayTrend.length === 0 ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", ...font, fontSize: 12.5, color: C.muted }}>{ordersRange === "30" ? tx(lang, "近一个月暂无订单", "No orders in the last month.") : l.noOrders}</div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={dayTrend} margin={{ insetInlineStart: 0, insetInlineEnd: 10, top: 6, bottom: 0 }}>
