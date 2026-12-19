@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+/* patch-search-live-cards: the app's search page.
+ *   On top: "All cars" (chosen every time the page opens) and the garage's default car, short (logo + brand and model, no year); with no
+ *   car in the garage "Add my car" opens the garage. "My car" searches that car's brand and model.
+ *   While typing (from the 2nd letter) the parts show at once as simple one-line cards: small photo, name (typed letters marked), its car
+ *   and part number (or "✓ fits NETA U"), price; tap one to open it. Search on the keyboard or "See all ›" shows the full results with
+ *   the filters, as before. No parts for my car: "Search all cars". (The old car icon in the top bar is replaced by the two buttons.)
+ *   App build only.
+ *   node scripts/patch-search-live-cards.js --write
+ */
+const DONE = 'Then commit, push and build the app (no deploy needed).';
+const M = "patch-search-live-cards";
+const FILES = [
+{
+"path": "apps/mobile/lib/features/search/search_screen.dart",
+"edits": [
+{
+"old": "import 'sort_and_price_sheet.dart';\n",
+"new": "import 'sort_and_price_sheet.dart';\nimport '../../models/vehicle.dart';      // patch-search-live-cards\nimport '../../core/currency_state.dart';      // patch-search-live-cards\n"
+},
+{
+"old": "  bool _speechAvailable = false;\n",
+"new": "  bool _speechAvailable = false;\n  // patch-search-live-cards: \"All cars\" (always when the page opens) or the garage's default car; while typing the parts show as simple\n  // one-line cards, pressing Search (or \"See all\") shows the full results with filters\n  Vehicle? _myCar;\n  bool _useMyCar = false;\n  bool _fullResults = false;\n\n  Future<void> _loadMyCar() async {\n    final auth = context.read<AuthState>();\n    if (!auth.isLoggedIn) return;\n    try {\n      final garage = await ApiClient().fetchMyGarage(auth.token!);\n      if (!mounted) return;\n      setState(() => _myCar = garage.isEmpty ? null : garage.firstWhere((v) => v.isDefault, orElse: () => garage.first));\n    } catch (_) {}\n  }\n\n  void _setMyCar(bool on) {\n    if (on && _myCar == null) {\n      context.push('/garage').then((_) { if (mounted) _loadMyCar(); });\n      return;\n    }\n    setState(() => _useMyCar = on);\n    _debounce?.cancel();\n    final q = _controller.text.trim();\n    if (q.length >= 2 || _fullResults) _runSearch(q);\n  }\n\n  String _carShort(Vehicle v, bool ar) => '${ar && (v.brandAr ?? '').isNotEmpty ? v.brandAr : v.brand} ${ar && (v.modelAr ?? '').isNotEmpty ? v.modelAr : v.model}';\n"
+},
+{
+"old": "    });\n    // Real, best-effort load -- a real failure here (e.g. no network",
+"new": "    });\n    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadMyCar(); });      // patch-search-live-cards\n    // Real, best-effort load -- a real failure here (e.g. no network"
+},
+{
+"old": "    // backend once per character typed.\n    _debounce = Timer(const Duration(milliseconds: 400), () {\n      _runSearch(query.trim());",
+"new": "    // backend once per character typed.\n    // patch-search-live-cards: typing shows the simple cards (from the 2nd letter); Search on the keyboard shows the full results\n    if (_fullResults) setState(() => _fullResults = false);\n    if (query.trim().isNotEmpty && query.trim().length < 2 && _vehicleFilter == null && (_sortAndPrice == null || _sortAndPrice!.isEmpty)) {\n      setState(() { _results = null; _error = null; });\n      return;\n    }\n    _debounce = Timer(const Duration(milliseconds: 300), () {\n      _runSearch(query.trim());"
+},
+{
+"old": "        // patch-search-no-year: a brand and model (every year); a car picked before this version kept its generation\n        generationId: (_vehicleFilter?.generationId ?? '').isEmpty ? null : _vehicleFilter?.generationId,\n        year: _vehicleFilter?.year,\n        brandId: _vehicleFilter?.brandId,\n        modelId: _vehicleFilter?.modelId,\n        sort: _sortAndPrice?.sort,",
+"new": "        // patch-search-no-year: a brand and model (every year); a car picked before this version kept its generation\n        // patch-search-live-cards: \"My car\" = the garage car's brand and model (every year); otherwise any car picked in a filter\n        generationId: _useMyCar && _myCar != null ? null : ((_vehicleFilter?.generationId ?? '').isEmpty ? null : _vehicleFilter?.generationId),\n        year: _useMyCar && _myCar != null ? null : _vehicleFilter?.year,\n        brandId: _useMyCar && _myCar != null ? _myCar!.brandId : _vehicleFilter?.brandId,\n        modelId: _useMyCar && _myCar != null ? _myCar!.modelId : _vehicleFilter?.modelId,\n        sort: _sortAndPrice?.sort,"
+},
+{
+"old": "          onChanged: _onChanged,\n          onSubmitted: (q) { _debounce?.cancel(); _runSearch(q.trim()); },\n          decoration: InputDecoration(",
+"new": "          onChanged: _onChanged,\n          onSubmitted: (q) { _debounce?.cancel(); setState(() => _fullResults = true); _runSearch(q.trim()); },      // patch-search-live-cards: the full results\n          decoration: InputDecoration("
+},
+{
+"old": "          IconButton(\n            icon: Icon(Icons.directions_car_filled_outlined, color: _vehicleFilter != null ? LeapPalette.of(context).signal : null),\n            tooltip: isAr ? 'تصفية حسب المركبة' : 'Filter by vehicle',\n            onPressed: _pickVehicleFilter,\n          ),\n          IconButton(\n            icon: Icon(Icons.tune, color: (_sortAndPrice != null && !_sortAndPrice!.isEmpty) ? LeapPalette.of(context).signal : null),",
+"new": "          IconButton(\n            icon: Icon(Icons.tune, color: (_sortAndPrice != null && !_sortAndPrice!.isEmpty) ? LeapPalette.of(context).signal : null),"
+},
+{
+"old": "        children: [\n          if (_vehicleFilter != null || (_sortAndPrice != null && !_sortAndPrice!.isEmpty))",
+"new": "        children: [\n          _carSwitch(isAr),      // patch-search-live-cards: All cars | my car\n          if (_vehicleFilter != null || (_sortAndPrice != null && !_sortAndPrice!.isEmpty))"
+},
+{
+"old": "          // actively typing, before any real results have loaded yet.\n          if (_results == null && _autocompleteSuggestions.isNotEmpty)\n            Column(",
+"new": "          // actively typing, before any real results have loaded yet.\n          if (_results == null && _autocompleteSuggestions.isNotEmpty && !_isSearching)\n            Column("
+},
+{
+"old": "      return Center(\n        child: Text(isAr ? 'لا توجد نتائج' : 'No results found', style: TextStyle(color: LeapPalette.of(context).muted)),\n      );\n    }\n    if (_results == null) return const SizedBox.shrink();\n",
+"new": "      return Center(\n        child: Padding(\n          padding: const EdgeInsets.all(24),\n          child: Column(mainAxisSize: MainAxisSize.min, children: [\n            Text(isAr ? 'لا توجد نتائج' : 'No results found', style: TextStyle(color: LeapPalette.of(context).muted)),\n            if (_useMyCar && _myCar != null)      // patch-search-live-cards\n              TextButton(onPressed: () => _setMyCar(false), child: Text(isAr ? 'ابحث في كل السيارات' : 'Search all cars')),\n          ]),\n        ),\n      );\n    }\n    if (_results == null) return const SizedBox.shrink();\n    if (!_fullResults) return _liveList(isAr);      // patch-search-live-cards: the simple cards while typing\n"
+},
+{
+"old": "  }\n}",
+"new": "  }\n\n  // patch-search-live-cards: the two buttons on top. \"All cars\" is chosen when the page opens; the other is the garage's default car, short\n  // (its logo, brand and model, no year). No car in the garage: \"Add my car\" opens the garage.\n  Widget _carSwitch(bool isAr) {\n    final palette = LeapPalette.of(context);\n    Widget seg(bool on, Widget child, VoidCallback tap, Key key) => Expanded(\n          child: Material(\n            color: on ? Colors.white : Colors.transparent,\n            borderRadius: BorderRadius.circular(10),\n            elevation: on ? 1 : 0,\n            child: InkWell(\n              key: key,\n              borderRadius: BorderRadius.circular(10),\n              onTap: tap,\n              child: Padding(padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6), child: Center(child: child)),\n            ),\n          ),\n        );\n    final car = _myCar;\n    final label = TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: palette.ink);\n    return Container(\n      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),\n      padding: const EdgeInsets.all(3),\n      decoration: BoxDecoration(color: palette.line.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(13)),\n      child: Row(children: [\n        seg(!_useMyCar, Text(isAr ? '🌐 كل السيارات' : '🌐 All cars', style: label), () => _setMyCar(false), const Key('search-all-cars')),\n        const SizedBox(width: 3),\n        seg(\n          _useMyCar,\n          car == null\n              ? Text(isAr ? '🚗 أضف سيارتي' : '🚗 Add my car', style: label)\n              : Row(mainAxisSize: MainAxisSize.min, children: [\n                  if ((car.brandPhotoUrl ?? '').isNotEmpty)\n                    Container(\n                      width: 20, height: 20, margin: const EdgeInsetsDirectional.only(end: 6),\n                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: palette.signal, width: 1.5)),\n                      clipBehavior: Clip.antiAlias,\n                      child: Image.network(ApiClient.resolveMediaUrl(car.brandPhotoUrl!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),\n                    )\n                  else\n                    const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Text('🚗')),\n                  Flexible(child: Text(_carShort(car, isAr), maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),\n                ]),\n          () => _setMyCar(true),\n          const Key('search-my-car'),\n        ),\n      ]),\n    );\n  }\n\n  // patch-search-live-cards: the simple one-line cards while typing: small photo, name (the typed letters marked), its car and part number,\n  // price. \"See all\" (or Search on the keyboard) opens the full results.\n  Widget _liveList(bool isAr) {\n    final palette = LeapPalette.of(context);\n    final typed = _controller.text.trim().toLowerCase();\n    final list = _results!;\n    return ListView.separated(\n      key: const Key('search-live-list'),\n      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),\n      itemCount: list.length + 1,\n      separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 4 : 7),\n      itemBuilder: (context, i) {\n        if (i == 0) {\n          return Padding(\n            padding: const EdgeInsets.symmetric(horizontal: 4),\n            child: Row(children: [\n              Expanded(\n                child: Text(\n                  isAr\n                      ? '${list.length} قطعة · ${_useMyCar && _myCar != null ? _carShort(_myCar!, true) : 'كل السيارات'}'\n                      : '${list.length} part${list.length == 1 ? '' : 's'} · ${_useMyCar && _myCar != null ? _carShort(_myCar!, false) : 'all cars'}',\n                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.muted),\n                ),\n              ),\n              TextButton(\n                key: const Key('search-see-all'),\n                onPressed: () => setState(() => _fullResults = true),\n                child: Text(isAr ? 'عرض الكل ›' : 'See all ›', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.signalDark)),\n              ),\n            ]),\n          );\n        }\n        final p = list[i - 1];\n        final t = p.fitTitle;\n        String car = '';\n        if (t != null) {\n          if (t['allCars'] == true) {\n            car = isAr ? 'لكل السيارات' : 'All cars';\n          } else {\n            car = [t['brand'], t['model']].where((x) => x != null && '$x'.isNotEmpty).join(' ');\n            final yf = t['yearFrom'], yt = t['yearTo'];\n            if (yf != null) car += ' · $yf${yt != null && yt != yf ? '–$yt' : ''}';\n          }\n        }\n        if (_useMyCar && _myCar != null) car = isAr ? '✓ تناسب ${_carShort(_myCar!, true)}' : '✓ fits ${_carShort(_myCar!, false)}';\n        final sub = [if (car.isNotEmpty) car, if ((p.oemNumber ?? '').isNotEmpty) p.oemNumber!].join(' · ');\n        return Material(\n          color: Colors.white,\n          borderRadius: BorderRadius.circular(12),\n          child: InkWell(\n            key: Key('search-live-${p.id}'),\n            borderRadius: BorderRadius.circular(12),\n            onTap: () => context.push('/product/${p.id}'),\n            child: Container(\n              padding: const EdgeInsets.all(7),\n              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: palette.line)),\n              child: Row(children: [\n                ClipRRect(\n                  borderRadius: BorderRadius.circular(9),\n                  child: Container(\n                    width: 48, height: 48, color: palette.chalk,\n                    child: p.images.isNotEmpty\n                        ? Image.network(ApiClient.resolveMediaUrl(p.images.first), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())\n                        : Icon(Icons.image_outlined, color: palette.muted, size: 20),\n                  ),\n                ),\n                const SizedBox(width: 10),\n                Expanded(\n                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [\n                    _marked(p.name, typed, TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.ink)),\n                    if (sub.isNotEmpty)\n                      Padding(\n                        padding: const EdgeInsets.only(top: 2),\n                        child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis,\n                            style: TextStyle(fontSize: 11.5, color: _useMyCar && _myCar != null ? const Color(0xFF13714B) : palette.muted, fontWeight: _useMyCar && _myCar != null ? FontWeight.w700 : FontWeight.w500)),\n                      ),\n                  ]),\n                ),\n                const SizedBox(width: 8),\n                Text(formatPrice(context, p.price), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: palette.ink)),\n              ]),\n            ),\n          ),\n        );\n      },\n    );\n  }\n\n  // the name in one line, the typed letters marked in light gold\n  Widget _marked(String text, String typed, TextStyle style) {\n    final i = typed.isEmpty ? -1 : text.toLowerCase().indexOf(typed);\n    if (i < 0) return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);\n    return Text.rich(\n      TextSpan(style: style, children: [\n        TextSpan(text: text.substring(0, i)),\n        TextSpan(text: text.substring(i, i + typed.length), style: const TextStyle(backgroundColor: Color(0xFFFFF1C7))),\n        TextSpan(text: text.substring(i + typed.length)),\n      ]),\n      maxLines: 1,\n      overflow: TextOverflow.ellipsis,\n    );\n  }\n}"
+}
+]
+}
+];
+
+const fs = require('fs'); const path = require('path');
+const WRITE = process.argv.includes('--write'); const ROOT = path.resolve(__dirname, '..');
+const out = []; let failed = false; const todo = [];
+for (const f of FILES) {
+  const full = path.join(ROOT, f.path);
+  if (f.create != null) {
+    if (fs.existsSync(full)) { const cur = fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n'); if (cur === f.create) { out.push(`already   ${f.path}`); continue; } failed = true; out.push(`REFUSED   ${f.path}: a different file is already there, so nothing was changed. Send this file.`); continue; }
+    todo.push({ full, text: f.create, crlf: false }); out.push(`create    ${f.path}`); continue;
+  }
+  if (!fs.existsSync(full)) { failed = true; out.push(`REFUSED   ${f.path}: the file is missing, so nothing was changed.`); continue; }
+  const raw = fs.readFileSync(full, 'utf8'); const crlf = raw.includes('\r\n'); let t = raw.replace(/\r\n/g, '\n');
+  if (t.includes(M)) { out.push(`already   ${f.path}`); continue; }
+  let bad = null;
+  for (const e of f.edits) { const n = t.split(e.old).length - 1; if (n !== 1) { bad = e.old.split('\n').find((l) => l.trim()) || e.old; break; } t = t.replace(e.old, () => e.new); }
+  if (bad) { failed = true; out.push(`REFUSED   ${f.path}: this part was not found: "${bad.trim().slice(0, 120)}", so nothing was changed. Send this file.`); continue; }
+  todo.push({ full, text: t, crlf }); out.push(`change    ${f.path} (${f.edits.length} edits)`);
+}
+console.log(out.join('\n'));
+if (failed) { console.log('\nNothing was changed, because of the problem(s) above.'); process.exit(1); }
+if (WRITE) for (const x of todo) { fs.mkdirSync(path.dirname(x.full), { recursive: true }); fs.writeFileSync(x.full, x.crlf ? x.text.replace(/\n/g, '\r\n') : x.text); }
+console.log(WRITE ? (todo.length ? '\nDone. ' + DONE : '\nNothing to do: already applied.') : '\nDry run: nothing written. Add --write to apply.');

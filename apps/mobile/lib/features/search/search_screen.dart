@@ -16,6 +16,8 @@ import '../../core/visit_counter.dart';      // patch-visitors
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'vehicle_filter_sheet.dart';
 import 'sort_and_price_sheet.dart';
+import '../../models/vehicle.dart';      // patch-search-live-cards
+import '../../core/currency_state.dart';      // patch-search-live-cards
 
 /// BUY-0xx: real product search — part name, OEM number, category, or
 /// vehicle brand/model. Was a dead, read-only text field on the home
@@ -73,6 +75,34 @@ class _SearchScreenState extends State<SearchScreen> {
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _isListening = false;
   bool _speechAvailable = false;
+  // patch-search-live-cards: "All cars" (always when the page opens) or the garage's default car; while typing the parts show as simple
+  // one-line cards, pressing Search (or "See all") shows the full results with filters
+  Vehicle? _myCar;
+  bool _useMyCar = false;
+  bool _fullResults = false;
+
+  Future<void> _loadMyCar() async {
+    final auth = context.read<AuthState>();
+    if (!auth.isLoggedIn) return;
+    try {
+      final garage = await ApiClient().fetchMyGarage(auth.token!);
+      if (!mounted) return;
+      setState(() => _myCar = garage.isEmpty ? null : garage.firstWhere((v) => v.isDefault, orElse: () => garage.first));
+    } catch (_) {}
+  }
+
+  void _setMyCar(bool on) {
+    if (on && _myCar == null) {
+      context.push('/garage').then((_) { if (mounted) _loadMyCar(); });
+      return;
+    }
+    setState(() => _useMyCar = on);
+    _debounce?.cancel();
+    final q = _controller.text.trim();
+    if (q.length >= 2 || _fullResults) _runSearch(q);
+  }
+
+  String _carShort(Vehicle v, bool ar) => '${ar && (v.brandAr ?? '').isNotEmpty ? v.brandAr : v.brand} ${ar && (v.modelAr ?? '').isNotEmpty ? v.modelAr : v.model}';
 
   @override
   void initState() {
@@ -80,6 +110,7 @@ class _SearchScreenState extends State<SearchScreen> {
     RecentSearches.load().then((terms) {
       if (mounted) setState(() => _recentSearches = terms);
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadMyCar(); });      // patch-search-live-cards
     // Real, best-effort load -- a real failure here (e.g. no network
     // yet) should never block the rest of this screen; the section
     // simply stays hidden if it doesn't load, matching
@@ -175,7 +206,13 @@ class _SearchScreenState extends State<SearchScreen> {
     // Debounced rather than firing a real network request on every
     // keystroke — a real search-as-you-type still shouldn't hammer the
     // backend once per character typed.
-    _debounce = Timer(const Duration(milliseconds: 400), () {
+    // patch-search-live-cards: typing shows the simple cards (from the 2nd letter); Search on the keyboard shows the full results
+    if (_fullResults) setState(() => _fullResults = false);
+    if (query.trim().isNotEmpty && query.trim().length < 2 && _vehicleFilter == null && (_sortAndPrice == null || _sortAndPrice!.isEmpty)) {
+      setState(() { _results = null; _error = null; });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () {
       _runSearch(query.trim());
       // Real autocomplete (#28) -- fetched alongside the real search
       // itself, sharing the same real debounce rather than a second
@@ -262,10 +299,11 @@ class _SearchScreenState extends State<SearchScreen> {
         query,
         lang: language,
         // patch-search-no-year: a brand and model (every year); a car picked before this version kept its generation
-        generationId: (_vehicleFilter?.generationId ?? '').isEmpty ? null : _vehicleFilter?.generationId,
-        year: _vehicleFilter?.year,
-        brandId: _vehicleFilter?.brandId,
-        modelId: _vehicleFilter?.modelId,
+        // patch-search-live-cards: "My car" = the garage car's brand and model (every year); otherwise any car picked in a filter
+        generationId: _useMyCar && _myCar != null ? null : ((_vehicleFilter?.generationId ?? '').isEmpty ? null : _vehicleFilter?.generationId),
+        year: _useMyCar && _myCar != null ? null : _vehicleFilter?.year,
+        brandId: _useMyCar && _myCar != null ? _myCar!.brandId : _vehicleFilter?.brandId,
+        modelId: _useMyCar && _myCar != null ? _myCar!.modelId : _vehicleFilter?.modelId,
         sort: _sortAndPrice?.sort,
         minPrice: _sortAndPrice?.minPrice,
         maxPrice: _sortAndPrice?.maxPrice,
@@ -290,7 +328,7 @@ class _SearchScreenState extends State<SearchScreen> {
           controller: _controller,
           autofocus: true,
           onChanged: _onChanged,
-          onSubmitted: (q) { _debounce?.cancel(); _runSearch(q.trim()); },
+          onSubmitted: (q) { _debounce?.cancel(); setState(() => _fullResults = true); _runSearch(q.trim()); },      // patch-search-live-cards: the full results
           decoration: InputDecoration(
             hintText: isAr ? 'ابحث عن قطعة أو ماركة أو رقم' : 'Search part, brand, or number',
             border: InputBorder.none,
@@ -322,11 +360,6 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.directions_car_filled_outlined, color: _vehicleFilter != null ? LeapPalette.of(context).signal : null),
-            tooltip: isAr ? 'تصفية حسب المركبة' : 'Filter by vehicle',
-            onPressed: _pickVehicleFilter,
-          ),
-          IconButton(
             icon: Icon(Icons.tune, color: (_sortAndPrice != null && !_sortAndPrice!.isEmpty) ? LeapPalette.of(context).signal : null),
             tooltip: isAr ? 'الترتيب والسعر' : 'Sort & price',
             onPressed: _pickSortAndPrice,
@@ -342,6 +375,7 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       body: Column(
         children: [
+          _carSwitch(isAr),      // patch-search-live-cards: All cars | my car
           if (_vehicleFilter != null || (_sortAndPrice != null && !_sortAndPrice!.isEmpty))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -403,7 +437,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           // Real autocomplete suggestions (#28) -- only shown while
           // actively typing, before any real results have loaded yet.
-          if (_results == null && _autocompleteSuggestions.isNotEmpty)
+          if (_results == null && _autocompleteSuggestions.isNotEmpty && !_isSearching)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: _autocompleteSuggestions.map((s) => ListTile(
@@ -546,10 +580,18 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     if (_results != null && _results!.isEmpty) {
       return Center(
-        child: Text(isAr ? 'لا توجد نتائج' : 'No results found', style: TextStyle(color: LeapPalette.of(context).muted)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(isAr ? 'لا توجد نتائج' : 'No results found', style: TextStyle(color: LeapPalette.of(context).muted)),
+            if (_useMyCar && _myCar != null)      // patch-search-live-cards
+              TextButton(onPressed: () => _setMyCar(false), child: Text(isAr ? 'ابحث في كل السيارات' : 'Search all cars')),
+          ]),
+        ),
       );
     }
     if (_results == null) return const SizedBox.shrink();
+    if (!_fullResults) return _liveList(isAr);      // patch-search-live-cards: the simple cards while typing
 
     return LayoutBuilder(
       builder: (context, gridConstraints) {
@@ -576,6 +618,158 @@ class _SearchScreenState extends State<SearchScreen> {
           },
         );
       },
+    );
+  }
+
+  // patch-search-live-cards: the two buttons on top. "All cars" is chosen when the page opens; the other is the garage's default car, short
+  // (its logo, brand and model, no year). No car in the garage: "Add my car" opens the garage.
+  Widget _carSwitch(bool isAr) {
+    final palette = LeapPalette.of(context);
+    Widget seg(bool on, Widget child, VoidCallback tap, Key key) => Expanded(
+          child: Material(
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            elevation: on ? 1 : 0,
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(10),
+              onTap: tap,
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6), child: Center(child: child)),
+            ),
+          ),
+        );
+    final car = _myCar;
+    final label = TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: palette.ink);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: palette.line.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(13)),
+      child: Row(children: [
+        seg(!_useMyCar, Text(isAr ? '🌐 كل السيارات' : '🌐 All cars', style: label), () => _setMyCar(false), const Key('search-all-cars')),
+        const SizedBox(width: 3),
+        seg(
+          _useMyCar,
+          car == null
+              ? Text(isAr ? '🚗 أضف سيارتي' : '🚗 Add my car', style: label)
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  if ((car.brandPhotoUrl ?? '').isNotEmpty)
+                    Container(
+                      width: 20, height: 20, margin: const EdgeInsetsDirectional.only(end: 6),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: palette.signal, width: 1.5)),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.network(ApiClient.resolveMediaUrl(car.brandPhotoUrl!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                    )
+                  else
+                    const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Text('🚗')),
+                  Flexible(child: Text(_carShort(car, isAr), maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
+                ]),
+          () => _setMyCar(true),
+          const Key('search-my-car'),
+        ),
+      ]),
+    );
+  }
+
+  // patch-search-live-cards: the simple one-line cards while typing: small photo, name (the typed letters marked), its car and part number,
+  // price. "See all" (or Search on the keyboard) opens the full results.
+  Widget _liveList(bool isAr) {
+    final palette = LeapPalette.of(context);
+    final typed = _controller.text.trim().toLowerCase();
+    final list = _results!;
+    return ListView.separated(
+      key: const Key('search-live-list'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      itemCount: list.length + 1,
+      separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 4 : 7),
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  isAr
+                      ? '${list.length} قطعة · ${_useMyCar && _myCar != null ? _carShort(_myCar!, true) : 'كل السيارات'}'
+                      : '${list.length} part${list.length == 1 ? '' : 's'} · ${_useMyCar && _myCar != null ? _carShort(_myCar!, false) : 'all cars'}',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.muted),
+                ),
+              ),
+              TextButton(
+                key: const Key('search-see-all'),
+                onPressed: () => setState(() => _fullResults = true),
+                child: Text(isAr ? 'عرض الكل ›' : 'See all ›', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.signalDark)),
+              ),
+            ]),
+          );
+        }
+        final p = list[i - 1];
+        final t = p.fitTitle;
+        String car = '';
+        if (t != null) {
+          if (t['allCars'] == true) {
+            car = isAr ? 'لكل السيارات' : 'All cars';
+          } else {
+            car = [t['brand'], t['model']].where((x) => x != null && '$x'.isNotEmpty).join(' ');
+            final yf = t['yearFrom'], yt = t['yearTo'];
+            if (yf != null) car += ' · $yf${yt != null && yt != yf ? '–$yt' : ''}';
+          }
+        }
+        if (_useMyCar && _myCar != null) car = isAr ? '✓ تناسب ${_carShort(_myCar!, true)}' : '✓ fits ${_carShort(_myCar!, false)}';
+        final sub = [if (car.isNotEmpty) car, if ((p.oemNumber ?? '').isNotEmpty) p.oemNumber!].join(' · ');
+        return Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            key: Key('search-live-${p.id}'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => context.push('/product/${p.id}'),
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: palette.line)),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    width: 48, height: 48, color: palette.chalk,
+                    child: p.images.isNotEmpty
+                        ? Image.network(ApiClient.resolveMediaUrl(p.images.first), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+                        : Icon(Icons.image_outlined, color: palette.muted, size: 20),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _marked(p.name, typed, TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.ink)),
+                    if (sub.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11.5, color: _useMyCar && _myCar != null ? const Color(0xFF13714B) : palette.muted, fontWeight: _useMyCar && _myCar != null ? FontWeight.w700 : FontWeight.w500)),
+                      ),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Text(formatPrice(context, p.price), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: palette.ink)),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // the name in one line, the typed letters marked in light gold
+  Widget _marked(String text, String typed, TextStyle style) {
+    final i = typed.isEmpty ? -1 : text.toLowerCase().indexOf(typed);
+    if (i < 0) return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return Text.rich(
+      TextSpan(style: style, children: [
+        TextSpan(text: text.substring(0, i)),
+        TextSpan(text: text.substring(i, i + typed.length), style: const TextStyle(backgroundColor: Color(0xFFFFF1C7))),
+        TextSpan(text: text.substring(i + typed.length)),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
