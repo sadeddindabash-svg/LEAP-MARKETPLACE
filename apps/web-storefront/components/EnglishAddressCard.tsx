@@ -4,6 +4,7 @@ import { useState } from "react";
 import { confirmEnglishAddress, type EnglishAddress, type OrderWho } from "@/lib/api";
 import { hasArabicLetters } from "@/lib/orders";
 import { useT } from "./LangProvider";
+import InfoDot from "@/components/InfoDot";      // patch-info-dots
 
 const input = "min-h-11 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
 
@@ -40,8 +41,7 @@ export default function EnglishAddressCard({ orderId, english, who, onConfirmed 
   );
   return (
     <section className="rounded-[14px] border border-[#f0d9a0] bg-[#fff8e5] p-5" aria-labelledby="en-addr">
-      <h2 id="en-addr" className="text-lg font-bold">{t("check_address_english")}</h2>
-      <p className="mb-3 mt-1 text-sm text-muted">{t("english_address_intro")}</p>
+      <div className="mb-3 flex items-center"><h2 id="en-addr" className="text-lg font-bold">{t("check_address_english")}</h2><InfoDot text={t("english_address_intro")} label={t("more_info")} /></div>{/* patch-info-dots */}
       {editing ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {label("recipientName", t("recipient_name_field"))}{label("country", t("country_field"))}{label("city", t("city_field"))}{label("streetAddress", t("street_address_field"))}

@@ -20,6 +20,7 @@ import '../../services/api_client.dart';
 import '../../widgets/step_progress_indicator.dart';
 import '../../widgets/free_shipping.dart';
 import '../../widgets/cart_price_lines.dart';
+import '../../widgets/info_dot.dart';      // patch-info-dots
 
 /// BUY-034: guided checkout flow. Guest checkout is enabled by default per
 /// the product decision in the Charter — buyers are prompted to create an
@@ -825,7 +826,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             _buildAddressPicker(),
           ],
           const SizedBox(height: 8),
-          KeyedSubtree(key: _paymentSectionKey, child: Text(tr(context, 'payment_method'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          KeyedSubtree(key: _paymentSectionKey, child: Row(children: [      // patch-info-dots: the card note is behind the "i"
+            Text(tr(context, 'payment_method'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            if (_cardChosen) InfoDot('🔒 ${tr(context, 'card_pay_note')}', color: LeapPalette.of(context).muted, size: 16),
+          ])),
           const SizedBox(height: 8),
           if (_isLoadingPaymentMethods)
             const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
@@ -891,7 +895,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     decoration: BoxDecoration(color: const Color(0xFFFDF1D6), borderRadius: BorderRadius.circular(99)),
                     child: Text(tr(context, 'card_test_mode'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF7A4E00))),
                   ),
-                Text('🔒 ${tr(context, 'card_pay_note')}', style: TextStyle(fontSize: 12.5, color: LeapPalette.of(context).muted)),
               ]),
             ),
           // Real shipping consolidation preference (#51) -- only

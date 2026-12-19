@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { getAuthToken } from "@/components/AuthProvider";
 import { useT } from "@/components/LangProvider";
+import InfoDot from "@/components/InfoDot";      // patch-info-dots
 
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "");
 type About = { gender: string | null; ageRange: string | null };
@@ -38,8 +39,7 @@ export default function AboutYouCard() {
   const select = "min-h-11 w-full rounded-[10px] border-[1.5px] border-line bg-white px-3 text-base text-ink focus:border-navy";
   return (
     <section data-testid="about-you" aria-labelledby="about-you-h" className="rounded-[14px] border border-line bg-white p-5 sm:p-6">
-      <h2 id="about-you-h" className="text-lg font-bold text-navy">{t("about_you_title")}</h2>
-      <p className="mb-4 mt-1 text-sm text-muted">{t("about_you_text")}</p>
+      <div className="mb-4 flex items-center"><h2 id="about-you-h" className="text-lg font-bold text-navy">{t("about_you_title")}</h2><InfoDot text={t("about_you_text")} tone="gold" label={t("more_info")} /></div>{/* patch-info-dots */}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-bold text-ink">{t("about_gender")}
           <select className={`${select} mt-1.5`} value={about.gender ?? ""} onChange={(e) => save({ ...about, gender: e.target.value || null })}>

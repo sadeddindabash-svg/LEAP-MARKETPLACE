@@ -81,7 +81,7 @@ describe("a list that loads the next page by itself", () => {
     expect(requests).toHaveLength(2);                                             // pages 2 and 3, and no page 4
     expect(requests[1]).toContain("page=3");
     expect(view.listening()).toBe(0);                                             // nothing is watching any more
-    expect(screen.getByText("That's all 50 parts.")).toBeInTheDocument();
+    expect(screen.queryByText(/That's all/)).not.toBeInTheDocument();      // patch-info-dots: nothing written at the end
   });
 
   it("a list that is already complete on its first page never starts watching, and says nothing about an end", () => {

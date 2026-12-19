@@ -626,6 +626,7 @@ const EN = {
   wait_for_all_shipments_title: "Wait and ship together",
   wait_for_all_shipments_subtitle: "Get all items in one delivery instead of as each supplier ships.",
   ship_together_info: "What is this?",      // patch-ship-together
+  more_info: "More information",      // patch-info-dots
   ship_together_info_text: "Your parts come from several suppliers. With this on, we keep the parts that arrive first at our hub and send everything to you in one delivery.",
   ship_together_all_on: "You'll get them all on {date}.",
   ship_together_waiting: "Waiting for {n} of {total} parcels at our China hub, then everything ships together.",
@@ -1723,6 +1724,7 @@ const AR: Record<DictKey, string> = {
   wait_for_all_shipments_title: "الانتظار والشحن معًا",
   wait_for_all_shipments_subtitle: "استلم جميع القطع في شحنة واحدة بدلاً من شحنها فور توفرها من كل مورد.",
   ship_together_info: "ما هذا؟",      // patch-ship-together
+  more_info: "مزيد من المعلومات",      // patch-info-dots
   ship_together_info_text: "قطعك من عدة موردين. عند التفعيل نحتفظ بالقطع التي تصل أولاً في مركزنا ونرسل لك كل شيء في توصيلة واحدة.",
   ship_together_all_on: "ستستلمها كلها في {date}.",
   ship_together_waiting: "بانتظار {n} من {total} طرود في مركزنا في الصين، ثم يُشحن كل شيء معًا.",

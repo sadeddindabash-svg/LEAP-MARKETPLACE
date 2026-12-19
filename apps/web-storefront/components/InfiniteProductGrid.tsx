@@ -189,7 +189,8 @@ export default function InfiniteProductGrid({ id, source, initial, total, startP
         </div>
       )}
       {capped && !done && seeAllHref && <p className="py-8 text-center"><Link href={seeAllHref} className="font-bold text-navy underline underline-offset-4">{t("grid_see_all")}</Link></p>}
-      {done && items.length > pageSize && <p className="py-8 text-center text-muted">{t("grid_end", { n: total ?? received })}</p>}
+      {/* patch-info-dots: nothing written at the end of the list (was "That's all N parts.") */}
+      {done && items.length > pageSize && <div aria-hidden="true" className="py-8" />}
     </div>
   );
 }

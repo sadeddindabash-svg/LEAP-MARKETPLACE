@@ -19,6 +19,7 @@ import '../../models/order_rules.dart';
 import '../../core/cart_state.dart';
 import '../../core/language_state.dart';
 import '../../core/currency_state.dart';
+import '../../widgets/info_dot.dart';      // patch-info-dots
 
 /// BUY-052/053: order detail, showing the real per-supplier split (the
 /// buyer placed one order, but it's fulfilled by potentially multiple
@@ -762,11 +763,10 @@ class _EnglishAddressCardState extends State<_EnglishAddressCard> {
               children: [
                 const Icon(Icons.translate, size: 18),
                 const SizedBox(width: 8),
-                Expanded(child: Text(tr(context, 'english_address_title'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                Flexible(child: Text(tr(context, 'english_address_title'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                InfoDot(tr(context, 'english_address_intro'), color: LeapPalette.of(context).muted),      // patch-info-dots
               ],
             ),
-            const SizedBox(height: 6),
-            Text(tr(context, 'english_address_intro'), style: TextStyle(fontSize: 12.5, color: LeapPalette.of(context).muted)),
             const SizedBox(height: 10),
             if (!_editing) ...[
               for (final line in _lines()) Text(line, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 14)),

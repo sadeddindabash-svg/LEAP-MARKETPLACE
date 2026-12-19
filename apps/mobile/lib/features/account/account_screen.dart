@@ -23,6 +23,7 @@ import '../../core/api_error_text.dart';
 import '../../core/visit_counter.dart';      // patch-visitors
 import '../quotations/quotations_screens.dart';
 import 'site_pages.dart';
+import '../../widgets/info_dot.dart';      // patch-info-dots
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -826,9 +827,10 @@ class _AboutYouSectionState extends State<_AboutYouSection> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr(context, 'about_you_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text(tr(context, 'about_you_text'), style: TextStyle(fontSize: 13, color: muted, height: 1.35)),
+        Row(children: [      // patch-info-dots
+          Flexible(child: Text(tr(context, 'about_you_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+          InfoDot(tr(context, 'about_you_text'), color: muted),
+        ]),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: a['gender'] ?? '',

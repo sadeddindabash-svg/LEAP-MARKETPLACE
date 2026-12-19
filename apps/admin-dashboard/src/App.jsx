@@ -15,6 +15,7 @@ import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
 import { PageTabsContext, useGroupTabs, FolderTabs, FilterButtons, toolbarButtonStyle, useSlidingMark, lessMotion, SLIDE_MS, SLIDE_EASE, BrandLogo } from "./components/PageChrome";      // the common page design: header, main tabs, buttons
 import { FONT_IMPORT, C, disp, body, mono, SHADOW } from "./theme";
+import InfoTip from "./components/InfoTip";      // patch-info-dots
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
 import ProfitsPanel from "./ProfitsPanel";      // Financial -> Profits
@@ -230,8 +231,9 @@ function TopBar({ title, subtitle, tabs }) {
     <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 320px", minWidth: 0 }}>
         <div style={{ ...body, fontSize: 10.5, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", color: C.signal, marginBottom: 6 }}>Leap admin</div>
-        <div style={{ ...disp, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: HEADER.text }}>{title}</div>
-        {subtitle && <div style={{ ...body, fontSize: 13, lineHeight: "19px", color: HEADER.soft, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
+        {/* patch-info-dots: the page's description is behind the "i" at the end of the title ("Loading…" stays a line: it is a state) */}
+        <div style={{ ...disp, fontSize: 28, lineHeight: "34px", fontWeight: 800, letterSpacing: "-0.02em", color: HEADER.text, display: "flex", alignItems: "center", gap: 10 }}>{title}{subtitle && subtitle !== "Loading…" && <InfoTip dark size={20} text={subtitle} testId="page-info" />}</div>
+        {subtitle === "Loading…" && <div style={{ ...body, fontSize: 13, lineHeight: "19px", color: HEADER.soft, marginTop: 4, maxWidth: 760 }}>{subtitle}</div>}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
         <GlobalSearch nav={nav} />

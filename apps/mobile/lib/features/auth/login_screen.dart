@@ -6,6 +6,7 @@ import '../../core/app_strings.dart';
 import '../../core/auth_state.dart';
 import '../../core/push_state.dart';
 import '../../services/api_client.dart';
+import '../../widgets/info_dot.dart';      // patch-info-dots
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -74,9 +75,11 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 12),
-            Text(tr(context, 'brand_name'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 28, color: palette.ink)),
-            const SizedBox(height: 6),
-            Text(tr(context, 'login_subtitle'), style: TextStyle(color: palette.muted, fontSize: 13)),
+            // patch-info-dots: the line under the title is behind the "i"
+            Row(children: [
+              Flexible(child: Text(tr(context, 'brand_name'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 28, color: palette.ink))),
+              InfoDot(tr(context, 'login_subtitle'), color: palette.muted, size: 20),
+            ]),
             const SizedBox(height: 24),
             TextField(
               controller: _emailController,

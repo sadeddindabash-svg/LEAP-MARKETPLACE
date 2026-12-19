@@ -38,7 +38,7 @@ function SignupForm() {
   };
 
   return (
-    <AuthCard title={t("create_account")} subtitle={t("signup_subtitle")}>
+    <AuthCard title={t("create_account")} info={t("signup_subtitle")}>{/* patch-info-dots */}
       <form onSubmit={submit} noValidate className="grid gap-4">
         <div><label htmlFor="su-email" className={label}>{t("email_label")}</label><input id="su-email" type="email" autoComplete="email" dir="ltr" className={input} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <div><label htmlFor="su-password" className={label}>{t("password_label")}</label><input id="su-password" type="password" autoComplete="new-password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} /><p className="mt-1 text-xs text-muted">{t("at_least_8_chars")}</p></div>

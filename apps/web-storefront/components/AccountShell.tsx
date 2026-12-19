@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import InfoDot from "@/components/InfoDot";      // patch-info-dots
 import { usePathname } from "next/navigation";
 import Link from "@/components/LocLink";
 import { useEffect, useState } from "react";
@@ -183,31 +184,18 @@ export default function AccountShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        {item && item[0] !== TIER && (
+        {item && (      /* patch-info-dots: My tier has the same header as every other page of the menu */
           <div className="px-4 pt-3 sm:px-8 md:pt-10">
             <header data-testid="account-page-header" className={`relative flex flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden rounded-[16px] bg-gradient-to-br from-navy to-[#173f57] px-6 py-5 text-white max-md:flex-nowrap max-md:gap-x-3 max-md:rounded-[14px] max-md:px-3.5 max-md:py-2 sm:px-7${item[0] === "/garage" ? " max-xl:flex-nowrap max-xl:gap-x-3 max-xl:rounded-[14px] max-xl:px-3.5! max-xl:py-2!" : ""}`}>
               <span aria-hidden="true" className={`grid size-14 flex-none place-items-center rounded-full bg-white text-navy ring-4 ring-signal max-md:size-8 max-md:ring-[3px] [&>svg]:max-md:size-4${item[0] === "/garage" ? " max-xl:size-8 max-xl:ring-[3px] [&>svg]:max-xl:size-4" : ""}`}><Icon href={item[0]} size={26} /></span>
               <div className="min-w-0 flex-1">
-                <h1 className={`text-[26px] font-extrabold leading-tight tracking-tight text-white max-md:text-[18px]${item[0] === "/garage" ? " max-xl:text-[18px]" : ""}`}>{t(item[1])}</h1>
-                <p className={`mt-1 text-[15px] font-semibold text-signal max-md:hidden${item[0] === "/garage" ? " max-xl:hidden" : ""}`}>{t(item[2])}</p>
+                {/* patch-info-dots: the short line is behind the "i" at the end of the title */}
+                <div className="flex items-center"><h1 className={`text-[26px] font-extrabold leading-tight tracking-tight text-white max-md:text-[18px]${item[0] === "/garage" ? " max-xl:text-[18px]" : ""}`}>{t(item[1])}</h1><InfoDot text={t(item[2])} tone="onNavy" label={t("more_info")} /></div>
               </div>
               {/* My garage: how many of its places are used, at the end of the title box */}
               {item[0] === "/garage" && <GarageMeter />}
               {/* a page can put its own buttons here (Compare parts: add from the wishlist, share) */}
               <div id="account-header-actions" className="flex flex-wrap items-center gap-2 empty:hidden" />
-              {menuButton}
-            </header>
-          </div>
-        )}
-        {item && item[0] === TIER && (
-          <div className="px-4 pt-3 sm:px-8 md:pt-10">
-            <header data-testid="account-page-header" className="relative flex flex-wrap items-center gap-x-6 gap-y-3 overflow-hidden rounded-[16px] border border-line bg-white px-6 py-5 max-md:flex-nowrap max-md:rounded-[14px] max-md:px-4 max-md:py-2.5 sm:px-7">
-              <span aria-hidden="true" className="absolute inset-y-4 start-0 w-1 rounded-full bg-signal" />
-              <div className="min-w-0 flex-1">
-                <h1 className="text-3xl font-bold tracking-tight text-navy max-md:text-[18px]">{t(item[1])}</h1>
-                <p className="mt-1.5 text-[15px] text-muted max-md:hidden">{t(item[2])}</p>
-              </div>
-              {/* patch-storefront-typecheck-2: no garage meter here (this box is only for the tier page) */}
               {menuButton}
             </header>
           </div>

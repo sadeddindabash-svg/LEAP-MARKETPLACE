@@ -17,16 +17,16 @@ describe("every page of the menu opens with its header box: the title and a shor
     const v = show();
     const head = screen.getByTestId("account-page-header");
     expect(head.querySelector("h1")!.textContent).toBe("Orders & returns");
-    expect(head.querySelector("p")!.textContent).toBe("Track your orders, see what you spent and start a return.");
+    expect(head.querySelector("[data-testid=info-dot-text]")!.textContent).toBe("Track your orders, see what you spent and start a return.");
     expect(document.querySelector("style")!.textContent).toContain(".account-body h1, .account-body [data-page-lead] { display: none !important; }");
     v.unmount();
     m.path.current = "/ar/account/two-factor"; show("ar");
     expect(screen.getByTestId("account-page-header").querySelector("h1")!.textContent).toBe("المصادقة الثنائية");
-    expect(screen.getByTestId("account-page-header").querySelector("p")!.textContent).toBe("أضف خطوة ثانية عند تسجيل الدخول لحماية حسابك.");
+    expect(screen.getByTestId("account-page-header").querySelector("[data-testid=info-dot-text]")!.textContent).toBe("أضف خطوة ثانية عند تسجيل الدخول لحماية حسابك.");
   });
   it("Contact us uses its own line; a page inside one (an order) keeps its own title, with no box", () => {
     m.path.current = "/contact"; const v = show();
-    expect(screen.getByTestId("account-page-header").querySelector("p")!.textContent).toBe("Choose how you would like to reach us.");
+    expect(screen.getByTestId("account-page-header").querySelector("[data-testid=info-dot-text]")!.textContent).toBe("Choose how you would like to reach us.");
     v.unmount();
     m.path.current = "/orders/abc"; show();
     expect(screen.queryByTestId("account-page-header")).not.toBeInTheDocument();
@@ -85,7 +85,7 @@ describe("the look of My tier on every page of the menu (My tier itself as it wa
     const v = show();
     const head = screen.getByTestId("account-page-header");
     for (const c of ["bg-gradient-to-br", "from-navy", "text-white"]) expect(head.className.split(" "), c).toContain(c);
-    expect(head.querySelector("p")!.className).toContain("text-signal");
+    expect(head.querySelector("[data-testid=info-dot]")!.className).toContain("text-signal");      // patch-info-dots: the line is behind a gold "i"
     expect(head.querySelector("span.ring-signal svg")).not.toBeNull();
     expect(screen.getByText("the page").parentElement!.parentElement!.className).toContain("account-themed");
     expect(document.querySelector("style")!.textContent).toContain(".account-themed .account-body h2:not(.sr-only)");
@@ -105,7 +105,7 @@ describe("the look of My tier on every page of the menu (My tier itself as it wa
     for (const [p, title, line] of [["/support", "Support", "Talk to the Leap team about an order or an issue."], ["/report-bug", "Report a bug", "Tell us what went wrong. A screenshot helps us fix it faster."]]) {
       m.path.current = p; const v = show();
       const head = screen.getByTestId("account-page-header");
-      expect(head.querySelector("h1")!.textContent).toBe(title); expect(head.querySelector("p")!.textContent).toBe(line); expect(head.className).toContain("from-navy");
+      expect(head.querySelector("h1")!.textContent).toBe(title); expect(head.querySelector("[data-testid=info-dot-text]")!.textContent).toBe(line); expect(head.className).toContain("from-navy");
       expect(screen.getByRole("link", { name: "Contact us" }).getAttribute("aria-current")).toBe("true");
       expect(screen.getByText("the page").parentElement!.className).toBe("account-body");
       v.unmount();
@@ -113,10 +113,10 @@ describe("the look of My tier on every page of the menu (My tier itself as it wa
     m.path.current = "/support/T-1"; show();
     expect(screen.queryByTestId("account-page-header")).not.toBeInTheDocument();
   });
-  it("My tier keeps its white box and is not restyled", () => {
+  it("My tier has the same navy header as the other pages (patch-info-dots); its page itself is not restyled", () => {
     m.path.current = "/account/loyalty"; show();
     const head = screen.getByTestId("account-page-header");
-    expect(head.className).toContain("bg-white"); expect(head.className).not.toContain("from-navy");
+    expect(head.className).toContain("from-navy"); expect(head.querySelector(".ring-signal")).not.toBeNull();
     expect(screen.getByText("the page").parentElement!.parentElement!.className).not.toContain("account-themed");
   });
   it("the menu: an icon beside each name (the names are unchanged), the page it is on navy with a gold icon", () => {

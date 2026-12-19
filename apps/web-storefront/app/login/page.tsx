@@ -46,7 +46,7 @@ function LoginForm() {
   };
 
   return (
-    <AuthCard title={awaiting ? t("two_factor_title") : t("login_title")} subtitle={awaiting ? t("two_factor_login_prompt") : t("login_subtitle")}>
+    <AuthCard title={awaiting ? t("two_factor_title") : t("login_title")} subtitle={awaiting ? t("two_factor_login_prompt") : undefined} info={awaiting ? undefined : t("login_subtitle")}>{/* patch-info-dots: the code prompt stays (an instruction) */}
       <form onSubmit={submit} noValidate className="grid gap-4">
         {awaiting ? (
           <div>

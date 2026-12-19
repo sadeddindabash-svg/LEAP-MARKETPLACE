@@ -20,6 +20,7 @@ import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, fieldsOf,
 import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockItems } from "@/lib/cart";
 import { countryName } from "@/lib/countries";
 import type { DictKey } from "@/lib/i18n";
+import InfoDot from "@/components/InfoDot";      // patch-info-dots
 
 const card = "rounded-[14px] border border-line bg-white p-6";
 const input = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
@@ -292,7 +293,7 @@ export default function CheckoutPage() {
           </section>
 
           <section className={card} aria-labelledby="co-pay">
-            <h2 id="co-pay" className="mb-3 text-xl font-bold">{t("payment_method")}</h2>
+            <div className="mb-3 flex items-center"><h2 id="co-pay" className="text-xl font-bold">{t("payment_method")}</h2>{cardChosen && <InfoDot text={`🔒 ${t("card_pay_note", { amount: `USD ${Number(summary?.total ?? 0).toFixed(2)}` })}`} label={t("more_info")} />}</div>{/* patch-info-dots */}
             {!country ? null : methods === null ? (
               <p className="text-muted" aria-busy="true">{t("search_loading")}</p>
             ) : methods.length === 0 ? (
@@ -311,7 +312,6 @@ export default function CheckoutPage() {
             {cardChosen && (
               <div data-testid="card-note" className="mt-3 grid gap-2">{/* // patch-card-payment-screens */}
                 {methods?.find((m) => m.id === payment)?.cardTest && <span className="w-fit rounded-full bg-[#fdf1d6] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#7a4e00]">{t("card_test_mode")}</span>}
-                <p className="rounded-[10px] bg-[#f4f8fb] px-3 py-2 text-sm text-ink">🔒 {t("card_pay_note", { amount: `USD ${Number(summary?.total ?? 0).toFixed(2)}` })}</p>
               </div>
             )}
           </section>

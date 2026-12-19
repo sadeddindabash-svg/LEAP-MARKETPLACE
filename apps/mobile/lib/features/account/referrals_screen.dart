@@ -8,6 +8,7 @@ import '../../core/app_strings.dart';
 import '../../core/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../services/api_client.dart';
+import '../../widgets/info_dot.dart';      // patch-info-dots
 
 /// Real referral rewards (see services/api/src/modules/referrals/ and
 /// promotions/). CONFIRMED SCOPE: a general promotions engine, not just
@@ -80,7 +81,7 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
   Widget build(BuildContext context) {
     final palette = LeapPalette.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'referrals'))),
+      appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [Text(tr(context, 'referrals')), InfoDot(tr(context, 'referral_explainer'))])),      // patch-info-dots
       body: _errorMessage != null
           ? Center(child: Text(_errorMessage!, style: TextStyle(color: palette.muted)))
           : _info == null
@@ -90,11 +91,6 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        tr(context, 'referral_explainer'),
-                        style: TextStyle(fontSize: 13, color: palette.muted),
-                      ),
-                      const SizedBox(height: 20),
                       // Real bento-style stat cards (new), matching the
                       // real Stitch reference's own icon-box + left
                       // gold accent bar style.
