@@ -33,9 +33,34 @@ class InfoDot extends StatelessWidget {
           height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c, width: 1.5)),
-          child: Text('i', style: TextStyle(fontSize: size * 0.62, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: c, height: 1)),
+          // patch-info-i-drawn: the "i" is drawn (a dot over a slanted bar, as on the website), not typed: the app's font drew it thin,
+          // off-centre and different on each phone
+          child: CustomPaint(size: Size.square(size), painter: _ItalicI(c)),
         ),
       ),
     );
   }
+}
+
+// patch-info-i-drawn: an italic "i" (bold): a round dot top right, a slanted bar with round ends, centred in the circle
+class _ItalicI extends CustomPainter {
+  _ItalicI(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size sz) {
+    final s = sz.width;
+    final cx = s / 2, cy = s / 2;
+    final paint = Paint()..color = color..isAntiAlias = true;
+    canvas.drawCircle(Offset(cx + 0.055 * s, cy - 0.2 * s), 0.075 * s, paint);
+    final bar = Paint()
+      ..color = color
+      ..isAntiAlias = true
+      ..strokeWidth = 0.125 * s
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(cx + 0.03 * s, cy - 0.045 * s), Offset(cx - 0.035 * s, cy + 0.215 * s), bar);
+  }
+
+  @override
+  bool shouldRepaint(_ItalicI old) => old.color != color;
 }
