@@ -1055,7 +1055,47 @@ function AnswerBlock({ order, onUpdated }) {
   );
 }
 
+// patch-overview-motion (style A "rise & gold glow"): when the Overview opens, its boxes rise softly into place one after another and their big numbers count
+// up from 0 (the graphs already grow by themselves). Only on opening, not on the 20-second refresh. Nothing moves for "reduce motion".
+const COUNT_RE = /^([^\d-]*)(\d[\d,]*)(\.\d+)?([^\d]*)$/;
+function playOverviewOpening(root) {
+  if (!root || typeof window === "undefined" || !window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const all = [...root.querySelectorAll('[style*="border-radius: 14px"]')];
+  const boxes = all.filter((el) => !all.some((other) => other !== el && other.contains(el)));
+  boxes.forEach((box, i) => {
+    if (box.animate) box.animate([{ opacity: 0, transform: "translateY(18px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: 700, delay: i * 90, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    // the big numbers in this box (a text of its own, 22 px or more)
+    for (const el of box.querySelectorAll("div, span, b")) {
+      if (el.children.length || !el.firstChild || el.firstChild.nodeType !== 3) continue;
+      if (parseFloat(window.getComputedStyle(el).fontSize) < 22) continue;
+      const node = el.firstChild;
+      const final = node.nodeValue;
+      const m = COUNT_RE.exec(final);
+      if (!m) continue;
+      const whole = Number(m[2].replace(/,/g, ""));
+      if (!Number.isFinite(whole) || whole === 0) continue;
+      const decimals = m[3] ? m[3].length - 1 : 0;
+      const target = whole + (m[3] ? Number(m[3]) : 0);
+      const lead = m[1];
+      const tail = m[4];
+      const start = performance.now() + i * 90;
+      let last = final;
+      const step = (now) => {
+        if (node.nodeValue !== last) return;      // the page changed the number meanwhile: leave it
+        const k = Math.min(1, Math.max(0, (now - start) / 900));
+        const v = target * (1 - Math.pow(1 - k, 3));
+        last = k >= 1 ? final : lead + v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: m[2].includes(",") }) + tail;
+        node.nodeValue = last;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+  });
+}
+
 function OverviewPage({ onSessionExpired }) {
+  const motionRoot = useRef(null);      // patch-overview-motion
+  const played = useRef(false);
   const { t, lang } = useLang();
   const font = useBodyFont();
   const [ordersRange, setOrdersRange] = useRange("orders", "7");      // patch-overview-range
@@ -1073,6 +1113,12 @@ function OverviewPage({ onSessionExpired }) {
       });
   }, [onSessionExpired]);
   useAutoRefresh(() => fetchMyOverview(getStoredToken()).then(setIfChanged(setData)), { enabled: loadState === "ready" });
+  useEffect(() => {      // patch-overview-motion: play once, when the page first shows its boxes
+    if (loadState !== "ready" || played.current) return;
+    played.current = true;
+    const id = requestAnimationFrame(() => playOverviewOpening(motionRoot.current));
+    return () => cancelAnimationFrame(id);
+  }, [loadState]);
 
   if (loadState === "loading") {
     return (
@@ -1114,7 +1160,9 @@ function OverviewPage({ onSessionExpired }) {
   return (
     <div>
       <TopBar title={t.overview.title} subtitle={tx(lang, "真实数据 — 不含虚构的销售额或评分", "Real data — no fabricated sales totals or ratings")} />
-      <div data-ov-navy="" style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+      <div data-ov-navy="" ref={motionRoot} style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+        {/* patch-overview-motion: on hover a box lifts a little and gets a thin gold edge with a warm glow */}
+        <style>{"@media (prefers-reduced-motion: no-preference){[data-ov-navy] [style*=\"border-radius: 14px\"]{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}[data-ov-navy] [style*=\"border-radius: 14px\"]:hover{transform:translateY(-6px);box-shadow:0 0 0 1px rgba(249,179,23,.55),0 18px 36px -10px rgba(249,179,23,.35),0 10px 24px rgba(11,49,70,.25)!important}[data-ov-navy] [style*=\"border-radius: 14px\"] [style*=\"border-radius: 14px\"]:hover{transform:none}}"}</style>
         {/* patch-overview-navy: every box in the admin "Total sales" look: navy gradient, soft shine, raised shadow, small gold title, white numbers,
             light text, graphs on navy (English and Chinese) */}
         <style>{"[data-ov-navy] [style*=\"border-radius: 14px\"]{position:relative;background:linear-gradient(135deg,#07202F,#0B3146 55%,#1F5574)!important;border-color:#07202F!important;box-shadow:0 1px 3px rgba(11,49,70,.12),0 3px 6px rgba(11,49,70,.2),0 10px 24px rgba(11,49,70,.18)!important;color:#C9D6E0}[data-ov-navy] [style*=\"border-radius: 14px\"]::before{content:\"\";position:absolute;left:0;right:0;top:0;height:45%;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0));pointer-events:none}[data-ov-navy] [style*=\"border-radius: 14px\"]>div:first-child[style*=\"border-bottom\"]{background:transparent!important;border-bottom:none!important;padding:14px 18px 4px!important}[data-ov-navy] [style*=\"border-radius: 14px\"]>div:first-child[style*=\"border-bottom\"]>span{color:#F9B317!important;font-size:11px!important;font-weight:700!important;letter-spacing:.08em;text-transform:uppercase}[data-ov-navy] [style*=\"border-radius: 14px\"]>div:first-child[style*=\"border-bottom\"]>span>span[aria-hidden]{display:none}[data-ov-navy] [style*=\"color: rgb(20, 23, 28)\"]{color:#fff!important}[data-ov-navy] [style*=\"color: rgb(99, 107, 120)\"]{color:#9FB4C3!important}[data-ov-navy] [style*=\"border-bottom: 1px solid rgb(228, 230, 234)\"]{border-bottom-color:rgba(255,255,255,.1)!important}[data-ov-navy] [style*=\"background: rgb(228, 230, 234)\"],[data-ov-navy] [style*=\"background: rgb(238, 240, 243)\"],[data-ov-navy] [style*=\"background: rgb(245, 246, 248)\"]{background:rgba(255,255,255,.12)!important}[data-ov-navy] .recharts-cartesian-grid line{stroke:rgba(255,255,255,.1)}[data-ov-navy] .recharts-cartesian-axis-line{stroke:rgba(255,255,255,.15)}[data-ov-navy] .recharts-cartesian-axis-tick text{fill:#9FB4C3!important}[data-ov-navy] [data-testid=outcomes-pie] circle[stroke=\"#E4E6EA\"]{stroke:rgba(255,255,255,.12)}[data-ov-navy] [data-testid=outcomes-pie] text{fill:#9FB4C3!important}[data-ov-navy] [data-testid=outcomes-pie] [data-testid=outcomes-total]{fill:#fff!important}[data-ov-navy] svg[class*=\"lucide\"]{color:#F9B317}"}</style>
