@@ -278,13 +278,13 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const header = (
     <div style={{ background: navyGrad, color: "#fff", borderRadius: 14, padding: "18px 20px", display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>      {/* patch-opp-tidy: the text, and the 4 numbers 2 x 2 at the top right */}
       <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{say(lang, "机会 · 您的主营品牌", "Opportunities · your main brands", "Fırsatlar · ana markalarınız", "فرص · ماركاتك الرئيسية")}</div>
-      <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25, marginTop: 4 }}>
-        {t.models === 0 ? say(lang, "您的品牌目前没有空缺：每个车型都有供应商。", "No gaps in your brands right now: every model has suppliers.", "Markalarınızda şu an boşluk yok: her modelin tedarikçisi var.", "لا توجد فجوات في ماركاتك الآن: لكل موديل موردون.")
-          : say(lang, `您的品牌中有 ${t.models} 个车型需要更多配件`, `${t.models} models in your brands need more parts on Leap`, `Markalarınızda ${t.models} model için Leap'te daha fazla parça gerekiyor`, `${t.models} موديلاً في ماركاتك تحتاج قطعاً أكثر على Leap`)}
+      {/* patch-readable-lists: just "Opportunities" (the same as the other boxes' titles) with an "i"; no count line */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 800 }}>
+        {say(lang, "商机", "Opportunities", "Fırsatlar", "الفرص")}
+        <InfoTip dark testId="opportunities-info" text={say(lang, "您主营品牌中需要更多配件的车型：暂无供应商、配件很少或缺少类别。买家最需要的车型排在前面。点“添加配件”即可为该车型添加配件。", "Car models in your main brands that need more parts on Leap: no supplier yet, only a few parts, or missing categories. The cars buyers want most come first. “+ Add parts” adds parts for that car.", "Ana markalarınızda Leap'te daha fazla parçaya ihtiyaç duyan araç modelleri: henüz tedarikçi yok, az parça veya eksik kategoriler. Alıcıların en çok istediği araçlar önce gelir. “+ Parça ekle” o araç için parça ekler.", "موديلات السيارات في ماركاتك الرئيسية التي تحتاج إلى قطع أكثر على Leap: لا مورّد بعد، أو قطع قليلة، أو فئات ناقصة. السيارات الأكثر طلبًا أولًا. «+ أضف قطعًا» يضيف قطعًا لتلك السيارة.")} />
       </div>
-      <div data-opp-who="" style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-tab-names-brand-logos */}
-        <span data-opp-cap="">{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainBrandLogos data={data} /></span>
+      <div data-opp-who="" style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 10, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-tab-names-brand-logos */}
+        <span data-opp-cap="">{say(lang, "您的主营品牌：", "Your main brands: ", "Ana markalarınız: ", "ماركاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainBrandLogos data={data} /></span>
         {data.unmatched.length > 0 && <span> · {say(lang, `未在 Leap 车型库中找到：${data.unmatched.join("、")}`, `not in Leap's vehicle list: ${data.unmatched.join(", ")}`, `Leap araç listesinde yok: ${data.unmatched.join(", ")}`, `غير موجودة في قائمة سيارات Leap: ${data.unmatched.join("، ")}`)}</span>}
       </div>
       {/* patch-opp-tidy: no "Your main categories" line */}
@@ -324,10 +324,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
     <div data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
       {header}
       {bonusBox}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        {/* patch-opp-tidy: no All / Leap is hiring / No supplier yet / Few parts / Missing categories buttons: every car shows */}
-        <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.muted }}>{say(lang, "按需求排序", "Sorted by demand", "Talebe göre sıralı", "مرتبة حسب الطلب")}</span>{/* patch-remove-change-brands-2: no "Change main brands" link here */}
-      </div>
+      {/* patch-readable-lists: no "Sorted by demand" row: the cars start right under the box */}
       {data.brands.map((b) => {
         const list = b.models.filter(match);
         if (!list.length) return null;

@@ -465,15 +465,35 @@ function useRange(key, first) {
   const set = (v) => { setR(v); try { window.localStorage.setItem("leap.overviewRange." + key, v); } catch { /* storage blocked: the choice lasts until the page closes */ } };
   return [r, set];
 }
+// patch-readable-lists: our own small list (white, dark navy text, the chosen one light gold with a tick): the browser's own list took the navy page's white text
 function RangeSelect({ value, onChange, lang, testId }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
   return (
-    <label style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
-      <select data-testid={testId} value={value} onChange={(e) => onChange(e.target.value)} aria-label={tx(lang, "时间范围", "Time range")}
-        style={{ appearance: "none", WebkitAppearance: "none", background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 8, padding: "5px 28px 5px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-        {RANGES.map((k) => <option key={k} value={k} style={{ color: "#14171C" }}>{rangeName(lang, k)}</option>)}
-      </select>
-      <span aria-hidden="true" style={{ position: "absolute", insetInlineEnd: 10, top: "50%", transform: "translateY(-52%)", color: "#F9B317", fontSize: 12, pointerEvents: "none" }}>▾</span>
-    </label>
+    <span ref={boxRef} style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
+      <button type="button" data-testid={testId} aria-haspopup="listbox" aria-expanded={open} aria-label={tx(lang, "时间范围", "Time range")} onClick={() => setOpen((x) => !x)}
+        style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.1)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 8, padding: "5px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+        {rangeName(lang, value)}<span aria-hidden="true" style={{ color: "#F9B317", fontSize: 12 }}>▾</span>
+      </button>
+      {open && (
+        <span role="listbox" style={{ position: "absolute", top: "calc(100% + 6px)", insetInlineEnd: 0, minWidth: 170, background: "#FFFFFF", borderRadius: 10, boxShadow: "0 12px 26px -8px rgba(0,0,0,0.45)", padding: 5, zIndex: 20, display: "flex", flexDirection: "column" }}>
+          {RANGES.map((k) => (
+            <button key={k} type="button" role="option" aria-selected={k === value} data-testid={`${testId}-${k}`} onClick={() => { onChange(k); setOpen(false); }}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 7, border: "none", background: k === value ? "#FDF1D3" : "#FFFFFF", color: "#0B3146", fontSize: 13.5, fontWeight: k === value ? 800 : 600, cursor: "pointer", fontFamily: "inherit", textAlign: "start", whiteSpace: "nowrap" }}>
+              {rangeName(lang, k)}{k === value && <span aria-hidden="true" style={{ color: "#B07D00" }}>✓</span>}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 // Today: two big numbers instead of one lonely bar
@@ -4235,8 +4255,8 @@ export function OrdersExportDialog({ orders, startStatuses, onClose }) {
     }
   };
   const th = { textAlign: "start", padding: "7px 8px", background: "#E8F1EA", color: "#1D4D2B", border: "1px solid #CFDCD2", fontWeight: 800, whiteSpace: "nowrap" };
-  const td = { padding: "6px 8px", border: `1px solid ${C.line}`, whiteSpace: "nowrap" };
-  return (
+  const td = { padding: "6px 8px", border: "1px solid #E3E8EC", whiteSpace: "nowrap", color: "#0B3146", background: "#FFFFFF" };      // patch-readable-lists
+  return createPortal(      // patch-readable-lists: above the page (outside the navy list, whose white text reached the preview)
     <div data-testid="orders-export-dialog" role="dialog" aria-modal="true" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{ ...font, position: "fixed", inset: 0, background: "rgba(6,25,42,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 60 }}>
       <div style={{ background: "#fff", borderRadius: 16, width: 760, maxWidth: "100%", maxHeight: "92vh", overflow: "auto", boxShadow: "0 20px 50px -10px rgba(0,0,0,0.45)" }}>
@@ -4293,7 +4313,8 @@ export function OrdersExportDialog({ orders, startStatuses, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
