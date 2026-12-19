@@ -134,9 +134,7 @@ class _SearchScreenState extends State<SearchScreen> {
     // Real, best-effort init -- a real failure (no mic permission,
     // unsupported platform) just leaves the mic button hidden rather
     // than breaking the rest of this real screen.
-    _speech.initialize().then((available) {
-      if (mounted) setState(() => _speechAvailable = available);
-    }).catchError((_) {});
+    // patch-search-rows: no voice search on this page any more (and no microphone permission asked)
   }
 
   Future<void> _toggleListening() async {
@@ -323,8 +321,23 @@ class _SearchScreenState extends State<SearchScreen> {
     final isLoggedIn = context.watch<AuthState>().isLoggedIn;
     final hasQuery = _controller.text.trim().isNotEmpty;
     return Scaffold(
+      // patch-search-rows: row 1 = the page's tools (Filter, Save, ⋮; no voice search); row 2 = the search box; row 3 = All cars | the car
       appBar: AppBar(
-        title: TextField(
+        title: Text(isAr ? 'البحث' : 'Search'),
+        actions: [
+          _tool(Icons.tune, isAr ? 'تصفية' : 'Filter', _pickSortAndPrice, on: _sortAndPrice != null && !_sortAndPrice!.isEmpty, key: const Key('search-filter')),
+          if (isLoggedIn)
+            _tool(Icons.bookmark_add_outlined, isAr ? 'حفظ' : 'Save', hasQuery && _results != null ? () => _showSaveSearchDialog(context, isAr) : null, key: const Key('search-save')),
+          const PageMenuButton(),      // patch-leap-decides-share
+        ],
+      ),
+      body: Column(
+        children: [
+          Container(      // patch-search-rows: row 2, the search box
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            decoration: BoxDecoration(color: LeapPalette.of(context).chalk, borderRadius: BorderRadius.circular(14), border: Border.all(color: LeapPalette.of(context).line, width: 1.5)),
+            child: TextField(
           controller: _controller,
           autofocus: true,
           onChanged: _onChanged,
@@ -332,15 +345,7 @@ class _SearchScreenState extends State<SearchScreen> {
           decoration: InputDecoration(
             hintText: isAr ? 'ابحث عن قطعة أو ماركة أو رقم' : 'Search part, brand, or number',
             border: InputBorder.none,
-            // Real voice search (#13) -- only shown when real speech
-            // recognition is genuinely available on this device.
-            prefixIcon: _speechAvailable
-                ? IconButton(
-                    icon: Icon(_isListening ? Icons.mic : Icons.mic_none, color: _isListening ? LeapPalette.of(context).signal : null),
-                    tooltip: isAr ? 'بحث صوتي' : 'Voice search',
-                    onPressed: _toggleListening,
-                  )
-                : null,
+            prefixIcon: const Icon(Icons.search, size: 20),
             // Real "clear" button (new) -- closes a real, common gap:
             // no way to clear the search field except manually
             // selecting and deleting the text. Reuses the exact same
@@ -358,24 +363,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 : null,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.tune, color: (_sortAndPrice != null && !_sortAndPrice!.isEmpty) ? LeapPalette.of(context).signal : null),
-            tooltip: isAr ? 'الترتيب والسعر' : 'Sort & price',
-            onPressed: _pickSortAndPrice,
           ),
-          if (isLoggedIn && hasQuery && _results != null)
-            IconButton(
-              icon: const Icon(Icons.bookmark_add_outlined),
-              tooltip: isAr ? 'حفظ هذا البحث' : 'Save this search',
-              onPressed: () => _showSaveSearchDialog(context, isAr),
-            ),
-          const PageMenuButton(),      // patch-leap-decides-share
-        ],
-      ),
-      body: Column(
-        children: [
-          _carSwitch(isAr),      // patch-search-live-cards: All cars | my car
+          _carSwitch(isAr),      // patch-search-live-cards: All cars | my car (patch-search-rows: row 3)
           if (_vehicleFilter != null || (_sortAndPrice != null && !_sortAndPrice!.isEmpty))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -654,13 +643,17 @@ class _SearchScreenState extends State<SearchScreen> {
               : Row(mainAxisSize: MainAxisSize.min, children: [
                   if ((car.brandPhotoUrl ?? '').isNotEmpty)
                     Container(
-                      width: 20, height: 20, margin: const EdgeInsetsDirectional.only(end: 6),
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: palette.signal, width: 1.5)),
+                      width: 24, height: 24, margin: const EdgeInsetsDirectional.only(end: 6), padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),      // patch-search-rows: the brand's logo in a plain white circle
                       clipBehavior: Clip.antiAlias,
                       child: Image.network(ApiClient.resolveMediaUrl(car.brandPhotoUrl!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                     )
                   else
-                    const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Text('🚗')),
+                    Container(      // no logo: the brand's first letter in the same white circle
+                      width: 24, height: 24, margin: const EdgeInsetsDirectional.only(end: 6), alignment: Alignment.center,
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                      child: Text(car.brand.isEmpty ? '🚗' : car.brand.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF14212B))),
+                    ),
                   Flexible(child: Text(_carShort(car, isAr), maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
                 ]),
           () => _setMyCar(true),
@@ -770,6 +763,24 @@ class _SearchScreenState extends State<SearchScreen> {
       ]),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  // patch-search-rows: a tool in the top row: its icon and a small word under it
+  Widget _tool(IconData icon, String label, VoidCallback? onTap, {bool on = false, Key? key}) {
+    final palette = LeapPalette.of(context);
+    final colour = onTap == null ? palette.muted.withValues(alpha: 0.5) : on ? palette.signal : palette.ink;
+    return InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 21, color: colour),
+          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: onTap == null ? colour : palette.muted)),
+        ]),
+      ),
     );
   }
 }
