@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";      // patch-rise-motion: + useEffect, useRef
+import { reduceMotion, riseCards, hoverCss } from "./riseMotion";      // patch-rise-motion
 import { Search, Check, X, AlertTriangle, Store, SlidersHorizontal } from "lucide-react";      // patch-supplier-phone-header-filters: SlidersHorizontal
 import { useScreen } from "./responsive";      // patch-supplier-phone-header-filters
 import { C, mono } from "./theme";
@@ -102,6 +103,13 @@ function Pick({ label, value, onChange, options, font, allText }) {
 }
 
 export default function ProductBrowser({ query = null, onQueryChange = null, products, lang, categoryById, partZhByKey, selectedIds, setSelectedIds, onEdit, apiBase, reasonsText = (p) => (p.rejectionReasons || []).join(", "), bulkAction = null, selectable = false, belowFilters = null }) {      // patch-filters-first: belowFilters = a box shown under the filter box      // patch-products-select-tabs: ticking only where it leads to an action (Export, Bulk edit)      // patch-bulk-edit-in-filters: bulkAction
+  // patch-rise-motion: when the page or a tab opens (a new list), the cards on the screen rise one after another
+  const gridRef = useRef(null);
+  const listKey = (products || []).slice(0, 4).map((p) => p.id).join("|");
+  useEffect(() => {
+    if (!listKey || reduceMotion() || !gridRef.current) return;
+    riseCards(gridRef.current.querySelectorAll("[data-testid=supplier-product-card]"), 0, 60);
+  }, [listKey]);
   const L = fixMoneyDeep(TEXT[lang]);      // patch-supplier-currency: the price filter in the supplier's currency
   const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
   // patch-products-layout: the search box is in the header, beside the tabs (query / onQueryChange from the page)
@@ -268,7 +276,8 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
       {shown.length === 0 && (
         <div style={{ ...font, padding: 32, textAlign: "center", fontSize: 13, color: C.muted, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff" }}>{products.length === 0 ? L.none : L.noMatch}</div>
       )}
-      <div data-testid="supplier-product-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 14 }}>      {/* patch-product-cards-70: was 270px */}
+      <style>{hoverCss("[data-testid=supplier-product-card]")}</style>      {/* patch-rise-motion: lift + gold edge on hover */}
+      <div ref={gridRef} data-testid="supplier-product-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 14 }}>      {/* patch-product-cards-70: was 270px */}
         {shown.map((p) => {
           const st = statusOf(p);
           const look = STATUS_LOOK[st] || [C.muted, "#EEF0F3"];

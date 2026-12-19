@@ -63,7 +63,8 @@ import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
 import { useDevicePing } from "./DeviceNudge";      // patch-supplier-devices: which device (Suppliers > Devices in the admin portal). patch-supplier-responsive: the "better on a computer" card and tips are gone
 import { useScreen, RESPONSIVE_CSS } from "./responsive";      // patch-supplier-responsive
-import { createPortal } from "react-dom";      // patch-supplier-more-fixes: the payout account window
+import { createPortal } from "react-dom";
+import { reduceMotion, rise } from "./riseMotion";      // patch-rise-motion      // patch-supplier-more-fixes: the payout account window
 import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
 import { useSoundSetting, useNotifySound, SoundSwitchRow } from "./notifySound";      // patch-notify-sound
 import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
@@ -1116,8 +1117,27 @@ function OverviewPage({ onSessionExpired }) {
   useEffect(() => {      // patch-overview-motion: play once, when the page first shows its boxes
     if (loadState !== "ready" || played.current) return;
     played.current = true;
-    const id = requestAnimationFrame(() => playOverviewOpening(motionRoot.current));
-    return () => cancelAnimationFrame(id);
+    // patch-rise-motion: "Leap is looking for" comes first: wait for it (at most 1.5 s, the page held invisible), then everything rises in order;
+    // if it comes later than that, it rises when it arrives
+    const root = motionRoot.current;
+    if (!root || reduceMotion()) return;
+    root.style.opacity = "0";
+    const t0 = performance.now();
+    let timer = null;
+    let watch = null;
+    const box = () => root.querySelector('[data-testid="opportunities-box"]');
+    const go = () => {
+      root.style.opacity = "";
+      playOverviewOpening(root);
+      if (!box() && window.MutationObserver) {
+        watch = new MutationObserver(() => { const b = box(); if (b) { rise(b, 0); watch.disconnect(); watch = null; } });
+        watch.observe(root, { childList: true, subtree: true });
+        timer = setTimeout(() => { if (watch) { watch.disconnect(); watch = null; } }, 10000);
+      }
+    };
+    const wait = () => { if (box() || performance.now() - t0 > 1500) go(); else timer = setTimeout(wait, 80); };
+    wait();
+    return () => { clearTimeout(timer); if (watch) watch.disconnect(); root.style.opacity = ""; };
   }, [loadState]);
 
   if (loadState === "loading") {

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";      // patch-rise-motion: + useRef
 import { C, useBodyFont } from "./theme";
 import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken } from "./auth";
 import { tx, localeOf } from "./i18n";
 import { createPortal } from "react-dom";      // patch-car-photo-zoom
-import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
+import InfoTip from "./components/InfoTip";
+import { reduceMotion, rise, riseCards, hoverCss } from "./riseMotion";      // patch-rise-motion      // patch-supplier-info-tips
 
 // patch-supplier-gaps (migration 175): "Leap is hiring". The car models of the supplier's Main brands that buyers want and nobody (or almost
 // nobody) sells on Leap: no supplier yet · few parts · missing categories, plus the models Leap marks as hiring. With the demand behind each
@@ -226,6 +227,25 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const { lang } = useLang();
   const font = useBodyFont();
   const { data, error, setData } = useGaps();
+  // patch-rise-motion: when the cars arrive: the top box rises first, then the cards on the screen one after another, and their demand bar fills from the left
+  const pageRef = useRef(null);
+  const playedRef = useRef(false);
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!data || playedRef.current || !root || reduceMotion()) return;
+    playedRef.current = true;
+    rise(root.firstElementChild && root.firstElementChild.tagName === "STYLE" ? root.firstElementChild.nextElementSibling : root.firstElementChild, 0);
+    const cards = [...root.querySelectorAll("[data-gap-card]")];
+    riseCards(cards, 150, 60);
+    let k = 0;
+    for (const c of cards) {
+      const bar = c.querySelector('[title="demand"] > div');
+      if (!bar || !bar.animate || !c.getBoundingClientRect().height) continue;
+      bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 900, delay: 650 + k * 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards", composite: "replace" });
+      bar.style.transformOrigin = document.documentElement.dir === "rtl" ? "right" : "left";
+      k += 1;
+    }
+  }, [data]);
   const [filter, setFilter] = useState("all");
   const [openLead, setOpenLead] = useState(null);
   const [leadText, setLeadText] = useState("");
@@ -321,7 +341,8 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   const maxGarage = Math.max(1, ...data.brands.flatMap((b) => b.models.map((m) => m.demand.garage)));
 
   return (
-    <div data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+    <div ref={pageRef} data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+      <style>{hoverCss("[data-gap-card]")}</style>      {/* patch-rise-motion */}
       {header}
       {bonusBox}
       {/* patch-readable-lists: no "Sorted by demand" row: the cars start right under the box */}
