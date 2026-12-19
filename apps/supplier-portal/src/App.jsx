@@ -3454,6 +3454,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
             load();
           }}
           productIds={[...selectedIds]}
+          products={products.filter((p) => selectedIds.has(p.id))}      // patch-bulk-edit-quick: for the before → after list
           onSessionExpired={onSessionExpired}
         />
       )}
@@ -3564,40 +3565,46 @@ function EditProductModal({ product, onClose, onSaved }) {
     </div>
   );
 }
-function BulkPriceModal({ selectedCount, productIds, onClose, onApplied, onSessionExpired }) {
+// patch-bulk-edit-quick: Bulk edit with one-tap buttons (+5%, +10%, −5%, −10%, another %, set a price; stock 100, out of stock, another
+// number; low-stock alert) and, under them, every selected product's price and stock before → after, so nothing is a surprise.
+function BulkPriceModal({ selectedCount, productIds, products = [], onClose, onApplied, onSessionExpired }) {
   const { t, lang } = useLang();
   const L = (zh, en) => tx(lang, zh, en);
-  // Bulk edit: tick what to change. Price by a percentage or a flat RMB amount; stock and threshold are set to the number given.
-  const [changePrice, setChangePrice] = useState(true);
-  const [adjustmentType, setAdjustmentType] = useState("percent");
-  const [value, setValue] = useState("");
-  const [changeStock, setChangeStock] = useState(false);
-  const [stock, setStock] = useState("");
-  const [changeThreshold, setChangeThreshold] = useState(false);
-  const [threshold, setThreshold] = useState("");
+  const [price, setPrice] = useState("none");      // none | 5 | 10 | -5 | -10 | pct | set
+  const [priceValue, setPriceValue] = useState("");
+  const [stock, setStock] = useState("none");      // none | 100 | 0 | other
+  const [stockValue, setStockValue] = useState("");
+  const [alertAt, setAlertAt] = useState("none");      // none | 5 | 10 | other
+  const [alertValue, setAlertValue] = useState("");
   const [isApplying, setIsApplying] = useState(false);
   const [error, setError] = useState(null);
 
-  const nothingChosen = !changePrice && !changeStock && !changeThreshold;
+  // what each choice means (null: no change, NaN: not finished)
+  const priceChange = price === "none" ? null
+    : price === "set" ? (parseFloat(priceValue) > 0 ? { type: "set", value: parseFloat(priceValue) } : NaN)
+    : price === "pct" ? (Number.isFinite(parseFloat(priceValue)) && parseFloat(priceValue) !== 0 ? { type: "percent", value: parseFloat(priceValue) } : NaN)
+    : { type: "percent", value: Number(price) };
+  const stockNum = stock === "none" ? null : stock === "other" ? (/^\d+$/.test(stockValue) && Number(stockValue) <= 100 ? Number(stockValue) : NaN) : Number(stock);
+  const alertNum = alertAt === "none" ? null : alertAt === "other" ? (/^\d+$/.test(alertValue) ? Number(alertValue) : NaN) : Number(alertAt);
+  const unfinished = Number.isNaN(priceChange) || Number.isNaN(stockNum) || Number.isNaN(alertNum);
+  const nothing = priceChange === null && stockNum === null && alertNum === null;
+  const newPrice = (p) => {
+    if (!priceChange || Number.isNaN(priceChange)) return p;
+    const v = priceChange.type === "set" ? priceChange.value : p * (1 + priceChange.value / 100);
+    return Math.max(0.01, Math.round(v * 100) / 100);
+  };
+
   const handleApply = async () => {
-    const num = parseFloat(value);
-    const stockNum = parseInt(stock, 10);
-    const thresholdNum = parseInt(threshold, 10);
-    if (changePrice && !Number.isFinite(num)) { setError(L("请输入有效数字", "Enter a valid number.")); return; }
-    if (changeStock && (!Number.isInteger(stockNum) || stockNum < 0 || stockNum > 100)) { setError(L("库存数量：0 到 100（0 = 缺货）。", "Stock quantity: 0 to 100 (0 = out of stock).")); return; }      // patch-stock-video-progress
-    if (changeThreshold && (!Number.isInteger(thresholdNum) || thresholdNum < 0)) { setError(L("请输入有效的库存预警阈值", "Enter a valid low-stock threshold.")); return; }
+    if (unfinished || nothing) return;
     setIsApplying(true);
     setError(null);
     try {
-      // Only the price: the same request as before. Anything else: the bulk edit request (the price too, when ticked).
-      const updated = changePrice && !changeStock && !changeThreshold
-        ? await bulkUpdateProductPrices(getStoredToken(), productIds, adjustmentType, num)
-        : await bulkUpdateProducts(getStoredToken(), {
-          productIds,
-          ...(changePrice ? { priceAdjustment: { type: adjustmentType, value: num } } : {}),
-          ...(changeStock ? { stockQuantity: stockNum } : {}),
-          ...(changeThreshold ? { lowStockThreshold: thresholdNum } : {}),
-        });
+      const updated = await bulkUpdateProducts(getStoredToken(), {
+        productIds,
+        ...(priceChange ? { priceAdjustment: priceChange } : {}),
+        ...(stockNum !== null ? { stockQuantity: stockNum } : {}),
+        ...(alertNum !== null ? { lowStockThreshold: alertNum } : {}),
+      });
       onApplied(updated.length);
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
@@ -3607,47 +3614,82 @@ function BulkPriceModal({ selectedCount, productIds, onClose, onApplied, onSessi
     }
   };
 
-  const section = (on) => ({ border: `1px solid ${on ? C.navy : C.line}`, borderRadius: 10, padding: 12, marginBottom: 10 });
-  const tick = { display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" };
-  const input = { width: "100%", padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13, marginTop: 8, boxSizing: "border-box" };
+  const chip = (on, tone) => ({ padding: "9px 13px", borderRadius: 11, fontSize: 13.5, fontWeight: 800, cursor: "pointer", border: `1.5px solid ${on ? C.navy : C.line}`,
+    background: on ? C.navy : "#fff", color: on ? "#fff" : tone === "up" ? "#13714B" : tone === "down" ? "#B3261E" : C.ink });
+  const row = (key, label, choices, value, set) => (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>{label}</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {choices.map(([v, text, tone]) => (
+          <button key={v} type="button" data-testid={`bulk-${key}-${v}`} aria-pressed={value === v} onClick={() => set(v)} style={chip(value === v, tone)}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+  const box = { width: 130, height: 40, borderRadius: 10, border: `1.5px solid ${C.line}`, padding: "0 11px", fontSize: 15, fontWeight: 700, marginTop: 10, boxSizing: "border-box" };
+  const shown = products.slice(0, 8);
+  const fmt = (n) => `¥${Number(n).toFixed(2)}`;
+  const change = (o, n, f = (x) => x) => (o === n
+    ? <span>{f(o)}</span>
+    : <span><span style={{ color: C.muted, textDecoration: "line-through" }}>{f(o)}</span> → <b style={{ color: n > o ? "#13714B" : "#B3261E" }}>{f(n)}</b></span>);
+  const off = isApplying || nothing || unfinished;
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-      <div role="dialog" aria-label={L("批量编辑", "Bulk edit")} style={{ background: "#fff", borderRadius: 12, padding: 24, width: 420, maxWidth: "92vw" }}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{L("批量编辑", "Bulk edit")}</div>
-        <div style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>{t.products.bulkPriceSelected(selectedCount)} · {L("勾选要修改的内容", "tick what to change")}</div>
+      <div role="dialog" aria-label={L("批量编辑", "Bulk edit")} style={{ background: "#fff", borderRadius: 16, padding: 22, width: 560, maxWidth: "94vw", maxHeight: "92vh", overflowY: "auto", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>{L("批量编辑", "Bulk edit")}</div>
+          <div style={{ fontSize: 12.5, color: C.muted }}>{t.products.bulkPriceSelected(selectedCount)}</div>
+        </div>
 
-        <div style={section(changePrice)}>
-          <label style={tick}><input type="checkbox" checked={changePrice} onChange={(e) => setChangePrice(e.target.checked)} /> {L("价格", "Price")}</label>
-          {changePrice && (
-            <>
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                {["percent", "flat"].map((type) => (
-                  <button key={type} onClick={() => setAdjustmentType(type)} style={{ flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${adjustmentType === type ? C.navy : C.line}`, background: adjustmentType === type ? C.navy : "#fff", color: adjustmentType === type ? "#fff" : C.ink }}>
-                    {type === "percent" ? t.products.bulkPricePercent : t.products.bulkPriceFlat}
-                  </button>
+        {row("price", L("价格", "Price"), [["5", "+5%", "up"], ["10", "+10%", "up"], ["-5", "−5%", "down"], ["-10", "−10%", "down"], ["pct", L("其他 %…", "Other %…")], ["set", L("统一价格…", "Set a price…")], ["none", L("不修改", "No change")]], price, (v) => { setPrice(v); setPriceValue(""); })}
+        {(price === "pct" || price === "set") && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input autoFocus type="number" step="0.01" data-testid="bulk-price-value" aria-label={price === "set" ? L("新价格 (¥)", "New price (¥)") : L("百分比 (%)", "Percentage (%)")} placeholder={price === "set" ? "¥" : L("例如 15 或 -8", "e.g. 15 or -8")} value={priceValue} onChange={(e) => setPriceValue(e.target.value)} style={box} />
+            <span style={{ fontSize: 12.5, color: C.muted, marginTop: 10 }}>{price === "set" ? L("所有选中的商品都设为此价格", "every selected product gets this price") : L("正数 = 涨价，负数 = 降价", "more than 0 raises, less than 0 lowers")}</span>
+          </div>
+        )}
+
+        {row("stock", L("库存", "Stock"), [["100", L("设为 100", "Set to 100"), "up"], ["0", L("缺货", "Out of stock"), "down"], ["other", L("其他数量…", "Other number…")], ["none", L("不修改", "No change")]], stock, (v) => { setStock(v); setStockValue(""); })}
+        {stock === "other" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input autoFocus type="number" min="0" max="100" step="1" data-testid="bulk-stock-value" aria-label={L("新的库存数量", "New stock quantity")} placeholder="0–100" value={stockValue} onChange={(e) => setStockValue(e.target.value)} style={box} />
+            <span style={{ fontSize: 12.5, color: C.muted, marginTop: 10 }}>{L("0 到 100", "0 to 100")}</span>
+          </div>
+        )}
+
+        {row("alert", L("库存预警", "Low-stock alert"), [["5", "5"], ["10", "10"], ["other", L("其他…", "Other…")], ["none", L("不修改", "No change")]], alertAt, (v) => { setAlertAt(v); setAlertValue(""); })}
+        {alertAt === "other" && <input autoFocus type="number" min="0" step="1" data-testid="bulk-alert-value" aria-label={L("新的库存预警阈值", "New low-stock threshold")} value={alertValue} onChange={(e) => setAlertValue(e.target.value)} style={box} />}
+
+        {shown.length > 0 && !nothing && (
+          <div data-testid="bulk-preview" style={{ marginTop: 16, border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr style={{ background: "#F6F8FA", color: C.muted, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("商品", "Product")}</th>
+                {priceChange !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("价格", "Price")}</th>}
+                {stockNum !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("库存", "Stock")}</th>}
+                {alertNum !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("预警", "Alert")}</th>}
+              </tr></thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                    <td style={{ padding: "8px 10px", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lang === "zh" ? p.nameZh || p.name : p.name}</td>
+                    {priceChange !== null && <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>{Number.isNaN(priceChange) ? fmt(p.price) : change(Number(p.price), newPrice(Number(p.price)), fmt)}</td>}
+                    {stockNum !== null && <td style={{ padding: "8px 10px" }}>{Number.isNaN(stockNum) ? p.stockQuantity : change(Number(p.stockQuantity ?? 0), stockNum)}</td>}
+                    {alertNum !== null && <td style={{ padding: "8px 10px" }}>{Number.isNaN(alertNum) ? (p.lowStockThreshold ?? "—") : change(Number(p.lowStockThreshold ?? 0), alertNum)}</td>}
+                  </tr>
                 ))}
-              </div>
-              <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>{adjustmentType === "percent" ? t.products.bulkPricePercentHint : t.products.bulkPriceFlatHint}</div>
-              <input aria-label={adjustmentType === "percent" ? L("百分比 (%)", "Percentage (%)") : L("金额 (¥ 人民币)", "Amount (¥ RMB)")} placeholder={adjustmentType === "percent" ? L("例如 10 或 -5", "e.g. 10 or -5") : L("例如 20 或 -15 (¥)", "e.g. 20 or -15 (¥)")} type="number" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} style={input} />
-            </>
-          )}
-        </div>
+              </tbody>
+            </table>
+            {products.length > shown.length && <div style={{ padding: "7px 10px", fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}` }}>{L(`还有 ${products.length - shown.length} 个商品`, `and ${products.length - shown.length} more`)}</div>}
+          </div>
+        )}
 
-        <div style={section(changeStock)}>
-          <label style={tick}><input type="checkbox" checked={changeStock} onChange={(e) => setChangeStock(e.target.checked)} /> {L("库存数量", "Stock quantity")}</label>
-          {changeStock && <input aria-label={L("新的库存数量", "New stock quantity")} placeholder={L("所有选中的商品都设为此数量", "Every selected product is set to this number")} type="number" step="1" min="0" max="100" value={stock} onChange={(e) => setStock(e.target.value)} style={input} />}
-        </div>
+        {error && <div role="alert" style={{ fontSize: 12.5, color: C.red, marginTop: 12 }}>{error}</div>}
 
-        <div style={section(changeThreshold)}>
-          <label style={tick}><input type="checkbox" checked={changeThreshold} onChange={(e) => setChangeThreshold(e.target.checked)} /> {L("库存预警阈值", "Low-stock threshold")}</label>
-          {changeThreshold && <input aria-label={L("新的库存预警阈值", "New low-stock threshold")} placeholder={L("所有选中的商品都设为此数量", "Every selected product is set to this number")} type="number" step="1" min="0" value={threshold} onChange={(e) => setThreshold(e.target.value)} style={input} />}
-        </div>
-
-        {error && <div role="alert" style={{ fontSize: 12, color: C.red, marginBottom: 12 }}>{error}</div>}
-
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button onClick={onClose} disabled={isApplying} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{t.products.bulkPriceCancel}</button>
-          <button onClick={handleApply} disabled={isApplying || nothingChosen || (changePrice && !value) || (changeStock && stock === "") || (changeThreshold && threshold === "")} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+          <button type="button" onClick={onClose} disabled={isApplying} style={{ flex: 1, height: 44, borderRadius: 11, border: `1.5px solid ${C.line}`, background: "#fff", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>{t.products.bulkPriceCancel}</button>
+          <button type="button" data-testid="bulk-apply" onClick={handleApply} disabled={off} style={{ flex: 1, height: 44, borderRadius: 11, border: "none", background: off ? "#ECEFF2" : C.signal, color: off ? "#9AA4AE" : C.onSignal, fontSize: 14, fontWeight: 800, cursor: off ? "default" : "pointer" }}>
             {isApplying ? t.products.bulkPriceApplying : t.products.bulkPriceApply}
           </button>
         </div>

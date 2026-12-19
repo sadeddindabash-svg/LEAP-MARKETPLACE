@@ -1851,8 +1851,9 @@ router.patch('/me/products/bulk-update', requireAuth, requireRole('supplier'), a
     if (priceAdjustment === undefined && stockQuantity === undefined && lowStockThreshold === undefined) {
       return res.status(400).json({ error: 'Provide at least one of: priceAdjustment, stockQuantity, lowStockThreshold' });
     }
-    if (priceAdjustment !== undefined && (!priceAdjustment || !['percent', 'flat'].includes(priceAdjustment.type) || typeof priceAdjustment.value !== 'number' || Number.isNaN(priceAdjustment.value))) {
-      return res.status(400).json({ error: "priceAdjustment must be { type: 'percent' or 'flat', value: a number }" });
+    // patch-bulk-edit-quick: + 'set' (every selected product gets this price, more than 0)
+    if (priceAdjustment !== undefined && (!priceAdjustment || !['percent', 'flat', 'set'].includes(priceAdjustment.type) || typeof priceAdjustment.value !== 'number' || Number.isNaN(priceAdjustment.value) || (priceAdjustment.type === 'set' && !(priceAdjustment.value > 0)))) {
+      return res.status(400).json({ error: "priceAdjustment must be { type: 'percent', 'flat' or 'set', value: a number } (a set price more than 0)" });
     }
     if (stockQuantity !== undefined && (!Number.isInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 100)) {      // patch-stock-video-progress: 0 to 100
       return res.status(400).json({ error: 'stockQuantity must be a whole number from 0 to 100' });
@@ -1865,7 +1866,9 @@ router.patch('/me/products/bulk-update', requireAuth, requireRole('supplier'), a
     let priceExpr = 'price';
     if (priceAdjustment !== undefined) {
       params.push(priceAdjustment.value);
-      priceExpr = priceAdjustment.type === 'percent' ? 'GREATEST(price * (1 + $5::numeric / 100.0), 0.01)' : 'GREATEST(price + $5::numeric, 0.01)';
+      priceExpr = priceAdjustment.type === 'percent' ? 'GREATEST(price * (1 + $5::numeric / 100.0), 0.01)'
+        : priceAdjustment.type === 'set' ? 'GREATEST($5::numeric, 0.01)'      // patch-bulk-edit-quick
+        : 'GREATEST(price + $5::numeric, 0.01)';
     }
     const { rows: before } = await db.query('SELECT id, stock_quantity FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2', [productIds, req.user.supplierId]);
     const { rows } = await db.query(
