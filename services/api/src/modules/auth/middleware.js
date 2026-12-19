@@ -205,6 +205,30 @@ async function hasPageAccess(userId, pageId, need = 'view') {
 
 const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
+// patch-team-functions: one function inside a page (Settings -> Team, the matrix). The owner always may; a member saved before the matrix (functions NULL) may
+// use every function of her "edit" pages, as before; otherwise only the functions ticked for her.
+async function hasFunction(userId, pageId, fn) {
+  const { rows } = await db.query('SELECT is_owner FROM users WHERE id = $1', [userId]);
+  if (rows.length > 0 && rows[0].is_owner) return true;
+  if (!(await hasPageAccess(userId, pageId, 'edit'))) return false;
+  const { rows: acc } = await db.query('SELECT functions FROM admin_access WHERE user_id = $1', [userId]);
+  const functions = acc[0] ? acc[0].functions : null;
+  if (!functions) return true;
+  return functions[`${pageId}.${fn}`] === true;
+}
+// any of [page, function] pairs (a function that lives on two pages, e.g. choosing the hub: Orders or Hubs)
+function requireFunction(...pairs) {
+  const list = Array.isArray(pairs[0]) ? pairs : [[pairs[0], pairs[1]]];
+  return async (req, res, next) => {
+    try {
+      if (!req.user || req.user.role !== 'admin') return next();
+      for (const [page, fn] of list) if (await hasFunction(req.user.sub, page, fn)) return next();
+      require('../security/log').logSecurityEvent(req, 'function_denied', { userId: req.user.sub, detail: { functions: list.map((x) => x.join('.')) } });
+      return res.status(403).json({ error: 'You are not allowed to do this.', apiCode: 'function_forbidden' });
+    } catch (err) { next(err); }
+  };
+}
+
 // patch-team-access: "Preview as a member" (Settings -> Team) sends X-Leap-Preview: 1. Nothing can be changed during a preview.
 function previewGuard(req, res, next) {
   if (req.get('x-leap-preview') === '1' && !READ_METHODS.includes(req.method)) {
@@ -305,4 +329,4 @@ function adminRoleWithPages(roleCheck, pageIds) {
   };
 }
 
-module.exports = { previewGuard /* patch-team-access */, mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };
+module.exports = { requireFunction, hasFunction /* patch-team-functions */, previewGuard /* patch-team-access */, mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };

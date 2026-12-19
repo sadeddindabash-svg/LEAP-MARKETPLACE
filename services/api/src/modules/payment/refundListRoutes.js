@@ -11,7 +11,7 @@ const fail = (res, next) => (err) => (err instanceof service.RefundError ? res.s
 router.get('/', ...admin, (req, res, next) => {
   Promise.all([service.listRefunds(), service.getSettings()]).then(([refunds, settings]) => res.json({ refunds, settings })).catch(fail(res, next));
 });
-router.put('/settings', ...admin, async (req, res, next) => {
+router.put('/settings', ...admin, require('../auth/middleware').requireFunction(['refunds', 'settings']) /* patch-team-functions */, async (req, res, next) => {
   try { const s = await service.saveSettings(req.body || {}, req.user.sub); await logAdminAction(req, 'refund_settings_saved', 'settings', 'refund_settings', s); res.json(s); } catch (err) { fail(res, next)(err); }
 });
 // GET /refunds/export.xlsx?keys=part:12,return:RC-3   the bank's refund file (no keys: everything "to send")
@@ -35,7 +35,7 @@ for (const [path, run, action] of [
   ['put-back', (b) => service.putBack(b.keys), 'refunds_put_back'],
   ['mark-refunded', (b, u) => service.markRefunded(b.keys, b.reference, u), 'refunds_refunded'],
 ]) {
-  router.post(`/${path}`, ...admin, async (req, res, next) => {
+  router.post(`/${path}`, ...admin, require('../auth/middleware').requireFunction(['refunds', 'send']) /* patch-team-functions */, async (req, res, next) => {
     try { const r = await run(req.body || {}, req.user.sub); await logAdminAction(req, action, 'refund', String((req.body?.keys || []).length), { keys: (req.body?.keys || []).slice(0, 50), result: r }); res.json(r); } catch (err) { fail(res, next)(err); }
   });
 }

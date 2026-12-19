@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import LeapAdminApp from './App';
 import { API_BASE_URL } from './auth';
 // patch-team-access: Settings -> Team (Hidden / View / Edit per page and tab, roles, Preview as …)
+// patch-team-functions: the matrix (a column per member; functions ticked one by one)
 
 const OWNER_USER = { id: 'admin_dev_seed', email: 'admin@leap.dev', name: 'Dev Admin', role: 'admin', isOwner: true, allowedPages: 'all' };
 const SCOPED_USER = { id: 'u_scoped', email: 'scoped@leap.dev', name: 'Scoped Admin', role: 'admin', isOwner: false, allowedPages: ['tickets', 'returns'] };
@@ -88,46 +89,54 @@ describe('Real Team & Permissions UI and nav filtering (mocked fetch, real compo
     expect(screen.queryByRole('button', { name: /settings/i })).not.toBeInTheDocument();
   });
 
-  it('CRITICAL: the owner sees the Team page in Settings, with every member', async () => {
+  it('CRITICAL: the owner sees the Team matrix, a column per member', async () => {
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
     render(<LeapAdminApp />);
     await login();
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => screen.getByTestId('team-access'));
-    expect(screen.getAllByTestId('team-member')).toHaveLength(2);
-    expect(screen.getByText('scoped@leap.dev', { exact: false })).toBeInTheDocument();
+    await waitFor(() => screen.getByTestId('team-matrix'));
+    expect(screen.getAllByTestId('team-member')).toHaveLength(1);
+    // saved before the matrix: every function of her Use pages shows as allowed (as before)
+    expect(screen.getByTestId('team-fn-u_scoped-returns.refund')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('team-fn-u_scoped-orders.cancel')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('CRITICAL: adding a member with a role sends its pages and levels', async () => {
+  it('CRITICAL: adding a member with a role sends its pages, levels and functions', async () => {
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
     render(<LeapAdminApp />);
     await login();
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     await waitFor(() => screen.getByTestId('team-access'));
     fireEvent.click(screen.getByRole('button', { name: /add a member/i }));
-    fireEvent.change(screen.getByPlaceholderText(/^email$/i), { target: { value: 'newfinance@leap.dev' } });
+    fireEvent.change(screen.getByPlaceholderText(/^email$/i), { target: { value: 'newops@leap.dev' } });
     fireEvent.change(screen.getByPlaceholderText(/first password/i), { target: { value: 'test_password_123' } });
-    fireEvent.change(screen.getByDisplayValue('Support'), { target: { value: 'Finance' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'Operations' } });
     fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
     await waitFor(() => expect(globalThis.LAST_CREATE).toBeTruthy());
-    expect(globalThis.LAST_CREATE.allowedPages).toContain('pricing');
-    expect(globalThis.LAST_CREATE.access).toMatchObject({ role: 'Finance', levels: { overview: 'view', pricing: 'edit' } });
-    await waitFor(() => expect(screen.getAllByText('newfinance@leap.dev', { exact: false }).length).toBeGreaterThan(0));
+    expect(globalThis.LAST_CREATE.allowedPages).toContain('orders');
+    expect(globalThis.LAST_CREATE.access.role).toBe('Operations');
+    expect(globalThis.LAST_CREATE.access.functions).toMatchObject({ 'orders.assign': true, 'returns.approve': true });
+    expect(globalThis.LAST_CREATE.access.functions['orders.cancel']).toBeUndefined();
   });
 
-  it('CRITICAL: a page set to View and a tab set to Hidden are saved as levels', async () => {
+  it('CRITICAL: page levels, tab levels and functions are saved for the member', async () => {
+    globalThis.LAST_PATCH = null;
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
     render(<LeapAdminApp />);
     await login();
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => screen.getByTestId('team-level-tickets'));
-    fireEvent.click(within(screen.getByTestId('team-level-tickets')).getByText('View'));
-    fireEvent.click(screen.getByTestId('team-page-pricing').firstChild);
-    fireEvent.click(within(screen.getByTestId('team-level-pricing.fx')).getByText('Edit'));
+    await waitFor(() => screen.getByTestId('team-matrix'));
+    fireEvent.click(within(screen.getByTestId('team-level-u_scoped-tickets')).getByTitle('View'));
+    fireEvent.click(within(screen.getByTestId('team-level-u_scoped-pricing.fx')).getByTitle('Use'));
+    fireEvent.click(screen.getByTestId('team-fn-u_scoped-orders.cancel'));      // ticking a function opens its page (Use)
+    fireEvent.click(screen.getByTestId('team-fn-u_scoped-returns.refund'));     // and unticking forbids it
     fireEvent.click(screen.getByTestId('team-save'));
     await waitFor(() => expect(globalThis.LAST_PATCH).toBeTruthy());
-    expect(globalThis.LAST_PATCH.allowedPages).toEqual(expect.arrayContaining(['tickets', 'returns', 'pricing']));
-    expect(globalThis.LAST_PATCH.access.levels).toMatchObject({ tickets: 'view', pricing: 'edit', 'pricing.fx': 'edit', 'pricing.fees': 'hidden' });
+    expect(globalThis.LAST_PATCH.allowedPages).toEqual(expect.arrayContaining(['tickets', 'returns', 'pricing', 'orders']));
+    expect(globalThis.LAST_PATCH.access.levels).toMatchObject({ tickets: 'view', pricing: 'edit', 'pricing.fx': 'edit', 'pricing.fees': 'hidden', orders: 'edit' });
+    expect(globalThis.LAST_PATCH.access.functions['orders.cancel']).toBe(true);
+    expect(globalThis.LAST_PATCH.access.functions['returns.refund']).toBeUndefined();
+    expect(globalThis.LAST_PATCH.access.functions['returns.msg']).toBe(true);
   });
 
   it('CRITICAL: a non-owner does not see the Team section, even with Settings', async () => {

@@ -333,7 +333,7 @@ router.patch('/flagged/:id/resolve', requireAuth, requireRole('admin'), requireP
 
 // PATCH /hub/assign/:subOrderId  { hubId } — admin assigns which hub a
 // sub-order routes through. Required before a supplier can mark it shipped.
-router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('hubs'), async (req, res, next) => {
+router.patch('/assign/:subOrderId', requireAuth, requireRole('admin'), requirePageAccess('hubs'), require('../auth/middleware').requireFunction(['orders', 'assign'], ['hubs', 'assign']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { hubId, direct } = req.body || {};
     // patch-ship-together: the parts of a "ship together" order all go through ONE hub: never straight to the buyer, and the other parts follow

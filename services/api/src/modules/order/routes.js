@@ -622,7 +622,7 @@ router.get('/ship-together', async (req, res, next) => {
 });
 
 // patch-ship-together: "Ship what is here now" (admin): the parcels of a ship-together order at the hub no longer wait for the last one
-router.post('/:id/ship-together/release', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+router.post('/:id/ship-together/release', requireAuth, requireRole('admin'), requirePageAccess('orders'), require('../auth/middleware').requireFunction(['orders', 'shipTogether']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const done = await require('../shipTogether/service').release(req.params.id, req);
     if (!done) return res.status(409).json({ error: 'This order is not waiting to ship together.' });
@@ -1451,7 +1451,7 @@ router.post('/:id/sub-orders/:subOrderId/cancel', optionalAuth, async (req, res,
 // POST /:id/admin-cancel { subOrderIds?: [...], reason, note? }   Leap cancels the order (no subOrderIds: every part that can still be cancelled)
 // or some of its parts. The same rule as the buyer's: a part already on its way to the buyer, delivered, or handled as a fault cannot be cancelled.
 // reason: one of cancellation.REASONS ('other' needs a short note). Refunds by Orders > Rules > step 5; the buyer and the supplier are told.
-router.post('/:id/admin-cancel', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+router.post('/:id/admin-cancel', requireAuth, requireRole('admin'), requirePageAccess('orders'), require('../auth/middleware').requireFunction(['orders', 'cancel']) /* patch-team-functions */, async (req, res, next) => {
   const { reason, note } = req.body || {};
   if (!cancellation.REASONS[reason]) return res.status(400).json({ error: `reason must be one of: ${Object.keys(cancellation.REASONS).join(', ')}` });
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
@@ -1534,7 +1534,7 @@ router.patch('/:id/address', optionalAuth, async (req, res, next) => {
 
 // PUT /:id/address-english -- an ADMIN corrects the English version of an order's delivery address (migration 094). The original address the
 // buyer typed is never touched. It must be written in English letters: this is what the inspection hub reads and prints.
-router.put('/:id/address-english', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+router.put('/:id/address-english', requireAuth, requireRole('admin'), requirePageAccess('orders'), require('../auth/middleware').requireFunction(['orders', 'address']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { error, value } = validateEnglishAddress(req.body);
     if (error) return res.status(400).json({ error });

@@ -48,17 +48,29 @@ function cleanAccess(raw, pages) {
     if (!pages.includes(m[1])) continue;            // levels of a page she cannot open are not kept
     levels[key] = value;
   }
-  return { role, levels };
+  // patch-team-functions: { "<page>.<function>": true } (or null: not set in the matrix yet)
+  let functions = null;
+  if (access.functions && typeof access.functions === 'object') {
+    functions = {};
+    const fkeys = Object.keys(access.functions);
+    if (fkeys.length > 600) { const e = new Error('Too many functions.'); e.status = 400; throw e; }
+    for (const key of fkeys) {
+      const fm = /^([a-zA-Z]+)\.([a-zA-Z0-9_-]{1,40})$/.exec(key);
+      if (!fm || !VALID_PAGE_IDS.includes(fm[1])) { const e = new Error(`Unknown function: ${key}`); e.status = 400; throw e; }
+      if (access.functions[key] === true && pages.includes(fm[1])) functions[key] = true;
+    }
+  }
+  return { role, levels, functions };
 }
 async function saveAccess(client, userId, access) {
   await client.query(
-    `INSERT INTO admin_access (user_id, role, levels, updated_at) VALUES ($1, $2, $3, now())
-     ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, levels = EXCLUDED.levels, updated_at = now()`,
-    [userId, access.role, JSON.stringify(access.levels)]);
+    `INSERT INTO admin_access (user_id, role, levels, functions, updated_at) VALUES ($1, $2, $3, $4, now())
+     ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, levels = EXCLUDED.levels, functions = EXCLUDED.functions, updated_at = now()`,
+    [userId, access.role, JSON.stringify(access.levels), access.functions ? JSON.stringify(access.functions) : null]);      // patch-team-functions: + functions
 }
 async function accessOf(userId) {
-  const { rows } = await db.query('SELECT role, levels FROM admin_access WHERE user_id = $1', [userId]);
-  return { role: rows[0] ? rows[0].role : 'custom', levels: rows[0] ? rows[0].levels : {} };
+  const { rows } = await db.query('SELECT role, levels, functions FROM admin_access WHERE user_id = $1', [userId]);      // patch-team-functions: + functions
+  return { role: rows[0] ? rows[0].role : 'custom', levels: rows[0] ? rows[0].levels : {}, functions: rows[0] ? rows[0].functions : null };
 }
 
 function toAdminUserDto(row, allowedPages, access = null) {
@@ -68,7 +80,7 @@ function toAdminUserDto(row, allowedPages, access = null) {
     name: row.name,
     isOwner: row.is_owner,
     allowedPages: row.is_owner ? 'all' : allowedPages,
-    access: row.is_owner ? null : (access || { role: 'custom', levels: {} }),      // patch-team-access
+    access: row.is_owner ? null : (access || { role: 'custom', levels: {}, functions: null }),      // patch-team-access; patch-team-functions: + functions
     createdAt: row.created_at,
   };
 }
@@ -85,11 +97,11 @@ router.post('/roles', requireAuth, requireRole('admin'), requireOwner, async (re
     const name = String((req.body && req.body.name) || '').trim().slice(0, 60);
     if (!name) return res.status(400).json({ error: 'Give the role a name.' });
     const pages = Array.isArray(req.body.pages) ? req.body.pages.filter((p) => VALID_PAGE_IDS.includes(p)) : [];
-    const { levels } = cleanAccess({ levels: req.body.levels }, pages);
+    const { levels, functions } = cleanAccess({ levels: req.body.levels, functions: req.body.functions }, pages);      // patch-team-functions: + functions
     const { rows } = await db.query(
       `INSERT INTO admin_roles (name, pages, levels) VALUES ($1, $2, $3)
        ON CONFLICT ((lower(name))) DO UPDATE SET pages = EXCLUDED.pages, levels = EXCLUDED.levels RETURNING id, name, pages, levels`,
-      [name, JSON.stringify(pages), JSON.stringify(levels)]);
+      [name, JSON.stringify(pages), JSON.stringify({ ...levels, __functions: functions || {} })]);
     await logAdminAction(req, 'admin_role_saved', 'admin_role', String(rows[0].id), { name, pages, levels });
     res.status(201).json(rows[0]);
   } catch (err) { if (err.status === 400) return res.status(400).json({ error: err.message }); next(err); }

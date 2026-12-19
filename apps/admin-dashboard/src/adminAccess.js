@@ -52,6 +52,62 @@ export function useAccess() {
   };
 }
 
+// patch-team-functions: the functions inside a page, switched one by one in the matrix (Settings -> Team). [id, name, sensitive]
+// The server checks each one (requireFunction). Pages not listed here are switched as a whole (Hidden / View / Use) for now.
+export const PAGE_FUNCTIONS = {
+  orders: [["assign", "Choose the hub for an order"], ["refusal", "Decide when a supplier refuses or does not answer"], ["inspection", "Direct inspection decision"],
+    ["shipTogether", "Ship what is here now (ship together)"], ["address", "Fix the English address"], ["cancel", "Cancel an order", 1], ["refund", "Mark refunded / retry a refund", 1], ["rules", "Change the order rules (⚙ Rules)", 1]],
+  returns: [["approve", "Approve / reject / mark received"], ["msg", "Message the buyer, supplier or hub"], ["askAgain", "Ask the supplier again"], ["limits", "Set a buyer's return limit"],
+    ["refund", "Send / mark the refund", 1], ["rules", "Change the return rules", 1]],
+  refunds: [["send", "Send, fail, put back or mark refunds", 1], ["settings", "Refund settings", 1]],
+  payouts: [["pay", "Record a payout (paid)", 1], ["commission", "Change commission rates", 1]],
+  hubs: [["assign", "Assign a hub to an order"]],
+};
+// may she use this function? (owner: yes; saved before the matrix: every function of her "Use" pages, as before)
+export function canDo(user, page, fn) {
+  if (isOwnerLike(user)) return true;
+  if (pageLevel(user, page) !== "edit") return false;
+  const f = user.access && user.access.functions;
+  if (!f) return true;
+  return f[`${page}.${fn}`] === true;
+}
+export function useCan() {
+  const { user } = useContext(AccessContext);
+  return (page, fn) => !user || canDo(user, page, fn);
+}
+// the requests behind each function (so a forbidden one is stopped in the portal too, with a clear message)
+const FUNCTION_URLS = [
+  [/\/supplier-responses\/no-answer-rules$/, [["orders", "rules"]]],
+  [/\/supplier-responses\/[^/]+\/refunded$/, [["orders", "refund"]]],
+  [/\/supplier-responses\/[^/]+\/(decide|resend|move|handled|reassign)$/, [["orders", "refusal"]]],
+  [/\/order-cancellations\/[^/]+\/(refunded|retry)$/, [["orders", "refund"]]],
+  [/\/order\/[^/]+\/ship-together\/release$/, [["orders", "shipTogether"]]],
+  [/\/order\/[^/]+\/admin-cancel$/, [["orders", "cancel"]]],
+  [/\/order\/[^/]+\/address-english$/, [["orders", "address"]]],
+  [/\/direct-inspection\/admin\//, [["orders", "inspection"]]],
+  [/\/hub\/assign\//, [["orders", "assign"], ["hubs", "assign"]]],
+  [/\/returns\/rules$/, [["returns", "rules"]]],
+  [/\/returns\/[^/]+\/buyer-limit$/, [["returns", "limits"]]],
+  [/\/returns\/[^/]+\/(buyer|supplier|hub)-messages$/, [["returns", "msg"]]],
+  [/\/returns\/[^/]+\/ask-supplier-again$/, [["returns", "askAgain"]]],
+  [/\/returns\/[^/]+\/(refunded|retry-refund)$/, [["returns", "refund"]]],
+  [/\/returns\/[^/]+\/(approve|received)$/, [["returns", "approve"]]],
+  [/\/returns\/[^/]+$/, [["returns", "approve"]], "PATCH"],
+  [/\/refunds\/settings$/, [["refunds", "settings"]]],
+  [/\/refunds\/(mark-sent|mark-failed|put-back|mark-refunded)$/, [["refunds", "send"]]],
+  [/\/payouts$/, [["payouts", "pay"]], "POST"],
+  [/\/catalog\/categories\/[^/]+\/commission$/, [["payouts", "commission"]]],
+];
+function forbiddenFunction(url, method) {
+  if (!guard.user || isOwnerLike(guard.user)) return false;
+  const path = String(url).split("?")[0].replace(guard.apiBase, "");
+  for (const [re, pairs, only] of FUNCTION_URLS) {
+    if (only && only !== method) continue;
+    if (re.test(path)) return !pairs.some(([page, fn]) => canDo(guard.user, page, fn));
+  }
+  return false;
+}
+
 // ready-made roles (a starting point; the owner can change any tick after choosing one)
 export const BUILTIN_ROLES = {
   "Photo editor": { pages: ["allProducts", "categories"], levels: { allProducts: "edit", categories: "edit", "categories.categories": "view", "categories.import": "hidden", "categories.edit": "hidden", "categories.photos": "edit" } },
@@ -62,10 +118,10 @@ export const BUILTIN_ROLES = {
 };
 
 // ---- the guard: during a preview nothing is sent that changes something; on a "view" page or tab neither ----
-const guard = { preview: false, viewOnly: false, installed: false, apiBase: "" };
+const guard = { preview: false, viewOnly: false, installed: false, apiBase: "", user: null };      // patch-team-functions: + user (the functions she may use)
 const READ = ["GET", "HEAD", "OPTIONS"];
-function refuse() {
-  const message = guard.preview ? "This is a preview: nothing can be changed." : "You can only view this page.";
+function refuse(kind) {
+  const message = kind === "function" ? "You are not allowed to do this." : guard.preview ? "This is a preview: nothing can be changed." : "You can only view this page.";
   try { window.dispatchEvent(new CustomEvent("leap:access-refused", { detail: message })); } catch { /* old browser */ }
   return message;
 }
@@ -77,6 +133,10 @@ function install() {
     const url = typeof input === "string" ? input : (input && input.url) || "";
     const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
     const api = !guard.apiBase || url.startsWith(guard.apiBase);
+    if (api && !READ.includes(method) && !guard.preview && forbiddenFunction(url, method)) {      // patch-team-functions
+      const error = refuse("function");
+      return Promise.resolve(new Response(JSON.stringify({ error }), { status: 403, headers: { "Content-Type": "application/json" } }));
+    }
     if (api && (guard.preview || guard.viewOnly) && !READ.includes(method)) {
       const error = refuse();
       return Promise.resolve(new Response(JSON.stringify({ error }), { status: 403, headers: { "Content-Type": "application/json" } }));
@@ -99,8 +159,9 @@ function install() {
     window.XMLHttpRequest.prototype.send = function (...args) {
       const api = !guard.apiBase || this.__leapUrl.startsWith(guard.apiBase);
       if (api && guard.preview) { try { this.setRequestHeader("X-Leap-Preview", "1"); } catch { /* not open */ } }
-      if (api && (guard.preview || guard.viewOnly) && !READ.includes(this.__leapMethod)) {
-        refuse();
+      const fnBlocked = api && !READ.includes(this.__leapMethod) && !guard.preview && forbiddenFunction(this.__leapUrl, this.__leapMethod);      // patch-team-functions
+      if (fnBlocked || (api && (guard.preview || guard.viewOnly) && !READ.includes(this.__leapMethod))) {
+        refuse(fnBlocked ? "function" : undefined);
         const self = this;
         setTimeout(() => { try { self.abort(); } catch { /* already done */ } }, 0);
         return undefined;
@@ -109,9 +170,10 @@ function install() {
     };
   }
 }
-export function setAccessGuard({ preview, viewOnly, apiBase }) {
+export function setAccessGuard({ preview, viewOnly, apiBase, user }) {
   if (apiBase) guard.apiBase = apiBase;
+  if (user !== undefined) guard.user = user;      // patch-team-functions
   if (preview !== undefined) guard.preview = Boolean(preview);
   if (viewOnly !== undefined) guard.viewOnly = Boolean(viewOnly);
-  if (guard.preview || guard.viewOnly) install();
+  if (guard.preview || guard.viewOnly || (guard.user && !isOwnerLike(guard.user) && guard.user.access && guard.user.access.functions)) install();
 }

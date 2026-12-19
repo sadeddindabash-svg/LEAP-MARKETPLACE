@@ -155,7 +155,7 @@ adminRouter.get('/', ...admin, async (req, res, next) => {
 });
 
 // POST /:subOrderId/refunded { reference }   the admin refunded the buyer by hand (the payment provider's reference)
-adminRouter.post('/:subOrderId/refunded', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/refunded', ...admin, require('../auth/middleware').requireFunction(['orders', 'refund']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await noAnswer.inTransaction((client) => noAnswer.markRefunded(client, { subOrderId: req.params.subOrderId, reference: req.body?.reference, byAdmin: req.user.sub }));
     noAnswer.announceRefunded(result);
@@ -167,7 +167,7 @@ adminRouter.post('/:subOrderId/refunded', ...admin, async (req, res, next) => {
 });
 
 // POST /:subOrderId/retry   try the automatic refund again (after a failure, or after setting up the payment provider)
-adminRouter.post('/:subOrderId/retry', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/retry', ...admin, require('../auth/middleware').requireFunction(['orders', 'refund']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { rows: [so] } = await db.query(
       `SELECT so.*, o.buyer_id, o.replacement_of FROM supplier_sub_orders so JOIN orders o ON o.id = so.order_id

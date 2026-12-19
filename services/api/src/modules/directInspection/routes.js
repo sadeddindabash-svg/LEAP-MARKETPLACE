@@ -116,7 +116,7 @@ router.post('/admin/:subOrderId/cancel', requireAuth, requireRole('admin'), requ
     res.json(out);
   } catch (err) { fail(res, next, err); }
 });
-router.post('/admin/:subOrderId/:decision', requireAuth, requireRole('admin'), requirePageAccess('orders'), async (req, res, next) => {
+router.post('/admin/:subOrderId/:decision', requireAuth, requireRole('admin'), requirePageAccess('orders'), require('../auth/middleware').requireFunction(['orders', 'inspection']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { note, slots } = req.body || {};
     const out = await service.decide({ adminId: req.user.sub, subOrderId: req.params.subOrderId, decision: req.params.decision, note, slots });

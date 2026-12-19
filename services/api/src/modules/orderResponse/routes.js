@@ -61,7 +61,7 @@ adminRouter.get('/order/:orderId', ...admin, async (req, res, next) => {
   try { res.json(await listForAdmin({ filter: 'order', orderId: req.params.orderId })); } catch (err) { fail(res, err, next); }
 });
 // POST /:subOrderId/decide  { decision: confirm | refuse | move | staff | cancel, note?, staffId?, items? }
-adminRouter.post('/:subOrderId/decide', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/decide', ...admin, require('../auth/middleware').requireFunction(['orders', 'refusal']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const b = req.body || {};
     const r = await inTransaction((client) => decisions.decide(client, { subOrderId: Number(req.params.subOrderId), decision: b.decision, note: b.note, staffId: b.staffId, items: b.items, adminId: req.user.sub }));
@@ -75,7 +75,7 @@ adminRouter.post('/:subOrderId/decide', ...admin, async (req, res, next) => {
 adminRouter.get('/no-answer-rules', ...admin, async (req, res, next) => {
   try { res.json(await noAnswer.getRules()); } catch (err) { fail(res, err, next); }
 });
-adminRouter.put('/no-answer-rules', ...admin, async (req, res, next) => {
+adminRouter.put('/no-answer-rules', ...admin, require('../auth/middleware').requireFunction(['orders', 'rules']) /* patch-team-functions */, async (req, res, next) => {
   try { const saved = await noAnswer.saveRules(req.body, req.user.sub); await logAdminAction(req, 'order_no_answer_rules_saved', 'settings', 'order_no_answer_rules', saved); res.json(saved); } catch (err) { fail(res, err, next); }
 });
 // The orders waiting for their supplier's first answer (Rules page: what a new answer time does to them).
@@ -91,7 +91,7 @@ adminRouter.get('/:subOrderId/candidates', ...admin, async (req, res, next) => {
   try { res.json(await noAnswer.candidatesFor(req.params.subOrderId, await noAnswer.getRules())); } catch (err) { fail(res, err, next); }
 });
 // POST /:subOrderId/resend   24 more hours for the same supplier (an order it has not answered)
-adminRouter.post('/:subOrderId/resend', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/resend', ...admin, require('../auth/middleware').requireFunction(['orders', 'refusal']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const r = await inTransaction((client) => noAnswer.resendSubOrder(client, { subOrderId: req.params.subOrderId, byAdmin: req.user.sub }));
     await logAdminAction(req, 'supplier_no_answer_resent', 'sub_order', req.params.subOrderId, { timesSent: r.timesSent });
@@ -100,7 +100,7 @@ adminRouter.post('/:subOrderId/resend', ...admin, async (req, res, next) => {
   } catch (err) { fail(res, err, next); }
 });
 // POST /:subOrderId/refunded  { reference }   the buyer was refunded by hand (Stripe / PayPal) for a part nobody could take
-adminRouter.post('/:subOrderId/refunded', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/refunded', ...admin, require('../auth/middleware').requireFunction(['orders', 'refund']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await inTransaction((client) => noAnswer.markRefunded(client, { subOrderId: req.params.subOrderId, reference: req.body?.reference, byAdmin: req.user.sub }));
     await logAdminAction(req, 'supplier_no_answer_refunded', 'sub_order', req.params.subOrderId, { amount: result.amount, reference: result.reference });
@@ -109,7 +109,7 @@ adminRouter.post('/:subOrderId/refunded', ...admin, async (req, res, next) => {
   } catch (err) { fail(res, err, next); }
 });
 // POST /:subOrderId/move  { items: [{ productId, alternativeProductId }] }   give an unanswered order to another supplier with the same OEM number
-adminRouter.post('/:subOrderId/move', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/move', ...admin, require('../auth/middleware').requireFunction(['orders', 'refusal']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await inTransaction((client) => noAnswer.moveSubOrder(client, { subOrderId: req.params.subOrderId, mapping: req.body?.items, byAdmin: req.user.sub }));
     await logAdminAction(req, 'supplier_no_answer_moved', 'sub_order', req.params.subOrderId, { newSubOrderId: result.newSubOrderId, newSupplierId: result.newSupplierId });
@@ -120,11 +120,11 @@ adminRouter.post('/:subOrderId/move', ...admin, async (req, res, next) => {
 adminRouter.get('/:subOrderId/alternatives', ...admin, async (req, res, next) => {
   try { res.json(await alternativesFor(req.params.subOrderId)); } catch (err) { fail(res, err, next); }
 });
-adminRouter.post('/:subOrderId/handled', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/handled', ...admin, require('../auth/middleware').requireFunction(['orders', 'refusal']) /* patch-team-functions */, async (req, res, next) => {
   try { await markHandled(req.params.subOrderId, req.user.sub, req.body?.note); await logAdminAction(req, 'supplier_refusal_handled', 'sub_order', req.params.subOrderId, {}); res.json({ subOrderId: Number(req.params.subOrderId), handled: true }); } catch (err) { fail(res, err, next); }
 });
 // POST /:subOrderId/reassign  { items: [{ productId, alternativeProductId }] }
-adminRouter.post('/:subOrderId/reassign', ...admin, async (req, res, next) => {
+adminRouter.post('/:subOrderId/reassign', ...admin, require('../auth/middleware').requireFunction(['orders', 'refusal']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await inTransaction((client) => reassignRefused(client, { subOrderId: req.params.subOrderId, adminId: req.user.sub, mapping: req.body?.items }));
     await logAdminAction(req, 'supplier_refusal_reassigned', 'sub_order', req.params.subOrderId, { newSubOrderId: result.newSubOrderId, newSupplierId: result.newSupplierId });

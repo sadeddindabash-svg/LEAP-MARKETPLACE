@@ -16,7 +16,7 @@ import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABEL
 import { PageTabsContext, useGroupTabs, FolderTabs, FilterButtons, toolbarButtonStyle, useSlidingMark, lessMotion, SLIDE_MS, SLIDE_EASE, BrandLogo } from "./components/PageChrome";      // the common page design: header, main tabs, buttons
 import { FONT_IMPORT, C, disp, body, mono, SHADOW } from "./theme";
 import TeamAccess from "./TeamAccess";      // patch-team-access: Settings -> Team
-import { AccessContext, useAccess, PAGE_TABS, pageLevel, tabLevel, setAccessGuard } from "./adminAccess";      // patch-team-access
+import { AccessContext, useAccess, useCan, PAGE_TABS, pageLevel, tabLevel, setAccessGuard } from "./adminAccess";      // patch-team-functions: + useCan      // patch-team-access
 import InfoTip from "./components/InfoTip";      // patch-info-dots
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
@@ -1540,6 +1540,7 @@ async function exportOrdersWorkbook({ orders, tabName, onProgress }) {
 // Orders > Cancelled (migration 145): every cancelled part, newest first: who cancelled it, when, why, and its refund.
 // A refund that failed, or that waits because Orders > Rules says "refund by hand", has "Try again" and "Mark refunded" (with the provider's reference).
 function CancelledOrdersSection({ rows, onOpenOrder, onSessionExpired, onChanged }) {
+  const can = useCan();      // patch-team-functions: only the functions she may use show
   const [who, setWho] = useState("all");
   const [busyId, setBusyId] = useState(null);
   const [refs, setRefs] = useState({});
@@ -1588,7 +1589,7 @@ function CancelledOrdersSection({ rows, onOpenOrder, onSessionExpired, onChanged
                     {r.refundReference && r.refundReference !== "no-payment-taken" && <span style={{ display: "block", ...mono, fontSize: 11.5, color: C.muted, marginTop: 4 }}>{r.refundReference}</span>}
                     {r.refundReference === "no-payment-taken" && <span style={{ display: "block", fontSize: 11.5, color: C.muted, marginTop: 4 }}>No payment had been taken</span>}
                     {r.refundError && !r.refundedAt && <span style={{ display: "block", fontSize: 11.5, color: C.redInk, marginTop: 4, maxWidth: 260 }}>{r.refundError}</span>}
-                    {r.canMarkRefunded && (
+                    {r.canMarkRefunded && can("orders", "refund") && (
                       <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                         {r.canRetry && <button type="button" disabled={busyId === r.subOrderId} onClick={() => act(r.subOrderId, () => retryCancellationRefund(getStoredToken(), r.subOrderId))} style={{ ...body, height: 30, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Try again</button>}
                         <input data-leap-plain="" aria-label={`Refund reference for ${r.orderId}`} placeholder="Stripe / PayPal reference" value={refs[r.subOrderId] || ""} onChange={(e) => setRefs({ ...refs, [r.subOrderId]: e.target.value })}
@@ -2413,6 +2414,7 @@ function ShipTogetherBox({ orderId, together, onChanged, onSessionExpired }) {
 }
 
 function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOpenSupplierMessages, onOpenShippingCosts }) {
+  const can = useCan();      // patch-team-functions: only the functions she may use show
   const [order, setOrder] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -2672,7 +2674,7 @@ function OrderDetailPage({ orderId, onBack, onSessionExpired, onOpenTicket, onOp
             {cancelDone && <div role="status" style={{ ...body, fontSize: 12.5, fontWeight: 600, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 10, padding: "8px 12px" }}>{cancelDone}</div>}
             <button type="button" onClick={handleMessageSupplier} style={{ ...panelBtn, border: "none", background: C.signal, color: C.onSignal, boxShadow: SHADOW.goldRaised }}><Store size={15} />Message supplier{supplierCount > 1 ? "s" : ""}</button>
             <button type="button" onClick={handleMessageBuyer} disabled={isMessagingBuyer} style={{ ...panelBtn, border: "1px solid rgba(255,255,255,0.22)", background: "rgba(255,255,255,0.08)", color: "#fff", opacity: isMessagingBuyer ? 0.6 : 1 }}><MessageSquare size={15} />{isMessagingBuyer ? "Opening…" : "Message buyer"}</button>
-            {canCancel ? (
+            {canCancel && can("orders", "cancel") ? (
               <button type="button" title="Cancel the whole order or some of its parts. The buyer is refunded as set in Orders › Rules (step 5), and the buyer and the supplier are told."
                 onClick={() => { setCancelPick(new Set(parts.filter((so) => so.cancellable).map((so) => so.subOrderId))); setCancelReason("buyer_request"); setCancelNote(""); setCancelError(null); setCancelOpen(true); }}
                 style={{ ...panelBtn, border: "1px solid rgba(255,138,122,0.55)", background: "transparent", color: "#FF8A7A" }}>
@@ -11393,6 +11395,7 @@ function ReturnsPage({ onOpenCase, onSessionExpired }) {
 }
 
 function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
+  const can = useCan();      // patch-team-functions: only the functions she may use show
   const [returnCase, setReturnCase] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -11623,7 +11626,7 @@ function ReturnCaseDetailPage({ caseId, onBack, onSessionExpired }) {
                 <div style={{ ...body, fontSize: 12, color: C.muted }}>The buyer gets this part's share of what they paid (its shipping included), through the way they paid.</div>
                 {rc.refundError && <div style={{ ...body, fontSize: 12.5, color: C.redInk, background: C.redBg, borderRadius: 8, padding: "8px 10px" }}>{rc.refundError}</div>}
                 {rc.refundReference && <div style={{ ...body, fontSize: 12.5 }}>Reference: <span style={mono}>{rc.refundReference}</span>{rc.refundedAt && <> · {new Date(rc.refundedAt).toLocaleString()}</>}</div>}
-                {["pending", "failed"].includes(rc.refundStatus) && !rc.refundedAt && (
+                {["pending", "failed"].includes(rc.refundStatus) && !rc.refundedAt && can("returns", "refund") && (
                   <>
                     <button type="button" disabled={busy} onClick={() => run(() => retryReturnRefund(getStoredToken(), caseId), "Refunded automatically.")} style={btn()}><RotateCcw size={14} />{rc.refundStatus === "failed" ? "Try again" : "Refund automatically now"}</button>
                     <div style={{ display: "flex", gap: 8 }}>
@@ -12993,7 +12996,7 @@ function AdminDashboardShell({ currentUser, onLogout, preview = false, initialPa
   useEffect(() => { setActiveTab(null); }, [page]);
   const level = activeTab && PAGE_TABS[page] ? tabLevel(currentUser, page, activeTab) : pageLevel(currentUser, page);
   const viewOnly = level === "view";
-  useEffect(() => { setAccessGuard({ preview, viewOnly, apiBase: API_BASE_URL }); }, [preview, viewOnly]);
+  useEffect(() => { setAccessGuard({ preview, viewOnly, apiBase: API_BASE_URL, user: currentUser }); }, [preview, viewOnly, currentUser]);      // patch-team-functions: + user
   const accessValue = useMemo(() => ({ user: currentUser, page, setActiveTab }), [currentUser, page]);
   const [refused, setRefused] = useState(null);
   useEffect(() => {

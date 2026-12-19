@@ -155,7 +155,7 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('payouts'),
 // EVERY currently-eligible sub-order for that supplier at this exact
 // moment (the real, live amount owed, not a client-supplied number —
 // never trust a client-side total for something involving real money).
-router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts'), async (req, res, next) => {
+router.post('/', requireAuth, requireRole('admin'), requirePageAccess('payouts'), require('../auth/middleware').requireFunction(['payouts', 'pay']) /* patch-team-functions */, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     const { supplierId, notes } = req.body || {};

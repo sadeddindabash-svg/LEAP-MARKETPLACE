@@ -229,8 +229,8 @@ async function getAdminAccessInfo(userId, role, isOwnerFlag) {
   if (role !== 'admin') return { isOwner: null, allowedPages: null };
   if (isOwnerFlag) return { isOwner: true, allowedPages: 'all', access: null };
   const { rows } = await db.query('SELECT page_id FROM admin_page_permissions WHERE user_id = $1', [userId]);
-  const { rows: acc } = await db.query('SELECT role, levels FROM admin_access WHERE user_id = $1', [userId]);      // patch-team-access
-  return { isOwner: false, allowedPages: rows.map((r) => r.page_id), access: { role: acc[0] ? acc[0].role : 'custom', levels: acc[0] ? acc[0].levels : {} } };
+  const { rows: acc } = await db.query('SELECT role, levels, functions FROM admin_access WHERE user_id = $1', [userId]);      // patch-team-access; patch-team-functions: + functions
+  return { isOwner: false, allowedPages: rows.map((r) => r.page_id), access: { role: acc[0] ? acc[0].role : 'custom', levels: acc[0] ? acc[0].levels : {}, functions: acc[0] ? acc[0].functions : null } };
 }
 
 router.get('/me', requireAuth, async (req, res, next) => {

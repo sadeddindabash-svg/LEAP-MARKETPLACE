@@ -602,7 +602,7 @@ const limitFail = (res, err, next) => (err instanceof limits.ReturnLimitError ? 
 router.get('/rules', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
   try { res.json(await limits.getRules()); } catch (err) { next(err); }
 });
-router.put('/rules', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.put('/rules', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'rules']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const saved = await limits.saveRules(req.body, req.user.sub);
     try { await require('../audit/helpers').logAdminAction(req, 'return_limit_rules_saved', 'settings', 'return_limit_rules', saved); } catch (e) { console.error('[returns] audit log failed (non-fatal):', e.message); }
@@ -610,7 +610,7 @@ router.put('/rules', requireAuth, requireRole('admin'), requirePageAccess('retur
   } catch (err) { limitFail(res, err, next); }
 });
 // POST /returns/:id/buyer-limit  { mode: 'blocked' | 'lifted' | 'normal' }   block this case's buyer, lift the limit for them, or back to the rules
-router.post('/:id/buyer-limit', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.post('/:id/buyer-limit', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'limits']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const info = await limits.setBuyerFlag(req.params.id, req.body?.mode, req.user.sub);
     try { await require('../audit/helpers').logAdminAction(req, 'return_buyer_limit_set', 'return_case', req.params.id, { mode: req.body?.mode }); } catch (e) { console.error('[returns] audit log failed (non-fatal):', e.message); }
@@ -662,7 +662,7 @@ router.get('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns
 });
 
 // POST /returns/:id/buyer-messages — admin replies to the buyer.
-router.post('/:id/buyer-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.post('/:id/buyer-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'msg']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { message } = req.body || {};
     if (!message) return res.status(400).json({ error: 'message is required' });
@@ -678,7 +678,7 @@ router.post('/:id/buyer-messages', requireAuth, requireRole('admin'), requirePag
 });
 
 // POST /returns/:id/supplier-messages — admin messages the supplier.
-router.post('/:id/supplier-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.post('/:id/supplier-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'msg']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { message } = req.body || {};
     if (!message) return res.status(400).json({ error: 'message is required' });
@@ -695,7 +695,7 @@ router.post('/:id/supplier-messages', requireAuth, requireRole('admin'), require
 
 // POST /returns/:id/ask-supplier-again  { note }   after the supplier did not accept: ask them to look again (migration 150)
 // Their earlier answer stays in the conversation; the answer buttons come back, and a new 48 hours starts for the reminder.
-router.post('/:id/ask-supplier-again', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.post('/:id/ask-supplier-again', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'askAgain']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
     if (note.length < 3) return res.status(400).json({ error: 'Write what the supplier should look at again (it is sent to them).' });
@@ -719,7 +719,7 @@ router.post('/:id/ask-supplier-again', requireAuth, requireRole('admin'), requir
 });
 
 // POST /returns/:id/hub-messages  { message }   the admin writes to the hub that found the problem (migration 149)
-router.post('/:id/hub-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.post('/:id/hub-messages', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'msg']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 4000) : '';
     if (!message) return res.status(400).json({ error: 'message is required' });
@@ -737,7 +737,7 @@ router.post('/:id/hub-messages', requireAuth, requireRole('admin'), requirePageA
 const adminOnly = [requireAuth, requireRole('admin'), requirePageAccess('returns')];
 
 // POST /returns/:id/approve  { amount, sendBack, hubId, refundWhen: 'now' | 'on_receipt', note }
-router.post('/:id/approve', ...adminOnly, async (req, res, next) => {
+router.post('/:id/approve', ...adminOnly, require('../auth/middleware').requireFunction(['returns', 'approve']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { amount, sendBack, hubId, refundWhen, note, costBearer, overruleReason } = req.body || {};
     const result = await inTx((c) => flow.approve(c, { caseId: req.params.id, adminId: req.user.sub, amount, sendBack, hubId, refundWhen, note, costBearer, overruleReason }));
@@ -750,7 +750,7 @@ router.post('/:id/approve', ...adminOnly, async (req, res, next) => {
 });
 
 // POST /returns/:id/received  { condition }   the admin records the part as received (when the hub did not)
-router.post('/:id/received', ...adminOnly, async (req, res, next) => {
+router.post('/:id/received', ...adminOnly, require('../auth/middleware').requireFunction(['returns', 'approve']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await inTx((c) => flow.markReceived(c, { caseId: req.params.id, condition: req.body?.condition, userId: req.user.sub }));
     await flow.afterReceived(result);
@@ -761,7 +761,7 @@ router.post('/:id/received', ...adminOnly, async (req, res, next) => {
 });
 
 // POST /returns/:id/refunded  { reference }   the admin refunded the buyer by hand
-router.post('/:id/refunded', ...adminOnly, async (req, res, next) => {
+router.post('/:id/refunded', ...adminOnly, require('../auth/middleware').requireFunction(['returns', 'refund']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const result = await inTx((c) => flow.markRefunded(c, { caseId: req.params.id, reference: req.body?.reference, adminId: req.user.sub }));
     await flow.notifyBuyer(result.rc, result.text);
@@ -773,7 +773,7 @@ router.post('/:id/refunded', ...adminOnly, async (req, res, next) => {
 });
 
 // POST /returns/:id/retry-refund   try the automatic refund again
-router.post('/:id/retry-refund', ...adminOnly, async (req, res, next) => {
+router.post('/:id/retry-refund', ...adminOnly, require('../auth/middleware').requireFunction(['returns', 'refund']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const r = await flow.refundReturn(req.params.id, { forceAuto: true, byAdmin: req.user.sub });
     if (r.ok) return res.json({ ok: true, reference: r.reference });
@@ -784,7 +784,7 @@ router.post('/:id/retry-refund', ...adminOnly, async (req, res, next) => {
 });
 
 // PATCH /returns/:id  { status }
-router.patch('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns'), async (req, res, next) => {
+router.patch('/:id', requireAuth, requireRole('admin'), requirePageAccess('returns'), require('../auth/middleware').requireFunction(['returns', 'approve']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { status } = req.body || {};
     if (!['awaiting', 'in_progress', 'approved', 'rejected', 'completed'].includes(status)) {

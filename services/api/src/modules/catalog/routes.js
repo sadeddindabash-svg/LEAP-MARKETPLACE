@@ -1990,7 +1990,7 @@ router.delete('/admin/discount-rules/:id', requireAuth, requireRole('admin'), re
 // makes the Settings page's "Commission rules" card genuinely
 // functional and genuinely used in the real payouts calculation,
 // replacing what was previously a hardcoded, fake display-only number.
-router.patch('/categories/:id/commission', requireAuth, requireRole('admin'), requirePageAccess('payouts'), async (req, res, next) => {
+router.patch('/categories/:id/commission', requireAuth, requireRole('admin'), requirePageAccess('payouts'), require('../auth/middleware').requireFunction(['payouts', 'commission']) /* patch-team-functions */, async (req, res, next) => {
   try {
     const { commissionPercent } = req.body || {};
     const value = Number(commissionPercent);
