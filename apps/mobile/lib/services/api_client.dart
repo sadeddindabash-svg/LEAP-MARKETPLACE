@@ -127,7 +127,8 @@ class ApiClient {
 
   /// patch-system-load-safe: one page of a category (40 products) and how many there are in all (the X-Total-Count header). The category
   /// screen loads the next page as the buyer scrolls, instead of the whole category at once.
-  Future<CategoryPage> fetchCategoryPage(String categoryId, {String? part, String? generationId, String? modelId, String lang = 'en', int page = 1, int limit = 40}) async {
+  // patch-category-like-search: + sort and price (the search page's Filter)
+  Future<CategoryPage> fetchCategoryPage(String categoryId, {String? part, String? generationId, String? modelId, String lang = 'en', int page = 1, int limit = 40, String? sort, num? minPrice, num? maxPrice, int? maxDeliveryDays}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       'category': categoryId,
       if (part != null) 'part': part,
@@ -137,6 +138,10 @@ class ApiClient {
       'page': '$page',
       'limit': '$limit',
       if (page > 1) 'more': '1',
+      if (sort != null) 'sort': sort,      // patch-category-like-search
+      if (minPrice != null) 'minPrice': '$minPrice',
+      if (maxPrice != null) 'maxPrice': '$maxPrice',
+      if (maxDeliveryDays != null) 'maxDeliveryDays': '$maxDeliveryDays',
     });
     final response = await _client.get(uri);
     if (response.statusCode != 200) {

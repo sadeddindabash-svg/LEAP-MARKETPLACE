@@ -11,6 +11,7 @@ import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
 import '../../widgets/product_card.dart';
 import '../../widgets/skeleton.dart';
+import '../search/sort_and_price_sheet.dart';      // patch-category-like-search: the search page's Filter
 
 /// BUY-013: real products for a category, optionally scoped to one
 /// exact real Part (see the new CategoryBrowseScreen — tapping a real
@@ -88,7 +89,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   Future<List<Product>> _loadFirst(String language, Vehicle? car) async {
     final id = ++_loadId;
-    final first = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language);
+    final first = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, sort: _sortAndPrice?.sort, minPrice: _sortAndPrice?.minPrice, maxPrice: _sortAndPrice?.maxPrice, maxDeliveryDays: _sortAndPrice?.maxDeliveryDays);
     if (id == _loadId) {
       _items = first.items;
       _total = first.total;
@@ -105,7 +106,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
     _loadingMore = true;
     try {
       final car = _allCars ? null : _defaultVehicle;
-      final next = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, page: _page + 1);
+      final next = await ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, sort: _sortAndPrice?.sort, minPrice: _sortAndPrice?.minPrice, maxPrice: _sortAndPrice?.maxPrice, maxDeliveryDays: _sortAndPrice?.maxDeliveryDays, page: _page + 1);
       if (!mounted || id != _loadId) return;
       setState(() {
         _items = [..._items, ...next.items];
@@ -127,12 +128,12 @@ class _CategoryScreenState extends State<CategoryScreen> {
       // how many there are for every car: offered when none fit the saved car (one product asked for, the total read from the answer)
       _otherCarsCount = filterCar == null
           ? null
-          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, lang: language, limit: 1).then((p) => p.total).catchError((_) => 0);
+          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, lang: language, sort: _sortAndPrice?.sort, minPrice: _sortAndPrice?.minPrice, maxPrice: _sortAndPrice?.maxPrice, maxDeliveryDays: _sortAndPrice?.maxDeliveryDays, limit: 1).then((p) => p.total).catchError((_) => 0);
       // patch-all-first-oe-note (category): how many fit the car, for the "My car" button (one product asked for, the total read from the answer)
       final car = _defaultVehicle;
       _carCount = car == null
           ? null
-          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, limit: 1).then((p) => p.total).catchError((_) => 0);
+          : ApiClient().fetchCategoryPage(widget.categoryId, part: widget.part, generationId: _carGeneration(car), modelId: _carModel(car), lang: language, sort: _sortAndPrice?.sort, minPrice: _sortAndPrice?.minPrice, maxPrice: _sortAndPrice?.maxPrice, maxDeliveryDays: _sortAndPrice?.maxDeliveryDays, limit: 1).then((p) => p.total).catchError((_) => 0);
     }
   }
 
@@ -152,72 +153,101 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   // patch-all-first-oe-note (category): two buttons on top, "All products" (with how many) and "My car" (the car and how many fit it). With no car
   // saved, "My car" says "add a car" and opens the garage.
+  // patch-category-like-search: the same switch as the search page: "All cars" | the garage car (its brand logo in a white circle, brand and
+  // model; none: "Add my car", which opens the garage), the chosen one white; under it a small line with how many ("3 parts · all cars").
   Widget _carBar(BuildContext context, bool ar, int? count) {
     final palette = LeapPalette.of(context);
-    Widget seg({required Key key, required bool on, required String title, required Widget sub, required VoidCallback onTap}) => Expanded(
+    final car = _defaultVehicle;
+    final label = TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: palette.ink);
+    Widget seg(bool on, Widget child, VoidCallback tap, Key key) => Expanded(
           child: Material(
-            color: on ? const Color(0xFF0B3146) : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-            child: InkWell(
-              key: key,
-              borderRadius: BorderRadius.circular(11),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: on ? Colors.white : palette.muted)),
-                    const SizedBox(height: 2),
-                    DefaultTextStyle(style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11, color: on ? Colors.white70 : palette.muted), maxLines: 1, overflow: TextOverflow.ellipsis, child: sub),
-                  ],
-                ),
-              ),
-            ),
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            elevation: on ? 1 : 0,
+            child: InkWell(key: key, borderRadius: BorderRadius.circular(10), onTap: tap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6), child: Center(child: child))),
           ),
         );
-    final car = _defaultVehicle;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: palette.line.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            seg(
-              key: const Key('category-all-products'),
-              on: _allCars,
-              title: ar ? 'كل المنتجات' : 'All products',
-              sub: FutureBuilder<int>(
-                future: _allCars ? Future.value(count ?? 0) : _otherCarsCount,
-                builder: (context, s) => Text(s.data == null ? ' ' : (ar ? '${s.data} قطعة' : '${s.data} parts')),
-              ),
-              onTap: () { if (!_allCars) _setAllCars(true); },
-            ),
-            const SizedBox(width: 4),
-            seg(
-              key: const Key('category-my-car'),
-              on: !_allCars && car != null,
-              title: ar ? 'سيارتي' : 'My car',
-              sub: car == null
-                  ? Text(ar ? 'أضف سيارة' : 'add a car')
-                  : FutureBuilder<int>(
-                      future: !_allCars ? Future.value(count ?? 0) : _carCount,
-                      builder: (context, s) => Text('${_carLabel(ar)}${s.data == null ? '' : ' · ${s.data}'}'),
+    String short(Vehicle v) => '${ar && (v.brandAr ?? '').isNotEmpty ? v.brandAr : v.brand} ${ar && (v.modelAr ?? '').isNotEmpty ? v.modelAr : v.model}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: palette.line.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(13)),
+        child: Row(children: [
+          seg(_allCars, Text(ar ? '🌐 كل السيارات' : '🌐 All cars', style: label), () { if (!_allCars) _setAllCars(true); }, const Key('category-all-products')),
+          const SizedBox(width: 3),
+          seg(
+            !_allCars && car != null,
+            car == null
+                ? Text(ar ? '🚗 أضف سيارتي' : '🚗 Add my car', style: label)
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 24, height: 24, margin: const EdgeInsetsDirectional.only(end: 6), padding: const EdgeInsets.all(2), alignment: Alignment.center,
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                      clipBehavior: Clip.antiAlias,
+                      child: (car.brandPhotoUrl ?? '').isNotEmpty
+                          ? Image.network(ApiClient.resolveMediaUrl(car.brandPhotoUrl!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+                          : Text(car.brand.isEmpty ? '🚗' : car.brand.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF14212B))),
                     ),
-              onTap: () {
-                if (car == null) {
-                  context.push('/garage').then((_) { if (mounted) _loadDefaultVehicle(); });
-                } else if (_allCars) {
-                  _setAllCars(false);
-                }
-              },
-            ),
-          ],
+                    Flexible(child: Text(short(car), maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
+                  ]),
+            () {
+              if (car == null) {
+                context.push('/garage').then((_) { if (mounted) _loadDefaultVehicle(); });
+              } else if (_allCars) {
+                _setAllCars(false);
+              }
+            },
+            const Key('category-my-car'),
+          ),
+        ]),
+      ),
+      if (count != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Text(
+            ar
+                ? '$count قطعة · ${_allCars || car == null ? 'كل السيارات' : short(car)}'
+                : '$count part${count == 1 ? '' : 's'} · ${_allCars || car == null ? 'all cars' : short(car)}',
+            key: const Key('category-count'),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.muted),
+          ),
         ),
+    ]);
+  }
+
+  // patch-category-like-search: Filter (sort & price), as on the search page
+  SortAndPriceSelection? _sortAndPrice;
+  Future<void> _pickSortAndPrice() async {
+    final selection = await showModalBottomSheet<SortAndPriceSelection>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SortAndPriceSheet(initial: _sortAndPrice),
+    );
+    if (selection == null || !mounted) return;
+    setState(() {
+      _sortAndPrice = selection.isEmpty ? null : selection;
+      _loadedForLanguage = null;      // load again with the new sort and price
+    });
+  }
+
+  Widget _filterTool(bool ar) {
+    final palette = LeapPalette.of(context);
+    final on = _sortAndPrice != null && !_sortAndPrice!.isEmpty;
+    return InkWell(
+      key: const Key('category-filter'),
+      borderRadius: BorderRadius.circular(10),
+      onTap: _pickSortAndPrice,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.tune, size: 21, color: on ? palette.signal : palette.ink),
+          Text(ar ? 'تصفية' : 'Filter', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: palette.muted)),
+        ]),
       ),
     );
   }
+
 
   @override
   void initState() {
@@ -234,7 +264,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
     }
     _ensureLoaded(language);
     return Scaffold(
-      appBar: AppBar(title: Text(widget._title), actions: const [PageMenuButton()]),      // patch-leap-decides-share
+      appBar: AppBar(title: Text(widget._title), actions: [_filterTool(ar), const PageMenuButton()]),      // patch-leap-decides-share; patch-category-like-search: + Filter
       body: FutureBuilder<List<Product>>(
         future: _productsFuture,
         builder: (context, snapshot) {
