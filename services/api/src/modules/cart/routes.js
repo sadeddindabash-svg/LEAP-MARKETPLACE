@@ -300,8 +300,10 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
 // names) so a client can show its OWN translated sentence instead of this English
 // one. `error` stays for older clients and for logs.
 async function checkStockAvailable(productId, requestedQuantity, lang) {
-  const { rows } = await db.query(`SELECT p.stock_quantity, p.name, p.name_ar, ${CAR_COLUMNS} FROM products p ${CAR_JOIN} WHERE p.id = $1`, [productId]);
+  const { rows } = await db.query(`SELECT p.stock_quantity, p.status, p.deleted_at, p.name, p.name_ar, ${CAR_COLUMNS} FROM products p ${CAR_JOIN} WHERE p.id = $1`, [productId]);
   if (rows.length === 0) return { ok: false, error: 'Product not found' };
+  // patch-unavailable-parts: a deleted, unpublished or hidden part cannot go into a basket (it could, from "Recently viewed")
+  if (rows[0].deleted_at || rows[0].status !== 'active') return { ok: false, error: 'This part is no longer available', code: 'part_unavailable', productName: buyerName(rows[0], lang) };
   if (requestedQuantity > rows[0].stock_quantity) {
     const productName = buyerName(rows[0], lang);
     return {

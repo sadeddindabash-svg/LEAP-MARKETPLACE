@@ -48,6 +48,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
       `SELECT p.* FROM recently_viewed_products rv
        JOIN products p ON p.id = rv.product_id
        WHERE rv.buyer_id = $1
+         AND p.deleted_at IS NULL AND p.status = 'active'      -- patch-unavailable-parts: only parts that can be opened and bought
        ORDER BY rv.viewed_at DESC
        LIMIT $2`,
       [req.user.sub, MAX_RECENTLY_VIEWED]

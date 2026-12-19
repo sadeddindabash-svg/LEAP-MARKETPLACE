@@ -160,7 +160,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
     // the client for amounts that determine what gets charged).
     const productIds = items.map((i) => i.productId);
     const { rows: products } = await client.query(
-      `SELECT id, price, currency_code, supplier_id, category, part, weight_kg, length_cm, width_cm, height_cm FROM products WHERE id = ANY($1::text[])`,
+      `SELECT id, price, currency_code, supplier_id, category, part, weight_kg, length_cm, width_cm, height_cm, status, deleted_at, name FROM products WHERE id = ANY($1::text[])`,
       [productIds]
     );
     const productById = Object.fromEntries(products.map((p) => [p.id, p]));
@@ -178,6 +178,11 @@ router.post('/', optionalAuth, async (req, res, next) => {
       if (!productById[item.productId]) {
         throw Object.assign(new Error(`Unknown product: ${item.productId}`), { status: 400 });
       }
+    }
+    // patch-unavailable-parts: a deleted, unpublished or hidden part is never ordered (one could still be in an old basket)
+    {
+      const gone = products.filter((p) => p.deleted_at || p.status !== 'active');
+      if (gone.length) throw Object.assign(new Error(`No longer available: ${gone.map((p) => p.name).join(', ')}. Please remove ${gone.length === 1 ? 'it' : 'them'} from your basket and try again.`), { status: 409, apiCode: 'part_unavailable', apiDetails: { productIds: gone.map((p) => p.id) } });
     }
     // patch-supplier-freeze: a frozen supplier gets no new orders (its products are hidden; this also stops one still in an old basket)
     {

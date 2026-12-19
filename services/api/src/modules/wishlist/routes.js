@@ -21,6 +21,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
       `SELECT p.* FROM wishlist_items w
        JOIN products p ON p.id = w.product_id
        WHERE w.buyer_id = $1
+         AND p.deleted_at IS NULL AND p.status <> 'draft'      -- patch-unavailable-parts: never a deleted or unpublished part
        ORDER BY w.created_at DESC`,
       [req.user.sub]
     );
