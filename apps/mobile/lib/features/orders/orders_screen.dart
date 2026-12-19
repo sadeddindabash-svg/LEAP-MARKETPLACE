@@ -13,6 +13,7 @@ import '../../services/api_client.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/slide_in.dart';
 import '../../widgets/premium.dart';
+import '../../widgets/leap_logo_animation.dart';      // patch-orders-login-only
 
 /// BUY-050–052: order history. Requires login (GET /order is auth-scoped
 /// server-side — see services/api/src/modules/order/routes.js) since guest
@@ -157,37 +158,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (!auth.isLoggedIn) {
       return Scaffold(
         appBar: AppBar(title: Text(tr(context, 'my_orders'))),
-        body: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 40, color: LeapPalette.of(context).muted),
-              const SizedBox(height: 12),
-              Text(
-                tr(context, 'login_to_see_orders'),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: LeapPalette.of(context).muted, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(onPressed: () => context.push('/login'), child: Text(tr(context, 'log_in'))),
-              const SizedBox(height: 28),
-              const Divider(),
-              const SizedBox(height: 12),
-              // Real guest order lookup (new) -- see this class's own
-              // header comment for the full real gap this closes,
-              // mirroring the exact same real pattern already
-              // established for Returns.
-              Text(tr(context, 'track_an_order'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 8),
-              Text(tr(context, 'track_order_hint'), style: TextStyle(color: LeapPalette.of(context).muted, fontSize: 12.5)),
-              const SizedBox(height: 16),
-              TextField(controller: _lookupIdController, decoration: InputDecoration(labelText: tr(context, 'order_id_label'))),
-              const SizedBox(height: 12),
-              TextField(controller: _lookupEmailController, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr(context, 'email_label'))),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _trackOrder, child: Text(tr(context, 'track'))),
-            ],
+        // patch-orders-login-only: not logged in = only the moving LEAP logo, "Log in to see your orders", Log in, and "Create an account"
+        // (no "Track an order" and no box icon any more)
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(28, 24, 28, 60),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: LeapLogoAnimation(size: 112)),
+                const SizedBox(height: 22),
+                Text(
+                  isAr ? 'سجّل الدخول لرؤية طلباتك' : 'Log in to see your orders',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(key: const Key('orders-log-in'), onPressed: () => context.push('/login'), child: Text(tr(context, 'log_in'))),
+                const SizedBox(height: 6),
+                TextButton(
+                  key: const Key('orders-sign-up'),
+                  onPressed: () => context.push('/signup'),
+                  child: Text(
+                    isAr ? 'جديد هنا؟ أنشئ حساباً' : 'New here? Create an account',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: LeapPalette.of(context).signal),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
