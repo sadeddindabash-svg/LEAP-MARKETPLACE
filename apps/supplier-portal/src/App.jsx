@@ -3567,6 +3567,9 @@ function EditProductModal({ product, onClose, onSaved }) {
 }
 // patch-bulk-edit-quick: Bulk edit with one-tap buttons (+5%, +10%, −5%, −10%, another %, set a price; stock 100, out of stock, another
 // number; low-stock alert) and, under them, every selected product's price and stock before → after, so nothing is a surprise.
+// patch-bulk-edit-premium: the premium look (a navy title band with a gold line, each change in its own card that lights up when used,
+// before → after as coloured tags, a summary beside Apply) and the window grows with what is changed (560 / 620 / 760 / 900 px, never
+// wider than the screen) so every column fits on one line.
 function BulkPriceModal({ selectedCount, productIds, products = [], onClose, onApplied, onSessionExpired }) {
   const { t, lang } = useLang();
   const L = (zh, en) => tx(lang, zh, en);
@@ -3614,83 +3617,132 @@ function BulkPriceModal({ selectedCount, productIds, products = [], onClose, onA
     }
   };
 
-  const chip = (on, tone) => ({ padding: "9px 13px", borderRadius: 11, fontSize: 13.5, fontWeight: 800, cursor: "pointer", border: `1.5px solid ${on ? C.navy : C.line}`,
-    background: on ? C.navy : "#fff", color: on ? "#fff" : tone === "up" ? "#13714B" : tone === "down" ? "#B3261E" : C.ink });
-  const row = (key, label, choices, value, set) => (
-    <div style={{ marginTop: 14 }}>
-      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>{label}</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+  // the look
+  const NAVY = "#0B3146", NAVY2 = "#173F57", DEEP = "#07202F", GREEN = "#13714B", RED = "#B3261E", SOFT = "#F5F7F9", LINE = "#E6EAEE";
+  const changes = (priceChange !== null ? 1 : 0) + (stockNum !== null ? 1 : 0) + (alertNum !== null ? 1 : 0);
+  const width = [560, 620, 760, 900][changes];
+  const chip = (on, tone, quiet) => ({
+    padding: "8px 14px", borderRadius: 999, fontSize: 13, fontWeight: quiet ? 700 : 800, cursor: "pointer", transition: "all .15s",
+    border: `1px solid ${on && !quiet ? "transparent" : LINE}`,
+    background: on ? (quiet ? SOFT : `linear-gradient(135deg, ${NAVY}, ${NAVY2})`) : "#fff",
+    color: on ? (quiet ? C.ink : "#fff") : quiet ? C.muted : tone === "up" ? GREEN : tone === "down" ? RED : C.ink,
+    boxShadow: on && !quiet ? "0 6px 14px -8px rgba(11,49,70,0.8)" : "0 1px 0 rgba(16,24,40,0.04)",
+  });
+  const card = (key, icon, title, picked, chosenText, choices, value, set, extra) => (
+    <div data-testid={`bulk-card-${key}`} style={{ border: `1px solid ${picked ? "#CFDBE4" : LINE}`, borderRadius: 16, padding: "14px 14px 12px", marginBottom: 12, background: "linear-gradient(180deg, #fff, #FBFCFD)", boxShadow: picked ? "0 8px 22px -16px rgba(11,49,70,0.5)" : "none", transition: "all .2s" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 15, fontWeight: 800, background: picked ? `linear-gradient(135deg, ${NAVY}, ${NAVY2})` : SOFT, color: picked ? "#F9C440" : C.muted }}>{icon}</span>
+        <b style={{ fontSize: 14 }}>{title}</b>
+        <small style={{ marginInlineStart: "auto", fontSize: 12, fontWeight: 700, color: picked ? GREEN : C.muted }}>{picked ? `✓ ${chosenText}` : L("不修改", "no change")}</small>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
         {choices.map(([v, text, tone]) => (
-          <button key={v} type="button" data-testid={`bulk-${key}-${v}`} aria-pressed={value === v} onClick={() => set(v)} style={chip(value === v, tone)}>{text}</button>
+          <button key={v} type="button" data-testid={`bulk-${key}-${v}`} aria-pressed={value === v} onClick={() => set(v)} style={chip(value === v, tone, v === "none")}>{text}</button>
         ))}
       </div>
+      {extra}
     </div>
   );
-  const box = { width: 130, height: 40, borderRadius: 10, border: `1.5px solid ${C.line}`, padding: "0 11px", fontSize: 15, fontWeight: 700, marginTop: 10, boxSizing: "border-box" };
+  const box = { width: 140, height: 40, borderRadius: 11, border: `1px solid ${LINE}`, padding: "0 12px", fontSize: 15, fontWeight: 700, marginTop: 10, boxSizing: "border-box", outline: "none" };
+  const hint = { fontSize: 12.5, color: C.muted, marginTop: 10 };
   const shown = products.slice(0, 8);
   const fmt = (n) => `¥${Number(n).toFixed(2)}`;
   const change = (o, n, f = (x) => x) => (o === n
-    ? <span>{f(o)}</span>
-    : <span><span style={{ color: C.muted, textDecoration: "line-through" }}>{f(o)}</span> → <b style={{ color: n > o ? "#13714B" : "#B3261E" }}>{f(n)}</b></span>);
+    ? <b>{f(o)}</b>
+    : <span><span style={{ color: "#9AA4AE", textDecoration: "line-through", fontWeight: 600 }}>{f(o)}</span><span style={{ color: "#B6BFC7", margin: "0 5px" }}>→</span>
+      <span style={{ display: "inline-block", borderRadius: 8, padding: "2px 8px", fontWeight: 800, color: n > o ? GREEN : RED, background: n > o ? "#E9F6EE" : "#FBECEB" }}>{f(n)}</span></span>);
+  const priceText = price === "set" ? (priceChange && !Number.isNaN(priceChange) ? `¥${priceChange.value}` : L("统一价格", "set a price")) : price === "pct" ? (priceChange && !Number.isNaN(priceChange) ? `${priceChange.value > 0 ? "+" : ""}${priceChange.value}%` : "…") : `${Number(price) > 0 ? "+" : "−"}${Math.abs(Number(price))}%`;
+  const stockText = Number.isNaN(stockNum) ? "…" : stockNum === 0 ? L("缺货", "out of stock") : L(`设为 ${stockNum}`, `set to ${stockNum}`);
+  const alertText = Number.isNaN(alertNum) ? "…" : L(`预警 ${alertNum}`, `alert at ${alertNum}`);
+  const summary = [priceChange !== null && `${L("价格", "price")} ${priceText}`, stockNum !== null && `${L("库存", "stock")} ${stockText}`, alertNum !== null && alertText].filter(Boolean);
   const off = isApplying || nothing || unfinished;
+  const th = { textAlign: "start", padding: "9px 14px", color: C.muted, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${LINE}`, whiteSpace: "nowrap", fontWeight: 800 };
+  const td = { padding: "10px 14px", whiteSpace: "nowrap" };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-      <div role="dialog" aria-label={L("批量编辑", "Bulk edit")} style={{ background: "#fff", borderRadius: 16, padding: 22, width: 560, maxWidth: "94vw", maxHeight: "92vh", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{L("批量编辑", "Bulk edit")}</div>
-          <div style={{ fontSize: 12.5, color: C.muted }}>{t.products.bulkPriceSelected(selectedCount)}</div>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(7,32,47,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 12, boxSizing: "border-box" }}>
+      <div role="dialog" aria-label={L("批量编辑", "Bulk edit")} data-testid="bulk-dialog" style={{ background: "#fff", borderRadius: 22, width, maxWidth: "94vw", maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 40px 80px -30px rgba(0,0,0,0.65)", transition: "width .3s cubic-bezier(.2,.8,.2,1)" }}>
+        <div style={{ position: "relative", background: `linear-gradient(125deg, ${DEEP}, ${NAVY} 55%, ${NAVY2})`, color: "#fff", padding: "18px 24px 16px", flex: "none" }}>
+          <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.16em", color: "#F9C440", textTransform: "uppercase" }}>{L("LEAP 供应商 · 批量修改", "LEAP supplier · Bulk edit")}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 4, paddingInlineEnd: 40 }}>
+            <b style={{ fontSize: 22, letterSpacing: "-0.02em" }}>{L("批量编辑", "Bulk edit")}</b>
+            <span style={{ marginInlineStart: "auto", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 999, padding: "5px 12px", fontSize: 12.5, fontWeight: 800 }}>{t.products.bulkPriceSelected(selectedCount)}</span>
+          </div>
+          <button type="button" aria-label={L("关闭", "Close")} onClick={onClose} disabled={isApplying} style={{ position: "absolute", top: 14, insetInlineEnd: 14, width: 32, height: 32, borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)", color: "#fff", fontSize: 15, cursor: "pointer" }}>✕</button>
+          <span aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: "linear-gradient(90deg, #F5B316, #F9C440 60%, transparent)" }} />
         </div>
 
-        {row("price", L("价格", "Price"), [["5", "+5%", "up"], ["10", "+10%", "up"], ["-5", "−5%", "down"], ["-10", "−10%", "down"], ["pct", L("其他 %…", "Other %…")], ["set", L("统一价格…", "Set a price…")], ["none", L("不修改", "No change")]], price, (v) => { setPrice(v); setPriceValue(""); })}
-        {(price === "pct" || price === "set") && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input autoFocus type="number" step="0.01" data-testid="bulk-price-value" aria-label={price === "set" ? L("新价格 (¥)", "New price (¥)") : L("百分比 (%)", "Percentage (%)")} placeholder={price === "set" ? "¥" : L("例如 15 或 -8", "e.g. 15 or -8")} value={priceValue} onChange={(e) => setPriceValue(e.target.value)} style={box} />
-            <span style={{ fontSize: 12.5, color: C.muted, marginTop: 10 }}>{price === "set" ? L("所有选中的商品都设为此价格", "every selected product gets this price") : L("正数 = 涨价，负数 = 降价", "more than 0 raises, less than 0 lowers")}</span>
+        <div style={{ padding: "18px 24px 6px", overflowY: "auto", flex: "1 1 auto" }}>
+          {card("price", "¥", L("价格", "Price"), priceChange !== null, priceText,
+            [["5", "+5%", "up"], ["10", "+10%", "up"], ["-5", "−5%", "down"], ["-10", "−10%", "down"], ["pct", L("其他 %…", "Other %…")], ["set", L("统一价格…", "Set a price…")], ["none", L("不修改", "No change")]],
+            price, (v) => { setPrice(v); setPriceValue(""); },
+            (price === "pct" || price === "set") && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <input autoFocus type="number" step="0.01" data-testid="bulk-price-value" aria-label={price === "set" ? L("新价格 (¥)", "New price (¥)") : L("百分比 (%)", "Percentage (%)")} placeholder={price === "set" ? "¥" : L("例如 15 或 -8", "e.g. 15 or -8")} value={priceValue} onChange={(e) => setPriceValue(e.target.value)} style={box} />
+                <span style={hint}>{price === "set" ? L("所有选中的商品都设为此价格", "every selected product gets this price") : L("正数 = 涨价，负数 = 降价", "more than 0 raises, less than 0 lowers")}</span>
+              </div>
+            ))}
+          {card("stock", "▦", L("库存", "Stock"), stockNum !== null, stockText,
+            [["100", L("设为 100", "Set to 100"), "up"], ["0", L("缺货", "Out of stock"), "down"], ["other", L("其他数量…", "Other number…")], ["none", L("不修改", "No change")]],
+            stock, (v) => { setStock(v); setStockValue(""); },
+            stock === "other" && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <input autoFocus type="number" min="0" max="100" step="1" data-testid="bulk-stock-value" aria-label={L("新的库存数量", "New stock quantity")} placeholder="0–100" value={stockValue} onChange={(e) => setStockValue(e.target.value)} style={box} />
+                <span style={hint}>{L("0 到 100", "0 to 100")}</span>
+              </div>
+            ))}
+          {card("alert", "⚑", L("库存预警", "Low-stock alert"), alertNum !== null, alertText,
+            [["5", "5"], ["10", "10"], ["other", L("其他…", "Other…")], ["none", L("不修改", "No change")]],
+            alertAt, (v) => { setAlertAt(v); setAlertValue(""); },
+            alertAt === "other" && <input autoFocus type="number" min="0" step="1" data-testid="bulk-alert-value" aria-label={L("新的库存预警阈值", "New low-stock threshold")} value={alertValue} onChange={(e) => setAlertValue(e.target.value)} style={box} />)}
+
+          {shown.length > 0 && !nothing && (
+            <div data-testid="bulk-preview" style={{ border: `1px solid ${LINE}`, borderRadius: 16, overflow: "hidden", marginBottom: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 14px", background: SOFT, fontSize: 11.5, fontWeight: 800, color: C.muted, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                <span>{L("修改前 → 修改后", "Before → after")}</span>
+                <span>{products.length > shown.length ? L(`前 ${shown.length} 个，共 ${products.length} 个`, `first ${shown.length} of ${products.length}`) : ""}</span>
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+                <thead><tr>
+                  <th style={th}>{L("商品", "Product")}</th>
+                  {priceChange !== null && <th style={th}>{L("价格", "Price")}</th>}
+                  {stockNum !== null && <th style={th}>{L("库存", "Stock")}</th>}
+                  {alertNum !== null && <th style={th}>{L("库存预警", "Low-stock alert")}</th>}
+                </tr></thead>
+                <tbody>
+                  {shown.map((p, i) => {
+                    const img = p.images && p.images[0];
+                    return (
+                      <tr key={p.id} style={{ borderTop: i ? "1px solid #F0F2F4" : "none" }}>
+                        <td style={{ padding: "10px 14px", fontWeight: 700, minWidth: 170 }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <span style={{ width: 30, height: 30, flex: "none", borderRadius: 8, overflow: "hidden", background: SOFT, display: "grid", placeItems: "center" }}>
+                              {img ? <img src={img.startsWith("http") ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                            </span>
+                            <span style={{ overflowWrap: "anywhere" }}>{lang === "zh" ? p.nameZh || p.name : p.name}</span>
+                          </span>
+                        </td>
+                        {priceChange !== null && <td style={td}>{Number.isNaN(priceChange) ? fmt(p.price) : change(Number(p.price), newPrice(Number(p.price)), fmt)}</td>}
+                        {stockNum !== null && <td style={td}>{Number.isNaN(stockNum) ? (p.stockQuantity ?? 0) : change(Number(p.stockQuantity ?? 0), stockNum)}</td>}
+                        {alertNum !== null && <td style={td}>{Number.isNaN(alertNum) ? (p.lowStockThreshold ?? "—") : change(Number(p.lowStockThreshold ?? 0), alertNum)}</td>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {products.length > shown.length && <div style={{ padding: "9px 14px", fontSize: 12.5, color: C.muted, borderTop: `1px solid ${LINE}` }}>{L(`还有 ${products.length - shown.length} 个商品，修改方式相同`, `and ${products.length - shown.length} more products, changed the same way`)}</div>}
+            </div>
+          )}
+          {error && <div role="alert" style={{ fontSize: 12.5, color: C.red, margin: "8px 0" }}>{error}</div>}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 24px 18px", borderTop: `1px solid ${LINE}`, background: "linear-gradient(180deg, #fff, #FAFBFC)", flex: "none", flexWrap: "wrap" }}>
+          <div data-testid="bulk-summary" style={{ flex: "1 1 200px", fontSize: 12.5, color: C.muted, lineHeight: 1.4 }}>
+            {summary.length ? <>{L(`${selectedCount} 个商品：`, `${selectedCount} products: `)}<b style={{ color: C.ink }}>{summary.join(" · ")}</b></> : L("选择要修改的内容", "Pick what to change")}
           </div>
-        )}
-
-        {row("stock", L("库存", "Stock"), [["100", L("设为 100", "Set to 100"), "up"], ["0", L("缺货", "Out of stock"), "down"], ["other", L("其他数量…", "Other number…")], ["none", L("不修改", "No change")]], stock, (v) => { setStock(v); setStockValue(""); })}
-        {stock === "other" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input autoFocus type="number" min="0" max="100" step="1" data-testid="bulk-stock-value" aria-label={L("新的库存数量", "New stock quantity")} placeholder="0–100" value={stockValue} onChange={(e) => setStockValue(e.target.value)} style={box} />
-            <span style={{ fontSize: 12.5, color: C.muted, marginTop: 10 }}>{L("0 到 100", "0 to 100")}</span>
-          </div>
-        )}
-
-        {row("alert", L("库存预警", "Low-stock alert"), [["5", "5"], ["10", "10"], ["other", L("其他…", "Other…")], ["none", L("不修改", "No change")]], alertAt, (v) => { setAlertAt(v); setAlertValue(""); })}
-        {alertAt === "other" && <input autoFocus type="number" min="0" step="1" data-testid="bulk-alert-value" aria-label={L("新的库存预警阈值", "New low-stock threshold")} value={alertValue} onChange={(e) => setAlertValue(e.target.value)} style={box} />}
-
-        {shown.length > 0 && !nothing && (
-          <div data-testid="bulk-preview" style={{ marginTop: 16, border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ background: "#F6F8FA", color: C.muted, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("商品", "Product")}</th>
-                {priceChange !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("价格", "Price")}</th>}
-                {stockNum !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("库存", "Stock")}</th>}
-                {alertNum !== null && <th style={{ textAlign: "start", padding: "8px 10px" }}>{L("预警", "Alert")}</th>}
-              </tr></thead>
-              <tbody>
-                {shown.map((p) => (
-                  <tr key={p.id} style={{ borderTop: `1px solid ${C.line}` }}>
-                    <td style={{ padding: "8px 10px", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lang === "zh" ? p.nameZh || p.name : p.name}</td>
-                    {priceChange !== null && <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>{Number.isNaN(priceChange) ? fmt(p.price) : change(Number(p.price), newPrice(Number(p.price)), fmt)}</td>}
-                    {stockNum !== null && <td style={{ padding: "8px 10px" }}>{Number.isNaN(stockNum) ? p.stockQuantity : change(Number(p.stockQuantity ?? 0), stockNum)}</td>}
-                    {alertNum !== null && <td style={{ padding: "8px 10px" }}>{Number.isNaN(alertNum) ? (p.lowStockThreshold ?? "—") : change(Number(p.lowStockThreshold ?? 0), alertNum)}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {products.length > shown.length && <div style={{ padding: "7px 10px", fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}` }}>{L(`还有 ${products.length - shown.length} 个商品`, `and ${products.length - shown.length} more`)}</div>}
-          </div>
-        )}
-
-        {error && <div role="alert" style={{ fontSize: 12.5, color: C.red, marginTop: 12 }}>{error}</div>}
-
-        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-          <button type="button" onClick={onClose} disabled={isApplying} style={{ flex: 1, height: 44, borderRadius: 11, border: `1.5px solid ${C.line}`, background: "#fff", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>{t.products.bulkPriceCancel}</button>
-          <button type="button" data-testid="bulk-apply" onClick={handleApply} disabled={off} style={{ flex: 1, height: 44, borderRadius: 11, border: "none", background: off ? "#ECEFF2" : C.signal, color: off ? "#9AA4AE" : C.onSignal, fontSize: 14, fontWeight: 800, cursor: off ? "default" : "pointer" }}>
-            {isApplying ? t.products.bulkPriceApplying : t.products.bulkPriceApply}
+          <button type="button" onClick={onClose} disabled={isApplying} style={{ height: 46, borderRadius: 13, padding: "0 22px", border: `1px solid ${LINE}`, background: "#fff", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>{t.products.bulkPriceCancel}</button>
+          <button type="button" data-testid="bulk-apply" onClick={handleApply} disabled={off} style={{ height: 46, borderRadius: 13, padding: "0 22px", border: "none", fontSize: 14, fontWeight: 800, cursor: off ? "default" : "pointer", color: off ? "#9AA4AE" : C.ink, background: off ? "#ECEFF2" : "linear-gradient(135deg, #F9C440, #F5B316)", boxShadow: off ? "none" : "0 10px 20px -10px rgba(245,179,22,0.9)" }}>
+            {isApplying ? t.products.bulkPriceApplying : L(`应用到 ${selectedCount} 个`, `Apply to ${selectedCount}`)}
           </button>
         </div>
       </div>
