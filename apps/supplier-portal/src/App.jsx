@@ -3015,28 +3015,18 @@ function DraftsPanel({ onCancel }) {
   // What a draft still needs, in the portal's language (weight and size are set by Leap, so never listed).
   const rejectedCount = drafts.filter((d) => d.rejected).length;
   const draftNeedle = draftQuery.trim().toLowerCase();
-  const shown = drafts.filter((d) => filter === 'all' || (filter === 'rejected' ? d.rejected : !d.rejected))
+  const shown = drafts      /* patch-products-tidy: always all */
     .filter((d) => !draftNeedle || [d.name, d.nameZh, d.oemNumber].some((s) => s && String(s).toLowerCase().includes(draftNeedle)));
   // patch-smart-import: + price
   const draftMissingText = (m) => ({ price: cascadeLabel('价格', 'price'), category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
 
   return (
-    <Card title={cascadeLabel('我的草稿（未发布）', 'My Drafts (Not published)')} action={<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button>}>
-      <div style={{ padding: 6 }}>
-        {/* All, the products Leap rejected (with why), and the drafts still missing something */}
-        {loadState === 'ready' && drafts.length > 0 && (
-          <div data-testid="drafts-filter" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '6px 8px 12px' }}>
-            <span role="group" style={{ display: 'inline-flex', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 999, padding: 3, gap: 2 }}>
-              {[['all', cascadeLabel('全部', 'All'), drafts.length], ['rejected', cascadeLabel('被拒绝', 'Rejected'), rejectedCount], ['incomplete', cascadeLabel('待完善', 'Needs completion'), drafts.length - rejectedCount]].map(([key, label, n]) => (
-                <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} style={{ ...font, padding: '5px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap', background: filter === key ? C.navy : 'transparent', color: filter === key ? '#fff' : (key === 'rejected' && n > 0 ? C.red : C.muted) }}>{label} ({n})</button>
-              ))}
-            </span>
-            <span style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
+    <Card title={cascadeLabel('我的草稿（未发布）', 'My Drafts (Not published)')} action={<span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0 }}>{loadState === 'ready' && drafts.length > 0 && <span data-testid="drafts-search" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
               <Search size={14} color={C.muted} />
               <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', background: 'none', fontSize: 12.5, width: '100%', color: C.ink }} />
-            </span>
-          </div>
-        )}
+            </span>}<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button></span>}>      {/* patch-products-tidy */}
+      <div style={{ padding: 6 }}>
+        {/* patch-products-tidy: no All / Rejected / Needs completion buttons; the search is in the title row */}
         {loadState === 'loading' && <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('加载中…', 'Loading…')}</div>}
         {loadState === 'ready' && drafts.length === 0 && (
           <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有待完善的商品。', 'No drafts need completion right now.')}</div>
@@ -3418,7 +3408,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
             );
             return loadState === "ready" ? (
               <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={products} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
-                selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL} selectable belowFilters={exportBox}
+                selectedIds={selectedIds} setSelectedIds={setSelectedIds} apiBase={API_BASE_URL} selectable belowFilters={exportBox}      /* patch-products-tidy: Export cards only tick (no Edit) */
                 reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)} />
             ) : exportBox;
           })()}
@@ -3446,9 +3436,9 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
           <ProductBrowser query={productQuery} onQueryChange={setProductQuery} products={visibleProducts} lang={lang} categoryById={categoryById} partZhByKey={partZhByKey}
             selectedIds={selectedIds} setSelectedIds={setSelectedIds} onEdit={setEditingProduct} apiBase={API_BASE_URL}
             reasonsText={(p) => rejectionReasonsText(p.rejectionReasons, lang)}
-            selectable={tab === "bulkEdit" || tab === "all"}      /* patch-products-tabs-merge: All ticks cards and has Bulk edit's buttons (Export ticks its own) */
+            selectable={tab === "bulkEdit" || tab === "all" || tab === "lowStock"}      /* patch-products-tidy: Low stock has the same bulk edit */      /* patch-products-tabs-merge: All ticks cards and has Bulk edit's buttons (Export ticks its own) */
             belowFilters={successMessage ? <div data-testid="products-success" style={{ padding: "10px 14px", borderRadius: 8, background: C.gaugeBg, color: C.gauge, fontSize: 12.5, fontWeight: 700 }}>{successMessage}</div> : null}      /* patch-filters-first */
-            bulkAction={tab === "bulkEdit" || tab === "all" ? (
+            bulkAction={tab === "bulkEdit" || tab === "all" || tab === "lowStock" ? (
               <span data-testid="products-bulk-edit" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "5px 5px 5px 14px", borderRadius: 12, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") }}>
                 <span style={{ fontSize: 12.5, fontWeight: selectedIds.size === 0 ? 600 : 700, color: selectedIds.size === 0 ? C.onNavyMuted : "#fff" }}>{selectedIds.size === 0 ? (canDelete ? tx(lang, "请先勾选要调整价格或删除的商品", "Tick the products to change their prices or delete them") : tx(lang, "请先勾选要调整价格的商品", "Tick the products whose prices you want to change")) : t.products.bulkPriceSelected(selectedIds.size)}</span>      {/* patch-supplier-delete-products: + or delete */}
                 <button type="button" disabled={selectedIds.size === 0} onClick={() => setShowBulkPriceModal(true)}

@@ -300,7 +300,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
               <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>
                 <span style={{ fontSize: 14.5, fontWeight: 800, color: "#fff", whiteSpace: "nowrap", flex: "1 0 100%" }}>{SYMBOLS[p.currencyCode] || "$"}{money(p.price)} <span style={{ fontSize: 10.5, color: C.onNavyMuted }}>{p.currencyCode === "CNY" ? "RMB" : p.currencyCode}</span></span>
                 <span>{sk === "out" ? pill(L.outOfStock, C.redInk, C.redBg) : pill(L.inStock(p.stockQuantity), sk === "low" ? C.amberInk : C.gaugeInk, sk === "low" ? C.amberBg : C.gaugeBg)}</span>
-                <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(p); }} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>
+                {onEdit && <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(p); }} style={{ ...font, marginInlineStart: "auto", height: 30, padding: "0 14px", borderRadius: 8, border: "none", background: C.signal, fontSize: 12, fontWeight: 800, color: C.onSignal, cursor: "pointer" }}>{L.edit}</button>}      {/* patch-products-tidy: no Edit button where the cards only tick (Export) */}
               </div>
             </div>
           );

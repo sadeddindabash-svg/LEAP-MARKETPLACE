@@ -285,14 +285,14 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
               );
             })() : <>
             <div style={{ fontSize: 17, fontWeight: 800, color: C.ink }}>{t.drop}</div>
-            <div style={{ fontSize: 12.5, color: C.muted, marginTop: 4 }}>{t.dropSub}</div>
+            {/* patch-products-tidy: no "Several files at once…" line */}
             <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink, margin: '10px 0' }}>{t.formats}</div>
             <input ref={inputRef} type="file" multiple accept=".xlsx,.xls,.csv,.pdf" style={{ display: 'none' }} data-testid="smart-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
             <button type="button" style={btn(true)} disabled={reading || Boolean(saving)} onClick={() => inputRef.current && inputRef.current.click()}>{rows.length ? t.again : t.choose}</button>
             <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 12, fontSize: 12.5 }}>
               <span style={{ color: C.muted }}>{t.min}</span>{[t.minOe, t.minName, t.minCar].map((x) => <span key={x} style={pill(C.navy, '#fff')}>{x}</span>)}
             </div>
-            <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>{t.also}</div>
+            {/* patch-products-tidy: no "Also used when the file has them…" line */}
             </>}
           </div>
           {files.length > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 14 }} data-testid="smart-files">

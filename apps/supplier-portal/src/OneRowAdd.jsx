@@ -18,13 +18,15 @@ const POSITIONS = ["Front", "Rear", "Left", "Right", "Front-Left", "Front-Right"
 const POSITION_ZH = { Front: "前", Rear: "后", Left: "左", Right: "右", "Front-Left": "左前", "Front-Right": "右前", "Rear-Left": "左后", "Rear-Right": "右后", Universal: "通用" };
 const HAS_CHINESE = /[㐀-鿿]/;
 const CSS = `
-.orw{display:grid;grid-template-columns:150px minmax(200px,1.5fr) 96px 76px 130px 140px 84px 84px 140px 150px 120px 190px;min-width:1500px}
+/* patch-products-tidy: the row fits the page's width (no side scroll bar); a smaller window: two rows of six, then four, then two columns */
+.orw{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,1.05fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,1.05fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.5fr)}
 .orw-cell{border-right:1px solid ${N.line};border-bottom:1px solid ${N.line};padding:8px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .orw-cell label{font-size:10.5px;font-weight:800;color:${N.muted};text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orw-cell.pk label{color:${N.pick}}
 .orw-cell input,.orw-cell select{width:100%;box-sizing:border-box;min-height:40px;border:1px solid #CFD4DB;border-radius:8px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:${N.ink}}
 .orw-cell.pk select{border-color:${N.pickLine};background:${N.pickBg}}
-.orw-scroll{overflow-x:auto}
+.orw-scroll{overflow:visible}
+@media (max-width:1439px){.orw{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:1199px){.orw{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}.orw-cell.w2{grid-column:span 2}.orw-scroll{overflow:visible}}
 @media (max-width:719px){.orw{grid-template-columns:repeat(2,minmax(0,1fr))}.orw-cell.w2{grid-column:span 2}}
 `;
@@ -172,14 +174,7 @@ export default function OneRowAdd({ onCreated, onDetailed }) {
         ), "w2")}
       </div></div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "12px 16px", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 320px", fontSize: 12.5 }}>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {checks.map(([k, label, ok]) => <span key={k} style={{ borderRadius: 999, padding: "2px 9px", fontWeight: 800, fontSize: 11, background: ok ? N.greenBg : N.amberBg, color: ok ? N.green : N.amber }}>{ok ? "✓" : "○"} {label}</span>)}
-          </div>
-          <div style={{ marginTop: 4, color: complete ? N.green : N.amber, fontWeight: complete ? 700 : 500 }}>
-            {complete ? L("完整：提交审核（或按规则直接上架）", "Complete: goes to review (or live, by the rules)") : mustHave ? L("缺少部件或照片：保存为草稿，稍后补全", "Part or photos missing: saved as a draft to finish later") : L("请填写带 ○ 的项目", "Fill the ones marked ○")}
-          </div>
-        </div>
+        <span style={{ flex: 1 }} />{/* patch-products-tidy: no checklist chips and no "Fill the ones marked" line (after saving, the message says what is missing) */}
         <button type="button" disabled={busy || uploading > 0} onClick={() => save(true)} style={btn(true)} data-testid="orw-save-again">{L("保存并添加下一个", "Save and add another")}</button>
         <button type="button" disabled={busy || uploading > 0} onClick={() => save(false)} style={btn(true)} data-testid="orw-save">{busy ? L("保存中…", "Saving…") : L("保存", "Save")}</button>
       </div>
