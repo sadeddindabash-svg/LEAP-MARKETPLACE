@@ -2392,7 +2392,7 @@ router.get('/admin/category-words', ...wordsAdmin, async (req, res, next) => {
     });
   } catch (err) { next(err); }
 });
-router.post('/admin/category-words', ...wordsAdmin, async (req, res, next) => {
+router.post('/admin/category-words', ...wordsAdmin, require('../auth/middleware').requireFunction(['allProducts', 'words']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const words = cleanWords(req.body && req.body.words);
     if (words.length < 2) return res.status(400).json({ error: 'Type at least 2 characters of the name' });
@@ -2406,7 +2406,7 @@ router.post('/admin/category-words', ...wordsAdmin, async (req, res, next) => {
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
-router.delete('/admin/category-words/:id', ...wordsAdmin, async (req, res, next) => {
+router.delete('/admin/category-words/:id', ...wordsAdmin, require('../auth/middleware').requireFunction(['allProducts', 'words']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows: [gone] } = await db.query('DELETE FROM category_words WHERE id = $1 RETURNING words', [String(req.params.id).replace(/\D/g, '') || '0']);
     if (!gone) return res.status(404).json({ error: 'Not found' });

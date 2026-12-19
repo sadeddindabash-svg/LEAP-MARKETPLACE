@@ -71,7 +71,7 @@ async function loadAndCheck(req, res) {
   return { file, mode, removeOthers: flag(req, 'removeOthers'), alsoProducts: flag(req, 'alsoProducts'), parsed, items: validateRows(parsed.rows) };
 }
 
-router.post('/import/preview', ...guard, async (req, res, next) => {
+router.post('/import/preview', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { file, mode, removeOthers, alsoProducts, parsed, items } = await loadAndCheck(req, res);
     const run = await runImport(db, items, mode, { apply: false });
@@ -83,7 +83,7 @@ router.post('/import/preview', ...guard, async (req, res, next) => {
   }
 });
 
-router.post('/import/commit', ...guard, async (req, res, next) => {
+router.post('/import/commit', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   let client;
   try {
     const { file, mode, removeOthers, alsoProducts, parsed, items } = await loadAndCheck(req, res);
@@ -131,7 +131,7 @@ router.get('/import/batches', ...guard, async (req, res, next) => {
 });
 
 // Undo: removes the parts and categories that import CREATED, but only those nothing uses (no product points at them). Whatever a product uses stays, and the answer says so.
-router.post('/import/batches/:id/undo', ...guard, async (req, res, next) => {
+router.post('/import/batches/:id/undo', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   let client;
   try {
     client = await db.getPool().connect();
@@ -185,7 +185,7 @@ router.get('/cleanup/preview', ...guard, async (req, res, next) => {
   } finally { if (client) client.release(); }
 });
 const CLEANUP_CONFIRMATION = 'REMOVE OLD';
-router.post('/cleanup/commit', ...guard, async (req, res, next) => {
+router.post('/cleanup/commit', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   let client;
   try {
     const body = req.body || {};
@@ -214,21 +214,21 @@ async function inTransaction(fn) {
 }
 const editError = (res, err, next) => (err instanceof details.EditError ? res.status(err.status).json({ error: err.message }) : next(err));
 
-router.patch('/categories/:id', ...guard, async (req, res, next) => {
+router.patch('/categories/:id', ...guard, require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const out = await inTransaction((c) => details.updateCategory(c, req.params.id, req.body || {}));
     await logAdminAction(req, 'category_updated', 'category', req.params.id, out.changes);
     res.json(out.dto);
   } catch (err) { editError(res, err, next); }
 });
-router.patch('/parts/:id', ...guard, async (req, res, next) => {
+router.patch('/parts/:id', ...guard, require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const out = await inTransaction((c) => details.updatePart(c, req.params.id, req.body || {}));
     await logAdminAction(req, 'part_updated', 'part', req.params.id, { ...out.changes, productsRenamed: out.productsRenamed });
     res.json({ ...out.dto, productsRenamed: out.productsRenamed, productsAffectedBySize: out.productsAffectedBySize });
   } catch (err) { editError(res, err, next); }
 });
-router.post('/parts/review', ...guard, async (req, res, next) => {
+router.post('/parts/review', ...guard, require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const out = await inTransaction((c) => details.markReviewed(c, (req.body || {}).ids));
     await logAdminAction(req, 'part_sizes_reviewed', 'part', null, out);

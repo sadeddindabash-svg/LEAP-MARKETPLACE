@@ -26,7 +26,7 @@ router.get('/shot-list.xlsx', ...guard, async (req, res, next) => {
 });
 
 // POST /photos/import  (multipart: images[] named by code, batchId, replace)  ->  { results: [...] }
-router.post('/import', ...guard, (req, res, next) => {
+router.post('/import', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, (req, res, next) => {
   upload.array('images', MAX_PER_REQUEST)(req, res, async (err) => {
     if (err) return res.status(400).json({ error: err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT' ? `At most ${MAX_PER_REQUEST} pictures at a time` : err.code === 'LIMIT_FILE_SIZE' ? 'A picture is larger than 10 MB' : err.message });
     try {
@@ -42,7 +42,7 @@ router.post('/import', ...guard, (req, res, next) => {
 });
 
 router.get('/batches', ...guard, async (req, res, next) => { try { res.json({ batches: await listBatches() }); } catch (err) { next(err); } });
-router.post('/batches/:id/undo', ...guard, async (req, res, next) => {
+router.post('/batches/:id/undo', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const out = await undoBatch(req.params.id);
     if (out.status === 'unknown') return res.status(404).json({ error: 'That import is not in the list (only the last 5 can be undone)' });
@@ -53,7 +53,7 @@ router.post('/batches/:id/undo', ...guard, async (req, res, next) => {
 });
 
 router.get('/settings', ...guard, async (req, res, next) => { try { res.json({ fallback: await fallback.isOn() }); } catch (err) { next(err); } });
-router.put('/settings', ...guard, async (req, res, next) => {
+router.put('/settings', ...guard, require('../auth/middleware').requireFunction(['categories', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     if (!req.body || typeof req.body.fallback !== 'boolean') return res.status(400).json({ error: 'Expected { fallback: true | false }' });
     const on = await fallback.setOn(req.body.fallback);

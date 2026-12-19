@@ -12,7 +12,7 @@ const fail = (res, err, next) => (err instanceof hold.HoldError ? res.status(err
 router.get('/rules', ...admin, async (req, res, next) => {
   try { res.json(await hold.getRules()); } catch (err) { fail(res, err, next); }
 });
-router.put('/rules', ...admin, async (req, res, next) => {
+router.put('/rules', ...admin, require('../auth/middleware').requireFunction(['allProducts', 'discounts']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const saved = await hold.saveRules(req.body, req.user.sub);
     await logAdminAction(req, 'discount_hold_rules_saved', 'settings', 'discount_hold_rules', saved);

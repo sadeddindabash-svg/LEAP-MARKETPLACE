@@ -957,7 +957,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
 
 // patch-moderation-text-sync: PATCH /catalog/products/:id/moderation-text { nameEn?, nameAr?, descriptionEn?, descriptionAr?, textVersion }
 // Moderation's "Save, approve later": keeps the translation done so far (the product page shows it at once); the product stays waiting for review.
-router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
+router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'), requirePageAccess('moderation'), require('../auth/middleware').requireFunction(['moderation', 'text']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { nameEn, nameAr, descriptionEn, descriptionAr, textVersion } = req.body || {};
     const val = (v, max) => { if (v === undefined) return undefined; if (v !== null && typeof v !== 'string') return false; const t = String(v || '').trim(); return t.length > max ? false : t; };
@@ -989,7 +989,7 @@ router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'),
 // the confirmed business requirement covering the full GCC + Jordan
 // launch markets), not just a status flip. Rejecting doesn't need a
 // translation, since the listing never goes live either way.
-router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
+router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), require('../auth/middleware').requireFunction(['moderation', 'approve']) /* patch-team-functions-2 */, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     const { action, nameEn, descriptionEn, nameAr, descriptionAr, rejectionReasons, rejectionNote, videoMuted, textVersion } = req.body || {};      // patch-buyer-video-muted: + videoMuted      // attributes: no longer used
@@ -1098,7 +1098,7 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
 // other 19 their real approvals -- each item is processed independently
 // and the real per-item result is reported back.
 const MAX_BULK_ITEMS = 100;
-router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
+router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requirePageAccess('moderation'), require('../auth/middleware').requireFunction(['moderation', 'bulk']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { items } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
@@ -1439,7 +1439,13 @@ router.get('/admin/products/:id', requireAuth, requireRole('admin'), requirePage
 // codebase's own established COALESCE convention) -- images/fitment
 // are real, full replacements when provided at all (arrays, not
 // simple columns), left untouched when omitted from the request.
-router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), async (req, res, next) => {
+// patch-team-functions-2: what each field of an admin product edit needs (Settings -> Team): name / text / category / fit / size = edit; stock = stock; photos / video = photos
+const PRODUCT_EDIT_FUNCTIONS = {
+  nameEn: 'edit', nameAr: 'edit', descriptionEn: 'edit', descriptionAr: 'edit', category: 'edit', part: 'edit', position: 'edit', oemNumber: 'edit',
+  weightKg: 'edit', lengthCm: 'edit', widthCm: 'edit', heightCm: 'edit', fitment: 'edit', attributes: 'edit',
+  stockQuantity: 'stock', lowStockThreshold: 'stock', images: 'photos', videoUrl: 'photos', videoMuted: 'photos',
+};
+router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), require('../auth/middleware').requireFunctionsByField('allProducts', PRODUCT_EDIT_FUNCTIONS) /* patch-team-functions-2 */, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     const {
@@ -1769,7 +1775,7 @@ router.get('/product-requirements', async (req, res, next) => {
   }
 });
 
-router.patch('/admin/product-requirements', requireAuth, requireRole('admin'), requirePageAccess('products'), async (req, res, next) => {
+router.patch('/admin/product-requirements', requireAuth, requireRole('admin'), requirePageAccess('products'), require('../auth/middleware').requireFunction(['allProducts', 'requirements']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { minPhotos, photosRequired, videoRequired, maxVideoDurationSeconds, nameMinEn, nameMinZh, nameMinAr } = req.body || {};
     for (const [field, value] of [['nameMinEn', nameMinEn], ['nameMinZh', nameMinZh], ['nameMinAr', nameMinAr]]) {
@@ -1916,7 +1922,7 @@ function validateDiscountRuleInput(body) {
   return { brandId, modelId: modelId ?? null, yearFrom: yearFrom ?? null, yearTo: yearTo ?? null, discountPercentage: Number(discountPercentage), ...window };
 }
 
-router.post('/admin/discount-rules', requireAuth, requireRole('admin'), requirePageAccess('products'), async (req, res, next) => {
+router.post('/admin/discount-rules', requireAuth, requireRole('admin'), requirePageAccess('products'), require('../auth/middleware').requireFunction(['allProducts', 'discounts']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const validated = validateDiscountRuleInput(req.body);
     if (validated.error) return res.status(400).json({ error: validated.error });
@@ -1945,7 +1951,7 @@ router.post('/admin/discount-rules', requireAuth, requireRole('admin'), requireP
   }
 });
 
-router.patch('/admin/discount-rules/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), async (req, res, next) => {
+router.patch('/admin/discount-rules/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), require('../auth/middleware').requireFunction(['allProducts', 'discounts']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const validated = validateDiscountRuleInput(req.body);
     if (validated.error) return res.status(400).json({ error: validated.error });
@@ -1976,7 +1982,7 @@ router.patch('/admin/discount-rules/:id', requireAuth, requireRole('admin'), req
   }
 });
 
-router.delete('/admin/discount-rules/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), async (req, res, next) => {
+router.delete('/admin/discount-rules/:id', requireAuth, requireRole('admin'), requirePageAccess('products'), require('../auth/middleware').requireFunction(['allProducts', 'discounts']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('DELETE FROM discount_rules WHERE id = $1 RETURNING id', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Discount rule not found' });
@@ -2009,7 +2015,7 @@ router.patch('/categories/:id/commission', requireAuth, requireRole('admin'), re
   }
 });
 
-router.post('/categories', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/categories', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { id, nameEn, nameAr, photoUrl, sortOrder } = req.body || {};
     if (!id || !nameEn) return res.status(400).json({ error: 'id and nameEn are required' });
@@ -2039,7 +2045,7 @@ router.post('/categories', requireAuth, requireRole('admin'), requirePageAccess(
 // at any time (id stays immutable; photo stays on its own separate
 // endpoint above). Previously only the photo could be changed after
 // creation.
-router.patch('/categories/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.patch('/categories/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { nameEn, nameAr } = req.body || {};
     if (!nameEn || !nameEn.trim()) return res.status(400).json({ error: 'nameEn is required' });
@@ -2053,7 +2059,7 @@ router.patch('/categories/:id', requireAuth, requireRole('admin'), requirePageAc
   }
 });
 
-router.patch('/categories/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.patch('/categories/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { photoUrl } = req.body || {};
     if (!photoUrl || !photoUrl.trim()) return res.status(400).json({ error: 'photoUrl is required' });
@@ -2069,7 +2075,7 @@ router.patch('/categories/:id/photo', requireAuth, requireRole('admin'), require
 // Real, new -- categories reorder globally (no scope, no real parent
 // to scope by), same real pattern already proven for pricing fee
 // components.
-router.post('/categories/:id/move', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/categories/:id/move', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { current, neighbor } = await moveItem({ table: 'product_categories', id: req.params.id, direction, orderColumn: 'sort_order', notFoundMessage: 'Category not found' });
@@ -2085,7 +2091,7 @@ router.post('/categories/:id/move', requireAuth, requireRole('admin'), requirePa
 // Deleting a category real-protects against orphaning real products —
 // same "you cannot delete what's actually referenced" pattern as
 // Vehicle Data and Hubs, not silently allowed and not a raw DB error.
-router.delete('/categories/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.delete('/categories/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows: productsUsingIt } = await db.query('SELECT id FROM products WHERE category = $1 AND deleted_at IS NULL LIMIT 1', [req.params.id]);      // a product marked deleted no longer uses it
     if (productsUsingIt.length > 0) {
@@ -2117,7 +2123,7 @@ router.delete('/categories/:id', requireAuth, requireRole('admin'), requirePageA
 router.get('/admin/turkish-names', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
   try { res.json(await require('../catalogTurkish/names').listNames()); } catch (err) { next(err); }
 });
-router.patch('/admin/turkish-names', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.patch('/admin/turkish-names', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   const names = require('../catalogTurkish/names');
   try {
     const { kind, id, nameTr, checked } = req.body || {};
@@ -2129,7 +2135,7 @@ router.patch('/admin/turkish-names', requireAuth, requireRole('admin'), requireP
     next(err);
   }
 });
-router.post('/admin/turkish-names/fill', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/admin/turkish-names/fill', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   const names = require('../catalogTurkish/names');
   try {
     const out = await names.fillEmpty();
@@ -2154,7 +2160,7 @@ router.get('/visibility/unpriced', requireAuth, requireRole('admin'), require('.
   try { res.json(await require('./visibility').unpricedSummary(canPriceForBuyers, { fresh: req.query.fresh === '1' })); } catch (err) { next(err); }
 });
 // POST /catalog/categories/:id/parts/:partId/fix-spelling -> { fixed }: this part's products written with other capitals or spaces get its exact name
-router.post('/categories/:id/parts/:partId/fix-spelling', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/categories/:id/parts/:partId/fix-spelling', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const fixed = await require('./visibility').fixSpelling(req.params.id, req.params.partId);
     if (fixed === null) return res.status(404).json({ error: 'Part not found' });
@@ -2176,7 +2182,7 @@ router.get('/categories/:id/parts', async (req, res, next) => {
   }
 });
 
-router.post('/categories/:id/parts', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/categories/:id/parts', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { nameEn, nameAr, sortOrder, photoUrl } = req.body || {};
     if (!nameEn) return res.status(400).json({ error: 'nameEn is required' });
@@ -2212,7 +2218,7 @@ router.post('/categories/:id/parts', requireAuth, requireRole('admin'), requireP
 // header comment on why `products.part` stays plain text (validated
 // against this list, not a foreign key) rather than being changed to
 // reference category_parts.id directly.
-router.delete('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.delete('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows: partRows } = await db.query('SELECT * FROM category_parts WHERE id = $1', [req.params.id]);
     if (partRows.length === 0) return res.status(404).json({ error: 'Part not found' });
@@ -2238,7 +2244,7 @@ router.delete('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess
 // Edits a part: its names, and optionally its weight and package size (migration 104). The four values may be left out (names only), but if ANY is sent all four
 // must be valid. A product refers to its part by NAME, so a rename carries the products of that part along in the same transaction: otherwise they would lose
 // the part, and with it the weight and size their shipping cost is worked out from.
-router.patch('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.patch('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
     const { nameEn, nameAr } = req.body || {};
@@ -2275,7 +2281,7 @@ router.patch('/parts/:id', requireAuth, requireRole('admin'), requirePageAccess(
   }
 });
 
-router.patch('/parts/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.patch('/parts/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { photoUrl } = req.body || {};
     if (!photoUrl || !photoUrl.trim()) return res.status(400).json({ error: 'photoUrl is required' });
@@ -2290,7 +2296,7 @@ router.patch('/parts/:id/photo', requireAuth, requireRole('admin'), requirePageA
 
 // Real, new -- parts reorder only among their own real category's
 // other parts, never mixed in with a different category's parts.
-router.post('/parts/:id/move', requireAuth, requireRole('admin'), requirePageAccess('categories'), async (req, res, next) => {
+router.post('/parts/:id/move', requireAuth, requireRole('admin'), requirePageAccess('categories'), require('../auth/middleware').requireFunction(['categories', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { rows: partRows } = await db.query('SELECT category_id FROM category_parts WHERE id = $1', [req.params.id]);

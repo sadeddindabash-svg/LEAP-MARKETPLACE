@@ -1,5 +1,5 @@
 // patch-team-access: Settings -> Team.
-// patch-team-functions: the matrix: one column per member, one row per page, its tabs and its functions; compare and change everyone in one table.
+// patch-team-functions: the matrix (patch-team-functions-2: + Products, Moderation, Categories, Vehicle Data): one column per member, one row per page, its tabs and its functions; compare and change everyone in one table.
 //   Page / tab: Hidden · View · Use. Function: a tick (allowed) or not (forbidden); ⚠ = sensitive (money, cancelling, rules).
 //   A role (column header) fills the column; Save saves every changed column; 👁 Preview shows the portal exactly as she sees it.
 import React, { useEffect, useMemo, useState } from "react";
@@ -14,6 +14,11 @@ const LV_LOOK = { hidden: ["#EEF1F4", "#6B7A86"], view: ["#E0EFFF", "#1D4F91"], 
 const ROLE_FUNCTIONS = {
   Support: ["orders.address", "returns.msg", "returns.askAgain"],
   Operations: ["orders.assign", "orders.refusal", "orders.inspection", "orders.shipTogether", "orders.address", "returns.approve", "returns.msg", "returns.askAgain", "returns.limits", "hubs.assign"],
+  // patch-team-functions-2
+  "Photo editor": ["allProducts.photos", "categories.photos"],
+  "Catalogue editor": ["allProducts.edit", "allProducts.stock", "allProducts.photos", "allProducts.photoCheck", "allProducts.hide", "allProducts.words",
+    "moderation.approve", "moderation.bulk", "moderation.text", "categories.add", "categories.edit", "categories.photos", "categories.order", "categories.import",
+    "vehicleData.add", "vehicleData.edit", "vehicleData.photos", "vehicleData.order", "vehicleData.import", "vehicleData.vin"],
 };
 
 // a draft: { pages: Set, levels: {}, functions: {} }

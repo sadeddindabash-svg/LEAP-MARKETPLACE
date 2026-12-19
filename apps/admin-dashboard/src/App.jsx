@@ -4945,6 +4945,22 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
     }
   };
 
+  // patch-team-functions-2: what the page would send, and what it would have sent when it opened (to send only the changes)
+  const basePayload = () =>({
+      category, part, oemNumber: oemNumber || null,      // position: not edited any more (kept as it is)
+      stockQuantity: stockQuantity === "" ? undefined : Number(stockQuantity),
+      lowStockThreshold: lowStockThreshold === "" ? undefined : Number(lowStockThreshold),
+      weightKg: weightKg === "" ? null : Number(weightKg),
+      lengthCm: lengthCm === "" ? null : Number(lengthCm),
+      widthCm: widthCm === "" ? null : Number(widthCm),
+      heightCm: heightCm === "" ? null : Number(heightCm),
+      images,
+      videoUrl: videoUrl || "",      // patch-admin-product-video: "" = no video
+      videoMuted,      // patch-buyer-video-muted
+      fitment: fitment.map((f) => ({ generationId: f.generationId, year: f.year, engineId: f.engineId, transmissionId: f.transmissionId, versionIds: f.versionIds || [] })),      // [] = every version
+    });
+  const firstPayload = useRef(null);
+  useEffect(() => { if (loadState === "ready" && product && firstPayload.current === null) firstPayload.current = basePayload(); });
   const handleSave = async () => {
     setIsSaving(true);
     setErrorMessage(null);
@@ -4959,24 +4975,16 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
       // products with a validation error on a field the admin never
       // touched. undefined here correctly means "not being changed,"
       // matching the backend's own already-established convention.
-      const payload = {
-        category, part, oemNumber: oemNumber || null,      // position: not edited any more (kept as it is)
-        stockQuantity: stockQuantity === "" ? undefined : Number(stockQuantity),
-        lowStockThreshold: lowStockThreshold === "" ? undefined : Number(lowStockThreshold),
-        weightKg: weightKg === "" ? null : Number(weightKg),
-        lengthCm: lengthCm === "" ? null : Number(lengthCm),
-        widthCm: widthCm === "" ? null : Number(widthCm),
-        heightCm: heightCm === "" ? null : Number(heightCm),
-        images,
-        videoUrl: videoUrl || "",      // patch-admin-product-video: "" = no video
-        videoMuted,      // patch-buyer-video-muted
-        fitment: fitment.map((f) => ({ generationId: f.generationId, year: f.year, engineId: f.engineId, transmissionId: f.transmissionId, versionIds: f.versionIds || [] })),      // [] = every version
-      };
+      const payload = basePayload();
+      // patch-team-functions-2: only what changed is sent, so a member who may change only photos (or only stock) can save her part
+      const first = firstPayload.current;
+      if (first) for (const k of Object.keys(payload)) if (JSON.stringify(payload[k]) === JSON.stringify(first[k])) delete payload[k];
       if (nameEn !== (product.name || "")) payload.nameEn = nameEn;
       if (nameAr !== (product.nameAr || "")) payload.nameAr = nameAr;
       if (descriptionEn !== (product.description || "")) payload.descriptionEn = descriptionEn;
       if (descriptionAr !== (product.descriptionAr || "")) payload.descriptionAr = descriptionAr;
       await updateAdminProduct(getStoredToken(), productId, payload);
+      firstPayload.current = basePayload();      // patch-team-functions-2: the saved state is the new starting point
       setSaveSuccess(true);
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();

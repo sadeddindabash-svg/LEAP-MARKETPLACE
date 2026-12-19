@@ -28,7 +28,7 @@ router.get('/admin/overview', ...admin, async (req, res, next) => {
 router.get('/admin/rules', ...admin, async (req, res, next) => {
   try { res.json(await getRules()); } catch (err) { next(err); }
 });
-router.put('/admin/rules', ...admin, async (req, res, next) => {
+router.put('/admin/rules', ...admin, require('../auth/middleware').requireFunction(['allProducts', 'requirements']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const before = await getRules();
     const saved = await saveRules(req.body, req.user && req.user.sub);
@@ -54,7 +54,7 @@ router.get('/admin/check', ...admin, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/admin/check/:id', ...admin, async (req, res, next) => {
+router.post('/admin/check/:id', ...admin, require('../auth/middleware').requireFunction(['allProducts', 'photoCheck']) /* patch-team-functions-2 */, async (req, res, next) => {
   const action = (req.body || {}).action;
   if (!['approve', 'keep', 'ask'].includes(action)) return res.status(400).json({ error: 'action must be approve, keep or ask' });
   const client = await db.getPool().connect();

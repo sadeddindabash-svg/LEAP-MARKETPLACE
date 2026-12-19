@@ -66,7 +66,7 @@ async function loadAndCheck(req, res) {
   return { file, mode, replacePictures: replacePicturesOf(req), parsed, items: validateRows(parsed.rows) };
 }
 
-router.post('/preview', ...guard, async (req, res, next) => {
+router.post('/preview', ...guard, require('../auth/middleware').requireFunction(['vehicleData', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { file, mode, replacePictures, parsed, items } = await loadAndCheck(req, res);
     const run = await runImport(db, items, mode, { apply: false, replacePictures });
@@ -77,7 +77,7 @@ router.post('/preview', ...guard, async (req, res, next) => {
   }
 });
 
-router.post('/commit', ...guard, async (req, res, next) => {
+router.post('/commit', ...guard, require('../auth/middleware').requireFunction(['vehicleData', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   const savedUrls = [];
   const oldUrls = [];
   let client;
@@ -113,7 +113,7 @@ router.post('/commit', ...guard, async (req, res, next) => {
 router.get('/unused-pictures', ...guard, async (req, res, next) => {
   try { const found = await findUnused(db); res.json({ count: found.files.length, bytes: found.bytes, scanned: found.scanned, tooNew: found.tooNew }); } catch (err) { next(err); }
 });
-router.post('/unused-pictures/remove', ...guard, async (req, res, next) => {
+router.post('/unused-pictures/remove', ...guard, require('../auth/middleware').requireFunction(['vehicleData', 'import']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     if (!req.body || req.body.confirm !== true) return res.status(400).json({ error: 'Send { confirm: true } to remove the unused pictures' });
     const out = await removeUnused(db);

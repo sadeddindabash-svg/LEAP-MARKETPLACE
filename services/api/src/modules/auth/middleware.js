@@ -217,6 +217,22 @@ async function hasFunction(userId, pageId, fn) {
   return functions[`${pageId}.${fn}`] === true;
 }
 // any of [page, function] pairs (a function that lives on two pages, e.g. choosing the hub: Orders or Hubs)
+// patch-team-functions-2: one request that changes several kinds of things (e.g. an admin product edit): every field sent needs its own function
+function requireFunctionsByField(pageId, fieldFunctions) {
+  return async (req, res, next) => {
+    try {
+      if (!req.user || req.user.role !== 'admin') return next();
+      const needed = [...new Set(Object.keys(req.body || {}).map((k) => fieldFunctions[k] || 'edit'))];
+      for (const fn of needed) {
+        if (!(await hasFunction(req.user.sub, pageId, fn))) {
+          require('../security/log').logSecurityEvent(req, 'function_denied', { userId: req.user.sub, detail: { functions: [`${pageId}.${fn}`] } });
+          return res.status(403).json({ error: 'You are not allowed to do this.', apiCode: 'function_forbidden', function: `${pageId}.${fn}` });
+        }
+      }
+      next();
+    } catch (err) { next(err); }
+  };
+}
 function requireFunction(...pairs) {
   const list = Array.isArray(pairs[0]) ? pairs : [[pairs[0], pairs[1]]];
   return async (req, res, next) => {
@@ -329,4 +345,4 @@ function adminRoleWithPages(roleCheck, pageIds) {
   };
 }
 
-module.exports = { requireFunction, hasFunction /* patch-team-functions */, previewGuard /* patch-team-access */, mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };
+module.exports = { requireFunctionsByField /* patch-team-functions-2 */, requireFunction, hasFunction /* patch-team-functions */, previewGuard /* patch-team-access */, mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };

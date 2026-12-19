@@ -137,7 +137,7 @@ async function attempt(client, ids) {
 
 const badIds = (res, ids) => res.status(400).json({ error: ids === null ? 'Expected { ids: [product ids] }' : ids.length === 0 ? 'No product was chosen' : `At most ${MAX_IDS} products at a time` });
 
-router.post('/delete-check', ...guard, async (req, res, next) => {
+router.post('/delete-check', ...guard, require('../auth/middleware').requireFunction(['allProducts', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const ids = idsOf(req.body); if (ids === null || ids.length === 0 || ids.length > MAX_IDS) return badIds(res, ids);
     const p = await planDelete(db, ids);
@@ -169,7 +169,7 @@ async function deleteNow(ids) {
   }
 }
 
-router.post('/delete', ...guard, async (req, res, next) => {
+router.post('/delete', ...guard, require('../auth/middleware').requireFunction(['allProducts', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const ids = idsOf(req.body); if (ids === null || ids.length === 0 || ids.length > MAX_IDS) return badIds(res, ids);
     const confirm = req.body.confirm;
@@ -184,7 +184,7 @@ router.post('/delete', ...guard, async (req, res, next) => {
 });
 
 // POST /send-to-review { ids }: hidden (inactive) products go back to the moderation queue (status 'translating'), NOT straight to live: a product that was rejected for bad text must pass the review again. Live products are left alone.
-router.post('/send-to-review', ...guard, async (req, res, next) => {
+router.post('/send-to-review', ...guard, require('../auth/middleware').requireFunction(['allProducts', 'hide']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const ids = idsOf(req.body); if (ids === null || ids.length === 0 || ids.length > MAX_IDS) return badIds(res, ids);
     const { rows } = await db.query("UPDATE products SET status = 'translating' WHERE id = ANY($1) AND status = 'inactive' AND deleted_at IS NULL RETURNING id, name", [ids]);

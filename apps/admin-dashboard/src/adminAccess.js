@@ -62,6 +62,15 @@ export const PAGE_FUNCTIONS = {
   refunds: [["send", "Send, fail, put back or mark refunds", 1], ["settings", "Refund settings", 1]],
   payouts: [["pay", "Record a payout (paid)", 1], ["commission", "Change commission rates", 1]],
   hubs: [["assign", "Assign a hub to an order"]],
+  // patch-team-functions-2: group 2
+  allProducts: [["edit", "Edit name, description, category, fit and size"], ["stock", "Change stock and the low-stock alert"], ["photos", "Replace / add / reorder photos and video"],
+    ["photoCheck", "Check a product photo again"], ["hide", "Send a product back to review (hide it)"], ["words", "Category words (name → category)"], ["discounts", "Discount rules"],
+    ["delete", "Delete products", 1], ["requirements", "Change product requirements and photo rules", 1]],
+  moderation: [["approve", "Approve / reject a product"], ["bulk", "Approve or reject many at once"], ["text", "Correct the text before approving"]],
+  categories: [["add", "Add categories and parts"], ["edit", "Edit names and details"], ["photos", "Change category and part photos"], ["order", "Change the order"],
+    ["import", "Import from Excel, bulk photos, undo an import"], ["delete", "Delete a category or part", 1]],
+  vehicleData: [["add", "Add brands, models, years, versions, engines"], ["edit", "Edit names and details"], ["photos", "Change car photos"], ["order", "Change the order"],
+    ["import", "Import from Excel"], ["vin", "VIN codes and model patterns"], ["delete", "Delete a brand, model, year or version", 1]],
 };
 // may she use this function? (owner: yes; saved before the matrix: every function of her "Use" pages, as before)
 export function canDo(user, page, fn) {
@@ -97,13 +106,52 @@ const FUNCTION_URLS = [
   [/\/refunds\/(mark-sent|mark-failed|put-back|mark-refunded)$/, [["refunds", "send"]]],
   [/\/payouts$/, [["payouts", "pay"]], "POST"],
   [/\/catalog\/categories\/[^/]+\/commission$/, [["payouts", "commission"]]],
+  // patch-team-functions-2: group 2 (the first match counts, so the narrow ones come first)
+  [/\/catalog\/admin\/products\/(delete-check|delete)$/, [["allProducts", "delete"]]],
+  [/\/catalog\/admin\/products\/send-to-review$/, [["allProducts", "hide"]]],
+  [/\/catalog\/admin\/products\/[^/]+$/, "PRODUCT_FIELDS", "PATCH"],
+  [/\/catalog\/admin\/product-requirements$/, [["allProducts", "requirements"]]],
+  [/\/product-photos\/admin\/rules$/, [["allProducts", "requirements"]]],
+  [/\/product-photos\/admin\/check\//, [["allProducts", "photoCheck"]]],
+  [/\/catalog\/admin\/discount-rules/, [["allProducts", "discounts"]]],
+  [/\/admin\/discount-hold\/rules$/, [["allProducts", "discounts"]]],
+  [/\/supplier\/admin\/category-words/, [["allProducts", "words"]]],
+  [/\/catalog\/products\/[^/]+\/moderation-text$/, [["moderation", "text"]]],
+  [/\/catalog\/products\/bulk-moderate$/, [["moderation", "bulk"]]],
+  [/\/catalog\/products\/[^/]+\/moderate$/, [["moderation", "approve"]]],
+  [/\/catalog\/admin\/(categories|parts)\/[^/]+$/, [["categories", "edit"]], "PATCH"],
+  [/\/catalog\/admin\/parts\/review$/, [["categories", "edit"]]],
+  [/\/catalog\/admin\/(import|cleanup|photos)\//, [["categories", "import"]]],
+  [/\/catalog\/admin\/turkish-names/, [["categories", "edit"]]],
+  [/\/catalog\/categories\/[^/]+\/parts\/[^/]+\/fix-spelling$/, [["categories", "edit"]]],
+  [/\/catalog\/(categories|parts)\/[^/]+\/photo$/, [["categories", "photos"]]],
+  [/\/catalog\/(categories|parts)\/[^/]+\/move$/, [["categories", "order"]]],
+  [/\/catalog\/(categories|parts)\/[^/]+$/, [["categories", "delete"]], "DELETE"],
+  [/\/catalog\/(categories|parts)\/[^/]+$/, [["categories", "edit"]], "PATCH"],
+  [/\/catalog\/categories(\/[^/]+\/parts)?$/, [["categories", "add"]], "POST"],
+  [/\/fitment\/import\//, [["vehicleData", "import"]]],
+  [/\/fitment\/vin-/, [["vehicleData", "vin"]]],
+  [/\/fitment\/(brands|models|generations|engines|transmissions|versions)\/[^/]+\/photo$/, [["vehicleData", "photos"]]],
+  [/\/fitment\/(brands|models|generations|engines|transmissions|versions)\/[^/]+\/move$/, [["vehicleData", "order"]]],
+  [/\/fitment\/(brands|models|generations|engines|transmissions|versions)\/[^/]+$/, [["vehicleData", "delete"]], "DELETE"],
+  [/\/fitment\/(brands|models|generations|engines|transmissions|versions)\/[^/]+$/, [["vehicleData", "edit"]], "PATCH"],
+  [/\/fitment\/(brands|brands\/[^/]+\/models|models\/[^/]+\/generations|generations\/[^/]+\/(engines|transmissions|versions))$/, [["vehicleData", "add"]], "POST"],
 ];
-function forbiddenFunction(url, method) {
+// patch-team-functions-2: what each field of an admin product edit needs (the same as the server)
+const PRODUCT_FIELDS = { stockQuantity: "stock", lowStockThreshold: "stock", images: "photos", videoUrl: "photos", videoMuted: "photos" };
+function forbiddenFunction(url, method, bodyText) {
   if (!guard.user || isOwnerLike(guard.user)) return false;
   const path = String(url).split("?")[0].replace(guard.apiBase, "");
   for (const [re, pairs, only] of FUNCTION_URLS) {
     if (only && only !== method) continue;
-    if (re.test(path)) return !pairs.some(([page, fn]) => canDo(guard.user, page, fn));
+    if (!re.test(path)) continue;
+    if (pairs === "PRODUCT_FIELDS") {      // patch-team-functions-2: every field sent needs its own function
+      let body = {};
+      try { body = typeof bodyText === "string" ? JSON.parse(bodyText) : {}; } catch { body = {}; }
+      const needed = [...new Set(Object.keys(body || {}).map((k) => PRODUCT_FIELDS[k] || "edit"))];
+      return needed.some((fn) => !canDo(guard.user, "allProducts", fn));
+    }
+    return !pairs.some(([page, fn]) => canDo(guard.user, page, fn));
   }
   return false;
 }
@@ -126,14 +174,15 @@ function refuse(kind) {
   return message;
 }
 function install() {
-  if (guard.installed || typeof window === "undefined" || typeof window.fetch !== "function") return;
+  if (typeof window === "undefined" || typeof window.fetch !== "function" || window.fetch.__leapGuard) return;      // patch-team-functions-2: again if fetch was replaced
+  const xhrDone = guard.installed;
   guard.installed = true;
   const original = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === "string" ? input : (input && input.url) || "";
     const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
     const api = !guard.apiBase || url.startsWith(guard.apiBase);
-    if (api && !READ.includes(method) && !guard.preview && forbiddenFunction(url, method)) {      // patch-team-functions
+    if (api && !READ.includes(method) && !guard.preview && forbiddenFunction(url, method, init && init.body)) {      // patch-team-functions
       const error = refuse("function");
       return Promise.resolve(new Response(JSON.stringify({ error }), { status: 403, headers: { "Content-Type": "application/json" } }));
     }
@@ -148,7 +197,8 @@ function install() {
     }
     return original(input, init);
   };
-  if (window.XMLHttpRequest) {
+  window.fetch.__leapGuard = true;
+  if (window.XMLHttpRequest && !xhrDone) {
     const open = window.XMLHttpRequest.prototype.open;
     const send = window.XMLHttpRequest.prototype.send;
     window.XMLHttpRequest.prototype.open = function (method, url, ...rest) {
@@ -159,7 +209,7 @@ function install() {
     window.XMLHttpRequest.prototype.send = function (...args) {
       const api = !guard.apiBase || this.__leapUrl.startsWith(guard.apiBase);
       if (api && guard.preview) { try { this.setRequestHeader("X-Leap-Preview", "1"); } catch { /* not open */ } }
-      const fnBlocked = api && !READ.includes(this.__leapMethod) && !guard.preview && forbiddenFunction(this.__leapUrl, this.__leapMethod);      // patch-team-functions
+      const fnBlocked = api && !READ.includes(this.__leapMethod) && !guard.preview && forbiddenFunction(this.__leapUrl, this.__leapMethod, args[0]);      // patch-team-functions
       if (fnBlocked || (api && (guard.preview || guard.viewOnly) && !READ.includes(this.__leapMethod))) {
         refuse(fnBlocked ? "function" : undefined);
         const self = this;

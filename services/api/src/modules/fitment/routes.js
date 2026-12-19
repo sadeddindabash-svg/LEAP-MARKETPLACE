@@ -145,7 +145,7 @@ function isUniqueViolation(err) {
 }
 
 // POST /fitment/brands  { name }
-router.post('/brands', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/brands', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name, nameAr, nameZh, photoUrl } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -178,7 +178,7 @@ router.post('/brands', requireAuth, requireRole('admin'), requirePageAccess('veh
 // any time (photo stays on its own separate endpoint below). Both
 // name and nameAr required, matching how a brand is originally
 // created.
-router.patch('/brands/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/brands/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name, nameAr, nameZh } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -195,7 +195,7 @@ router.patch('/brands/:id', requireAuth, requireRole('admin'), requirePageAccess
   }
 });
 
-router.patch('/brands/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/brands/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { photoUrl } = req.body || {};
     if (!photoUrl || !photoUrl.trim()) return res.status(400).json({ error: 'photoUrl is required' });
@@ -211,7 +211,7 @@ router.patch('/brands/:id/photo', requireAuth, requireRole('admin'), requirePage
 // Real, new -- brands reorder globally (no scope, no real parent to
 // scope by), same real pattern already proven for pricing fee
 // components and product categories.
-router.post('/brands/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/brands/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { current, neighbor } = await moveItem({ table: 'vehicle_brands', id: req.params.id, direction, orderColumn: 'sort_order', notFoundMessage: 'Brand not found' });
@@ -225,7 +225,7 @@ router.post('/brands/:id/move', requireAuth, requireRole('admin'), requirePageAc
 });
 
 // DELETE /fitment/brands/:id
-router.delete('/brands/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/brands/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT name FROM vehicle_brands WHERE id = $1', [req.params.id]);
     const { rowCount } = await db.query('DELETE FROM vehicle_brands WHERE id = $1', [req.params.id]);
@@ -241,7 +241,7 @@ router.delete('/brands/:id', requireAuth, requireRole('admin'), requirePageAcces
 });
 
 // POST /fitment/brands/:brandId/models  { name }
-router.post('/brands/:brandId/models', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/brands/:brandId/models', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     // A model takes only its English and Arabic names. (A photo sent along is ignored: models have no photo; see migration 102.)
     const { name, nameAr, nameZh } = req.body || {};
@@ -266,7 +266,7 @@ router.post('/brands/:brandId/models', requireAuth, requireRole('admin'), requir
 // but editable the same way once one exists.
 // Real, new -- lets an admin edit an existing model's name at any
 // time (photo stays on its own separate endpoint below).
-router.patch('/models/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/models/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name, nameAr, nameZh } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -282,7 +282,7 @@ router.patch('/models/:id', requireAuth, requireRole('admin'), requirePageAccess
   }
 });
 
-router.patch('/models/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/models/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { photoUrl } = req.body || {};
     if (!photoUrl || !photoUrl.trim()) return res.status(400).json({ error: 'photoUrl is required' });
@@ -297,7 +297,7 @@ router.patch('/models/:id/photo', requireAuth, requireRole('admin'), requirePage
 
 // Real, new -- models reorder only among their own real brand's other
 // models, never mixed in with a different brand's models.
-router.post('/models/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/models/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { rows: modelRows } = await db.query('SELECT brand_id FROM vehicle_models WHERE id = $1', [req.params.id]);
@@ -313,7 +313,7 @@ router.post('/models/:id/move', requireAuth, requireRole('admin'), requirePageAc
 });
 
 // DELETE /fitment/models/:id
-router.delete('/models/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/models/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT name FROM vehicle_models WHERE id = $1', [req.params.id]);
     const { rowCount } = await db.query('DELETE FROM vehicle_models WHERE id = $1', [req.params.id]);
@@ -339,7 +339,7 @@ function toEnglishDigits(text) {
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))   // Arabic-Indic digits
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));  // Persian digits
 }
-router.post('/models/:modelId/generations', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/models/:modelId/generations', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { year: rawYear, photoUrl } = req.body || {};
     const newest = new Date().getFullYear() + 1;
@@ -386,7 +386,7 @@ router.post('/models/:modelId/generations', requireAuth, requireRole('admin'), r
 
 // Real, new -- generations reorder only among their own real model's
 // other generations.
-router.post('/generations/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/generations/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { rows: genRows } = await db.query('SELECT model_id FROM vehicle_generations WHERE id = $1', [req.params.id]);
@@ -402,7 +402,7 @@ router.post('/generations/:id/move', requireAuth, requireRole('admin'), requireP
 });
 
 // Lets an admin edit an existing generation's name and years at any time (its photo has its own endpoint just below).
-router.patch('/generations/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/generations/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name, yearStart, yearEnd } = req.body || {};
     if (!name || !name.trim() || !yearStart) return res.status(400).json({ error: 'name and yearStart are required' });
@@ -421,7 +421,7 @@ router.patch('/generations/:id', requireAuth, requireRole('admin'), requirePageA
 
 // Add or replace the photo of an existing vehicle year: how the years created before the year photo existed (migration 102) get theirs, and how any
 // year's photo is replaced later.
-router.patch('/generations/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/generations/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { photoUrl } = req.body || {};
     if (!photoUrl || typeof photoUrl !== 'string' || !photoUrl.trim()) return res.status(400).json({ error: 'photoUrl is required' });
@@ -435,7 +435,7 @@ router.patch('/generations/:id/photo', requireAuth, requireRole('admin'), requir
 });
 
 // DELETE /fitment/generations/:id
-router.delete('/generations/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/generations/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT name FROM vehicle_generations WHERE id = $1', [req.params.id]);
     const { rowCount } = await db.query('DELETE FROM vehicle_generations WHERE id = $1', [req.params.id]);
@@ -451,7 +451,7 @@ router.delete('/generations/:id', requireAuth, requireRole('admin'), requirePage
 });
 
 // POST /fitment/generations/:generationId/engines  { name }
-router.post('/generations/:generationId/engines', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/generations/:generationId/engines', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -469,7 +469,7 @@ router.post('/generations/:generationId/engines', requireAuth, requireRole('admi
 
 // Real, new -- engines reorder only among their own real generation's
 // other engines.
-router.post('/engines/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/engines/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { rows: engineRows } = await db.query('SELECT generation_id FROM vehicle_engines WHERE id = $1', [req.params.id]);
@@ -485,7 +485,7 @@ router.post('/engines/:id/move', requireAuth, requireRole('admin'), requirePageA
 });
 
 // Real, new -- lets an admin edit an existing engine's name.
-router.patch('/engines/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/engines/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -499,7 +499,7 @@ router.patch('/engines/:id', requireAuth, requireRole('admin'), requirePageAcces
 });
 
 // DELETE /fitment/engines/:id
-router.delete('/engines/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/engines/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT name FROM vehicle_engines WHERE id = $1', [req.params.id]);
     const { rowCount } = await db.query('DELETE FROM vehicle_engines WHERE id = $1', [req.params.id]);
@@ -515,7 +515,7 @@ router.delete('/engines/:id', requireAuth, requireRole('admin'), requirePageAcce
 });
 
 // POST /fitment/generations/:generationId/transmissions  { name }
-router.post('/generations/:generationId/transmissions', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/generations/:generationId/transmissions', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -533,7 +533,7 @@ router.post('/generations/:generationId/transmissions', requireAuth, requireRole
 
 // Real, new -- transmissions reorder only among their own real
 // generation's other transmissions.
-router.post('/transmissions/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/transmissions/:id/move', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'order']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { direction } = req.body || {};
     const { rows: transRows } = await db.query('SELECT generation_id FROM vehicle_transmissions WHERE id = $1', [req.params.id]);
@@ -551,7 +551,7 @@ router.post('/transmissions/:id/move', requireAuth, requireRole('admin'), requir
 // Real, new -- lets an admin edit an existing transmission's name --
 // the last of the 7 new edit endpoints added across categories,
 // parts, brands, models, generations, engines, and transmissions.
-router.patch('/transmissions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/transmissions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { name } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ error: 'name is required' });
@@ -565,7 +565,7 @@ router.patch('/transmissions/:id', requireAuth, requireRole('admin'), requirePag
 });
 
 // DELETE /fitment/transmissions/:id
-router.delete('/transmissions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/transmissions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT name FROM vehicle_transmissions WHERE id = $1', [req.params.id]);
     const { rowCount } = await db.query('DELETE FROM vehicle_transmissions WHERE id = $1', [req.params.id]);
@@ -741,7 +741,7 @@ router.get('/vin-wmi-codes', requireAuth, requireRole('admin'), requirePageAcces
   }
 });
 
-router.post('/vin-wmi-codes', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/vin-wmi-codes', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { wmiPrefix, make, country } = req.body || {};
     const normalizedPrefix = (wmiPrefix || '').toUpperCase().trim();
@@ -763,7 +763,7 @@ router.post('/vin-wmi-codes', requireAuth, requireRole('admin'), requirePageAcce
   }
 });
 
-router.delete('/vin-wmi-codes/:wmiPrefix', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/vin-wmi-codes/:wmiPrefix', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rowCount } = await db.query('DELETE FROM vin_wmi_codes WHERE wmi_prefix = $1', [req.params.wmiPrefix.toUpperCase()]);
     if (rowCount === 0) return res.status(404).json({ error: 'WMI code not found' });
@@ -797,7 +797,7 @@ router.get('/vin-model-patterns', requireAuth, requireRole('admin'), requirePage
   }
 });
 
-router.post('/vin-model-patterns', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/vin-model-patterns', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { prefix, brand, model, type, yearMin, yearMax } = req.body || {};
     const normalizedPrefix = (prefix || '').toUpperCase().trim();
@@ -824,7 +824,7 @@ router.post('/vin-model-patterns', requireAuth, requireRole('admin'), requirePag
   }
 });
 
-router.delete('/vin-model-patterns/:prefix', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/vin-model-patterns/:prefix', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { rowCount } = await db.query('DELETE FROM vin_model_patterns WHERE prefix = $1', [req.params.prefix.toUpperCase()]);
     if (rowCount === 0) return res.status(404).json({ error: 'VIN model pattern not found' });
@@ -854,7 +854,7 @@ router.delete('/vin-model-patterns/:prefix', requireAuth, requireRole('admin'), 
 // model pattern itself is always safely upserted, since a person
 // re-uploading the same real prefix is presumed to be correcting or
 // confirming it, not introducing a genuine ambiguity.
-router.post('/vin-model-patterns/bulk-upload', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/vin-model-patterns/bulk-upload', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     const validTypes = ['PHEV', 'Electric', 'Hybrid'];
@@ -911,7 +911,7 @@ router.post('/vin-model-patterns/bulk-upload', requireAuth, requireRole('admin')
 // they picked), and this applies the real WMI brand and completes
 // the real, held-back model-pattern insert together, without needing
 // to re-upload the original file.
-router.post('/vin-model-patterns/resolve-conflict', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/vin-model-patterns/resolve-conflict', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'vin']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const { wmi, chosenBrand, prefix, model, year, type } = req.body || {};
     const normalizedWmi = (wmi || '').toUpperCase().trim();
@@ -994,7 +994,7 @@ router.get('/generations/:generationId/versions', async (req, res, next) => {
   }
 });
 
-router.post('/generations/:generationId/versions', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.post('/generations/:generationId/versions', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'add']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const checked = validateVersionFields(req.body);
     if (!checked.ok) return res.status(400).json({ error: checked.error });
@@ -1018,7 +1018,7 @@ router.post('/generations/:generationId/versions', requireAuth, requireRole('adm
   }
 });
 
-router.patch('/versions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/versions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'edit']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const checked = validateVersionFields(req.body);
     if (!checked.ok) return res.status(400).json({ error: checked.error });
@@ -1036,7 +1036,7 @@ router.patch('/versions/:id', requireAuth, requireRole('admin'), requirePageAcce
   }
 });
 
-router.patch('/versions/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.patch('/versions/:id/photo', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'photos']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     const photoUrl = typeof (req.body || {}).photoUrl === 'string' ? req.body.photoUrl.trim() : '';
     if (!photoUrl) return res.status(400).json({ error: 'photoUrl is required' });
@@ -1049,7 +1049,7 @@ router.patch('/versions/:id/photo', requireAuth, requireRole('admin'), requirePa
   }
 });
 
-router.delete('/versions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), async (req, res, next) => {
+router.delete('/versions/:id', requireAuth, requireRole('admin'), requirePageAccess('vehicleData'), require('../auth/middleware').requireFunction(['vehicleData', 'delete']) /* patch-team-functions-2 */, async (req, res, next) => {
   try {
     // Buyers who saved this version in My Garage keep their car as a car of that YEAR (the saved row's version becomes empty). Two things need care, in one transaction:
     //  - a buyer who ALSO has the same car without a version would end up with it twice: that duplicate is removed;
