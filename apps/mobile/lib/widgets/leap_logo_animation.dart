@@ -7,7 +7,10 @@ import 'package:flutter/material.dart';
 /// The letters are the logo's own lines (traced from the logo, in the logo's 1664 x 1664 frame), so it matches the logo at any size.
 /// People whose phone asks for less movement see the finished logo straight away.
 class LeapLogoAnimation extends StatefulWidget {
-  const LeapLogoAnimation({super.key, this.size = 240, this.showCircle = true, this.onFinished, this.zoomFrom = 1.0});
+  const LeapLogoAnimation({super.key, this.size = 240, this.showCircle = true, this.onFinished, this.zoomFrom = 1.0, this.finished = false});
+
+  /// patch-logo-flight: show the finished logo straight away (no drawing), e.g. after it travelled here from another page.
+  final bool finished;
 
   /// patch-app-first-start: the logo grows from this share of its size to full size while it is written (1.0 = no zoom, as before).
   final double zoomFrom;
@@ -46,7 +49,7 @@ class _LeapLogoAnimationState extends State<LeapLogoAnimation> with SingleTicker
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (MediaQuery.of(context).disableAnimations) {
+    if (widget.finished || MediaQuery.of(context).disableAnimations) {      // patch-logo-flight: + finished
       _controller.value = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onFinished?.call(); });
     } else {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'core/theme.dart';
+import 'widgets/logo_flight.dart';      // patch-logo-flight
 import 'core/auth_state.dart';
 import 'core/currency_state.dart';
 import 'core/cart_state.dart';
@@ -188,11 +189,11 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/support', builder: (context, state) => const ChatScreen()),
     GoRoute(path: '/support/new', builder: (context, state) => const NewTicketScreen()),
     GoRoute(path: '/support/:id', builder: (context, state) => TicketDetailScreen(ticketId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'])),
-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(path: '/login', pageBuilder: (context, state) => LogoFlight.page(state, const LoginScreen())),      // patch-logo-flight: fades when the logo travels here
     GoRoute(path: '/login/2fa', builder: (context, state) => LoginTwoFactorScreen(userId: state.extra as String)),
-    GoRoute(path: '/signup', builder: (context, state) {
-      final extra = state.extra as Map<String, dynamic>?;
-      return SignupScreen(prefillEmail: extra?['prefillEmail'] as String?);
+    GoRoute(path: '/signup', pageBuilder: (context, state) {      // patch-logo-flight: fades when the logo travels here
+      final extra = state.extra is Map ? state.extra as Map : null;
+      return LogoFlight.page(state, SignupScreen(prefillEmail: extra?['prefillEmail'] as String?));
     }),
     GoRoute(path: '/forgot-password', builder: (context, state) => const ForgotPasswordScreen()),
     GoRoute(

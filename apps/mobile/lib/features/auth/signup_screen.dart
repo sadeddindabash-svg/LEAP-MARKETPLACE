@@ -7,6 +7,7 @@ import '../../core/auth_state.dart';
 import '../../services/api_client.dart';
 import '../../core/language_state.dart';
 import '../../widgets/info_dot.dart';      // patch-info-dots
+import '../../widgets/logo_flight.dart';      // patch-logo-flight
 
 class SignupScreen extends StatefulWidget {
   // Real pre-fill for the guest-to-account conversion flow (migration
@@ -126,6 +127,8 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 12),
             // patch-info-dots: the line under the title is behind the "i"
             Row(children: [
+              const FlyingLogo(size: 40),      // patch-logo-flight: the moving logo before "LEAP" / "ليب" (it draws itself, or arrives from Orders)
+              const SizedBox(width: 10),
               Flexible(child: Text(tr(context, 'brand_name'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 28, color: palette.ink))),
               InfoDot(tr(context, 'signup_subtitle'), color: palette.muted, size: 20),
             ]),

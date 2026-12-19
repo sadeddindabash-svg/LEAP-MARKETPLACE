@@ -13,7 +13,7 @@ import '../../services/api_client.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/slide_in.dart';
 import '../../widgets/premium.dart';
-import '../../widgets/leap_logo_animation.dart';      // patch-orders-login-only
+import '../../widgets/logo_flight.dart';      // patch-orders-login-only; patch-logo-flight: the logo travels to Log in / Create account
 
 /// BUY-050–052: order history. Requires login (GET /order is auth-scoped
 /// server-side — see services/api/src/modules/order/routes.js) since guest
@@ -167,7 +167,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Center(child: LeapLogoAnimation(size: 112)),
+                const Center(child: FlyingLogo(size: 112, home: true)),      // patch-logo-flight
                 const SizedBox(height: 22),
                 Text(
                   isAr ? 'سجّل الدخول لرؤية طلباتك' : 'Log in to see your orders',
@@ -175,11 +175,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(key: const Key('orders-log-in'), onPressed: () => context.push('/login'), child: Text(tr(context, 'log_in'))),
+                ElevatedButton(key: const Key('orders-log-in'), onPressed: () => LogoFlight.open(context, '/login'), child: Text(tr(context, 'log_in'))),      // patch-logo-flight
                 const SizedBox(height: 6),
                 TextButton(
                   key: const Key('orders-sign-up'),
-                  onPressed: () => context.push('/signup'),
+                  onPressed: () => LogoFlight.open(context, '/signup'),      // patch-logo-flight
                   child: Text(
                     isAr ? 'جديد هنا؟ أنشئ حساباً' : 'New here? Create an account',
                     style: TextStyle(fontWeight: FontWeight.w700, color: LeapPalette.of(context).signal),
