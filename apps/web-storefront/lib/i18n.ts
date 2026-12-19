@@ -719,6 +719,11 @@ const EN = {
   checking: "Checking…",
   address_saved: "Address saved",
   address_deleted: "Address deleted",
+  address_limit_title: "You already have {n} addresses",      // patch-address-limit-box
+  address_limit_text: "{n} is the most you can save. To add a new one, change one of these or delete it.",
+  address_chosen_for_order: "chosen for this order",
+  address_delete_q: "Delete {label}?",
+  address_keep: "Keep",
   stock_changed_one: "{items} has less stock available now than in your cart. Please adjust the quantity before continuing.",
   stock_changed_many: "{items} have less stock available now than in your cart. Please adjust the quantity before continuing.",
   supplier_word: "Supplier",
@@ -1817,6 +1822,11 @@ const AR: Record<DictKey, string> = {
   checking: "جارٍ التحقق…",
   address_saved: "تم حفظ العنوان",
   address_deleted: "تم حذف العنوان",
+  address_limit_title: "لديك {n} عناوين بالفعل",      // patch-address-limit-box
+  address_limit_text: "{n} هو الحد الأقصى للعناوين المحفوظة. لإضافة عنوان جديد، عدّل أحدها أو احذفه.",
+  address_chosen_for_order: "المختار لهذا الطلب",
+  address_delete_q: "حذف {label}؟",
+  address_keep: "إبقاء",
   stock_changed_one: "الكمية المتوفرة من {items} أقل الآن مما في سلتك. يرجى تعديل الكمية قبل المتابعة.",
   stock_changed_many: "الكميات المتوفرة من {items} أقل الآن مما في سلتك. يرجى تعديل الكميات قبل المتابعة.",
   supplier_word: "المورد",

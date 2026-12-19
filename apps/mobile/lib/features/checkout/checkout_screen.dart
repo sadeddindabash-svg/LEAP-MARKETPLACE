@@ -633,6 +633,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final palette = LeapPalette.of(context);
     final isAr = context.watch<LanguageState>().isArabic;
     Future<void> addAddress() async {
+      // patch-address-limit-box: 3 saved addresses is the most: first a panel to change one or delete one (on the checkout)
+      if (_savedAddresses.length >= 3) {
+        final room = await _addressLimitSheet(isAr);
+        if (room != true || !mounted) return;
+      }
+      if (!mounted) return;
       await context.push('/addresses/add');
       if (mounted) _loadSavedAddresses();
     }
@@ -726,6 +732,128 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
         ],
       ),
+    );
+  }
+
+  // patch-address-limit-box: the panel when the buyer already has 3 addresses: each with Edit (opens it, then back here) and Delete (asks
+  // first; not the address chosen for this order). Answers true when there is room again (an address was deleted).
+  Future<bool?> _addressLimitSheet(bool isAr) {
+    final palette = LeapPalette.of(context);
+    String? asking;
+    bool busy = false;
+    String? error;
+    return showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => StatefulBuilder(builder: (sheetContext, setSheet) {
+        Future<void> remove(Map a) async {
+          final token = context.read<AuthState>().token;
+          if (token == null) return;
+          setSheet(() { busy = true; error = null; });
+          try {
+            await ApiClient().deleteAddress(token, a['id'] as String);
+            final list = await ApiClient().fetchMyAddresses(token);
+            if (!mounted) return;
+            setState(() => _savedAddresses = list);
+            if (list.length < 3) {
+              Navigator.pop(sheetContext, true);
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isAr ? '✓ تم حذف العنوان' : '✓ Address deleted')));
+              return;
+            }
+            setSheet(() { asking = null; busy = false; });
+          } catch (e) {
+            setSheet(() { busy = false; error = e is ApiException ? e.message : (isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Something went wrong, please try again'); });
+          }
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(top: 8), decoration: BoxDecoration(color: const Color(0xFFD0D7DD), borderRadius: BorderRadius.circular(9)))),
+              Container(
+                key: const Key('address-limit-sheet'),
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(colors: [Color(0xFF07202F), Color(0xFF0B3146), Color(0xFF173F57)]),
+                  border: Border(bottom: BorderSide(color: Color(0xFFF5B316), width: 3)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(isAr ? '📍 لديك 3 عناوين بالفعل' : '📍 You already have 3 addresses', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.5)),
+                  const SizedBox(height: 5),
+                  Text(isAr ? '3 هو الحد الأقصى للعناوين المحفوظة. لإضافة عنوان جديد، عدّل أحدها أو احذفه.' : '3 is the most you can save. To add a new one, change one of these or delete it.',
+                      style: const TextStyle(color: Color(0xFFC7D4DE), fontSize: 13, height: 1.4)),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                child: Column(children: [
+                  for (final a in _savedAddresses) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(border: Border.all(color: palette.line), borderRadius: BorderRadius.circular(12)),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${a['label'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                            Text([a['recipientName'], a['streetAddress'], a['city']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: palette.muted)),
+                          ]),
+                        ),
+                        OutlinedButton(
+                          onPressed: busy ? null : () async {
+                            Navigator.pop(sheetContext, false);
+                            await context.push('/addresses/edit', extra: Map<String, dynamic>.from(a as Map));
+                            if (mounted) _loadSavedAddresses();
+                          },
+                          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                          child: Text(isAr ? 'تعديل' : 'Edit', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                        ),
+                        const SizedBox(width: 6),
+                        if (a['id'] == _selectedAddressId)
+                          SizedBox(width: 70, child: Text(isAr ? 'المختار لهذا الطلب' : 'chosen for this order', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: palette.muted, height: 1.2)))
+                        else
+                          OutlinedButton(
+                            key: Key('address-limit-delete-${a['id']}'),
+                            onPressed: busy ? null : () => setSheet(() { asking = a['id'] as String; error = null; }),
+                            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10), foregroundColor: const Color(0xFFB3261E), side: const BorderSide(color: Color(0xFFF0C9C6))),
+                            child: Text(isAr ? 'حذف' : 'Delete', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          ),
+                      ]),
+                    ),
+                    if (asking == a['id'])
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: const Color(0xFFFBECEB), border: Border.all(color: const Color(0xFFF0C9C6)), borderRadius: BorderRadius.circular(12)),
+                        child: Row(children: [
+                          Expanded(child: Text(isAr ? 'حذف ${a['label'] ?? ''}؟' : 'Delete ${a['label'] ?? ''}?', style: const TextStyle(fontSize: 13))),
+                          TextButton(onPressed: busy ? null : () => setSheet(() => asking = null), child: Text(isAr ? 'إبقاء' : 'Keep')),
+                          FilledButton(
+                            key: const Key('address-limit-delete-yes'),
+                            onPressed: busy ? null : () => remove(a as Map),
+                            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E), visualDensity: VisualDensity.compact),
+                            child: Text(busy ? '…' : (isAr ? 'حذف' : 'Delete')),
+                          ),
+                        ]),
+                      ),
+                  ],
+                  if (error != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(error!, style: const TextStyle(color: Color(0xFFA12A21), fontSize: 12.5))),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                child: OutlinedButton(onPressed: busy ? null : () => Navigator.pop(sheetContext, false), child: Text(isAr ? 'إلغاء' : 'Cancel')),
+              ),
+            ],
+          ),
+        );
+      }),
     );
   }
 

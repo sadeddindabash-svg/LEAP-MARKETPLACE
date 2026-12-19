@@ -14,7 +14,7 @@ import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
 import { useLocRouter } from "@/components/useLocRouter";
 import { track } from "@/lib/analytics";      // patch-seo-launch
 import {
-  createAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, startCardPayment, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
+  createAddress, deleteAddress, fetchMyAddresses, fetchPaymentMethodsForCountry, fetchShipTogether, placeOrder, startCardPayment, type ShipTogether, resolveImageUrl, type PaymentMethod, type SavedAddress, updateAddress,
 } from "@/lib/api";
 import { EMAIL_PATTERN, EMPTY_ADDRESS, addressPayload, addressProblem, fieldsOf, type AddressFields } from "@/lib/address";
 import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockItems } from "@/lib/cart";
@@ -44,6 +44,44 @@ export default function CheckoutPage() {
   const [fields, setFields] = useState<AddressFields>(EMPTY_ADDRESS);
   // patch-hub-checkout-fixes: a saved address is edited right here (✏️), without leaving checkout
   const [editAddr, setEditAddr] = useState<SavedAddress | null>(null);
+  // patch-address-limit-box: 3 saved addresses is the most: "add a new address" first opens a box to edit or delete one (on the checkout)
+  const [limitOpen, setLimitOpen] = useState(false);
+  const [limitAsk, setLimitAsk] = useState<string | null>(null);      // the address whose delete is being confirmed
+  const [limitBusy, setLimitBusy] = useState(false);
+  const [limitError, setLimitError] = useState<string | null>(null);
+  const [limitNote, setLimitNote] = useState<string | null>(null);
+  const ADDRESS_MAX = 3;
+  const chooseNew = () => {
+    if (savedAddresses && savedAddresses.length >= ADDRESS_MAX) { setLimitAsk(null); setLimitError(null); setLimitOpen(true); return; }
+    setSelectedId("new");
+  };
+  const limitDelete = async (a: SavedAddress) => {
+    const token = getAuthToken();
+    if (!token) return;
+    setLimitBusy(true); setLimitError(null);
+    try {
+      await deleteAddress(token, a.id);
+      const list = await fetchMyAddresses(token);
+      setSavedAddresses(list);
+      setLimitAsk(null);
+      if (list.length < ADDRESS_MAX) {      // room again: close the box and open the new-address form straight away
+        setLimitOpen(false);
+        setSelectedId("new");
+        setLimitNote(t("address_deleted"));
+        setTimeout(() => setLimitNote(null), 3500);
+      }
+    } catch (err) {
+      setLimitError(err instanceof Error && err.message ? err.message : t("generic_error"));
+    } finally {
+      setLimitBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!limitOpen) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !limitBusy) setLimitOpen(false); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [limitOpen, limitBusy]);
   const [editFields, setEditFields] = useState<AddressFields>(EMPTY_ADDRESS);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -272,12 +310,46 @@ export default function CheckoutPage() {
                   </label>
                 ))}
                 <label className={`flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] p-3.5 ${selectedId === "new" ? "border-navy bg-[#f4f8fb]" : "border-line"}`}>
-                  <input type="radio" name="address" className="size-5 accent-[#0b3146]" checked={selectedId === "new"} onChange={() => setSelectedId("new")} />
+                  <input type="radio" name="address" data-testid="checkout-address-new" className="size-5 accent-[#0b3146]" checked={selectedId === "new"} onChange={chooseNew} />{/* patch-address-limit-box */}
                   <span className="font-semibold">{t("use_new_address")}</span>
                 </label>
               </div>
             )}
             {user && savedAddresses && savedAddresses.length === 0 && <p className="mb-3 text-sm text-muted">{t("no_saved_addresses")}</p>}
+            {limitNote && <p role="status" data-testid="address-limit-note" className="mb-3 rounded-[10px] bg-[#e6f4ec] px-3 py-2 text-sm font-semibold text-[#13714b]">✓ {limitNote}</p>}
+            {limitOpen && savedAddresses && (      /* patch-address-limit-box: 3 is the most: edit one or delete one, here on the checkout */
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(7,32,47,.55)] p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !limitBusy) setLimitOpen(false); }}>
+                <div role="dialog" aria-modal="true" aria-labelledby="addr-limit-h" data-testid="address-limit-box" className="w-full max-w-[500px] overflow-hidden rounded-[18px] bg-white shadow-[0_30px_60px_-24px_rgba(0,0,0,.6)]">
+                  <div className="relative bg-gradient-to-br from-[#07202f] via-navy to-[#173f57] px-5 py-4 text-white">
+                    <h2 id="addr-limit-h" className="text-lg font-extrabold">📍 {t("address_limit_title", { n: ADDRESS_MAX })}</h2>
+                    <p className="mt-1.5 text-[13.5px] leading-snug text-[#c7d4de]">{t("address_limit_text", { n: ADDRESS_MAX })}</p>
+                    <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-signal via-[#f9c440] to-transparent" />
+                  </div>
+                  <div className="grid gap-2 p-4">
+                    {savedAddresses.map((a) => (
+                      <div key={a.id}>
+                        <div data-testid="address-limit-item" className="flex items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 text-[13.5px]">
+                          <span className="min-w-0 flex-1"><strong className="block"><bdi>{a.label}</bdi></strong><span className="block truncate text-muted"><bdi>{[a.recipientName, a.streetAddress, a.city].filter(Boolean).join(" · ")}</bdi></span></span>
+                          <button type="button" disabled={limitBusy} onClick={() => { setLimitOpen(false); setSelectedId(a.id); startEdit(a); }} className="rounded-[9px] border border-line bg-white px-3 py-1.5 text-[13px] font-extrabold text-navy hover:border-navy">{t("edit")}</button>
+                          {a.id === selectedId
+                            ? <span className="w-[74px] text-center text-[11.5px] leading-tight text-muted">{t("address_chosen_for_order")}</span>
+                            : <button type="button" disabled={limitBusy} data-testid="address-limit-delete" onClick={() => { setLimitAsk(a.id); setLimitError(null); }} className="rounded-[9px] border border-[#f0c9c6] bg-white px-3 py-1.5 text-[13px] font-extrabold text-[#b3261e]">{t("delete")}</button>}
+                        </div>
+                        {limitAsk === a.id && (
+                          <div role="alertdialog" className="mt-1.5 flex items-center gap-2 rounded-xl border border-[#f0c9c6] bg-[#fbeceb] px-3 py-2 text-[13px]">
+                            <span className="flex-1">{t("address_delete_q", { label: a.label })}</span>
+                            <button type="button" disabled={limitBusy} onClick={() => setLimitAsk(null)} className="rounded-[9px] border border-line bg-white px-3 py-1.5 font-extrabold">{t("address_keep")}</button>
+                            <button type="button" disabled={limitBusy} data-testid="address-limit-delete-yes" onClick={() => limitDelete(a)} className="rounded-[9px] bg-[#b3261e] px-3 py-1.5 font-extrabold text-white disabled:opacity-60">{limitBusy ? t("saving") : t("delete")}</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {limitError && <p role="alert" className="text-sm font-semibold text-[#a12a21]">{limitError}</p>}
+                  </div>
+                  <div className="flex justify-end px-4 pb-4"><button type="button" disabled={limitBusy} onClick={() => setLimitOpen(false)} className="rounded-[11px] border border-line px-5 py-2.5 font-extrabold">{t("cancel")}</button></div>
+                </div>
+              </div>
+            )}
             {showForm && (
               <>
                 <AddressForm idPrefix="co" value={fields} onChange={setFields} disabled={placing} />
