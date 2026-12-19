@@ -4180,8 +4180,126 @@ function OrderItemsPhone({ order, title }) {
 const ORDERS_NAVY_CSS = "[data-orders-navy] thead th{background:#EEF3F7!important;color:#1F5574!important;font-size:11px!important;font-weight:800!important;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #D9E3EB!important}"
   + "[data-orders-navy] tbody tr:hover td{background:rgba(31,85,116,.05)}";
 
+// patch-orders-export: Export opens this window: a dropdown of shipment statuses (tick boxes, with how many orders each), a preview of the sheet, and
+// the download. The sheet has one row for each item: order number, item, part number, quantity, amount (price x quantity, RMB), status.
+const EXPORT_STATUS_ORDER = ["pending", "accepted", "preparing", "at_hub", "in_transit", "shipped", "delivered", "completed", "returned", "dispute", "refused", "cancelled", "canceled"];
+const EXPORT_DOT = { pending: "#F59E0B", accepted: "#0EA5E9", preparing: "#3B82F6", at_hub: "#8B5CF6", in_transit: "#06B6D4", shipped: "#0EA5E9", delivered: "#16A34A", completed: "#16A34A", returned: "#9A3412", dispute: "#DC2626", refused: "#6B7280", cancelled: "#6B7280", canceled: "#6B7280" };
+export function OrdersExportDialog({ orders, startStatuses, onClose }) {
+  const { t, lang } = useLang();
+  const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif") };
+  const counts = {};
+  for (const o of orders) counts[o.status] = (counts[o.status] || 0) + 1;
+  const statuses = [...EXPORT_STATUS_ORDER.filter((k) => counts[k]), ...Object.keys(counts).filter((k) => !EXPORT_STATUS_ORDER.includes(k))];
+  const [chosen, setChosen] = useState(() => new Set(startStatuses ? startStatuses.filter((k) => counts[k]) : statuses));
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => {
+    const away = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") { if (open) setOpen(false); else onClose(); } };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open, onClose]);
+  const name = (k) => t.statusOrder[k] || String(k).replace(/_/g, " ");
+  const picked = orders.filter((o) => chosen.has(o.status));
+  const rows = picked.flatMap((o) => (o.items || []).map((i) => ({
+    orderId: o.orderId,
+    item: orderItemName(i, lang),
+    partNo: i.oemNumber || "",
+    qty: Number(i.quantity || 0),
+    amount: Number((Number(i.unitPriceCny || 0) * Number(i.quantity || 0)).toFixed(2)),
+    status: name(o.status),
+  })));
+  const cols = [
+    { header: tx(lang, "订单号", "Order number"), key: "orderId", width: 16 },
+    { header: tx(lang, "商品", "Item"), key: "item", width: 44 },
+    { header: tx(lang, "配件号", "Part number"), key: "partNo", width: 20 },
+    { header: tx(lang, "数量", "Quantity"), key: "qty", width: 10 },
+    { header: tx(lang, "金额 (¥)", "Amount (¥)"), key: "amount", width: 13 },
+    { header: tx(lang, "状态", "Status"), key: "status", width: 16 },
+  ];
+  const label = chosen.size === statuses.length ? tx(lang, "全部状态", "All statuses")
+    : chosen.size === 0 ? tx(lang, "请选择…", "Choose…")
+    : chosen.size <= 2 ? statuses.filter((k) => chosen.has(k)).map(name).join(tx(lang, "、", ", "))
+    : `${tx(lang, `${chosen.size} 个状态`, `${chosen.size} statuses`)} · ${statuses.filter((k) => chosen.has(k)).slice(0, 2).map(name).join(tx(lang, "、", ", "))}…`;
+  const toggle = (k) => setChosen((prev) => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const run = async () => {
+    setBusy(true);
+    try {
+      const tag = chosen.size === statuses.length ? "all" : statuses.filter((k) => chosen.has(k)).join("-");
+      await exportToExcel({ filename: `orders-${new Date().toISOString().slice(0, 10)}-${tag}`, sheetName: tx(lang, "订单", "Orders"), columns: cols, rows });
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const th = { textAlign: "start", padding: "7px 8px", background: "#E8F1EA", color: "#1D4D2B", border: "1px solid #CFDCD2", fontWeight: 800, whiteSpace: "nowrap" };
+  const td = { padding: "6px 8px", border: `1px solid ${C.line}`, whiteSpace: "nowrap" };
+  return (
+    <div data-testid="orders-export-dialog" role="dialog" aria-modal="true" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ ...font, position: "fixed", inset: 0, background: "rgba(6,25,42,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 60 }}>
+      <div style={{ background: "#fff", borderRadius: 16, width: 760, maxWidth: "100%", maxHeight: "92vh", overflow: "auto", boxShadow: "0 20px 50px -10px rgba(0,0,0,0.45)" }}>
+        <div style={{ background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, color: "#fff", padding: "16px 20px", display: "flex", alignItems: "center" }}>
+          <b style={{ fontSize: 16, flex: 1 }}>{tx(lang, "导出订单（Excel）", "Export orders (Excel)")}</b>
+          <button type="button" onClick={onClose} aria-label={tx(lang, "关闭", "Close")} style={{ background: "none", border: "none", color: "#fff", fontSize: 18, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.line}` }}>
+          <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>{tx(lang, "发货状态", "Shipment status")}</div>
+          <div ref={boxRef} style={{ position: "relative", width: 340, maxWidth: "100%" }}>
+            <button type="button" data-testid="export-status-button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((x) => !x)}
+              style={{ ...font, width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, height: 42, border: `1.5px solid ${open ? C.navy : "#CFD4DB"}`, borderRadius: 10, background: "#fff", padding: "0 12px", fontSize: 13.5, fontWeight: 700, color: C.ink, cursor: "pointer" }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span><span aria-hidden="true" style={{ color: "#B07D00" }}>▾</span>
+            </button>
+            {open && (
+              <div role="listbox" aria-multiselectable="true" style={{ position: "absolute", top: 46, insetInlineStart: 0, width: "100%", background: "#fff", border: "1px solid #D5DCE2", borderRadius: 12, boxShadow: "0 12px 28px -10px rgba(0,0,0,0.3)", zIndex: 5, padding: 6 }}>
+                <div style={{ display: "flex", justifyContent: "flex-end", padding: "4px 8px 6px", borderBottom: "1px solid #EEF1F4", marginBottom: 4 }}>
+                  <button type="button" onClick={() => setChosen(chosen.size === statuses.length ? new Set() : new Set(statuses))} style={{ ...font, background: "none", border: "none", color: "#B07D00", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{chosen.size === statuses.length ? tx(lang, "清除", "Clear") : tx(lang, "全选", "Choose all")}</button>
+                </div>
+                {statuses.map((k) => (
+                  <label key={k} role="option" aria-selected={chosen.has(k)} data-testid={`export-status-${k}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontSize: 13.5 }}>
+                    <input type="checkbox" checked={chosen.has(k)} onChange={() => toggle(k)} style={{ width: 16, height: 16, accentColor: C.navy }} />
+                    <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: EXPORT_DOT[k] || C.muted }} />
+                    {name(k)}
+                    <span style={{ marginInlineStart: "auto", color: C.muted, fontSize: 12.5 }}>{counts[k]}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.line}` }}>
+          <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>{tx(lang, "表格预览（前几行）", "The sheet (first rows)")}</div>
+          <div style={{ border: "1px solid #CFD4DB", borderRadius: 8, overflow: "auto" }}>
+            <table data-testid="export-preview" style={{ borderCollapse: "collapse", width: "100%", fontSize: 12.5 }}>
+              <thead><tr>{cols.map((c) => <th key={c.key} style={th}>{c.header}</th>)}</tr></thead>
+              <tbody>
+                {rows.slice(0, 8).map((r, i) => (
+                  <tr key={i}>
+                    <td style={td}>{r.orderId}</td><td style={td}>{r.item}</td><td style={{ ...td, fontFamily: "'JetBrains Mono', monospace" }}><bdi dir="ltr">{r.partNo}</bdi></td>
+                    <td style={{ ...td, textAlign: "end" }}>{r.qty}</td><td style={{ ...td, textAlign: "end" }}>{r.amount.toFixed(2)}</td><td style={td}>{r.status}</td>
+                  </tr>
+                ))}
+                {rows.length > 8 && <tr><td colSpan={6} style={{ ...td, color: C.muted }}>{tx(lang, `… 还有 ${rows.length - 8} 行`, `… ${rows.length - 8} more`)}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 20px", flexWrap: "wrap" }}>
+          <span data-testid="export-summary" style={{ flex: 1, fontSize: 13, color: C.ink }}>{picked.length ? tx(lang, `${picked.length} 个订单 · ${rows.length} 行`, `${picked.length} orders · ${rows.length} rows`) : tx(lang, "请至少选择一个状态", "Choose at least one status")}</span>
+          <button type="button" data-testid="export-run" disabled={!picked.length || busy} onClick={run}
+            style={{ ...font, background: C.signal, color: C.onSignal, border: "none", borderRadius: 10, padding: "11px 18px", fontWeight: 800, fontSize: 13.5, cursor: picked.length && !busy ? "pointer" : "default", opacity: picked.length && !busy ? 1 : 0.45 }}>
+            ⬇ {busy ? tx(lang, "导出中…", "Exporting…") : tx(lang, `导出 ${picked.length} 个订单`, `Export ${picked.length} orders`)}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OrdersPage({ onOpen }) {
   const screen = useScreen();      // patch-supplier-responsive: on a phone the orders are cards
+  const [showExport, setShowExport] = useState(false);      // patch-orders-export
   const [orders, setOrders] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -4225,27 +4343,14 @@ function OrdersPage({ onOpen }) {
               <b style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), fontSize: 15 }}>{filterIdx === 0 ? tx(lang, tt`${t.orders.filters[filterIdx]}订单`, "All orders") : tx(lang, tt`${t.orders.filters[filterIdx]}订单`, tt`${t.orders.filters[filterIdx]} orders`)}</b>
               <span data-testid="orders-bar-count" style={{ fontSize: 12, fontWeight: 800, background: C.signal, color: C.onSignal, borderRadius: 999, padding: "2px 9px" }}>{filtered.length}</span>
         <button
-          disabled={filtered.length === 0}
-          onClick={() => exportToExcel({
-            filename: `orders-${new Date().toISOString().slice(0, 10)}`,
-            sheetName: tx(lang, "订单", "Orders"),
-            columns: [
-              { header: t.orders.thId, key: "orderId", width: 16 },
-              { header: t.orders.thItems, key: "items", width: 40 },
-              { header: t.orders.thAmount, key: "amount", width: 12 },
-              { header: t.orders.thStatus, key: "status", width: 16 },
-            ],
-            rows: filtered.map((o) => ({
-              orderId: o.orderId,
-              items: o.items.map((i) => `${orderItemName(i, lang)} ×${i.quantity}`).join(tx(lang, "，", ", ")),      // patch-orders-zh-navy
-              amount: o.items.reduce((sum, i) => sum + Number(i.unitPriceCny || 0) * i.quantity, 0).toFixed(2),
-              status: t.statusOrder[o.status] || o.status,
-            })),
-          })}
+          disabled={orders.length === 0}
+          data-testid="orders-export-open"
+          onClick={() => setShowExport(true)}      /* patch-orders-export: opens the export window (statuses, preview, download) */
           style={{ fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Inter', sans-serif"), marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 6, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 800, cursor: filtered.length === 0 ? "default" : "pointer", background: filtered.length === 0 ? "rgba(255,255,255,0.12)" : C.signal, color: filtered.length === 0 ? C.onNavyMuted : C.onSignal }}
         >
           <Download size={13} /> {t.orders.export}
         </button>
+        {showExport && <OrdersExportDialog orders={orders} startStatuses={filterIdx === 0 ? null : [keys[filterIdx]]} onClose={() => setShowExport(false)} />}      {/* patch-orders-export */}
             </div>
             {screen === "phone" ? <OrderCards orders={filtered} onOpen={onOpen} /> : (
             <table data-leap-orders-table="" style={{ width: "100%", borderCollapse: "collapse" }}>
