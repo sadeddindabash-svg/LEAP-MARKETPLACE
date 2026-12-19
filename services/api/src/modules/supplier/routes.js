@@ -2042,7 +2042,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
     try { answerWindowHours = (await require('../orderResponse/noAnswer').getRules()).waitHours || 24; } catch (err) { /* rules not installed: 24 h */ }
     // patch-supplier-lists-light: the lines of every order, and their cars, in 2 queries (it was 2 queries per order, one after another, every 5 seconds)
     const { rows: allLines } = subOrders.length ? await db.query(
-      `SELECT oli.sub_order_id, oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name, p.name_zh AS name_zh
+      `SELECT oli.sub_order_id, oli.id AS line_id, oli.product_id, oli.quantity, oli.supplier_unit_price_cny, p.name, p.name_zh AS name_zh, p.oem_number      /* patch-opp-tidy: the item's part number */
        FROM order_line_items oli JOIN products p ON p.id = oli.product_id
        WHERE oli.sub_order_id = ANY($1)
        ORDER BY oli.id`,
@@ -2113,7 +2113,7 @@ router.get('/me/orders', requireAuth, requireRole('supplier'), async (req, res, 
           // patch-replacement-accepted: a free replacement for a faulty part: the order it replaces and the date the supplier promised to ship it
           replacementFor: so.replacement_of || null,
           replacementShipBy: so.replacement_ship_by ? new Date(so.replacement_ship_by).toLocaleDateString('en-CA') : null,
-          items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
+          items: items.map((i) => ({ productId: i.product_id, name: i.name, nameZh: i.name_zh || null, oemNumber: i.oem_number || null /* patch-opp-tidy */, quantity: i.quantity, unitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny), vehicle: productCars.get(i.product_id) || null })),
       });
     }
     // patch-supplier-lists-light: the portal reloads every 5 seconds: the same list as last time -> 204, nothing sent

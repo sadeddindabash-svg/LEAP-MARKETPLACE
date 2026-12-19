@@ -270,13 +270,14 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
       )}
     </div>
   );
-  const match = (m) => filter === "all" || (filter === "hire" ? Boolean(m.hiring) : m.kind === filter);
+  const match = () => true;      // patch-opp-tidy: always every car
   const chips = [["all", say(lang, "全部", "All", "Tümü", "الكل"), t.models, null], ["hire", say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف"), t.hiring, C.signal],
     ["none", say(lang, "暂无供应商", "No supplier yet", "Henüz tedarikçi yok", "لا يوجد مورد بعد"), t.none, C.red], ["few", say(lang, "配件很少", "Few parts", "Az parça", "قطع قليلة"), t.few, C.amber],
     ["cat", say(lang, "缺少类别", "Missing categories", "Eksik kategoriler", "فئات ناقصة"), t.cat, C.torque]];
 
   const header = (
-    <div style={{ background: navyGrad, color: "#fff", borderRadius: 14, padding: "18px 20px" }}>
+    <div style={{ background: navyGrad, color: "#fff", borderRadius: 14, padding: "18px 20px", display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>      {/* patch-opp-tidy: the text, and the 4 numbers 2 x 2 at the top right */}
+      <div style={{ flex: "1 1 420px", minWidth: 0 }}>
       <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.signal }}>{say(lang, "机会 · 您的主营品牌", "Opportunities · your main brands", "Fırsatlar · ana markalarınız", "فرص · ماركاتك الرئيسية")}</div>
       <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.25, marginTop: 4 }}>
         {t.models === 0 ? say(lang, "您的品牌目前没有空缺：每个车型都有供应商。", "No gaps in your brands right now: every model has suppliers.", "Markalarınızda şu an boşluk yok: her modelin tedarikçisi var.", "لا توجد فجوات في ماركاتك الآن: لكل موديل موردون.")
@@ -286,12 +287,9 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
         <span data-opp-cap="">{say(lang, "根据您的主营品牌：", "Based on your main brands: ", "Ana markalarınıza göre: ", "بناءً على ماركاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainBrandLogos data={data} /></span>
         {data.unmatched.length > 0 && <span> · {say(lang, `未在 Leap 车型库中找到：${data.unmatched.join("、")}`, `not in Leap's vehicle list: ${data.unmatched.join(", ")}`, `Leap araç listesinde yok: ${data.unmatched.join(", ")}`, `غير موجودة في قائمة سيارات Leap: ${data.unmatched.join("، ")}`)}</span>}
       </div>
-      {data.ownCategories && (
-        <div data-opp-who="" style={{ fontSize: 13, color: C.onNavyMuted, marginTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>      {/* patch-main-categories: the Main categories as photos */}
-          <span data-opp-cap="">{say(lang, "您的主营类目：", "Your main categories: ", "Ana kategorileriniz: ", "فئاتك الرئيسية: ")}</span><span data-opp-tiles="" style={{ display: "contents" }}><MainCategoryPhotos data={data} lang={lang} /></span>
-        </div>
-      )}
-      <div data-opp-sum="" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>      {/* patch-supplier-phone-fixes: 4 in a row on a phone */}
+      {/* patch-opp-tidy: no "Your main categories" line */}
+      </div>
+      <div data-opp-sum="" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(140px, 1fr))", gap: 10, flex: "0 0 auto" }}>      {/* patch-supplier-phone-fixes: 4 in a row on a phone */}
         {[[t.none, say(lang, "暂无供应商", "no supplier", "tedarikçi yok", "بلا مورد")], [t.few + t.cat, say(lang, "配件少或缺类别", "few parts or categories", "az parça / kategori", "قطع أو فئات قليلة")], [t.buyers.toLocaleString(), say(lang, "位买家拥有这些车", "buyers with these cars", "bu araçlara sahip alıcı", "مشترٍ يملكون هذه السيارات")], [t.hiring, say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف")]].map(([n, l]) => (
           <div key={l} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 10, padding: "7px 12px" }}>
             <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 18, fontWeight: 800 }}>{n}</div>
@@ -327,12 +325,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
       {header}
       {bonusBox}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        {chips.map(([id, label, n, dot]) => (
-          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
-            style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: `1px solid ${filter === id ? C.navy : C.line}`, background: filter === id ? C.navy : "#fff", color: filter === id ? "#fff" : C.ink, fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {dot && <span style={{ width: 8, height: 8, borderRadius: "50%", background: dot }} />}{label} <span style={{ opacity: 0.75 }}>{n}</span>
-          </button>
-        ))}
+        {/* patch-opp-tidy: no All / Leap is hiring / No supplier yet / Few parts / Missing categories buttons: every car shows */}
         <span style={{ marginInlineStart: "auto", fontSize: 12, color: C.muted }}>{say(lang, "按需求排序", "Sorted by demand", "Talebe göre sıralı", "مرتبة حسب الطلب")}</span>{/* patch-remove-change-brands-2: no "Change main brands" link here */}
       </div>
       {data.brands.map((b) => {

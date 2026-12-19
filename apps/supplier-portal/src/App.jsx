@@ -3927,7 +3927,7 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
                     <div style={{ padding: 6 }}>
                       {order.items.map((it, i) => (
                         <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 12px", borderBottom: i < order.items.length - 1 ? `1px solid ${C.line}` : "none" }}>
-                          <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><OrderVehicle vehicle={it.vehicle} /></div>
+                          <div style={{ minWidth: 0 }}><span style={{ ...font, fontSize: 13, fontWeight: 600 }}>{orderItemName(it, lang)}</span><PartNoChip item={it} lang={lang} /><OrderVehicle vehicle={it.vehicle} /></div>
                           {/* patch-supplier-qty-box: design B: the quantity in a solid gold block on the start side of the gold price box, read before the price */}
                           <div data-testid="item-amount" style={{ flexShrink: 0, marginInlineStart: 12, display: "flex", alignItems: "stretch", minWidth: 200, border: "1.5px solid #F2A71B", borderRadius: 10, overflow: "hidden" }}>
                             <div data-testid="item-qty" aria-label={`${o.qty} ${it.quantity}`} style={{ background: "#F9B317", color: "#241A05", padding: "6px 12px", minWidth: 56, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
@@ -4100,6 +4100,17 @@ function OrderDetailPanel({ order, onBack, onUpdated }) {
 
 // patch-orders-zh-navy: an order item in the portal's language: the Chinese name the supplier entered in Chinese, the English one in English
 // (an item without a Chinese name shows the English one).
+// patch-opp-tidy: the item's part number (OE number), in the website's sand chip
+function PartNoChip({ item, lang }) {
+  if (!item || !item.oemNumber) return null;
+  return (
+    <span data-testid="item-part-no" style={{ display: "inline-block", whiteSpace: "nowrap", borderRadius: 6, padding: "1px 8px", background: "#F1ECE0", color: "#5B4A1D", fontSize: 12, fontWeight: 500, marginInlineStart: 8, verticalAlign: "middle" }}>
+      <span style={{ color: "#8A7440", marginInlineEnd: 5 }}>{tx(lang, "配件号", "Part No.")}</span>
+      <bdi dir="ltr" style={{ fontFamily: "'JetBrains Mono', ui-monospace, monospace" }}>{item.oemNumber}</bdi>
+    </span>
+  );
+}
+
 function orderItemName(item, lang) {
   if (!item) return "";
   return lang === "zh" ? (item.nameZh || item.name || "") : (item.name || item.nameZh || "");
@@ -4135,7 +4146,7 @@ function OrderItemsPhone({ order, title }) {
                 {photo ? <img src={photo} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <RaPackageIcon size={22} color={C.muted} />}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.3, overflowWrap: "anywhere" }}>{orderItemName(it, lang)}</div>
+                <div style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.3, overflowWrap: "anywhere" }}>{orderItemName(it, lang)}<PartNoChip item={it} lang={lang} /></div>
                 {car && <div style={{ ...font, fontSize: 12, color: C.muted, marginTop: 2, lineHeight: 1.4, overflowWrap: "anywhere" }}>{car}</div>}
                 <div style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, marginTop: 8 }}>
                   <span data-testid="item-qty" style={{ ...font, background: "#F9B317", color: "#241A05", borderRadius: 8, padding: "2px 10px", fontSize: 15, fontWeight: 900, whiteSpace: "nowrap" }}>×{it.quantity}</span>
