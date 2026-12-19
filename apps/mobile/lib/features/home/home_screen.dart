@@ -9,6 +9,7 @@ import '../../widgets/premium.dart';
 import '../../core/app_strings.dart';
 import '../../core/auth_state.dart';
 import '../../core/language_state.dart';
+import '../../core/auto_refresher.dart';      // patch-gone-parts-live
 import '../../core/garage_state.dart';
 import '../../models/category.dart';
 import '../../models/product.dart';
@@ -71,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _recentRefresher.dispose();      // patch-gone-parts-live
     _top.dispose();
     super.dispose();
   }
@@ -93,10 +95,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   // Real recently viewed products (migration 032), synced to the real
   // buyer's account -- confirmed scope: logged-in buyers only.
   Future<List<Product>>? _recentlyViewedFuture;
+  // patch-gone-parts-live: "Recently viewed" is read again every 20 seconds while Home is open (quietly, the row stays on screen), so a
+  // part the admin deletes leaves it at once
+  List<Product>? _recentShown;
+  late final AutoRefresher _recentRefresher = AutoRefresher(_refreshRecent, interval: const Duration(seconds: 20));
+  Future<void> _refreshRecent() async {
+    final auth = context.read<AuthState>();
+    if (!auth.isLoggedIn || !mounted) return;
+    try {
+      final list = await ApiClient().fetchRecentlyViewed(auth.token!, lang: context.read<LanguageState>().language);
+      if (mounted) setState(() => _recentShown = list);
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
+    _recentRefresher.start();      // patch-gone-parts-live
     _categoriesFuture = ApiClient().fetchCategories();
     // Real, first-run onboarding walkthrough (new) -- shown once,
     // after the very first frame so a real BuildContext is safely
@@ -188,6 +203,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       _categoriesFuture = ApiClient().fetchCategories();
       if (auth.isLoggedIn) {
         _garageFuture = ApiClient().fetchMyGarage(auth.token!);
+        _recentShown = null;      // patch-gone-parts-live: a pull to refresh shows its own reading
         _recentlyViewedFuture = ApiClient().fetchRecentlyViewed(auth.token!, lang: language);
       }
       _loadedForFeedKey = null;
@@ -440,8 +456,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               FutureBuilder<List<Product>>(
                 future: _recentlyViewedFuture,
                 builder: (context, snapshot) {
-                  final products = snapshot.data ?? [];
-                  if (snapshot.connectionState != ConnectionState.done || products.isEmpty) {
+                  // patch-gone-parts-live: the latest quiet reading wins over the first one
+                  final products = _recentShown ?? snapshot.data ?? [];
+                  if ((_recentShown == null && snapshot.connectionState != ConnectionState.done) || products.isEmpty) {
                     return const SizedBox.shrink();
                   }
                   return Column(

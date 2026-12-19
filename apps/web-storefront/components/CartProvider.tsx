@@ -190,6 +190,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const fresh = await fetchCart(cartIdRef.current, who());
     if (adoptions.current === before) adopt(fresh);
   }, { enabled: !!userId && !!cartId });
+  // patch-gone-parts-live: a guest's basket is read again too (every 20 seconds), so a part the admin deletes leaves it without a reload
+  useAutoRefresh(async () => {
+    const before = adoptions.current;
+    const fresh = await fetchCart(cartIdRef.current, who());
+    if (adoptions.current === before) adopt(fresh);
+  }, { enabled: !userId && !!cartId, intervalMs: 20000 });
 
   const clearAfterOrder = useCallback((orderedProductIds?: string[]) => {
     setError(null);

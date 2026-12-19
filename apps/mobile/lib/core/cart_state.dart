@@ -127,8 +127,13 @@ class CartState extends ChangeNotifier {
     super.dispose();
   }
 
+  // patch-gone-parts-live: a guest's basket is read again too (every 4th tick, ~20 s): a part the admin deletes leaves it straight away
+  int _guestTicks = 0;
   Future<void> _quietRefresh() async {
-    if (_token == null) return; // a guest's cart is for this device only: nothing else changes it
+    if (_token == null) {
+      _guestTicks = (_guestTicks + 1) % 4;
+      if (_guestTicks != 0 || _cartId == null) return;
+    }
     await refresh(silent: true);
   }
 
