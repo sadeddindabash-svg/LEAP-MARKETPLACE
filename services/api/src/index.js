@@ -128,7 +128,8 @@ app.use(cors({ maxAge: 7200, exposedHeaders: ['X-Total-Count', 'Retry-After', 'X
 app.use('/supplier/me/products/bulk-import', express.json({ limit: '3mb' }));
 app.use('/supplier/me/products/price-stock', express.json({ limit: '3mb' }));      // patch-supplier-bulk-cars: up to 5,000 rows
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
-app.use(require('./middleware/inputGuard').inputGuard);      // patch-security-baseline: refuses __proto__ keys and absurd shapes
+app.use(require('./middleware/inputGuard').inputGuard);
+app.use(require('./modules/auth/middleware').previewGuard);      // patch-team-access: "Preview as a member" can never change anything      // patch-security-baseline: refuses __proto__ keys and absurd shapes
 app.use(require('./modules/shared/requestContext').middleware);      // prices include the shipping to the buyer's own country (patch-delivery-prices)
 
 // REAL BUG FOUND AND FIXED HERE, reported by an actual person testing

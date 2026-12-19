@@ -15,6 +15,8 @@ import { exportToExcel } from "./exportToExcel";
 import { sidebarEntries, groupOfPage, accessibleChildren, landingPage, TAB_LABELS } from "./adminNav";
 import { PageTabsContext, useGroupTabs, FolderTabs, FilterButtons, toolbarButtonStyle, useSlidingMark, lessMotion, SLIDE_MS, SLIDE_EASE, BrandLogo } from "./components/PageChrome";      // the common page design: header, main tabs, buttons
 import { FONT_IMPORT, C, disp, body, mono, SHADOW } from "./theme";
+import TeamAccess from "./TeamAccess";      // patch-team-access: Settings -> Team
+import { AccessContext, useAccess, PAGE_TABS, pageLevel, tabLevel, setAccessGuard } from "./adminAccess";      // patch-team-access
 import InfoTip from "./components/InfoTip";      // patch-info-dots
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import HomePicturesSection from "./HomePicturesSection";
@@ -92,7 +94,7 @@ import { getStoredToken, saveToken, clearToken, getCurrentUser, fetchSupplierRes
   fetchPaymentProviders, savePaymentProviderCredentials, deletePaymentProviderCredentials,
   fetchSupplierMessagesInbox, fetchSupplierMessageThread, sendSupplierMessage, createTicketForOrder,
   fetchPromoCodes, createPromoCode, updatePromoCode, deletePromoCode,
-  fetchAdminUsers, createAdminUser, updateAdminPermissions, deleteAdminUser,
+  fetchAdminUsers, createAdminUser, updateAdminPermissions, fetchAdminRoles, saveAdminRole, deleteAdminUser,
   fetchPayoutsOwed, fetchPayoutHistory, recordPayout, fetchSupplierPayoutMethod, fetchReturnWindow, updateReturnWindow, fetchReceiptFooter, fetchAnnouncements, updateAnnouncements, updateReceiptFooter, updateCategoryCommission, sendTestEmail,
   fetchPendingReviews, moderateReview, fetchRequireVerifiedPurchase, updateRequireVerifiedPurchase,
   fetchAuditLog,
@@ -208,7 +210,16 @@ const NavigationContext = createContext(null);
 // Under it, the page's main tabs: those of its group (handed down by the shell), and/or the page's own (`tabs`: { label, tabs: [{ id, label }], activeId, onSelect }).
 // The header's colors: golden yellow, with dark text that reads well on it.
 const HEADER = { bg: C.navy, line: "rgba(255,255,255,0.12)", text: "#fff", soft: C.onNavyMuted };      // golden yellow, the same as the side menu, with dark text
-function TopBar({ title, subtitle, tabs }) {
+function TopBar({ title, subtitle, tabs: allTabs }) {
+  // patch-team-access: only the tabs this member may see; if the chosen one is hidden, the first she may see opens
+  const access = useAccess();
+  const tabs = allTabs && allTabs.tabs ? { ...allTabs, tabs: allTabs.tabs.filter((t) => access.canSeeTab(t.id)) } : allTabs;
+  const activeTabId = allTabs ? allTabs.activeId : null;
+  const firstShown = tabs && tabs.tabs && tabs.tabs.length ? tabs.tabs[0].id : null;
+  useEffect(() => {
+    if (allTabs && firstShown && !tabs.tabs.some((t) => t.id === activeTabId)) allTabs.onSelect(firstShown);
+  }, [activeTabId, firstShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (access.setActiveTab) access.setActiveTab(activeTabId || null); }, [activeTabId]); // eslint-disable-line react-hooks/exhaustive-deps
   const groupTabs = useGroupTabs();
   const currentUser = useContext(CurrentUserContext);
   const nav = useContext(NavigationContext);
@@ -7154,6 +7165,11 @@ function SupplierCurrencyControl({ supplier, onChanged, onSessionExpired }) {
 
 function PricingPage({ onSessionExpired }) {
   const [section, setSection] = useState("fx");      // the button chosen under the tabs: one box at a time
+  // patch-team-access: only the sections this member may see; the shown one tells the shell (for "View only")
+  const pricingAccess = useAccess();
+  const firstPricing = (PRICING_SECTIONS.find((x) => pricingAccess.canSeeTab(x.id)) || PRICING_SECTIONS[0]).id;
+  useEffect(() => { if (!pricingAccess.canSeeTab(section)) setSection(firstPricing); }, [section, firstPricing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pricingAccess.setActiveTab) pricingAccess.setActiveTab(section); }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
   const [fees, setFees] = useState([]);
   const [fxRate, setFxRate] = useState(null);
   const [loadState, setLoadState] = useState("loading");
@@ -7338,7 +7354,7 @@ function PricingPage({ onSessionExpired }) {
             ))}
           </div>
         )}
-        <div><FilterButtons label="Pricing sections" items={PRICING_SECTIONS} activeId={section} onSelect={setSection} /></div>
+        <div><FilterButtons label="Pricing sections" items={PRICING_SECTIONS.filter((x) => pricingAccess.canSeeTab(x.id))} activeId={section} onSelect={setSection} /></div>      {/* patch-team-access */}
         {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>}
 
         {section === "local" && <LocalSalesPanel onSessionExpired={onSessionExpired} />}      {/* patch-local-sales */}
@@ -11779,190 +11795,19 @@ function SettingsCard({ title, action, style, children }) {
   );
 }
 
+// patch-team-access: Settings -> Team: Hidden / View / Edit per page and per tab, roles, and "Preview as …"
 function TeamPermissionsSection({ currentUser, onSessionExpired }) {
-  const [admins, setAdmins] = useState([]);
-  const [loadState, setLoadState] = useState("loading");
-  const [errorMessage, setErrorMessage] = useState(null);
-  const [editingPages, setEditingPages] = useState({}); // { [userId]: Set<pageId> }
-
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [newEmail, setNewEmail] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newPages, setNewPages] = useState(new Set());
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const load = () => {
-    setLoadState("loading");
-    fetchAdminUsers(getStoredToken())
-      .then((data) => {
-        setAdmins(data);
-        const initialEditing = {};
-        data.forEach((a) => { initialEditing[a.id] = new Set(a.isOwner ? [] : a.allowedPages); });
-        setEditingPages(initialEditing);
-        setLoadState("ready");
-      })
-      .catch((err) => {
-        if (err instanceof SessionExpiredError) return onSessionExpired();
-        setErrorMessage(err.message);
-        setLoadState("error");
-      });
+  const api = {
+    list: () => fetchAdminUsers(getStoredToken()),
+    roles: () => fetchAdminRoles(getStoredToken()),
+    save: (id, allowedPages, access) => updateAdminPermissions(getStoredToken(), id, allowedPages, access),
+    create: (payload) => createAdminUser(getStoredToken(), payload),
+    remove: (id) => deleteAdminUser(getStoredToken(), id),
+    saveRole: (role) => saveAdminRole(getStoredToken(), role),
+    isExpired: (err) => err instanceof SessionExpiredError,
   };
-  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!currentUser.isOwner) {
-    return (
-      <SettingsCard title="Team & permissions" style={{ flex: 1 }}>
-        <div style={{ padding: 20, ...body, fontSize: 12.5, color: C.muted }}>
-          Only the owner account can manage other admins' permissions.
-        </div>
-      </SettingsCard>
-    );
-  }
-
-  const togglePageForUser = (userId, pageId) => {
-    setEditingPages((prev) => {
-      const next = new Set(prev[userId]);
-      if (next.has(pageId)) next.delete(pageId); else next.add(pageId);
-      return { ...prev, [userId]: next };
-    });
-  };
-
-  const handleSavePermissions = async (userId) => {
-    try {
-      await updateAdminPermissions(getStoredToken(), userId, Array.from(editingPages[userId] || []));
-      load();
-    } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
-      setErrorMessage(err.message);
-    }
-  };
-
-  const handleDelete = async (userId) => {
-    try {
-      await deleteAdminUser(getStoredToken(), userId);
-      load();
-    } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
-      setErrorMessage(err.message);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (!newEmail.trim() || newPassword.length < 8) {
-      setErrorMessage("A valid email and a password of at least 8 characters are required.");
-      return;
-    }
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    try {
-      await createAdminUser(getStoredToken(), {
-        email: newEmail.trim(), password: newPassword, name: newName.trim() || null,
-        allowedPages: Array.from(newPages),
-      });
-      setNewEmail(""); setNewPassword(""); setNewName(""); setNewPages(new Set()); setShowCreateForm(false);
-      load();
-    } catch (err) {
-      if (err instanceof SessionExpiredError) return onSessionExpired();
-      setErrorMessage(err.message);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // patch-settings-redesign: each admin is a card (initials, name, how many pages), the pages are pill switches; "Add admin" opens a gold card
-  const initials = (a) => String(a.name || a.email || "?").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  const pagePill = (n, checked, onChange) => (
-    <label key={n.id} style={{ ...body, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "5px 11px 5px 8px", borderRadius: 999,
-      border: `1px solid ${checked ? C.navy : C.line}`, background: checked ? C.navy : "#fff", color: checked ? "#fff" : C.ink }}>
-      <input type="checkbox" checked={checked} onChange={onChange} data-leap-plain="" style={{ margin: 0, accentColor: C.signal, width: 13, height: 13 }} />
-      {n.label}
-    </label>
-  );
-  const team = loadState === "ready" ? admins : [];
-  const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
-  return (
-    <SettingsCard title="Team & permissions" style={{ flex: 1 }}>
-      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-        {errorMessage && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>}
-        {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
-        {loadState === "ready" && (
-          <div style={{ ...body, fontSize: 12.5, color: C.muted }}>
-            <b style={{ color: C.ink }}>{team.length}</b> {team.length === 1 ? "admin" : "admins"} · the owner sees every page; every other admin sees only the pages switched on below.
-          </div>
-        )}
-        {team.map((a) => {
-          const chosen = editingPages[a.id] || new Set();
-          const changed = !a.isOwner && !sameSet(chosen, new Set(a.allowedPages || []));
-          return (
-            <div key={a.id} style={{ border: `1px solid ${a.isOwner ? C.navyDeep : C.line}`, background: a.isOwner ? `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})` : "#fff", boxShadow: a.isOwner ? "0 6px 16px rgba(7,32,47,0.18)" : `inset 4px 0 0 ${C.navy}`, borderRadius: 12, padding: 14 }}>      {/* patch-settings-navy */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span style={{ width: 40, height: 40, borderRadius: "50%", background: a.isOwner ? C.signal : C.navy, color: a.isOwner ? C.onSignal : "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...body, fontWeight: 800, fontSize: 14, flexShrink: 0 }}>{initials(a)}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: a.isOwner ? "#fff" : C.ink }}>{a.name || a.email}</div>
-                  <div style={{ ...body, fontSize: 12, color: a.isOwner ? C.onNavyMuted : C.muted }}>{a.email}</div>
-                </div>
-                {a.isOwner ? (
-                  <PlateChip small>Owner — full access</PlateChip>
-                ) : (
-                  <>
-                    <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: chosen.size ? C.ink : C.red, background: chosen.size ? C.surfaceHigh : C.redBg, border: `1px solid ${C.line}`, borderRadius: 999, padding: "3px 10px" }}>{chosen.size} of {NAV.length} pages</span>
-                    <button onClick={() => handleDelete(a.id)} style={{ width: 30, height: 30, borderRadius: 8, background: "#fff", border: `1px solid ${C.line}`, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} title="Remove admin">
-                      <X size={15} color={C.red} />
-                    </button>
-                  </>
-                )}
-              </div>
-              {!a.isOwner && (
-                <>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12, paddingTop: 12, borderTop: `1px dashed ${C.line}` }}>
-                    {NAV.map((n) => pagePill(n, chosen.has(n.id), () => togglePageForUser(a.id, n.id)))}
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
-                    <button onClick={() => handleSavePermissions(a.id)} style={{ ...body, padding: "7px 14px", borderRadius: 8, border: "none", background: changed ? C.signal : C.surfaceHigh, color: changed ? C.onSignal : C.muted, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
-                      Save permissions
-                    </button>
-                    {changed && <span style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.amberInk }}>Not saved yet</span>}
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
-
-        {!showCreateForm ? (
-          <button onClick={() => setShowCreateForm(true)} style={{ ...body, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "14px", borderRadius: 12, border: `1.5px dashed ${C.signal}`, background: C.goldTint, color: C.ink, fontSize: 13, fontWeight: 800, cursor: "pointer" }}>
-            <Plus size={15} /> Add admin
-          </button>
-        ) : (
-          <div style={{ padding: 16, background: C.goldTint, border: `1px solid ${C.signal}`, borderRadius: 12, boxShadow: `inset 4px 0 0 ${C.navy}` }}>      {/* patch-settings-navy */}
-            <div style={{ ...disp, fontSize: 15, fontWeight: 800, color: C.ink, marginBottom: 10 }}>New admin</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, marginBottom: 12 }}>
-              <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Email" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, background: "#fff" }} />
-              <input value={newPassword} onChange={(e) => setNewPassword(e.target.value)} type="password" placeholder="Password (min 8 chars)" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, background: "#fff" }} />
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name (optional)" style={{ ...body, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, background: "#fff" }} />
-            </div>
-            <div style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.muted, marginBottom: 8 }}>Pages this admin can access: <span style={{ color: C.ink }}>{newPages.size} of {NAV.length}</span></div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
-              {NAV.map((n) => pagePill(n, newPages.has(n.id), () => setNewPages((prev) => {
-                const next = new Set(prev);
-                if (next.has(n.id)) next.delete(n.id); else next.add(n.id);
-                return next;
-              })))}
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button disabled={isSubmitting} onClick={handleCreate} style={{ ...body, padding: "8px 16px", borderRadius: 8, border: "none", background: isSubmitting ? "#D1D5DB" : C.navy, color: "#fff", fontSize: 12.5, fontWeight: 800, cursor: isSubmitting ? "default" : "pointer" }}>
-                Create admin
-              </button>
-              <button onClick={() => setShowCreateForm(false)} style={{ ...body, padding: "8px 14px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.muted, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </SettingsCard>
-  );
+  return <TeamAccess currentUser={currentUser} nav={NAV} api={api} onSessionExpired={onSessionExpired}
+    onPreview={(user, list) => window.dispatchEvent(new CustomEvent("leap:preview-as", { detail: { user, list } }))} />;
 }
 
 // Real, admin-editable per-category commission rates (migration 024) --
@@ -12851,8 +12696,14 @@ function SettingsPage({ currentUser, onSessionExpired }) {
   const byId = Object.fromEntries(SETTINGS_TABS.map((t) => [t.id, t]));
   const q = query.trim().toLowerCase();
   const matches = (id) => !q || byId[id].label.toLowerCase().includes(q) || (SETTINGS_META[id] || [null, ""])[1].toLowerCase().includes(q);
-  const grouped = SETTINGS_GROUPS.map(([g, ids]) => [g, ids.filter((id) => byId[id] && matches(id))]).filter(([, ids]) => ids.length);
-  const leftOver = SETTINGS_TABS.filter((t) => !SETTINGS_GROUPS.some(([, ids]) => ids.includes(t.id)) && matches(t.id)).map((t) => t.id);      // a section added later still shows
+  // patch-team-access: only the sections this member may see (Team: the owner only)
+  const settingsAccess = useAccess();
+  const mayShow = (id) => (id === "team" ? Boolean(currentUser && currentUser.isOwner) : settingsAccess.canSeeTab(id));
+  const firstSetting = (SETTINGS_TABS.find((t) => mayShow(t.id)) || SETTINGS_TABS[0]).id;
+  useEffect(() => { if (!mayShow(tab)) setTab(firstSetting); }, [tab, firstSetting]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (settingsAccess.setActiveTab) settingsAccess.setActiveTab(tab); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grouped = SETTINGS_GROUPS.map(([g, ids]) => [g, ids.filter((id) => byId[id] && matches(id) && mayShow(id))]).filter(([, ids]) => ids.length);
+  const leftOver = SETTINGS_TABS.filter((t) => !SETTINGS_GROUPS.some(([, ids]) => ids.includes(t.id)) && matches(t.id) && mayShow(t.id)).map((t) => t.id);      // a section added later still shows
   if (leftOver.length) grouped.push(["More", leftOver]);
   const [CurIcon, curDesc] = SETTINGS_META[current.id] || [Settings, ""];
   const groupOf = (SETTINGS_GROUPS.find(([, ids]) => ids.includes(current.id)) || ["More"])[0];
@@ -13016,9 +12867,10 @@ table th { background: ${C.surfaceHigh}; }
 `;
 const menuInitials = (user) => (user.name || user.email || "A").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "A";
 
-function AdminDashboardShell({ currentUser, onLogout }) {
+function AdminDashboardShell({ currentUser, onLogout, preview = false, initialPage = null }) {      // patch-team-access: preview, initialPage
   const hasAccess = (id) => currentUser.isOwner || currentUser.allowedPages === 'all' || (currentUser.allowedPages || []).includes(id);
   const [page, setPage] = useState(() => {
+    if (initialPage && hasAccess(initialPage)) return initialPage;
     if (hasAccess('overview')) return 'overview';
     const firstAllowed = NAV.find((n) => hasAccess(n.id));
     return firstAllowed ? firstAllowed.id : 'overview';
@@ -13136,6 +12988,21 @@ function AdminDashboardShell({ currentUser, onLogout }) {
     if (own) pageTabs = { label: own.label, tabs: [{ id: page, label: own.label }], activeId: page, onSelect: () => {}, single: true };
   }
 
+  // patch-team-access: the tab the page shows (pages tell it); "View only" on a page or tab she may only look at; changes refused there and in a preview
+  const [activeTab, setActiveTab] = useState(null);
+  useEffect(() => { setActiveTab(null); }, [page]);
+  const level = activeTab && PAGE_TABS[page] ? tabLevel(currentUser, page, activeTab) : pageLevel(currentUser, page);
+  const viewOnly = level === "view";
+  useEffect(() => { setAccessGuard({ preview, viewOnly, apiBase: API_BASE_URL }); }, [preview, viewOnly]);
+  const accessValue = useMemo(() => ({ user: currentUser, page, setActiveTab }), [currentUser, page]);
+  const [refused, setRefused] = useState(null);
+  useEffect(() => {
+    let timer = null;
+    const on = (e) => { setRefused(e.detail); clearTimeout(timer); timer = setTimeout(() => setRefused(null), 2600); };
+    window.addEventListener("leap:access-refused", on);
+    return () => { window.removeEventListener("leap:access-refused", on); clearTimeout(timer); };
+  }, []);
+
   // the side menu's highlight slides to the item clicked, and the new page fades in
   const menuBoxRef = useRef(null);
   const pageBoxRef = useRef(null);
@@ -13151,6 +13018,7 @@ function AdminDashboardShell({ currentUser, onLogout }) {
   }, [pageKey]);
 
   return (
+    <AccessContext.Provider value={accessValue}>      {/* patch-team-access */}
     <CurrentUserContext.Provider value={currentUser}>
     <NavigationContext.Provider value={{
       onOpenOrder: setOpenOrder,
@@ -13265,15 +13133,26 @@ function AdminDashboardShell({ currentUser, onLogout }) {
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: PANEL.inset }}>
           <div ref={pageBoxRef} data-leap-page="" style={{ minHeight: "100%", boxSizing: "border-box", background: C.canvas, border: `1px solid ${C.line}`, borderRadius: PANEL.boxRadius, overflow: "hidden", borderWidth: PANEL.inset ? 1 : 0 }}>
             {/* the group's tabs go to the page's header, which shows them UNDER the title (the common page design) */}
+            {viewOnly && (
+              <div data-testid="view-only-bar" style={{ ...body, display: "flex", alignItems: "center", gap: 8, padding: "8px 18px", background: "#E0EFFF", color: "#1D4F91", fontSize: 12.5, fontWeight: 800, borderBottom: "1px solid #C9DDF5" }}>
+                👁 View only — you can look; changes are switched off here.
+              </div>
+            )}
             <PageTabsContext.Provider value={pageTabs}>
               {content}
             </PageTabsContext.Provider>
+            {refused && (
+              <div role="status" style={{ ...body, position: "fixed", bottom: 22, left: "50%", transform: "translateX(-50%)", background: C.navy, color: "#fff", padding: "10px 16px", borderRadius: 10, fontSize: 13, fontWeight: 700, zIndex: 3000, boxShadow: "0 10px 24px rgba(0,0,0,0.25)" }}>
+                {refused}
+              </div>
+            )}      {/* patch-team-access */}
           </div>
         </div>
       </main>
     </div>
     </NavigationContext.Provider>
     </CurrentUserContext.Provider>
+    </AccessContext.Provider>
   );
 }
 
@@ -13285,6 +13164,14 @@ function AdminDashboardShell({ currentUser, onLogout }) {
  */
 export default function LeapAdminApp() {
   const [authState, setAuthState] = useState({ status: "checking", user: null });
+  // patch-team-access: "Preview as …" (Settings -> Team)
+  const [preview, setPreview] = useState(null);
+  const [backTo, setBackTo] = useState(null);
+  useEffect(() => {
+    const on = (e) => { if (e.detail && e.detail.user) setPreview(e.detail); };
+    window.addEventListener("leap:preview-as", on);
+    return () => window.removeEventListener("leap:preview-as", on);
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -13335,5 +13222,24 @@ export default function LeapAdminApp() {
     return <TwoStepSetup token={getStoredToken()} lang="en" onLogout={handleLogout}
       onDone={() => getCurrentUser(getStoredToken()).then((user) => setAuthState({ status: "loggedIn", user })).catch(handleLogout)} />;
   }
-  return <AdminDashboardShell currentUser={authState.user} onLogout={handleLogout} />;
+  if (preview && authState.user.isOwner) {      // patch-team-access: "Preview as …": the portal exactly as she sees it; nothing can be changed
+    const exit = () => { setAccessGuard({ preview: false, viewOnly: false }); setPreview(null); setBackTo("settings"); };
+    return (
+      <div data-testid="preview-mode">
+        <div style={{ ...body, position: "sticky", top: 0, zIndex: 4000, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "8px 16px", color: C.navy, fontWeight: 800, fontSize: 13,
+          background: "repeating-linear-gradient(135deg, #F9B317 0 18px, #F6A800 18px 36px)" }}>
+          <span>👁 You are seeing the admin portal exactly as <b>{preview.user.name || preview.user.email}</b> ({(preview.user.access && preview.user.access.role) || "Custom"}) sees it · nothing can be changed here</span>
+          {preview.list && preview.list.length > 1 && (
+            <select aria-label="Preview another member" value={preview.user.id} onChange={(e) => { const u = preview.list.find((m) => m.id === e.target.value); if (u) setPreview({ ...preview, user: u }); }}
+              style={{ ...body, border: `1px solid ${C.navy}`, borderRadius: 8, padding: "4px 8px", fontWeight: 700, background: "#fff" }}>
+              {preview.list.map((m) => <option key={m.id} value={m.id}>{m.name || m.email} · {(m.access && m.access.role) || "Custom"}</option>)}
+            </select>
+          )}
+          <button type="button" data-testid="preview-exit" onClick={exit} style={{ ...body, marginInlineStart: "auto", background: C.navy, color: "#fff", border: "none", borderRadius: 9, padding: "7px 14px", fontWeight: 800, cursor: "pointer" }}>✕ Exit preview</button>
+        </div>
+        <AdminDashboardShell key={preview.user.id} currentUser={preview.user} onLogout={exit} preview />
+      </div>
+    );
+  }
+  return <AdminDashboardShell key={backTo || "main"} currentUser={authState.user} onLogout={handleLogout} initialPage={backTo} />;
 }

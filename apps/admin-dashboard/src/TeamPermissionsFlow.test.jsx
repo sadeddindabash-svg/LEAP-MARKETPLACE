@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import LeapAdminApp from './App';
+import { API_BASE_URL } from './auth';
+// patch-team-access: Settings -> Team (Hidden / View / Edit per page and tab, roles, Preview as …)
 
 const OWNER_USER = { id: 'admin_dev_seed', email: 'admin@leap.dev', name: 'Dev Admin', role: 'admin', isOwner: true, allowedPages: 'all' };
 const SCOPED_USER = { id: 'u_scoped', email: 'scoped@leap.dev', name: 'Scoped Admin', role: 'admin', isOwner: false, allowedPages: ['tickets', 'returns'] };
@@ -26,14 +28,16 @@ function mockFetchRouter({ loginAs = OWNER_USER, admins = MOCK_ADMINS } = {}) {
     if (u.endsWith('/platform-settings/return-window')) return Promise.resolve({ ok: true, json: async () => ({ returnWindowDays: 7 }) });
     if (method === 'POST' && u.endsWith('/admin-users')) {
       const b = JSON.parse(options.body);
-      const newAdmin = { id: `u_${Date.now()}`, email: b.email, name: b.name, isOwner: false, allowedPages: b.allowedPages || [], createdAt: new Date().toISOString() };
+      globalThis.LAST_CREATE = b;
+      const newAdmin = { id: `u_${Date.now()}`, email: b.email, name: b.name, isOwner: false, allowedPages: b.allowedPages || [], access: b.access, createdAt: new Date().toISOString() };
       realAdmins = [...realAdmins, newAdmin];
       return Promise.resolve({ ok: true, status: 201, json: async () => newAdmin });
     }
     if (method === 'PATCH' && u.match(/\/admin-users\/.+\/permissions$/)) {
       const id = u.split('/').slice(-2)[0];
       const b = JSON.parse(options.body);
-      realAdmins = realAdmins.map((a) => (a.id === id ? { ...a, allowedPages: b.allowedPages } : a));
+      globalThis.LAST_PATCH = b;
+      realAdmins = realAdmins.map((a) => (a.id === id ? { ...a, allowedPages: b.allowedPages, access: b.access } : a));
       return Promise.resolve({ ok: true, json: async () => realAdmins.find((a) => a.id === id) });
     }
     if (method === 'DELETE' && u.match(/\/admin-users\/.+$/)) {
@@ -41,6 +45,7 @@ function mockFetchRouter({ loginAs = OWNER_USER, admins = MOCK_ADMINS } = {}) {
       realAdmins = realAdmins.filter((a) => a.id !== id);
       return Promise.resolve({ ok: true, status: 204, json: async () => null });
     }
+    if (u.endsWith('/admin-users/roles')) return Promise.resolve({ ok: true, json: async () => [] });
     if (u.endsWith('/admin-users')) return Promise.resolve({ ok: true, json: async () => realAdmins });
     return Promise.resolve({ ok: true, json: async () => ({}) });
   });
@@ -83,57 +88,88 @@ describe('Real Team & Permissions UI and nav filtering (mocked fetch, real compo
     expect(screen.queryByRole('button', { name: /settings/i })).not.toBeInTheDocument();
   });
 
-  it('CRITICAL: the owner sees the real Team & Permissions management UI in Settings, listing every real admin', async () => {
+  it('CRITICAL: the owner sees the Team page in Settings, with every member', async () => {
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
     render(<LeapAdminApp />);
     await login();
-
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => screen.getByText('Team & permissions'));
-    expect(screen.getByText('scoped@leap.dev')).toBeInTheDocument();
-    expect(screen.getByText(/owner — full access/i)).toBeInTheDocument();
+    await waitFor(() => screen.getByTestId('team-access'));
+    expect(screen.getAllByTestId('team-member')).toHaveLength(2);
+    expect(screen.getByText('scoped@leap.dev', { exact: false })).toBeInTheDocument();
   });
 
-  it('CRITICAL: creating a new scoped admin with specific pages calls the real create endpoint', async () => {
+  it('CRITICAL: adding a member with a role sends its pages and levels', async () => {
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
     render(<LeapAdminApp />);
     await login();
-
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => screen.getByText('Team & permissions'));
-    fireEvent.click(screen.getByRole('button', { name: /add admin/i }));
-
-    await waitFor(() => screen.getByPlaceholderText(/^email$/i));
+    await waitFor(() => screen.getByTestId('team-access'));
+    fireEvent.click(screen.getByRole('button', { name: /add a member/i }));
     fireEvent.change(screen.getByPlaceholderText(/^email$/i), { target: { value: 'newfinance@leap.dev' } });
-    fireEvent.change(screen.getByPlaceholderText(/password/i), { target: { value: 'test_password_123' } });
-
-    // Check the Pricing permission checkbox specifically within the create form.
-    const pricingCheckboxes = screen.getAllByRole('checkbox', { name: /pricing/i });
-    fireEvent.click(pricingCheckboxes[pricingCheckboxes.length - 1]);
-
-    fireEvent.click(screen.getByRole('button', { name: /create admin/i }));
-    await waitFor(() => expect(screen.getAllByText('newfinance@leap.dev').length).toBeGreaterThan(0));
+    fireEvent.change(screen.getByPlaceholderText(/first password/i), { target: { value: 'test_password_123' } });
+    fireEvent.change(screen.getByDisplayValue('Support'), { target: { value: 'Finance' } });
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
+    await waitFor(() => expect(globalThis.LAST_CREATE).toBeTruthy());
+    expect(globalThis.LAST_CREATE.allowedPages).toContain('pricing');
+    expect(globalThis.LAST_CREATE.access).toMatchObject({ role: 'Finance', levels: { overview: 'view', pricing: 'edit' } });
+    await waitFor(() => expect(screen.getAllByText('newfinance@leap.dev', { exact: false }).length).toBeGreaterThan(0));
   });
 
-  it('CRITICAL: a non-owner sees a real restricted message instead of the management UI, even with Settings access', async () => {
+  it('CRITICAL: a page set to View and a tab set to Hidden are saved as levels', async () => {
+    globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
+    render(<LeapAdminApp />);
+    await login();
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    await waitFor(() => screen.getByTestId('team-level-tickets'));
+    fireEvent.click(within(screen.getByTestId('team-level-tickets')).getByText('View'));
+    fireEvent.click(screen.getByTestId('team-page-pricing').firstChild);
+    fireEvent.click(within(screen.getByTestId('team-level-pricing.fx')).getByText('Edit'));
+    fireEvent.click(screen.getByTestId('team-save'));
+    await waitFor(() => expect(globalThis.LAST_PATCH).toBeTruthy());
+    expect(globalThis.LAST_PATCH.allowedPages).toEqual(expect.arrayContaining(['tickets', 'returns', 'pricing']));
+    expect(globalThis.LAST_PATCH.access.levels).toMatchObject({ tickets: 'view', pricing: 'edit', 'pricing.fx': 'edit', 'pricing.fees': 'hidden' });
+  });
+
+  it('CRITICAL: a non-owner does not see the Team section, even with Settings', async () => {
     const scopedWithSettings = { ...SCOPED_USER, allowedPages: ['tickets', 'settings'] };
     globalThis.fetch = mockFetchRouter({ loginAs: scopedWithSettings });
     render(<LeapAdminApp />);
     await login('scoped@leap.dev', 'test_password_123');
-
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => expect(screen.getByText(/only the owner account can manage/i)).toBeInTheDocument());
+    await waitFor(() => screen.getByRole('tablist', { name: /settings sections/i }));
+    expect(screen.queryByRole('tab', { name: 'Team' })).toBeNull();
+    expect(screen.queryByTestId('team-access')).toBeNull();
   });
 
-  it('deleting a scoped admin calls the real delete endpoint and removes them from the list', async () => {
+  it('removing a member calls the delete endpoint and takes her off the list', async () => {
     globalThis.fetch = mockFetchRouter({ loginAs: OWNER_USER });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<LeapAdminApp />);
     await login();
-
     fireEvent.click(screen.getByRole('button', { name: /settings/i }));
-    await waitFor(() => screen.getByText('scoped@leap.dev'));
-    fireEvent.click(screen.getByTitle('Remove admin'));
+    await waitFor(() => screen.getByTitle('Remove this member'));
+    fireEvent.click(screen.getByTitle('Remove this member'));
+    await waitFor(() => expect(screen.getAllByTestId('team-member')).toHaveLength(1));
+  });
 
-    await waitFor(() => expect(screen.queryByText('scoped@leap.dev')).not.toBeInTheDocument());
+  it('CRITICAL: Preview as a member shows only her pages, and nothing can be changed', async () => {
+    const fetchMock = mockFetchRouter({ loginAs: OWNER_USER });
+    globalThis.fetch = fetchMock;
+    render(<LeapAdminApp />);
+    await login();
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    await waitFor(() => screen.getByTestId('team-preview'));
+    fireEvent.click(screen.getByTestId('team-preview'));
+    await waitFor(() => screen.getByTestId('preview-mode'));
+    const nav = screen.getByRole('navigation', { name: /main/i });
+    expect(within(nav).queryByRole('button', { name: /settings/i })).toBeNull();
+    expect(within(nav).getAllByRole('button').some((b) => /support|tickets/i.test(b.textContent))).toBe(true);
+    // a change during the preview never reaches the server
+    const before = fetchMock.mock.calls.length;
+    const answer = await window.fetch(`${API_BASE_URL}/admin-users/x`, { method: 'DELETE' });
+    expect(answer.status).toBe(403);
+    expect(fetchMock.mock.calls.length).toBe(before);
+    fireEvent.click(screen.getByTestId('preview-exit'));
+    await waitFor(() => screen.getByTestId('team-access'));
   });
 });

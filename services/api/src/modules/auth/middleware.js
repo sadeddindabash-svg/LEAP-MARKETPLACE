@@ -183,17 +183,34 @@ function requireRole(...allowedRoles) {
  * A real owner always does; everything else requires a real row in
  * admin_page_permissions. Shared by both middleware variants below.
  */
-async function hasPageAccess(userId, pageId) {
+// patch-team-access: need = "view" (reading) or "edit" (changing). A page set to "view" in Settings -> Team can be read but not changed.
+async function hasPageAccess(userId, pageId, need = 'view') {
   const { rows } = await db.query('SELECT is_owner FROM users WHERE id = $1', [userId]);
   if (rows.length > 0 && rows[0].is_owner) return true;
   // patch-admin-launch-ready: the menu calls some pages differently from the API they use: "All Products" (allProducts) uses products; "Countries &
   // Currencies" (markets) and "Payment Providers" (paymentProviders) use paymentMethods.
   const ALIASES = { products: ['products', 'allProducts'], paymentMethods: ['paymentMethods', 'markets', 'paymentProviders'] };
+  const ids = ALIASES[pageId] || [pageId];
   const { rows: permRows } = await db.query(
-    'SELECT 1 FROM admin_page_permissions WHERE user_id = $1 AND page_id = ANY($2::text[])',
-    [userId, ALIASES[pageId] || [pageId]]
+    'SELECT page_id FROM admin_page_permissions WHERE user_id = $1 AND page_id = ANY($2::text[])',
+    [userId, ids]
   );
-  return permRows.length > 0;
+  if (permRows.length === 0) return false;
+  if (need !== 'edit') return true;
+  // patch-team-access: changing needs at least one of these pages at "edit" (no entry = edit, as before)
+  const { rows: acc } = await db.query('SELECT levels FROM admin_access WHERE user_id = $1', [userId]);
+  const levels = (acc[0] && acc[0].levels) || {};
+  return permRows.some((r) => levels[r.page_id] !== 'view');
+}
+
+const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
+// patch-team-access: "Preview as a member" (Settings -> Team) sends X-Leap-Preview: 1. Nothing can be changed during a preview.
+function previewGuard(req, res, next) {
+  if (req.get('x-leap-preview') === '1' && !READ_METHODS.includes(req.method)) {
+    return res.status(403).json({ error: 'This is a preview: nothing can be changed.', apiCode: 'preview_read_only' });
+  }
+  next();
 }
 
 /**
@@ -210,9 +227,11 @@ async function hasPageAccess(userId, pageId) {
 function requirePageAccess(pageId) {
   return async (req, res, next) => {
     try {
-      const allowed = await hasPageAccess(req.user.sub, pageId);
+      const need = READ_METHODS.includes(req.method) ? 'view' : 'edit';      // patch-team-access
+      const allowed = await hasPageAccess(req.user.sub, pageId, need);
       if (!allowed) {
-        require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { page: pageId } });      // patch-security-baseline
+        require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { page: pageId, need } });      // patch-security-baseline
+        if (need === 'edit' && await hasPageAccess(req.user.sub, pageId, 'view')) return res.status(403).json({ error: 'You can only view this page.', apiCode: 'view_only' });
         return res.status(403).json({ error: `You don't have access to this page.` });
       }
       next();
@@ -234,8 +253,9 @@ function requirePageAccessIfAdmin(pageId) {
   return async (req, res, next) => {
     if (!req.user || req.user.role !== 'admin') return next();
     try {
-      const allowed = await hasPageAccess(req.user.sub, pageId);
-      if (!allowed) return res.status(403).json({ error: `You don't have access to this page.` });
+      const need = READ_METHODS.includes(req.method) ? 'view' : 'edit';      // patch-team-access
+      const allowed = await hasPageAccess(req.user.sub, pageId, need);
+      if (!allowed) return res.status(403).json({ error: need === 'edit' ? 'You can only view this page.' : `You don't have access to this page.` });
       next();
     } catch (err) {
       next(err);
@@ -265,8 +285,10 @@ async function requireOwner(req, res, next) {
 function requireAnyPageAccess(...pageIds) {
   return async (req, res, next) => {
     try {
-      for (const pageId of pageIds) if (await hasPageAccess(req.user.sub, pageId)) return next();
-      require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { pages: pageIds } });      // patch-security-baseline
+      const need = READ_METHODS.includes(req.method) ? 'view' : 'edit';      // patch-team-access
+      for (const pageId of pageIds) if (await hasPageAccess(req.user.sub, pageId, need)) return next();
+      require('../security/log').logSecurityEvent(req, 'page_denied', { userId: req.user.sub, detail: { pages: pageIds, need } });      // patch-security-baseline
+      if (need === 'edit') for (const pageId of pageIds) if (await hasPageAccess(req.user.sub, pageId, 'view')) return res.status(403).json({ error: 'You can only view this page.', apiCode: 'view_only' });
       return res.status(403).json({ error: `You don't have access to this page.` });
     } catch (err) {
       next(err);
@@ -283,4 +305,4 @@ function adminRoleWithPages(roleCheck, pageIds) {
   };
 }
 
-module.exports = { mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };
+module.exports = { previewGuard /* patch-team-access */, mfaRoles, signToken, requireAuth, optionalAuth, requireRole, requirePageAccess, requirePageAccessIfAdmin, requireOwner, hasPageAccess, endSessions, signTwoFactorTicket, readTwoFactorTicket, countWrongTwoFactorCode, requireAnyPageAccess, adminRoleWithPages };

@@ -31,16 +31,77 @@ const VALID_PAGE_IDS = [
 
 const router = express.Router();
 
-function toAdminUserDto(row, allowedPages) {
+// patch-team-access: the detailed levels (Settings -> Team): { "<page>": "view"|"edit", "<page>.<tab>": "hidden"|"view"|"edit" }
+const LEVELS = ['hidden', 'view', 'edit'];
+function cleanAccess(raw, pages) {
+  const access = raw && typeof raw === 'object' ? raw : {};
+  const role = typeof access.role === 'string' && access.role.trim() ? access.role.trim().slice(0, 60) : 'custom';
+  const levels = {};
+  const src = access.levels && typeof access.levels === 'object' ? access.levels : {};
+  const keys = Object.keys(src);
+  if (keys.length > 400) { const e = new Error('Too many permission entries.'); e.status = 400; throw e; }
+  for (const key of keys) {
+    const value = src[key];
+    const m = /^([a-zA-Z]+)(?:\.([a-zA-Z0-9_-]{1,40}))?$/.exec(key);
+    if (!m || !VALID_PAGE_IDS.includes(m[1]) || !LEVELS.includes(value)) { const e = new Error(`Unknown permission: ${key}`); e.status = 400; throw e; }
+    if (!m[2] && value === 'hidden') continue;      // a hidden page is simply not in allowedPages
+    if (!pages.includes(m[1])) continue;            // levels of a page she cannot open are not kept
+    levels[key] = value;
+  }
+  return { role, levels };
+}
+async function saveAccess(client, userId, access) {
+  await client.query(
+    `INSERT INTO admin_access (user_id, role, levels, updated_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, levels = EXCLUDED.levels, updated_at = now()`,
+    [userId, access.role, JSON.stringify(access.levels)]);
+}
+async function accessOf(userId) {
+  const { rows } = await db.query('SELECT role, levels FROM admin_access WHERE user_id = $1', [userId]);
+  return { role: rows[0] ? rows[0].role : 'custom', levels: rows[0] ? rows[0].levels : {} };
+}
+
+function toAdminUserDto(row, allowedPages, access = null) {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     isOwner: row.is_owner,
     allowedPages: row.is_owner ? 'all' : allowedPages,
+    access: row.is_owner ? null : (access || { role: 'custom', levels: {} }),      // patch-team-access
     createdAt: row.created_at,
   };
 }
+
+// patch-team-access: roles the owner saved ("Save as a role…")
+router.get('/roles', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT id, name, pages, levels FROM admin_roles ORDER BY lower(name)');
+    res.json(rows);
+  } catch (err) { next(err); }
+});
+router.post('/roles', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
+  try {
+    const name = String((req.body && req.body.name) || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'Give the role a name.' });
+    const pages = Array.isArray(req.body.pages) ? req.body.pages.filter((p) => VALID_PAGE_IDS.includes(p)) : [];
+    const { levels } = cleanAccess({ levels: req.body.levels }, pages);
+    const { rows } = await db.query(
+      `INSERT INTO admin_roles (name, pages, levels) VALUES ($1, $2, $3)
+       ON CONFLICT ((lower(name))) DO UPDATE SET pages = EXCLUDED.pages, levels = EXCLUDED.levels RETURNING id, name, pages, levels`,
+      [name, JSON.stringify(pages), JSON.stringify(levels)]);
+    await logAdminAction(req, 'admin_role_saved', 'admin_role', String(rows[0].id), { name, pages, levels });
+    res.status(201).json(rows[0]);
+  } catch (err) { if (err.status === 400) return res.status(400).json({ error: err.message }); next(err); }
+});
+router.delete('/roles/:id', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('DELETE FROM admin_roles WHERE id = $1 RETURNING name', [Number(req.params.id) || 0]);
+    if (!rows.length) return res.status(404).json({ error: 'Role not found' });
+    await logAdminAction(req, 'admin_role_deleted', 'admin_role', String(req.params.id), { name: rows[0].name });
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
 
 router.get('/', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
   try {
@@ -48,7 +109,7 @@ router.get('/', requireAuth, requireRole('admin'), requireOwner, async (req, res
     const dtos = await Promise.all(rows.map(async (r) => {
       if (r.is_owner) return toAdminUserDto(r, []);
       const { rows: permRows } = await db.query('SELECT page_id FROM admin_page_permissions WHERE user_id = $1', [r.id]);
-      return toAdminUserDto(r, permRows.map((p) => p.page_id));
+      return toAdminUserDto(r, permRows.map((p) => p.page_id), await accessOf(r.id));      // patch-team-access
     }));
     res.json(dtos);
   } catch (err) {
@@ -59,7 +120,7 @@ router.get('/', requireAuth, requireRole('admin'), requireOwner, async (req, res
 router.post('/', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
-    const { email: submittedEmail, password, name, allowedPages } = req.body || {};
+    const { email: submittedEmail, password, name, allowedPages, access: rawAccess } = req.body || {};      // patch-team-access: + access
     const email = normalizeEmail(submittedEmail);
     if (!email || !password) {
       return res.status(400).json({ error: 'email and password are required' });
@@ -73,6 +134,8 @@ router.post('/', requireAuth, requireRole('admin'), requireOwner, async (req, re
       return res.status(400).json({ error: `Unknown page id(s): ${invalidPages.join(', ')}` });
     }
 
+    let access;
+    try { access = cleanAccess(rawAccess, pages); } catch (e) { return res.status(400).json({ error: e.message }); }      // patch-team-access
     const existing = await client.query('SELECT id FROM users WHERE lower(email) = $1', [email]);
     if (existing.rows.length > 0) {
       return res.status(409).json({ error: 'An account with this email already exists' });
@@ -88,11 +151,12 @@ router.post('/', requireAuth, requireRole('admin'), requireOwner, async (req, re
     for (const pageId of pages) {
       await client.query('INSERT INTO admin_page_permissions (user_id, page_id) VALUES ($1, $2)', [userId, pageId]);
     }
+    await saveAccess(client, userId, access);      // patch-team-access
     await client.query('COMMIT');
-    await logAdminAction(req, 'admin_account_created', 'admin_user', userId, { email, allowedPages: pages });
+    await logAdminAction(req, 'admin_account_created', 'admin_user', userId, { email, allowedPages: pages, role: access.role, levels: access.levels });
 
     const { rows } = await db.query('SELECT id, email, name, is_owner, created_at FROM users WHERE id = $1', [userId]);
-    res.status(201).json(toAdminUserDto(rows[0], pages));
+    res.status(201).json(toAdminUserDto(rows[0], pages, access));
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -108,12 +172,14 @@ router.post('/', requireAuth, requireRole('admin'), requireOwner, async (req, re
 router.patch('/:id/permissions', requireAuth, requireRole('admin'), requireOwner, async (req, res, next) => {
   const client = await db.getPool().connect();
   try {
-    const { allowedPages } = req.body || {};
+    const { allowedPages, access: rawAccess } = req.body || {};      // patch-team-access: + access
     const pages = Array.isArray(allowedPages) ? allowedPages : [];
     const invalidPages = pages.filter((p) => !VALID_PAGE_IDS.includes(p));
     if (invalidPages.length > 0) {
       return res.status(400).json({ error: `Unknown page id(s): ${invalidPages.join(', ')}` });
     }
+    let access;
+    try { access = cleanAccess(rawAccess, pages); } catch (e) { return res.status(400).json({ error: e.message }); }
 
     const userCheck = await client.query("SELECT id, is_owner FROM users WHERE id = $1 AND role = 'admin'", [req.params.id]);
     if (userCheck.rows.length === 0) {
@@ -128,11 +194,13 @@ router.patch('/:id/permissions', requireAuth, requireRole('admin'), requireOwner
     for (const pageId of pages) {
       await client.query('INSERT INTO admin_page_permissions (user_id, page_id) VALUES ($1, $2)', [req.params.id, pageId]);
     }
+    const before = await accessOf(req.params.id);
+    await saveAccess(client, req.params.id, access);      // patch-team-access
     await client.query('COMMIT');
-    await logAdminAction(req, 'admin_permissions_changed', 'admin_user', req.params.id, { allowedPages: pages });
+    await logAdminAction(req, 'admin_permissions_changed', 'admin_user', req.params.id, { allowedPages: pages, role: access.role, levels: access.levels, before });
 
     const { rows } = await db.query('SELECT id, email, name, is_owner, created_at FROM users WHERE id = $1', [req.params.id]);
-    res.json(toAdminUserDto(rows[0], pages));
+    res.json(toAdminUserDto(rows[0], pages, access));
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);
@@ -159,6 +227,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), requireOwner, async (re
          disabled_at = now(), deleted_at = now(), tokens_valid_after = date_trunc('second', now()) WHERE id = $1 RETURNING id`,
       [req.params.id, `removed-${req.params.id}@leap.invalid`]);
     await db.query('DELETE FROM admin_page_permissions WHERE user_id = $1 RETURNING user_id', [req.params.id]);
+    await db.query('DELETE FROM admin_access WHERE user_id = $1', [req.params.id]);      // patch-team-access
     await logAdminAction(req, 'admin_account_removed', 'admin_user', req.params.id, { email: userCheck.rows[0].email });
     res.status(204).end();
   } catch (err) {

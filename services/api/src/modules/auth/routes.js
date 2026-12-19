@@ -227,9 +227,10 @@ router.post('/login/2fa', async (req, res, next) => {
 // one being stale relative to the other.
 async function getAdminAccessInfo(userId, role, isOwnerFlag) {
   if (role !== 'admin') return { isOwner: null, allowedPages: null };
-  if (isOwnerFlag) return { isOwner: true, allowedPages: 'all' };
+  if (isOwnerFlag) return { isOwner: true, allowedPages: 'all', access: null };
   const { rows } = await db.query('SELECT page_id FROM admin_page_permissions WHERE user_id = $1', [userId]);
-  return { isOwner: false, allowedPages: rows.map((r) => r.page_id) };
+  const { rows: acc } = await db.query('SELECT role, levels FROM admin_access WHERE user_id = $1', [userId]);      // patch-team-access
+  return { isOwner: false, allowedPages: rows.map((r) => r.page_id), access: { role: acc[0] ? acc[0].role : 'custom', levels: acc[0] ? acc[0].levels : {} } };
 }
 
 router.get('/me', requireAuth, async (req, res, next) => {
