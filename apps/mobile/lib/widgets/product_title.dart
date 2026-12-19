@@ -88,19 +88,21 @@ class _Look {
   TextStyle get fit => base.copyWith(fontWeight: FontWeight.w500);
   TextStyle get more => base.copyWith(fontWeight: FontWeight.w500, color: dark ? const Color(0xFF98A2B3) : const Color(0xFF667085));
   TextStyle get sep => base.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFFC9A24A));
-  Paint get chip => Paint()..color = dark ? const Color(0xFF2A2414) : const Color(0xFFF1ECE0);
-  TextStyle get pnLabel => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, color: dark ? const Color(0xFFC9A24A) : const Color(0xFF8A7440), background: chip);
+  // patch-pn-chip: the part number is ONE rounded chip, as on the website (sand: light #F1ECE0 / dark #3A3222), not a strip behind each word
+  Color get chip => dark ? const Color(0xFF3A3222) : const Color(0xFFF1ECE0);
+  TextStyle get pnLabel => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, color: dark ? const Color(0xFFC9A24A) : const Color(0xFF8A7440));
   // patch-product-title-fit: every line of the card title is exactly fontSize x height tall, whatever mix of fonts is in it
   // (bold name, the smaller monospace part number, Arabic, the years). Without it 2 lines came out ~2.8 px taller than their box.
   StrutStyle get strut => StrutStyle(fontSize: base.fontSize, height: base.height, forceStrutHeight: base.height != null, leading: base.height != null ? 0 : null);
-  TextStyle get pn => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, fontFamily: 'monospace', color: dark ? const Color(0xFFE9CF8A) : const Color(0xFF5B4A1D), background: chip);
+  TextStyle get pn => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, fontFamily: 'monospace', color: dark ? const Color(0xFFF3E6C2) : const Color(0xFF5B4A1D));
 }
 
 // LRI ... PDI: years and part numbers read left to right inside Arabic text
 const _lri = '\u2066';
 const _pdi = '\u2069';
 
-TextSpan _spans(List<_Tok> toks, _Look look, bool isAr) {
+// patch-pn-chip: [measure] true = plain text of the same width (for working out the rows); false = the real chip
+TextSpan _spans(List<_Tok> toks, _Look look, bool isAr, {bool measure = false}) {
   final children = <InlineSpan>[];
   for (var i = 0; i < toks.length; i++) {
     final t = toks[i];
@@ -112,8 +114,28 @@ TextSpan _spans(List<_Tok> toks, _Look look, bool isAr) {
         children.add(TextSpan(text: '$_lri${t.text}$_pdi', style: look.fit));
         break;
       case 'pn':
-        children.add(TextSpan(text: '\u00A0${isAr ? 'رقم\u00A0القطعة' : 'Part\u00A0No.'}\u00A0', style: look.pnLabel));
-        children.add(TextSpan(text: '$_lri${t.text}$_pdi\u00A0', style: look.pn));
+        final label = isAr ? 'رقم\u00A0القطعة' : 'Part\u00A0No.';
+        if (measure) {
+          children.add(TextSpan(text: '\u00A0$label\u00A0', style: look.pnLabel));
+          children.add(TextSpan(text: '$_lri${t.text}$_pdi\u00A0', style: look.pn));
+        } else {
+          children.add(WidgetSpan(      // patch-pn-chip: one rounded chip, never split over two rows
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(color: look.chip, borderRadius: BorderRadius.circular(6)),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '$label\u00A0', style: look.pnLabel.copyWith(height: 1.3)),
+                  TextSpan(text: '$_lri${t.text}$_pdi', style: look.pn.copyWith(height: 1.3)),
+                ]),
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
+          ));
+        }
         break;
       case 'more':
         children.add(TextSpan(text: t.text, style: look.more));
@@ -137,7 +159,7 @@ class _CardTitle extends StatelessWidget {
   const _CardTitle({required this.toks, required this.look, required this.isAr, required this.maxWidth});
 
   int _lines(BuildContext context, List<_Tok> part, double width) {
-    final p = TextPainter(text: _spans(part, look, isAr), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout(maxWidth: width);
+    final p = TextPainter(text: _spans(part, look, isAr, measure: true), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout(maxWidth: width);
     final n = p.computeLineMetrics().length;
     p.dispose();
     return n;
@@ -156,13 +178,13 @@ class _CardTitle extends StatelessWidget {
     }
     final rest = toks.sublist(first);
     final restSpan = _spans(rest, look, isAr);
-    final p = TextPainter(text: restSpan, textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+    final p = TextPainter(text: _spans(rest, look, isAr, measure: true), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
     final restWidth = p.width;
     final rowHeight = look.base.height != null ? (look.base.fontSize ?? 14) * look.base.height! : p.height;
     p.dispose();
     final distance = restWidth - maxWidth + 6;
     return Semantics(
-      label: all.toPlainText(),
+      label: _spans(toks, look, isAr, measure: true).toPlainText(),      // patch-pn-chip: words, not the chip placeholder
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
