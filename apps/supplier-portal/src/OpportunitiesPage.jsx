@@ -5,7 +5,7 @@ import { API_BASE_URL, getStoredToken } from "./auth";
 import { tx, localeOf } from "./i18n";
 import { createPortal } from "react-dom";      // patch-car-photo-zoom
 import InfoTip from "./components/InfoTip";
-import { reduceMotion, rise, riseCards, hoverCss } from "./riseMotion";      // patch-rise-motion      // patch-supplier-info-tips
+import { reduceMotion, rise, riseCards, hoverCss, RISE_MS, CARD_GAP_MS } from "./riseMotion";      // patch-rise-slow      // patch-rise-motion      // patch-supplier-info-tips
 
 // patch-supplier-gaps (migration 175): "Leap is hiring". The car models of the supplier's Main brands that buyers want and nobody (or almost
 // nobody) sells on Leap: no supplier yet · few parts · missing categories, plus the models Leap marks as hiring. With the demand behind each
@@ -236,12 +236,12 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
     playedRef.current = true;
     rise(root.firstElementChild && root.firstElementChild.tagName === "STYLE" ? root.firstElementChild.nextElementSibling : root.firstElementChild, 0);
     const cards = [...root.querySelectorAll("[data-gap-card]")];
-    riseCards(cards, 150, 60);
+    riseCards(cards, Math.round(RISE_MS * 0.3));      // patch-rise-slow
     let k = 0;
     for (const c of cards) {
       const bar = c.querySelector('[title="demand"] > div');
       if (!bar || !bar.animate || !c.getBoundingClientRect().height) continue;
-      bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 900, delay: 650 + k * 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards", composite: "replace" });
+      bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 1800, delay: Math.round(RISE_MS * 0.7) + k * CARD_GAP_MS, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards", composite: "replace" });
       bar.style.transformOrigin = document.documentElement.dir === "rtl" ? "right" : "left";
       k += 1;
     }

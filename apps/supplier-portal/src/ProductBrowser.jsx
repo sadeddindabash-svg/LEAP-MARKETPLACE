@@ -108,7 +108,7 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
   const listKey = (products || []).slice(0, 4).map((p) => p.id).join("|");
   useEffect(() => {
     if (!listKey || reduceMotion() || !gridRef.current) return;
-    riseCards(gridRef.current.querySelectorAll("[data-testid=supplier-product-card]"), 0, 60);
+    riseCards(gridRef.current.querySelectorAll("[data-testid=supplier-product-card]"), 0);      // patch-rise-slow: the slow & smooth gap
   }, [listKey]);
   const L = fixMoneyDeep(TEXT[lang]);      // patch-supplier-currency: the price filter in the supplier's currency
   const font = { fontFamily: tx(lang, "'Noto Sans SC', sans-serif", "'Manrope', 'Noto Sans SC', sans-serif") };
