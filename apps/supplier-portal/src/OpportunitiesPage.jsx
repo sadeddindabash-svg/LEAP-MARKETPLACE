@@ -253,6 +253,32 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands, TopBar = n
   }, [data, brandTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [filter, setFilter] = useState("all");
   const [openLead, setOpenLead] = useState(null);
+  const [choose, setChoose] = useState(null);      // patch-opp-add-choice: "+ Add parts" asks how: one product, or many from a file
+  useEffect(() => { if (!choose) return undefined; const k = (e) => { if (e.key === "Escape") setChoose(null); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [choose]);
+  const go = (how) => { const c = choose; setChoose(null); if (onAddParts && c) { const { photo, ...car } = c; onAddParts({ ...car, how }); } };
+  const chooser = !choose ? null : createPortal(
+    <div data-testid="opp-add-choice" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setChoose(null); }} style={{ ...font, position: "fixed", inset: 0, zIndex: 1000, background: "rgba(6,25,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <style>{"@keyframes oppChoiceUp{from{opacity:0;transform:translateY(16px) scale(.98)}}.opp-op{transition:border-color .2s,transform .2s,box-shadow .2s}.opp-op:hover{border-color:#F9B317 !important;transform:translateY(-3px);box-shadow:0 14px 26px -14px rgba(249,179,23,.6)}"}</style>
+      <div style={{ background: "#fff", borderRadius: 18, width: 640, maxWidth: "100%", overflow: "hidden", boxShadow: "0 24px 60px -14px rgba(0,0,0,.5)", animation: reduceMotion() ? "none" : "oppChoiceUp .35s cubic-bezier(.2,.8,.2,1)" }}>
+        <div style={{ background: "linear-gradient(120deg,#07202F,#0B3146 60%,#1F5574)", color: "#fff", padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 }}>
+          {choose.photo && <img src={imgSrc(choose.photo)} alt="" style={{ width: 72, height: 48, objectFit: "contain", borderRadius: 9, background: "#fff", flex: "none" }} />}
+          <div><b style={{ fontSize: 17, display: "block" }}>{choose.carText}{choose.years ? ` · ${choose.years}` : ""}</b><small style={{ color: "#9FB4C3" }}>{say(lang, "为这辆车添加配件", "Add parts for this car", "Bu araç için parça ekle", "أضف قطعاً لهذه السيارة")}</small></div>
+          <button type="button" aria-label="close" onClick={() => setChoose(null)} style={{ ...font, marginInlineStart: "auto", border: "none", background: "transparent", color: "#fff", fontSize: 18, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, padding: "18px 20px" }}>
+          {[["one", "➕", say(lang, "单个商品", "One product", "Tek ürün", "منتج واحد"), say(lang, "填写一个商品的信息。品牌、车型和年份已选好。", "Fill one product's details. The brand, model and years are already chosen.", "Bir ürünün bilgilerini girin. Marka, model ve yıllar seçili.", "أدخل بيانات منتج واحد. العلامة والموديل والسنوات مختارة مسبقاً."), say(lang, "添加一个 →", "Add one →", "Bir tane ekle →", "أضف واحداً ←")],
+            ["file", "📄", say(lang, "从文件添加（一次多个）", "From a file (many at once)", "Dosyadan (birçok ürün)", "من ملف (عدة منتجات)"), say(lang, "Excel、CSV 或 PDF，您自己的格式。没有写车型的行会用这辆车。", "Excel, CSV or PDF, your own format. Rows without a car get this car.", "Excel, CSV veya PDF, kendi biçiminiz. Aracı yazılmayan satırlar bu aracı alır.", "Excel أو CSV أو PDF بصيغتك. الصفوف بلا سيارة تأخذ هذه السيارة."), say(lang, "选择文件 →", "Choose a file →", "Dosya seç →", "اختر ملفاً ←")]].map(([how, ic, title, text, cta]) => (
+            <button key={how} type="button" className="opp-op" data-testid={`opp-add-${how}`} onClick={() => go(how)} style={{ ...font, textAlign: "start", border: "2px solid #E3E8EC", borderRadius: 14, padding: 16, background: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", gap: 8, color: "#14212B" }}>
+              <span style={{ width: 44, height: 44, borderRadius: 12, background: "#FDF1D3", display: "grid", placeItems: "center", fontSize: 22 }}>{ic}</span>
+              <b style={{ fontSize: 15 }}>{title}</b>
+              <span style={{ fontSize: 12.5, color: "#6B7A86", lineHeight: 1.5 }}>{text}</span>
+              <span style={{ marginTop: "auto", fontWeight: 800, color: "#B07D00", fontSize: 13 }}>{cta}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ padding: "0 20px 16px", fontSize: 12, color: "#6B7A86" }}>{say(lang, "下一步还可以更改车型。", "You can change the car on the next screen.", "Aracı sonraki ekranda değiştirebilirsiniz.", "يمكنك تغيير السيارة في الشاشة التالية.")}</div>
+      </div>
+    </div>, document.body);
   const [leadText, setLeadText] = useState("");
   const [sending, setSending] = useState(false);
   const [leadError, setLeadError] = useState(null);
@@ -363,6 +389,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands, TopBar = n
 
   return (
     <>
+      {chooser}      {/* patch-opp-add-choice */}
     {TopBar && <TopBar title={pageTitle} subtitle={pageInfo}
       tabs={brandsShown.length ? { label: pageTitle, tabs: brandsShown.map((b) => ({ id: String(b.id), label: nameOf(lang, b), count: b.models.filter(match).length })), activeId: activeBrand ? String(activeBrand.id) : null, onSelect: pickBrand, maxVisible: 8 } : undefined} />}
     <div ref={pageRef} data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -438,7 +465,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands, TopBar = n
                   {m.demand.emptySearches > 0 && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#FFB4AC" }}>🔍 {say(lang, `${m.demand.emptySearches} 次搜索没有结果（30 天）`, `${m.demand.emptySearches} searches found nothing (30 days)`, `${m.demand.emptySearches} arama sonuç vermedi (30 gün)`, `${m.demand.emptySearches} عملية بحث بلا نتائج (30 يوماً)`)}</div>}
                   <div style={{ height: 5, borderRadius: 99, background: "rgba(255,255,255,0.12)", overflow: "hidden" }} title="demand"><div style={{ height: "100%", width: `${Math.round((m.demand.garage / maxGarage) * 100)}%`, background: "linear-gradient(90deg, #F9B317, #FFD36B)" }} /></div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-                    <button type="button" onClick={() => onAddParts && onAddParts({ brandId: b.id, modelId: m.id, categoryId: data.ownCategories && m.missing && m.missing[0] ? m.missing[0] : null })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
+                    <button type="button" data-testid="opp-add" onClick={() => setChoose({ brandId: b.id, modelId: m.id, categoryId: data.ownCategories && m.missing && m.missing[0] ? m.missing[0] : null, carText: `${b.name} ${m.name}`, years: m.years || "", photo: m.photoUrl || b.photoUrl || null })} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>＋ {say(lang, "为此车型添加配件", "Add parts for this model", "Bu modele parça ekle", "أضف قطعاً لهذا الموديل")}</button>
                     {!SHOW_SUPPLY_OFFER ? null : m.leadSentAt ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#8FE0BE", alignSelf: "center" }}>✓ {say(lang, "已告知 Leap", "Leap was told", "Leap'e bildirildi", "تم إبلاغ Leap")} · {new Date(m.leadSentAt).toLocaleDateString(localeOf(lang))}</span>
                       : <button type="button" onClick={() => { setOpenLead(m.id); setLeadText(""); setLeadError(null); }} style={{ ...font, height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>{say(lang, "我能供应", "I can supply this", "Bunu tedarik edebilirim", "أستطيع توفيره")}</button>}
                   </div>

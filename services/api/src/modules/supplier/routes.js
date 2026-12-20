@@ -1230,7 +1230,9 @@ async function smartRead(req, res, next, size, name, loadData) {
   if (big) smartBigReading = true;
   try {
     const data = await loadData();
-    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(name || 'file').slice(0, 200), data }));
+    const forText = String((req.body && req.body.forCar) || '').replace(/\s+/g, ' ').trim().slice(0, 120);      // patch-opp-add-choice: the car chosen in Opportunities (rows without a car get it)
+    const forCar = forText ? { text: forText, years: String((req.body && req.body.forCarYears) || '').trim().slice(0, 40) } : null;
+    res.json(await require('../smartImport/service').readSupplierFile(db, req.user.supplierId, { name: String(name || 'file').slice(0, 200), data, forCar }));
   } catch (err) {
     next(err);
   } finally {

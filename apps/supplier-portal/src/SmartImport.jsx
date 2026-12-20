@@ -63,7 +63,7 @@ const rowKey = (p) => `${p.oe}|${(p.nameZh || p.nameEn || '').replace(/\s+/g, ''
 
 const IMPORT_MAX_MB = 200;      // patch-big-import-files: the same limit as the server
 
-export default function SmartImport({ onSaved, onSessionExpired }) {
+export default function SmartImport({ onSaved, onSessionExpired, forCar = null }) {      // patch-opp-add-choice: forCar { text, years, label } from Opportunities
   const { lang } = useLang();
   const font = useBodyFont();
   const t = T[lang === 'zh' ? 'zh' : 'en'];
@@ -85,6 +85,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
   const [chosen, setChosen] = useState({});      // words -> { category, part }
   const [rememberNote, setRememberNote] = useState('');
   const inputRef = useRef(null);
+  const [car, setCar] = useState(forCar && forCar.text ? forCar : null);      // patch-opp-add-choice: the gold tag; ✕ removes it (a normal file)
   // patch-import-progress: the drop box shows a percentage donut while files are sent and read.
   // Each file has an equal share. Sending = the first 40% of a file's share (measured); reading = the other 60%, estimated from the
   // file's size and type (Leap does not report its own progress), stopping at 97% until Leap answers.
@@ -112,7 +113,7 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
       setProg({ i, n: chosen.length, name: f.name, phase: 'send', send: 0, readStart: 0, readMs });
       const onProgress = (e) => setProg((p) => (!p || p.i !== i ? p : e.phase === 'send' ? { ...p, send: e.fraction } : p.phase === 'read' ? p : { ...p, phase: 'read', send: 1, readStart: Date.now() }));
       try {
-        const r = await readImportFile(getStoredToken(), f, onProgress);
+        const r = await readImportFile(getStoredToken(), f, onProgress, car);      // patch-opp-add-choice
         setFiles((prev) => prev.map((x) => (x.name === f.name && x.state === 'reading' ? { ...x, state: 'done', summary: r.file, problems: r.problems } : x)));
         setGroups((prev) => {      // patch-exact-fit: the same car in several files is one group
           const next = { ...prev };
@@ -256,6 +257,13 @@ export default function SmartImport({ onSaved, onSessionExpired }) {
 
       <Card title={t.title}>
         <div style={{ padding: 18 }}>
+          {car && <div data-testid="for-car" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>      {/* patch-opp-add-choice */}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#FDF1D3', color: '#0B3146', border: '1px solid #F2CF73', borderRadius: 999, padding: '5px 8px 5px 12px', fontWeight: 800, fontSize: 13 }}>
+              🚗 {lang === 'zh' ? '适用车型：' : 'For this car:'} {car.label || car.text}
+              <button type="button" aria-label="remove the car" data-testid="for-car-remove" disabled={Boolean(prog)} onClick={() => setCar(null)} style={{ border: 'none', background: 'rgba(11,49,70,0.1)', color: '#0B3146', borderRadius: 999, width: 22, height: 22, cursor: 'pointer', fontWeight: 800, lineHeight: '22px', padding: 0 }}>✕</button>
+            </span>
+            <span style={{ fontSize: 12.5, color: C.muted }}>{lang === 'zh' ? '文件中没有写车型的行将使用这辆车；写了车型的行保持不变。' : 'Rows of the file that name no car get this car; rows that name their own car keep it.'}</span>
+          </div>}
           <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!prog) addFiles(e.dataTransfer.files); }}
             style={{ border: prog ? '2px solid #BFD8E8' : `2px dashed #B9C6D3`, borderRadius: 14, padding: '24px 16px', textAlign: 'center', background: prog ? '#F7FAFC' : '#FAFBFC', minHeight: 214, display: prog ? 'grid' : 'block', placeItems: 'center' }}>
             {prog ? (() => {      /* patch-import-progress: the donut, while files are sent and read */

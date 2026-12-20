@@ -68,7 +68,7 @@ async function inTurns(list, n, fn) {
 }
 
 /** One file (name, bytes) of one supplier -> { file, products: [...], problems } */
-async function readSupplierFile(db, supplierId, { name, data }) {
+async function readSupplierFile(db, supplierId, { name, data, forCar = null }) {      // patch-opp-add-choice: forCar { text, years }: the car chosen in Opportunities, for the rows that name no car
   const { tables, problems } = await readInWorker([{ name, data }]);
   const { items, files } = interpret(tables);
   const list = await loadCarList(db);
@@ -80,7 +80,9 @@ async function readSupplierFile(db, supplierId, { name, data }) {
   const products = await inTurns(items, 4, async (it, i) => {
     const photos = [];
     for (const im of it.images) { const url = await keepPhoto(im, seen); if (url && !photos.includes(url)) photos.push(url); }
-    const car = findCar(list, { texts: it.carTexts || [it.carText], brandText: it.carBrand, hint: it.hint, years: it.years });
+    const useFor = Boolean(forCar && forCar.text && !it.carText && !it.carBrand && !(it.carTexts || []).some(Boolean));      // patch-opp-add-choice: a row that names its own car keeps it
+    const car = useFor ? findCar(list, { texts: [forCar.text], years: it.years || forCar.years || '' }) : findCar(list, { texts: it.carTexts || [it.carText], brandText: it.carBrand, hint: it.hint, years: it.years });
+    if (useFor && car.ok) car.fromChoice = true;
     const nameForMatch = [it.nameZh, it.nameEn].filter(Boolean).join(' ');
     const m = it.category ? { state: 'given', category: it.category, part: it.part, source: 'file' } : guesser.guess(nameForMatch);      // patch-category-from-name
     const missing = [];

@@ -454,7 +454,7 @@ function sendImportPiece(token, form, onSent) {
     xhr.send(form);
   });
 }
-async function readImportFileInPieces(token, file, onProgress) {
+async function readImportFileInPieces(token, file, onProgress, forCar = null) {      // patch-opp-add-choice: + forCar
   const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
   const total = Math.ceil(file.size / IMPORT_PART_BYTES);
   for (let i = 0; i < total; i += 1) {
@@ -477,7 +477,7 @@ async function readImportFileInPieces(token, file, onProgress) {
   }
   if (onProgress) onProgress({ phase: "read" });
   for (let wait = 0; ; wait += 1) {
-    const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file/finish`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ uploadId, total, name: file.name }) });
+    const response = await fetch(`${API_BASE_URL}/supplier/me/products/import-file/finish`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ uploadId, total, name: file.name, ...(forCar && forCar.text ? { forCar: forCar.text, forCarYears: forCar.years || "" } : {}) }) });
     if (response.status === 401) throw new SessionExpiredError(apiMessage("Your session has expired. Please log in again."));
     const data = await response.json().catch(() => ({}));
     if (response.status === 503 && data.code === "busy" && wait < 12) { await new Promise((r) => setTimeout(r, 10000)); continue; }      // Leap is reading another big file: up to 2 minutes
@@ -485,9 +485,10 @@ async function readImportFileInPieces(token, file, onProgress) {
     return data;
   }
 }
-export function readImportFile(token, file, onProgress) {
-  if (file.size > IMPORT_PART_BYTES) return readImportFileInPieces(token, file, onProgress);      // patch-import-file-pieces
+export function readImportFile(token, file, onProgress, forCar = null) {      // patch-opp-add-choice: forCar { text, years }: rows of the file that name no car get this car
+  if (file.size > IMPORT_PART_BYTES) return readImportFileInPieces(token, file, onProgress, forCar);      // patch-import-file-pieces
   const form = new FormData();
+  if (forCar && forCar.text) { form.append("forCar", forCar.text); form.append("forCarYears", forCar.years || ""); }
   form.append("file", file, file.name);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

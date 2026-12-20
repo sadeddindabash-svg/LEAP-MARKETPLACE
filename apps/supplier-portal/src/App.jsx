@@ -3350,7 +3350,7 @@ function PartRequestDetail({ requestId, onBack, onSessionExpired }) {
 
 // Products: everything is a tab under the header: All (n), Low stock (n), Add product, Bulk upload, My Drafts, Export, Bulk edit.
 function ProductsPage({ openProductId = null, addFor = null } = {}) {
-  const [tab, setTab] = useState(addFor ? "add" : "all");      // patch-supplier-gaps: opened from Opportunities: Add, with the brand and model chosen
+  const [tab, setTab] = useState(addFor ? (addFor.how === "file" ? "fromFile" : "add") : "all");      // patch-opp-add-choice: One product -> Add single product, From a file -> Add from a file      // patch-supplier-gaps: opened from Opportunities: Add, with the brand and model chosen
   const [productQuery, setProductQuery] = useState("");      // patch-products-layout: the search box beside the tabs
   const [addDetailed, setAddDetailed] = useState(false);      // patch-pick-lists: the detailed Add form (versions, engine) instead of the one row
   useEffect(() => { if (tab !== "add") setAddDetailed(false); }, [tab]);
@@ -3454,10 +3454,10 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     }
   };
 
-  if (mode === "add" && !addDetailed && !addFor) return <div>{header}<div style={{ padding: 24 }}><OneRowAdd onCreated={load} onDetailed={() => setAddDetailed(true)} /></div></div>;      // patch-pick-lists
+  if (mode === "add" && !addDetailed) return <div>{header}<div style={{ padding: 24 }}><OneRowAdd onCreated={load} onDetailed={() => setAddDetailed(true)} prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined, years: addFor.years || "" } : null} /></div></div>;      // patch-opp-add-choice: from Opportunities too (the car already chosen)      // patch-pick-lists
   if (mode === "add") return <div>{header}<div style={{ padding: 24 }}><AddProductForm onCancel={() => setTab("all")} onCreated={() => { load(); }} staysOpenAfterSave prefill={addFor ? { brandId: addFor.brandId, modelId: addFor.modelId, categoryId: addFor.categoryId || undefined } : undefined} /></div></div>;
   if (tab === "priceStock") return <div>{header}<div style={{ padding: 24 }}><PriceStockPanel products={products} onDone={load} /></div></div>;      // patch-supplier-bulk-cars
-  if (mode === "fromFile") return <div>{header}<div style={{ padding: 24 }}><SmartImport onSaved={load} /></div></div>;      // patch-smart-import
+  if (mode === "fromFile") return <div>{header}<div style={{ padding: 24 }}><SmartImport onSaved={load} forCar={addFor && addFor.how === "file" && addFor.carText ? { text: addFor.carText, years: addFor.years || "", label: [addFor.carText, addFor.years].filter(Boolean).join(" · ") } : null} /></div></div>;      // patch-opp-add-choice      // patch-smart-import
   if (mode === "photos") return <div>{header}<div style={{ padding: 24 }}><PhotosToImprove onChanged={() => { loadPhotoCount(); load(); }} onSessionExpired={onSessionExpired} /></div></div>;      // patch-product-photos
   if (mode === "drafts") return <div>{header}<div style={{ padding: 24 }}><DraftsPanel onCancel={() => { setTab("all"); load(); }} /></div></div>;
   if (tab === "export") {
@@ -6179,7 +6179,7 @@ function PortalShell() {
   const [searchGo, setSearchGo] = useState({ n: 0, productId: null, caseId: null });
   // patch-supplier-gaps: Opportunities > "Add parts for this model" opens Products > Add with the brand and model chosen; the dashboard box opens Opportunities
   const [addGo, setAddGo] = useState({ n: 0, brandId: null, modelId: null });
-  const addPartsFor = ({ brandId, modelId, categoryId = null }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId, categoryId })); setOpenOrder(null); setPage("products"); };      // patch-main-categories: + the category missing
+  const addPartsFor = ({ brandId, modelId, categoryId = null, how = "one", carText = "", years = "" }) => { setAddGo((g) => ({ n: g.n + 1, brandId, modelId, categoryId, how, carText, years })); setOpenOrder(null); setPage("products"); };      // patch-opp-add-choice: + how (one / file), the car's name and years      // patch-main-categories: + the category missing
   useEffect(() => { const on = (e) => { if (e.detail) goFromBanner(e.detail); }; window.addEventListener("leap:go", on); return () => window.removeEventListener("leap:go", on); });
   // patch-looking-for-navy: the dashboard box's "+ Add parts" opens Products > Add with the car chosen
   useEffect(() => { const on = (e) => { if (e.detail && e.detail.modelId) addPartsFor(e.detail); }; window.addEventListener("leap:add-parts", on); return () => window.removeEventListener("leap:add-parts", on); });

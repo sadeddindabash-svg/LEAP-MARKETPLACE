@@ -37,11 +37,12 @@ const yearsOf = (gens) => {
   return [...out].sort((a, b) => b - a);
 };
 
-export default function OneRowAdd({ onCreated, onDetailed }) {
+export default function OneRowAdd({ onCreated, onDetailed, prefill = null }) {      // patch-opp-add-choice: prefill { brandId, modelId, categoryId, years } from Opportunities
+  const prefillYears = useRef(prefill && prefill.years ? (String(prefill.years).match(/(?:19|20)\d{2}/g) || []) : []);      // patch-opp-add-choice: the years of the car card, chosen once its years are loaded
   const { lang } = useLang();
   const L = (zh, en) => tx(lang, zh, en);
   const both = (zh, en) => (lang === "zh" && zh && zh !== en ? `${zh} / ${en}` : en);
-  const [f, setF] = useState({ oe: "", name: "", price: "", stock: 100, brandId: "", modelId: "", from: "", to: "", category: "", part: "", position: "" });
+  const [f, setF] = useState({ oe: "", name: "", price: "", stock: 100, brandId: prefill && prefill.brandId ? String(prefill.brandId) : "", modelId: prefill && prefill.modelId ? String(prefill.modelId) : "", from: "", to: "", category: prefill && prefill.categoryId ? String(prefill.categoryId) : "", part: "", position: "" });
   const [brands, setBrands] = useState([]);
   const [models, setModels] = useState([]);
   const [years, setYears] = useState([]);
@@ -68,7 +69,11 @@ export default function OneRowAdd({ onCreated, onDetailed }) {
   }, [f.brandId]);      // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setYears([]);
-    if (f.modelId) fetchGenerationsForModel(f.modelId).then((g) => setYears(yearsOf(g))).catch(failed);
+    if (f.modelId) fetchGenerationsForModel(f.modelId).then((g) => {
+      const ys = yearsOf(g); setYears(ys);
+      const want = prefillYears.current; prefillYears.current = [];      // patch-opp-add-choice
+      if (want.length && ys.includes(Number(want[0]))) { const to = want[want.length - 1]; setF((x) => (x.from ? x : { ...x, from: String(want[0]), to: to !== want[0] && ys.includes(Number(to)) ? String(to) : "" })); }
+    }).catch(failed);
   }, [f.modelId]);      // eslint-disable-line react-hooks/exhaustive-deps
   // the category and part found from the item name (when not chosen yet), as Bulk upload does
   const nameTimer = useRef(null);
