@@ -37,7 +37,7 @@ describe("what is drawn", () => {
     const { container, unmount } = show({ slides: [] }); expect(container.querySelector("[data-testid=home-banner]")).toBeNull(); unmount();
     show({ slides: [slides()[0]] }); expect(strip().children).toHaveLength(1); expect(screen.queryAllByRole("button")).toHaveLength(0); tick(60000); expect(move()).toBe("translateX(0%)"); expect(vi.getTimerCount()).toBe(0);
   });
-  it("the frame is the box's shape on a phone and fills the height of the finder box beside it on a computer", () => { show(); const c = screen.getByTestId("home-banner").className; expect(c).toContain("aspect-[5/2]"); expect(c).toContain("lg:h-full"); expect(c).toContain("lg:min-h-[241px]"); expect(c).toContain("overflow-hidden"); });
+  it("the frame is the box's shape on a phone and fills the height of the finder box beside it on a computer", () => { show(); const c = screen.getByTestId("home-banner").className; expect(c).toContain("aspect-[5/2]"); expect(c).toContain("lg:h-full"); expect(c).toContain("lg:min-h-0"); /* patch-hero-row: as tall as its row */ expect(c).toContain("overflow-hidden"); });
 });
 describe("how it moves: each photo stays for ITS OWN seconds", () => {
   it("photo 1 stays 3 s, photo 2 stays 8 s, photo 3 stays 5 s, each time sliding one photo to the left (half a second)", () => {

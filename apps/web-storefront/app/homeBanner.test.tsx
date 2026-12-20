@@ -30,8 +30,8 @@ describe("the switch is on Banner", () => {
     const h1 = screen.getByRole("heading", { level: 1, hidden: true }); expect(h1.textContent).toBe("My own headline"); expect(h1.className).toContain("sr-only"); expect(screen.queryByText("My own sub")).toBeNull();
     const kids = [...hero.children]; expect(kids.indexOf(screen.getByTestId("home-banner"))).toBeLessThan(kids.indexOf(screen.getByTestId("finder")));
   });
-  it("two equal columns on a computer, stretched to the height of the finder box, with a smaller gap; the section is still named by the h1", async () => {
-    m.banner.current = banner(); const { hero } = await show(); expect(hero.className).toContain("lg:grid-cols-2"); expect(hero.className).toContain("lg:items-stretch"); expect(hero.className).toContain("gap-5"); expect(hero.className).not.toContain("1.1fr"); expect(hero.getAttribute("aria-labelledby")).toBe("home-h1");
+  it("three equal columns on a computer (patch-hero-row: numbers, photos, Find parts), 200 px tall, with a smaller gap; the section is still named by the h1", async () => {
+    m.banner.current = banner(); const { hero } = await show(); expect(hero.className).toContain("lg:grid-cols-3"); expect(hero.className).toContain("lg:h-[200px]"); expect(hero.className).toContain("lg:items-stretch"); expect(hero.className).toContain("gap-5"); expect(hero.className).not.toContain("1.1fr"); expect(hero.getAttribute("aria-labelledby")).toBe("home-h1");
   });
   it("the photos are the English ones on the English site, with their photo addresses made absolute", async () => { m.banner.current = banner(); await show(); const srcs = [...screen.getByTestId("home-banner-strip").querySelectorAll("img")].map((i) => decodeURIComponent(i.getAttribute("src") || "")); expect(srcs.some((s) => s.includes("https://api.example.com/uploads/a-en.png"))).toBe(true); expect(srcs.some((s) => s.includes("-ar.png"))).toBe(false); });
   it("on the Arabic site the Arabic photos are used, and a slide with only an English photo still shows (its English photo)", async () => {

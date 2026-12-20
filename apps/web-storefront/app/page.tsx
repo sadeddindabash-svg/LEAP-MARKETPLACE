@@ -55,11 +55,18 @@ export default async function HomePage() {
       <JsonLd data={websiteJsonLd()} />
       {/* The left side of the hero is EITHER the headline and sub-headline OR the banner (one switch in the admin portal), never both. The banner is as big as the finder box beside it. The page keeps its h1 for search engines either way. */}
       {/* Every block of the page is 20 px (pt-5) below the one above it: the same space as between the product cards (gap-5). */}
-      <section className={`mx-auto grid max-w-7xl px-4 pt-5 max-md:gap-2.5 max-md:pt-2.5 sm:px-8 ${showBanner ? "gap-5 lg:grid-cols-2 lg:items-stretch" : "items-center gap-12 lg:grid-cols-[1.1fr_1fr]"}`} aria-labelledby="home-h1">
+      <section className={`mx-auto grid max-w-7xl px-4 pt-5 max-md:gap-2.5 max-md:pt-2.5 sm:px-8 ${showBanner ? "gap-5 lg:h-[200px] lg:grid-cols-3 lg:items-stretch" : "items-center gap-12 lg:grid-cols-[1.1fr_1fr]"}`} aria-labelledby="home-h1">
         {showBanner ? (
           <>
             <h1 id="home-h1" className="sr-only">{pickHomeText(homeText?.headline, lang, t(lang, "hero_title"))}</h1>
             <HomeBanner slides={bannerSlides} rtl={lang === "ar"} />
+            {/* patch-hero-row: on a computer the four numbers are the FIRST of three boxes of the same width (numbers, photos, Find parts; mirrored in
+                Arabic), as a 2 x 2 navy block; on a tablet they come under the other two; not on a phone */}
+            {stats.length > 0 && (
+              <ul data-testid="stat-ribbon" className="grid grid-cols-2 grid-rows-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#0B3146] to-[#07202F] shadow-[0_14px_26px_-16px_rgba(7,32,47,0.8)] max-md:hidden lg:order-first lg:h-full" aria-label="Leap Auto Parts">
+                {stats.map((s) => <StatTile key={s.icon} n={number(s.n)} label={s.label} paths={STAT_ICONS[s.icon]} picture={s.picture} />)}
+              </ul>
+            )}
           </>
         ) : (
           <div>
@@ -71,7 +78,7 @@ export default async function HomePage() {
         <HeroPicker />
       </section>
 
-      {stats.length > 0 && (
+      {stats.length > 0 && !showBanner && (      /* patch-hero-row: with the banner, the numbers are in the row above */
         <section className="mx-auto max-w-7xl px-4 pt-5 max-md:hidden sm:px-8" aria-label="Leap Auto Parts">          {/* the totals: not on a phone */}
           <ul data-testid="stat-ribbon" className="grid grid-cols-2 overflow-hidden rounded-[18px] bg-gradient-to-r from-[#07202F] via-[#0B3146] to-[#123E57] shadow-[0_18px_34px_-22px_rgba(7,32,47,0.8)] rtl:bg-gradient-to-l lg:grid-cols-4">      {/* patch-stats-ribbon: one navy ribbon */}      {/* patch-stats-clean: no icons, no gold lines */}
             {stats.map((s) => <StatTile key={s.icon} n={number(s.n)} label={s.label} paths={STAT_ICONS[s.icon]} picture={s.picture} />)}
