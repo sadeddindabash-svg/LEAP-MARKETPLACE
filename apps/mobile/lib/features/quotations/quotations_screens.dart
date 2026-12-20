@@ -122,6 +122,17 @@ const _text = <String, Map<String, String>>{
   'view_order': {'en': 'View the order', 'ar': 'عرض الطلب'},
   'none_yet': {'en': 'No quotations yet. Tick the parts in your basket, then tap Get a quotation.', 'ar': 'لا توجد عروض أسعار بعد. حدّد القطع في السلة ثم اضغط «الحصول على عرض سعر».'},
   'parts_count': {'en': '{n} parts', 'ar': '{n} قطع'},
+  // patch-quote-one-screen
+  'next_parts': {'en': 'Next · {n} parts', 'ar': 'التالي · {n} قطع'},
+  'back': {'en': 'Back', 'ar': 'رجوع'},
+  'quote_box': {'en': 'In the quotation', 'ar': 'في عرض السعر'},
+  'box_empty': {'en': 'No parts yet: press + on a part.', 'ar': 'لا توجد قطع بعد: اضغط + على قطعة.'},
+  'pays_me_short': {'en': 'Me', 'ar': 'أنا'},
+  'pays_split_short': {'en': 'Split', 'ar': 'تقسيم'},
+  'total_estimate': {'en': 'Total (estimate)', 'ar': 'الإجمالي (تقديري)'},
+  'ready_title': {'en': 'Your quotation is ready', 'ar': 'عرض السعر جاهز'},
+  'ready_sub': {'en': 'Send it to whoever pays, to confirm their share.', 'ar': 'أرسله لمن سيدفع ليؤكد حصته.'},
+  'home': {'en': 'Home', 'ar': 'الرئيسية'},
   // patch-quote-stock-order
   'in_stock_n': {'en': 'In stock · {n}', 'ar': 'متوفر · {n}'},
   'only_left': {'en': 'Only {n} left', 'ar': 'بقي {n} فقط'},
@@ -522,7 +533,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
         } catch (_) {}
         if (!mounted) return;
       }
-      context.pushReplacement('/quotations/${Uri.encodeComponent(q['id'] as String)}');
+      context.pushReplacement('/quotations/${Uri.encodeComponent(q['id'] as String)}?ready=1');      // patch-quote-one-screen: "Your quotation is ready" on its page
     } catch (e) {
       if (!mounted) return;
       final notFit = e is ApiException && e.code == 'quote_not_fit';
@@ -705,11 +716,14 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
         if (inQuote != null)
           _stepper(inQuote, p)
         else
-          ElevatedButton(
+          Builder(builder: (buttonContext) => ElevatedButton(
             style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),      // patch-quote-stock-order: an out-of-stock part cannot be added
-            onPressed: r.stockQuantity <= 0 ? null : () => setState(() { _items[r.id] = _QItem(productId: r.id, name: r.name, price: r.price, photo: photo, fits: true); _error = null; }),
+            onPressed: r.stockQuantity <= 0 ? null : () {
+              setState(() { _items[r.id] = _QItem(productId: r.id, name: r.name, price: r.price, photo: photo, fits: true); _error = null; });
+              _flyToBox(buttonContext);      // patch-quote-one-screen: the part flies into the quotation box
+            },
             child: Text('+ ${qtr(context, 'add')}'),
-          ),
+          )),
       ]),
     );
   }
@@ -721,14 +735,28 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     final ar = _ar(context);
     final pick = _pick;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(qtr(context, 'lead'), style: TextStyle(color: p.muted))),
+      // patch-quote-one-screen: "An official quotation from Leap..." is in the (i) by the title; the garage cars are chips
       _Card(title: qtr(context, 'car'), children: [
         if (garage == null) const LinearProgressIndicator(),
-        for (final v in garage ?? const <Vehicle>[]) _radio(_garageName(v, ar), pick == _key(v), () => setState(() => _car = _key(v)), sub: _garageVersion(v, ar)),
         if ((garage ?? const []).isNotEmpty)
-          _radio(qtr(context, 'car_other'), pick == _otherCar, () {
-            if (pick != _otherCar) setState(() { _car = _otherCar; _other = null; _otherKey++; });
-          }),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final v in garage!)
+                ChoiceChip(
+                  avatar: const Icon(Icons.directions_car, size: 16),
+                  label: Text([_garageName(v, ar), _garageVersion(v, ar)].where((x) => x != null && x.isNotEmpty).join(' · ')),
+                  selected: pick == _key(v),
+                  onSelected: (_) => setState(() => _car = _key(v)),
+                ),
+              ChoiceChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: Text(qtr(context, 'car_other')),
+                selected: pick == _otherCar,
+                onSelected: (_) { if (pick != _otherCar) setState(() { _car = _otherCar; _other = null; _otherKey++; }); },
+              ),
+            ]),
+          ),
         if (pick == _otherCar) ...[
           _CarPicker(key: ValueKey(_otherKey), onChanged: (c) => setState(() => _other = c)),
           if (garage != null && garage.length < kMaxGarageVehicles)
@@ -782,14 +810,37 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     );
   }
 
+  // patch-quote-one-screen: who it is for on one screen: five small tiles in a row, then the fields (policy and report side by side)
+  Widget _partyTile(String party, LeapPalette p) {
+    final on = _party == party;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _party = party),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: BoxDecoration(color: on ? const Color(0xFFFFF6DD) : p.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? Premium.gold : p.line, width: 1.5)),
+          child: Column(children: [
+            Icon(_partyIcons[party], size: 20, color: on ? const Color(0xFFB07D00) : p.ink),
+            const SizedBox(height: 3),
+            Text(qtr(context, 'party_$party'), textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.15, color: p.ink)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _forStep(LeapPalette p) => ListView(padding: const EdgeInsets.all(16), children: [
         _carBanner(),
         _Card(title: qtr(context, 'for'), children: [
-          for (final party in _parties) _partyRow(party, p),
-          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final party in _parties) _partyTile(party, p)]),
+          const SizedBox(height: 12),
           _field(_name, qtr(context, 'name_$_party')),
-          if (_party == 'insurance') _field(_policy, qtr(context, 'policy'), ltr: true),
-          _field(_report, qtr(context, 'report'), ltr: true),      // patch-quote-fixes: no "For example, the Najm report..." line
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_party == 'insurance') ...[Expanded(child: _field(_policy, qtr(context, 'policy'), ltr: true)), const SizedBox(width: 8)],
+            Expanded(child: _field(_report, qtr(context, 'report'), ltr: true)),
+          ]),
           _field(_plate, qtr(context, 'plate'), ltr: true),
         ]),
       ]);
@@ -799,8 +850,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     final results = _results;
     final cats = _categories ?? const <ProductCategory>[];
     return ListView(padding: const EdgeInsets.all(16), children: [
-      _carBanner(),
-      if (_items.isNotEmpty) _Card(title: qtr(context, 'in_this_quote'), children: [for (final i in _items.values.toList()) _itemRow(i, p)]),
+      _carBanner(),      // patch-quote-one-screen: the parts chosen are in the quotation box at the top
       TextField(
         controller: _search,
         onChanged: _onSearchChanged,
@@ -839,31 +889,41 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     ]);
   }
 
+  // patch-quote-one-screen: who pays and where, on one screen
   Widget _payStep(LeapPalette p) {
     final partyLabel = _name.text.trim().isEmpty ? qtr(context, 'party_$_party') : _name.text.trim();
     final estimate = _estimate;
     final addresses = (_addresses ?? const []).cast<Map<String, dynamic>>();
     final addressPick = _addressId ?? addresses.where((a) => a['isDefault'] == true).map((a) => a['id'] as String).fold<String?>(null, (found, id) => found ?? id) ?? (addresses.isNotEmpty ? addresses.first['id'] as String : null);
+    Widget tab(String key, String label) => Expanded(
+          child: GestureDetector(
+            onTap: () => setState(() => _pay = key),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+              decoration: BoxDecoration(color: _pay == key ? p.card : Colors.transparent, borderRadius: BorderRadius.circular(9), boxShadow: _pay == key ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null),
+              child: Text(label, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: _pay == key ? p.ink : p.muted)),
+            ),
+          ),
+        );
     return ListView(padding: const EdgeInsets.all(16), children: [
-      _carBanner(),
       _Card(title: qtr(context, 'who_pays'), children: [
-        _radio(qtr(context, 'pays_party').replaceAll('{name}', partyLabel), _pay == 'party', () => setState(() => _pay = 'party')),
-        _radio(qtr(context, 'pays_me'), _pay == 'buyer', () => setState(() => _pay = 'buyer')),
-        _radio(qtr(context, 'pays_split'), _pay == 'split', () => setState(() => _pay = 'split')),
-        if (_pay == 'split')
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: p.chalk, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [tab('party', partyLabel), tab('buyer', qtr(context, 'pays_me_short')), tab('split', qtr(context, 'pays_split_short'))]),
+        ),
+        if (_pay == 'split') ...[
           Row(children: [
-            Expanded(child: Text(partyLabel)),
-            SizedBox(width: 90, child: TextField(controller: _percent, keyboardType: TextInputType.number, textAlign: TextAlign.center, decoration: const InputDecoration(suffixText: '%', isDense: true), onChanged: (_) => setState(() {}))),
-            const SizedBox(width: 10),
-            Text(formatPrice(context, estimate * _partyPercent / 100), style: TextStyle(color: p.muted)),
+            Flexible(child: Text(partyLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))),
+            Expanded(flex: 3, child: Slider(value: _partyPercent.toDouble().clamp(5, 95), min: 5, max: 95, divisions: 18, activeColor: const Color(0xFFE39F0C), onChanged: (v) => setState(() => _percent.text = '${v.round()}'))),
+            Text('$_partyPercent%', style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
-        if (_pay == 'split')
-          Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [
-            Expanded(child: Text(qtr(context, 'buyer'))),
-            SizedBox(width: 90, child: Text('${100 - _partyPercent}%', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
-            const SizedBox(width: 10),
-            Text(formatPrice(context, estimate * (100 - _partyPercent) / 100), style: TextStyle(color: p.muted)),
-          ])),
+          Row(children: [
+            Expanded(child: Text('$partyLabel ${formatPrice(context, estimate * _partyPercent / 100)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12))),
+            Text('${qtr(context, 'you')} ${formatPrice(context, estimate * (100 - _partyPercent) / 100)}', style: TextStyle(color: p.muted, fontSize: 12)),
+          ]),
+        ],
       ]),
       _Card(title: qtr(context, 'delivery'), children: [
         if (_addresses == null) const LinearProgressIndicator(),
@@ -872,17 +932,121 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
           TextButton(onPressed: () => context.push('/addresses/add'), child: Text(qtr(context, 'add_address'))),
         ],
         for (final a in addresses)
-          _radio('${a['label']} · ${a['recipientName']}', addressPick == a['id'], () => setState(() => _addressId = a['id'] as String), sub: '${a['streetAddress']}, ${a['city']}, ${a['country']}'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(11),
+              onTap: () => setState(() => _addressId = a['id'] as String),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(color: addressPick == a['id'] ? const Color(0xFFFFFBF0) : p.card, borderRadius: BorderRadius.circular(11), border: Border.all(color: addressPick == a['id'] ? Premium.gold : p.line, width: 1.5)),
+                child: Row(children: [
+                  Icon(addressPick == a['id'] ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 20, color: addressPick == a['id'] ? const Color(0xFFE39F0C) : p.muted),
+                  const SizedBox(width: 8),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${a['label']} · ${a['recipientName']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    Text('${a['streetAddress']}, ${a['city']}, ${a['country']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 11.5)),
+                  ])),
+                ]),
+              ),
+            ),
+          ),
       ]),
-      _Card(title: qtr(context, 'parts_chosen').replaceAll('{n}', '${_items.length}'), children: [
-        for (final i in _items.values)
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(children: [
-            Expanded(child: Text('${i.name} × ${i.quantity}')),
-            Text(formatPrice(context, i.price * i.quantity), style: TextStyle(color: p.muted)),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: Premium.navyRaised(radius: 14),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${qtr(context, 'parts_count').replaceAll('{n}', '$_count')} · $_carLabel', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9FB4C3), fontSize: 12)),
+            Text(qtr(context, 'total_estimate'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           ])),
-      ]),
-      Padding(padding: const EdgeInsets.only(top: 4), child: Text(qtr(context, 'prices_note'), textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12))),
+          Text(formatPrice(context, estimate), style: const TextStyle(color: Color(0xFFF9B317), fontWeight: FontWeight.w900, fontSize: 19)),
+        ]),
+      ),
+      Padding(padding: const EdgeInsets.only(top: 8), child: Text(qtr(context, 'prices_note'), textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 11.5))),
     ]);
+  }
+
+  // ---- patch-quote-one-screen: the quotation box
+  final GlobalKey _boxKey = GlobalKey();
+  int _bump = 0;
+  StateSetter? _sheetSet;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    final refresh = _sheetSet;
+    if (refresh != null) refresh(() {});      // the open sheet shows the same parts
+  }
+
+  Widget _quoteBox(LeapPalette p) => GestureDetector(
+        key: _boxKey,
+        onTap: _openBox,
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(_bump),
+          tween: Tween(begin: _bump == 0 ? 1 : 1.25, end: 1),
+          duration: const Duration(milliseconds: 300),
+          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+          child: Stack(clipBehavior: Clip.none, children: [
+            Container(width: 40, height: 40, decoration: Premium.navyRaised(radius: 12), child: const Icon(Icons.request_quote_outlined, color: Color(0xFFF9B317), size: 22)),
+            if (_count > 0)
+              PositionedDirectional(
+                top: -6, end: -6,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 20), height: 20, padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(color: const Color(0xFFF9B317), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 2)),
+                  alignment: Alignment.center,
+                  child: Text('$_count', style: const TextStyle(color: Color(0xFF0B3146), fontSize: 11, fontWeight: FontWeight.w900, height: 1)),
+                ),
+              ),
+          ]),
+        ),
+      );
+
+  void _flyToBox(BuildContext from) {
+    final start = from.findRenderObject() as RenderBox?;
+    final end = _boxKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.maybeOf(context);
+    if (start == null || end == null || overlay == null || MediaQuery.of(context).disableAnimations) { setState(() => _bump++); return; }
+    final a = start.localToGlobal(start.size.center(Offset.zero));
+    final b = end.localToGlobal(end.size.center(Offset.zero));
+    late OverlayEntry entry;
+    entry = OverlayEntry(builder: (_) => TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 550),
+          curve: Curves.easeInOutCubic,
+          onEnd: () { entry.remove(); if (mounted) setState(() => _bump++); },
+          builder: (_, t, __) {
+            final pos = Offset.lerp(a, b, t)!;
+            final size = 30 - 16 * t;
+            return Positioned(left: pos.dx - size / 2, top: pos.dy - size / 2, child: IgnorePointer(child: Opacity(opacity: 1 - 0.4 * t, child: Container(width: size, height: size, decoration: BoxDecoration(color: const Color(0xFFF9B317), borderRadius: BorderRadius.circular(8))))));
+          },
+        ));
+    overlay.insert(entry);
+  }
+
+  Future<void> _openBox() async {
+    final p = LeapPalette.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (sheetContext, set) {
+        _sheetSet = set;
+        final list = _items.values.toList();
+        return SafeArea(child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(sheetContext).size.height * 0.7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+            Text('${qtr(context, 'quote_box')} · $_count', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.ink)),
+            const SizedBox(height: 10),
+            if (list.isEmpty) Text(qtr(context, 'box_empty'), style: TextStyle(color: p.muted)),
+            for (final i in list) _itemRow(i, p),
+            if (list.isNotEmpty) Row(children: [Expanded(child: Text(qtr(context, 'total_estimate'), style: const TextStyle(fontWeight: FontWeight.w800))), Text(formatPrice(context, _estimate), style: const TextStyle(fontWeight: FontWeight.w900))]),
+          ]),
+        ));
+      }),
+    );
+    _sheetSet = null;
   }
 
   Widget _bottom(LeapPalette p) {
@@ -893,15 +1057,13 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC0362C), fontWeight: FontWeight.w700))),
-          if (_step >= 2 && count > 0)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(qtr(context, 'in_quote').replaceAll('{n}', '$count').replaceAll('{total}', formatPrice(context, _estimate)), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-            ),
-          ElevatedButton(
-            onPressed: _busy ? null : (last ? _submit : _next),
-            child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(qtr(context, last ? 'create' : 'next')),
-          ),
+          Row(children: [      // patch-quote-one-screen: Back beside Next; Next counts the parts on the parts step
+            if (_step > 0) ...[OutlinedButton(onPressed: _busy ? null : _back, child: Text(qtr(context, 'back'))), const SizedBox(width: 8)],
+            Expanded(child: ElevatedButton(
+              onPressed: _busy ? null : (last ? _submit : _next),
+              child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(last ? qtr(context, 'create') : _step == 2 && count > 0 ? qtr(context, 'next_parts').replaceAll('{n}', '$count') : qtr(context, 'next')),
+            )),
+          ]),
         ]),
       ),
     );
@@ -921,8 +1083,12 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
         if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(qtr(context, 'get_quotation'))),
-        body: Column(children: [_progress(p), Expanded(child: body)]),
+        appBar: AppBar(
+          title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(qtr(context, 'get_quotation'))), const SizedBox(width: 6), InfoDot(qtr(context, 'lead'), color: p.muted)]),      // patch-quote-one-screen
+          actions: [if (_step >= 2 || _items.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: _quoteBox(p))],
+        ),
+        // patch-quote-one-screen: a new step opens at its top (its own scroll position, not the last step's)
+        body: Column(children: [_progress(p), Expanded(child: KeyedSubtree(key: ValueKey('quote-step-$_step'), child: body))]),
         bottomNavigationBar: _bottom(p),
       ),
     );
@@ -1072,6 +1238,11 @@ class _CarPickerState extends State<_CarPicker> {
     );
   }
 
+  /// patch-quote-one-screen: the boxes two to a line (brand, model / year, version).
+  Widget _twoByTwo(List<Widget> fields) => LayoutBuilder(
+        builder: (context, box) => Wrap(spacing: 8, children: [for (final f in fields) SizedBox(width: (box.maxWidth - 8) / 2, child: f)]),
+      );
+
   Widget _field(String label, String? value, VoidCallback onTap, {bool loading = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: InkWell(
@@ -1105,7 +1276,7 @@ class _CarPickerState extends State<_CarPicker> {
     final brands = (_brands ?? const []).cast<Map<String, dynamic>>();
     final models = (_models ?? const []).cast<Map<String, dynamic>>();
     final versions = (_versions ?? const []).cast<Map<String, dynamic>>();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return _twoByTwo([      // patch-quote-one-screen: two to a line
       _field(qtr(context, 'brand'), _brand == null ? null : _name(_brand, ar), () async {
         final b = await _sheet<Map<String, dynamic>>(qtr(context, 'choose_brand'), brands, (x) => _name(x, ar));
         if (b != null) _chooseBrand(b);
@@ -1344,7 +1515,10 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     if (_q == null && _error == null && !_asked) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !_asked) _load(); });      // patch-quote-app-tidy: just signed in
     final q = _q;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.quotationId, textDirection: TextDirection.ltr)),
+      appBar: AppBar(
+        title: Text(widget.quotationId, textDirection: TextDirection.ltr),
+        actions: [IconButton(tooltip: qtr(context, 'home'), icon: const Icon(Icons.home_outlined), onPressed: () => context.go('/'))],      // patch-quote-one-screen: back Home
+      ),
       body: _error != null && q == null
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!), TextButton(onPressed: _load, child: Text(qtr(context, 'retry')))]))
           : q == null
@@ -1379,7 +1553,22 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
             Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
           ],
         );
+    final ready = GoRouterState.of(context).uri.queryParameters['ready'] == '1';      // patch-quote-one-screen: just made
     return [
+      if (ready && state == 'open')
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFFE6F5EE), borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            Container(width: 30, height: 30, decoration: const BoxDecoration(color: Color(0xFF1E9D6B), shape: BoxShape.circle), child: const Icon(Icons.check, color: Colors.white, size: 18)),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(qtr(context, 'ready_title'), style: const TextStyle(color: Color(0xFF0F6B49), fontWeight: FontWeight.w800)),
+              Text(qtr(context, 'ready_sub'), style: const TextStyle(color: Color(0xFF0F6B49), fontSize: 12)),
+            ])),
+          ]),
+        ),
       Container(
         padding: const EdgeInsets.all(16),
         margin: const EdgeInsets.only(bottom: 12),
