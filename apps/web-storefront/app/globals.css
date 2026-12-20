@@ -109,3 +109,5 @@ body {
   .leap-ticker-static { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 2rem; padding: 0.5rem 1rem; }
 }
 
+/* patch-tablet-line: the car's name sliding in the "Shopping for" label on a tablet (VehicleBar) */
+@keyframes leap-name-slide { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--slide, 0px)); } }

@@ -122,7 +122,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 pb-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-newest">
           <h2 id="home-newest" className="sr-only">{t(lang, "newest_parts")}</h2>      {/* patch-sell-on-leap: no visible title over the newest parts (it stays for screen readers) */}
           {/* The first parts are drawn here, on the server (in the page's HTML); the rest load by themselves as the buyer scrolls, eight at a time, until every part has been shown. */}
-          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}      {/* patch-tablet-home: 4 cards in a row on a tablet */}
+          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}      {/* patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet */}
         </section>
       )}
     </div>

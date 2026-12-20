@@ -21,6 +21,14 @@ describe("TabletTileBoxes", () => {
     expect(within(brands).getByRole("button", { name: /Show fewer/ })).toBeInTheDocument();
     const sections = screen.getByTestId("tablet-sections");
     expect(within(sections).getAllByRole("link")).toHaveLength(5);
-    expect(within(sections).queryByRole("button")).toBeNull();
+    expect(within(sections).queryByRole("button", { name: /More/ })).toBeNull();      // patch-tablet-line: the title is a button now
+  });
+  it("shows one row; the rest opens with the mouse on the box or a tap on its title (patch-tablet-line)", () => {
+    render(<TabletTileBoxes brands={items(12, "B")} sections={[]} brandsTitle="Shop by brand" sectionsTitle="Shop by section" moreLabel="More" fewerLabel="Show fewer" />);
+    const brands = screen.getByTestId("tablet-brands");
+    const ul = brands.querySelector("ul")!;
+    expect(ul.className).toContain("max-h-[72px]"); expect(ul.className).toContain("group-hover:max-h-[1000px]");
+    fireEvent.click(within(brands).getByRole("button", { name: /Shop by brand/ }));
+    expect(ul.className).not.toContain("max-h-[72px]"); expect(brands.dataset.open).toBe("true");
   });
 });

@@ -111,7 +111,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 total={total}
                 startPage={pageNum}
                 pageSize={PAGE_SIZE}
-                gridClassName="grid grid-cols-2 gap-2 sm:gap-5 md:grid-cols-3 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5 lg:gap-4" /* patch-cards-five: 5 in a row on a computer */      /* patch-tablet-home: 4 cards in a row on a tablet */
+                gridClassName="grid grid-cols-2 gap-2 sm:gap-5 md:grid-cols-3 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:gap-4" /* patch-cards-five: 5 in a row on a computer */      /* patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet */
               />
             </>
           )}

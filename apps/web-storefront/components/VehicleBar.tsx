@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "@/components/LocLink";
 import { resolveImageUrl } from "@/lib/api";
@@ -44,7 +44,7 @@ export default function VehicleBar({ where, after }: { where: "menu" | "row"; af
     where === "menu" ? (
       <div data-where="menu" className="ms-auto hidden min-w-[17rem] max-w-[34rem] shrink lg:block">{card}</div>
     ) : (
-      <div data-where="row" className="border-b border-line bg-white lg:hidden"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:max-lg:py-1"><div className="min-w-0 flex-1">{card}</div>{after}</div></div>
+      <div data-where="row" className="border-b border-line bg-white lg:hidden"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:max-lg:py-1"><div className="min-w-0 flex-1 md:max-lg:basis-1/2">{card}</div>{after}</div></div>
     );
 
   if (isLoading || (user && loading)) return place(<div aria-hidden="true" data-testid="vehicle-card-loading" className="h-12 w-full rounded-[10px] bg-chalk" />);
@@ -71,7 +71,7 @@ export default function VehicleBar({ where, after }: { where: "menu" | "row"; af
     <Link href="/garage" data-testid="vehicle-card" data-state="car" aria-label={`${t("shopping_for")}: ${full}`} title={full} className={CARD}>
       <span className="flex min-w-0 flex-col items-end justify-center gap-1">
         {label}
-        <span className="block w-fit max-w-full truncate rounded-md bg-navy px-2 py-0.5 text-[13px] font-semibold leading-4 text-white group-hover:bg-navy-deep">{full}</span>
+        <SlidingName text={full} />      {/* patch-tablet-line: a name too long for its half slides to show all of it (tablet) */}
       </span>
       <span data-testid="vehicle-card-picture" className={CAR_BOX}>
         <span data-testid="vehicle-card-car" className={CAR_RISE}>
@@ -83,5 +83,39 @@ export default function VehicleBar({ where, after }: { where: "menu" | "row"; af
         </span>
       </span>
     </Link>,
+  );
+}
+
+/* patch-tablet-line: the car's name in its navy label. On a tablet a name that does not fit slides slowly to its end and back to the start
+ * (it waits a moment at each end); everywhere else, and when the device asks for less motion, it is cut with "…" as before. */
+const TABLET = "(min-width: 768px) and (max-width: 1023.98px)";
+const NAME_CHIP = "block w-fit max-w-full rounded-md bg-navy px-2 py-0.5 text-[13px] font-semibold leading-4 text-white group-hover:bg-navy-deep";
+function SlidingName({ text }: { text: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  const [over, setOver] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const b = box.current, i = inner.current;
+      if (!b || !i || typeof window.matchMedia !== "function") return setOver(0);
+      const slide = window.matchMedia(TABLET).matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setOver(slide ? Math.max(0, Math.ceil(i.scrollWidth - b.clientWidth)) : 0);      // against the label's room, so sliding does not change it
+    };
+    measure();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    if (box.current) ro?.observe(box.current);
+    window.addEventListener("resize", measure);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [text]);
+  const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+  return (
+    <span ref={box} data-testid="vehicle-card-name" className={`block w-fit min-w-0 max-w-full overflow-hidden rounded-md ${over > 0 ? "bg-navy group-hover:bg-navy-deep" : ""}`}>
+      <span
+        ref={inner}
+        data-sliding={over > 0 ? "true" : undefined}
+        className={`${NAME_CHIP} ${over > 0 ? "max-w-none whitespace-nowrap" : "truncate"}`}
+        style={over > 0 ? ({ "--slide": `${rtl ? over : -over}px`, animation: `leap-name-slide ${Math.max(6, over / 18)}s linear infinite` } as React.CSSProperties) : undefined}
+      >{text}</span>
+    </span>
   );
 }

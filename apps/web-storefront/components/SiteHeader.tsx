@@ -46,7 +46,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
             {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
             {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
             <img src="/brand/leap-logo-animated.svg" alt="" width={52} height={52} className="size-[52px] shrink-0 rounded-full max-md:size-9 lg:size-10" />      {/* patch-shorter-bars: a smaller logo on a computer */}
-            <span className="max-md:sr-only md:max-lg:sr-only">{/* patch-tablet-home: a tablet shows the logo only, so the search is wider */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
+            <span className="max-md:sr-only">{/* patch-tablet-line: the words are back on a tablet */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
           </Link>
           <HeaderSearch />
           {/* patch-ipad-header: the iPad upright (768-1023 px) has Home, Products and Sections here, beside the icons (the white menu row is hidden there) */}
@@ -69,7 +69,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           {/* patch-shorter-bars: on a computer each label sits beside its icon (not under it), and the number sits on the icon */}
           <nav aria-label={t(lang, "account_menu")} className="flex items-center justify-end gap-1 max-md:gap-0 max-md:[&>a>span:not([class])]:sr-only lg:[&_.flex-col]:min-h-10 lg:[&_.flex-col]:flex-row lg:[&_.flex-col]:gap-1.5 lg:[&_.flex-col]:px-2.5 lg:[&_.flex-col>.absolute]:-top-1.5 lg:[&_.flex-col>.absolute]:start-4 lg:[&_.flex-col>.absolute]:end-auto">
             {/* Get a quotation, car first (a phone: the gold icon) */}
-            <Link href="/quotations/new" aria-label={t(lang, "get_quotation")} className="me-1 flex min-h-10 items-center lg:min-h-[38px] gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3.5 text-sm font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105 max-md:size-10 max-md:justify-center max-md:px-0">
+            <Link href="/quotations/new" aria-label={t(lang, "get_quotation")} className="me-1 flex min-h-10 items-center lg:min-h-[38px] gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3.5 text-sm font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105 max-md:size-10 max-md:justify-center max-md:px-0 md:max-lg:hidden">      {/* patch-tablet-line: on a tablet it is in the line under the menu */}
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
               <span className="max-md:sr-only">{t(lang, "get_quotation")}</span>
             </Link>
@@ -103,7 +103,16 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           <SellOnLeap lang={lang} where="menu" />      {/* patch-sell-on-leap: the end of the menu row */}
         </div>
       </nav>
-      <VehicleBar where="row" after={<SellOnLeap lang={lang} where="tablet" />} />      {/* patch-tablet-home: Sell on Leap beside "Shopping for" (tablet) */}
+      {/* patch-tablet-line: the line under the menu on a tablet: Sell on Leap and Get a quotation in one half, "Shopping for" in the other */}
+      <VehicleBar where="row" after={
+        <span className="hidden min-w-0 basis-1/2 items-center gap-2 md:max-lg:order-first md:max-lg:flex">
+          <SellOnLeap lang={lang} where="tablet" />
+          <Link href="/quotations/new" className="flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3 text-[12.5px] font-extrabold text-on-signal shadow-[0_3px_8px_rgba(227,159,12,0.35)] hover:brightness-105">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+            {t(lang, "get_quotation")}
+          </Link>
+        </span>
+      } />
       <MobileTabBar sections={categories.map((c) => ({ id: c.id, name: pickName(lang, c.nameEn, c.nameAr), photoUrl: c.photoUrl }))} />
       {!reachable && <p role="alert" className="bg-[#a12a21] px-4 py-2 text-center text-sm font-semibold text-white">{t(lang, "shop_unreachable")}</p>}
     </header>

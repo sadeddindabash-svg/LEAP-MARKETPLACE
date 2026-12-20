@@ -26,7 +26,7 @@ export default function LoadMoreGrid({ id, title, initial, source }: { id: strin
         hiddenId={hiddenId}
         maxExtraPages={2}
         seeAllHref="/search"
-        gridClassName="grid grid-cols-2 gap-5 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5 lg:gap-4" /* patch-cards-five: 5 in a row on a computer */      /* patch-tablet-home: 4 cards in a row on a tablet */
+        gridClassName="grid grid-cols-2 gap-5 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:gap-4" /* patch-cards-five: 5 in a row on a computer */      /* patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet */
       />
     </section>
   );
