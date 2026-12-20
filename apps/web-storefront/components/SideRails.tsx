@@ -4,7 +4,7 @@
  * columns of icons in the empty space beside the page (brands on the start side, sections on the end side; mirrored in Arabic), 8 icons each and a
  * "⋯" that opens the whole list. No names under the icons: a name shows beside an icon while the mouse is on it. Scrolling down hides both columns
  * (they slide out in 0.8 s); the two header buttons (SideRailButtons) bring a column back while the mouse is on the button or the column, and a
- * click keeps it open until the page is back at the top. Below 1440 px nothing here is drawn and the home page keeps its rows. */
+ * click keeps it open until the page is back at the top. patch-side-rails-align: at the top of the page a column starts level with the first row's three boxes. Below 1440 px nothing here is drawn and the home page keeps its rows. */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "@/components/LocLink";
@@ -47,7 +47,7 @@ function Icon({ item, round }: { item: RailItem; round: boolean }) {
   ) : <PhotoBox src={item.photo} className="size-11" sizes="44px" />;
 }
 
-function Column({ side, items, title, moreLabel, start }: { side: RailSide; items: RailItem[]; title: string; moreLabel: string; start: boolean }) {
+function Column({ side, items, title, moreLabel, start, top }: { side: RailSide; items: RailItem[]; title: string; moreLabel: string; start: boolean; top: number | null }) {
   const s = useRails();
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -73,9 +73,10 @@ function Column({ side, items, title, moreLabel, start }: { side: RailSide; item
       role="navigation"
       onMouseEnter={() => s.scrolled && hoverRail(side, true)}
       onMouseLeave={() => hoverRail(side, false)}
-      style={{ transitionDuration: RAIL_SPEED, top: s.scrolled ? "calc(var(--header-h, 0px) + 16px)" : "calc(var(--topbar-h, 0px) + var(--header-h, 140px) + 16px)",
+      style={{ transitionDuration: RAIL_SPEED, // at the top of the page the column starts level with the three boxes of the first row (numbers, photos, Find parts) and moves with them
+               top: s.scrolled || top === null ? "calc(var(--header-h, 0px) + 16px)" : `${top}px`,
                [start ? "insetInlineStart" : "insetInlineEnd"]: "max(12px, calc((100vw - 80rem) / 4 - 34px))" }}
-      className={`fixed z-30 hidden transition-[translate,opacity,top] ease-in-out min-[1440px]:block ${shown ? "" : `pointer-events-none opacity-0 ${start ? "-translate-x-[160%] rtl:translate-x-[160%]" : "translate-x-[160%] rtl:-translate-x-[160%]"}`}`}
+      className={`fixed z-30 hidden transition-[translate,opacity] ease-in-out min-[1440px]:block ${shown ? "" : `pointer-events-none opacity-0 ${start ? "-translate-x-[160%] rtl:translate-x-[160%]" : "translate-x-[160%] rtl:-translate-x-[160%]"}`}`}
     >
       <ul className="grid w-[68px] gap-1.5 rounded-2xl border border-line bg-white p-2 shadow-[0_10px_26px_-14px_rgba(7,32,47,0.45)]">
         {items.slice(0, RAIL_ICONS).map((item) => (
@@ -116,23 +117,30 @@ function Column({ side, items, title, moreLabel, start }: { side: RailSide; item
 
 export default function SideRails({ brands, sections, brandsTitle, sectionsTitle, moreBrands, moreSections }:
   { brands: RailItem[]; sections: RailItem[]; brandsTitle: string; sectionsTitle: string; moreBrands: string; moreSections: string }) {
+  const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
+    // the top of the first row's boxes on the screen (the row's own top plus its 20 px top space), measured again as the page scrolls or resizes
+    const hero = document.querySelector<HTMLElement>("section[aria-labelledby=home-h1]");
+    const measure = () => { if (hero) setTop(Math.round(hero.getBoundingClientRect().top + parseFloat(getComputedStyle(hero).paddingTop || "0"))); };
     let scrolled = window.scrollY > 120;
     setRails((s) => ({ ...s, present: true, scrolled }));
     const onScroll = () => {
       const next = scrolled ? window.scrollY > 40 : window.scrollY > 120;   // two thresholds, so it cannot flicker at one spot
+      measure();
       if (next === scrolled) return;
       scrolled = next;
       // back at the top: both columns are there again, and the buttons' "keep open" is cleared
       setRails((s) => ({ ...s, scrolled: next, ...(next ? {} : { pinned: { brands: false, sections: false }, hover: { brands: false, sections: false } }) }));
     };
+    measure();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { window.removeEventListener("scroll", onScroll); setRails((s) => ({ ...s, present: false, scrolled: false, pinned: { brands: false, sections: false } })); };
+    window.addEventListener("resize", measure);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", measure); setRails((s) => ({ ...s, present: false, scrolled: false, pinned: { brands: false, sections: false } })); };
   }, []);
   return (
     <>
-      {brands.length > 0 && <Column side="brands" items={brands} title={brandsTitle} moreLabel={moreBrands} start />}
-      {sections.length > 0 && <Column side="sections" items={sections} title={sectionsTitle} moreLabel={moreSections} start={false} />}
+      {brands.length > 0 && <Column side="brands" items={brands} title={brandsTitle} moreLabel={moreBrands} start top={top} />}
+      {sections.length > 0 && <Column side="sections" items={sections} title={sectionsTitle} moreLabel={moreSections} start={false} top={top} />}
     </>
   );
 }
