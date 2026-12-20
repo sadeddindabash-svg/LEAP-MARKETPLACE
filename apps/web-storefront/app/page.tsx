@@ -4,6 +4,7 @@ import StatTile from "@/components/StatTile";
 import SectionTile from "@/components/SectionTile";
 import BrandTile from "@/components/BrandTile";
 import SideRails from "@/components/SideRails";      // patch-side-rails
+import TabletTileBoxes from "@/components/TabletTileBoxes";      // patch-tablet-home
 import HeroPicker from "@/components/HeroPicker";
 import { JsonLd } from "@/components/JsonLd";
 import InfiniteProductGrid from "@/components/InfiniteProductGrid";
@@ -62,7 +63,7 @@ export default async function HomePage() {
       <JsonLd data={websiteJsonLd()} />
       {/* The left side of the hero is EITHER the headline and sub-headline OR the banner (one switch in the admin portal), never both. The banner is as big as the finder box beside it. The page keeps its h1 for search engines either way. */}
       {/* Every block of the page is 20 px (pt-5) below the one above it: the same space as between the product cards (gap-5). */}
-      <section className={`mx-auto grid max-w-7xl px-4 pt-5 max-md:gap-2.5 max-md:pt-2.5 sm:px-8 ${showBanner ? "gap-5 lg:h-[200px] lg:grid-cols-3 lg:items-stretch" : "items-center gap-12 lg:grid-cols-[1.1fr_1fr]"}`} aria-labelledby="home-h1">
+      <section className={`mx-auto grid max-w-7xl px-4 pt-5 max-md:gap-2.5 max-md:pt-2.5 sm:px-8 ${showBanner ? "gap-5 md:max-lg:grid-cols-2 md:max-lg:gap-3.5 md:max-lg:pt-4 lg:h-[200px] lg:grid-cols-3 lg:items-stretch" : "items-center gap-12 lg:grid-cols-[1.1fr_1fr]"}`} aria-labelledby="home-h1">
         {showBanner ? (
           <>
             <h1 id="home-h1" className="sr-only">{pickHomeText(homeText?.headline, lang, t(lang, "hero_title"))}</h1>
@@ -70,7 +71,7 @@ export default async function HomePage() {
             {/* patch-hero-row: on a computer the four numbers are the FIRST of three boxes of the same width (numbers, photos, Find parts; mirrored in
                 Arabic), as a 2 x 2 navy block; on a tablet they come under the other two; not on a phone */}
             {stats.length > 0 && (
-              <ul data-testid="stat-ribbon" className="grid grid-cols-2 grid-rows-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#0B3146] to-[#07202F] shadow-[0_14px_26px_-16px_rgba(7,32,47,0.8)] max-md:hidden lg:order-first lg:h-full" aria-label="Leap Auto Parts">
+              <ul data-testid="stat-ribbon" className="grid grid-cols-2 grid-rows-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#0B3146] to-[#07202F] shadow-[0_14px_26px_-16px_rgba(7,32,47,0.8)] max-md:hidden md:max-lg:h-[170px] lg:order-first lg:h-full" aria-label="Leap Auto Parts">      {/* patch-tablet-home: on a tablet the numbers and Find parts are side by side under the banner, 170 px high */}
                 {stats.map((s) => <StatTile key={s.icon} n={number(s.n)} label={s.label} paths={STAT_ICONS[s.icon]} picture={s.picture} />)}
               </ul>
             )}
@@ -92,8 +93,14 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
+      {/* patch-tablet-home: on a tablet, brands and sections are two boxes side by side (2 rows of 4 each) instead of the two rows below */}
+      <TabletTileBoxes
+        brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
+        sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
+        brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "show_fewer")}
+      />
       {categories.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
           {/* a phone: no title over the sliding sections (it stays for screen readers) */}
           <h2 id="home-sections" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_section")}</h2>
           <TileRow phoneSlide variant="wide" defaultColumns={5} gridClassName="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5 lg:max-xl:grid-cols-6 lg:max-xl:gap-3 md:max-lg:grid-cols-4 md:max-lg:gap-3" moreLabel={t(lang, "more_sections")} fewerLabel={t(lang, "show_fewer")}>
@@ -102,7 +109,7 @@ export default async function HomePage() {
         </section>
       )}
       {brands.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
           {/* a phone: no title over the sliding brands (it stays for screen readers) */}
           <h2 id="home-brands" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_brand")}</h2>
           <TileRow phoneSlide variant="round" defaultColumns={6} maxCollapsed={9} phoneCollapsed={7} tabletCollapsed={13} gridClassName="grid grid-cols-4 gap-x-1.5 gap-y-3 md:grid-cols-5 md:gap-x-4 md:gap-y-4 xl:grid-cols-10 md:max-lg:grid-cols-7 md:max-lg:gap-x-2" moreLabel={t(lang, "more_brands")} fewerLabel={t(lang, "show_fewer")}>
@@ -115,7 +122,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 pb-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-newest">
           <h2 id="home-newest" className="sr-only">{t(lang, "newest_parts")}</h2>      {/* patch-sell-on-leap: no visible title over the newest parts (it stays for screen readers) */}
           {/* The first parts are drawn here, on the server (in the page's HTML); the rest load by themselves as the buyer scrolls, eight at a time, until every part has been shown. */}
-          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}
+          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}      {/* patch-tablet-home: 4 cards in a row on a tablet */}
         </section>
       )}
     </div>

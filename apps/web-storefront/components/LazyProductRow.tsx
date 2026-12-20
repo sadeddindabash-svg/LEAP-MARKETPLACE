@@ -25,7 +25,7 @@ interface Props {
 // multiple of 4 (an unfinished last line is hidden); phone: 2 per line and a multiple of 2 (an odd last card is hidden). Fewer than one line
 // shows nothing. Done by the page's styles, so it also holds for the batches that load while scrolling.
 const FULL_ROWS_GRID = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 max-md:[&>*:last-child:nth-child(odd)]:hidden md:[&>*:nth-child(4n+1):nth-last-child(-n+3)]:hidden md:[&>*:nth-child(4n+1):nth-last-child(-n+3)~*]:hidden";
-const NORMAL_GRID = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5";      // patch-cards-five: 5 cards in a row on a computer
+const NORMAL_GRID = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5";      // patch-cards-five: 5 cards in a row on a computer; patch-tablet-home: 4 cards in a row on a tablet
 
 export default function LazyProductRow({ id, title, source, pageSize = 8, maxExtraPages, hiddenId, fullRows = false }: Props & { fullRows?: boolean }) {
   const lang = useLang();

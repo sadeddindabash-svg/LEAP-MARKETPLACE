@@ -73,7 +73,7 @@ export default function HomeBanner({ slides, rtl = false }: { slides: ViewSlide[
     <div
       role="region" aria-roledescription="carousel" aria-label={t("banner_label")}
       data-testid="home-banner"
-      className="group relative aspect-[5/2] w-full touch-pan-y select-none overflow-hidden rounded-[14px] bg-line lg:aspect-auto lg:h-full lg:min-h-0"      /* patch-hero-row: as tall as its row (200 px) */
+      className="group relative aspect-[5/2] w-full touch-pan-y select-none overflow-hidden rounded-[14px] bg-line lg:aspect-auto lg:h-full lg:min-h-0 md:max-lg:col-span-2 md:max-lg:aspect-auto md:max-lg:h-[150px]"      /* patch-tablet-home: 150 px high and across on a tablet */      /* patch-hero-row: as tall as its row (200 px) */
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false); }}
       onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { touchStart.current = null; setHeld(false); }}

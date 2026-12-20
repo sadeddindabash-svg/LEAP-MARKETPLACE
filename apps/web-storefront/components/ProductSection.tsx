@@ -8,7 +8,7 @@ export default function ProductSection({ id, title, products, lang }: { id: stri
   return (
     <section className="mt-14" aria-labelledby={id}>
       <h2 id={id} className="mb-5 text-2xl font-bold tracking-tight">{title}</h2>
-      <ul className="grid grid-cols-2 gap-5 lg:grid-cols-5 lg:gap-4">      {/* patch-cards-five: 5 in a row on a computer */}
+      <ul className="grid grid-cols-2 gap-5 md:max-lg:grid-cols-4 md:max-lg:gap-3 lg:grid-cols-5 lg:gap-4">      {/* patch-cards-five: 5 in a row on a computer */}      {/* patch-tablet-home: 4 cards in a row on a tablet */}
         {products.map((p) => <ProductCard key={p.id} product={p} lang={lang} />)}
       </ul>
     </section>

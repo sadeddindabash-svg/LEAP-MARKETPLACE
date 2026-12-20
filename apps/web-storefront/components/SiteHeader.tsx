@@ -46,7 +46,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
             {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
             {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
             <img src="/brand/leap-logo-animated.svg" alt="" width={52} height={52} className="size-[52px] shrink-0 rounded-full max-md:size-9 lg:size-10" />      {/* patch-shorter-bars: a smaller logo on a computer */}
-            <span className="max-md:sr-only">{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
+            <span className="max-md:sr-only md:max-lg:sr-only">{/* patch-tablet-home: a tablet shows the logo only, so the search is wider */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
           </Link>
           <HeaderSearch />
           {/* patch-ipad-header: the iPad upright (768-1023 px) has Home, Products and Sections here, beside the icons (the white menu row is hidden there) */}
@@ -64,7 +64,6 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
               ))}
               <Link href="/search" className="rounded-lg px-3 py-2.5 text-sm font-bold text-navy underline hover:bg-chalk">{t(lang, "all_sections")}</Link>
             </NavDropdown>
-            <SellOnLeap lang={lang} where="tablet" />      {/* patch-sell-on-leap: the tablet's menu is here */}
           </div>
           {/* a phone: only the gold quotation icon, so the search is wider (the cart, the account and the alerts are in the bottom menu; the wishlist in Account) */}
           {/* patch-shorter-bars: on a computer each label sits beside its icon (not under it), and the number sits on the icon */}
@@ -104,7 +103,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           <SellOnLeap lang={lang} where="menu" />      {/* patch-sell-on-leap: the end of the menu row */}
         </div>
       </nav>
-      <VehicleBar where="row" />
+      <VehicleBar where="row" after={<SellOnLeap lang={lang} where="tablet" />} />      {/* patch-tablet-home: Sell on Leap beside "Shopping for" (tablet) */}
       <MobileTabBar sections={categories.map((c) => ({ id: c.id, name: pickName(lang, c.nameEn, c.nameAr), photoUrl: c.photoUrl }))} />
       {!reachable && <p role="alert" className="bg-[#a12a21] px-4 py-2 text-center text-sm font-semibold text-white">{t(lang, "shop_unreachable")}</p>}
     </header>

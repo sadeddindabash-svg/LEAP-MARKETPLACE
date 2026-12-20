@@ -9,9 +9,10 @@ import { CountUpText } from "./CountUp";
  * patch-shorter-bars: shorter (104 -> 78 px), the numbers 30 px.
  * patch-hero-row: in the 2 x 2 block beside the banner it fills its half of the block's height (lg:h-auto).
  */
+// patch-tablet-home: in the 2 x 2 block the tiles fill its height from the tablet up (it was the computer only)
 export default function StatTile({ n, label, picture }: { n: string; label: string; paths?: string[]; picture?: string | null }) {
   return (
-    <li data-testid="stat-tile" className="group relative flex h-[78px] items-center overflow-hidden px-6 before:absolute before:start-0 before:top-[20%] before:bottom-[20%] before:z-[1] before:w-px before:bg-white/15 first:before:hidden max-lg:odd:before:hidden max-lg:[&:nth-child(n+3)]:border-t max-lg:[&:nth-child(n+3)]:border-white/10 [[data-testid=stat-ribbon].grid-rows-2_&]:odd:before:hidden [[data-testid=stat-ribbon].grid-rows-2_&]:[&:nth-child(n+3)]:border-t [[data-testid=stat-ribbon].grid-rows-2_&]:[&:nth-child(n+3)]:border-white/10 [[data-testid=stat-ribbon].grid-rows-2_&]:lg:h-auto [[data-testid=stat-ribbon].grid-rows-2_&]:px-5">
+    <li data-testid="stat-tile" className="group relative flex h-[78px] items-center overflow-hidden px-6 before:absolute before:start-0 before:top-[20%] before:bottom-[20%] before:z-[1] before:w-px before:bg-white/15 first:before:hidden max-lg:odd:before:hidden max-lg:[&:nth-child(n+3)]:border-t max-lg:[&:nth-child(n+3)]:border-white/10 [[data-testid=stat-ribbon].grid-rows-2_&]:odd:before:hidden [[data-testid=stat-ribbon].grid-rows-2_&]:[&:nth-child(n+3)]:border-t [[data-testid=stat-ribbon].grid-rows-2_&]:[&:nth-child(n+3)]:border-white/10 [[data-testid=stat-ribbon].grid-rows-2_&]:md:h-auto [[data-testid=stat-ribbon].grid-rows-2_&]:px-5">
       {picture && (
         /* eslint-disable-next-line @next/next/no-img-element -- a plain picture behind the number; its size is the part's */
         <img src={resolveImageUrl(picture)} alt="" className="absolute inset-0 size-full object-cover opacity-[0.16] transition-[opacity,transform] duration-700 group-hover:scale-[1.06] group-hover:opacity-[0.28] motion-reduce:transition-none" />

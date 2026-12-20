@@ -450,6 +450,7 @@ const EN = {
   side_sections: "Part sections",
   sell_on_leap: "Sell on Leap",      // patch-sell-on-leap
   sell_free: "Free",
+  more_short: "More",      // patch-tablet-home
   show_fewer: "Show fewer",
   section_filter: "Section: {section}",
   sf_filters: "Filters",
@@ -1563,6 +1564,7 @@ const AR: Record<DictKey, string> = {
   side_sections: "أقسام القطع",
   sell_on_leap: "افتح متجرك في ليب",      // patch-sell-on-leap
   sell_free: "مجانًا",
+  more_short: "المزيد",      // patch-tablet-home
   show_fewer: "عرض أقل",
   section_filter: "القسم: {section}",
   sf_filters: "الفلاتر",
