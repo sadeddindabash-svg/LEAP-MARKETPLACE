@@ -25,6 +25,7 @@ import '../quotations/quotations_screens.dart';
 import '../../services/quotations_api.dart';      // patch-account-numbers: how many quotations are still valid
 import 'site_pages.dart';
 import '../../widgets/info_dot.dart';      // patch-info-dots
+import 'package:url_launcher/url_launcher.dart';      // patch-sell-on-leap
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -262,6 +263,7 @@ class _AccountScreenState extends State<AccountScreen> {
             slide('header', PremiumBox(radius: 18, child: _LoggedOutHeader())),
           // patch-account-design-a: under the header, the tier card, then the three cards of tiles (design A).
           if (auth.isLoggedIn) slide('tier', const LoyaltyCard()),
+          slide('sell', const _SellOnLeapCard()),      // patch-sell-on-leap: open a shop on the supplier portal
           slide('quick', _AcctCard(tiles: quickTiles)),
           // patch-account-compact: no titles; 4 tiles to a line, and the orders card ends with "All orders" across its foot
           slide('orders', _AcctCard(
@@ -974,5 +976,70 @@ class _AppLockSection extends StatelessWidget {
         ],
       ),
     ));
+  }
+}
+
+// patch-sell-on-leap: "Sell on Leap · Free" ("افتح متجرك في ليب · مجانًا"), a navy card at the top of Account; it opens the supplier portal in the browser.
+const String _supplierPortalUrl = String.fromEnvironment('SUPPLIER_PORTAL_URL', defaultValue: 'https://supplier.leapautoparts.com/');
+
+class _SellOnLeapCard extends StatelessWidget {
+  const _SellOnLeapCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.watch<LanguageState>().isArabic;
+    const gold = Color(0xFFF9B317);
+    const deep = Color(0xFF07202F);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => launchUrl(Uri.parse(_supplierPortalUrl), mode: LaunchMode.externalApplication),
+          child: Ink(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(colors: dark ? const [Color(0xFF123A52), Color(0xFF1A4C69)] : const [Color(0xFF0B3146), Color(0xFF13405C)]),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44, height: 44,
+                  decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.storefront_outlined, color: deep, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(isAr ? 'افتح متجرك في ليب' : 'Sell on Leap', overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800))),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(6)),
+                            child: Text(isAr ? 'مجانًا' : 'Free', style: const TextStyle(color: deep, fontSize: 11, fontWeight: FontWeight.w900)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(isAr ? 'افتح متجرك مجانًا وبِع قطعك على ليب' : 'Open your shop for free and sell your parts on Leap',
+                          style: const TextStyle(color: Color(0xFFC9D6DE), fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Icon(isAr ? Icons.chevron_left : Icons.chevron_right, color: gold),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

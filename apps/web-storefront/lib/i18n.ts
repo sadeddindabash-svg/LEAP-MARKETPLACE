@@ -448,6 +448,8 @@ const EN = {
   more_brands: "More brands",
   side_brands: "Car brands",      // patch-side-rails
   side_sections: "Part sections",
+  sell_on_leap: "Sell on Leap",      // patch-sell-on-leap
+  sell_free: "Free",
   show_fewer: "Show fewer",
   section_filter: "Section: {section}",
   sf_filters: "Filters",
@@ -1559,6 +1561,8 @@ const AR: Record<DictKey, string> = {
   more_brands: "المزيد من الماركات",
   side_brands: "ماركات السيارات",      // patch-side-rails
   side_sections: "أقسام القطع",
+  sell_on_leap: "افتح متجرك في ليب",      // patch-sell-on-leap
+  sell_free: "مجانًا",
   show_fewer: "عرض أقل",
   section_filter: "القسم: {section}",
   sf_filters: "الفلاتر",

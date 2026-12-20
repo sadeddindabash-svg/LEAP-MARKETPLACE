@@ -3,8 +3,8 @@
 /* patch-side-rails: on a wide computer screen (1440 px and up) the home page's brands and part sections are not rows any more: they are two slim
  * columns of icons in the empty space beside the page (brands on the start side, sections on the end side; mirrored in Arabic), 8 icons each and a
  * "⋯" that opens the whole list. No names under the icons: a name shows beside an icon while the mouse is on it. Scrolling down hides both columns
- * (they slide out in 0.8 s); the two header buttons (SideRailButtons) bring a column back while the mouse is on the button or the column, and a
- * click keeps it open until the page is back at the top. patch-side-rails-align: at the top of the page a column starts level with the first row's three boxes. Below 1440 px nothing here is drawn and the home page keeps its rows. */
+ * (they slide out in 0.8 s). patch-sell-on-leap: no header buttons any more; moving the mouse into the empty space beside the page brings that
+ * column back while the mouse stays there or on the column. patch-side-rails-align: at the top of the page a column starts level with the first row's three boxes. Below 1440 px nothing here is drawn and the home page keeps its rows. */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "@/components/LocLink";
@@ -65,6 +65,16 @@ function Column({ side, items, title, moreLabel, start, top }: { side: RailSide;
   // the name tip and the full list open towards the page (inwards)
   const tip = start ? "start-full ms-2" : "end-full me-2";
   return (
+    <>
+    {/* patch-sell-on-leap: the empty space beside the page, under the header; the mouse there brings the column back (only after scrolling down) */}
+    <div
+      aria-hidden="true"
+      data-testid={`side-rail-edge-${side}`}
+      onMouseEnter={() => s.scrolled && hoverRail(side, true)}
+      onMouseLeave={() => hoverRail(side, false)}
+      style={{ top: "var(--header-h, 0px)", width: "max(80px, calc((100vw - 80rem) / 2))", [start ? "insetInlineStart" : "insetInlineEnd"]: 0 }}
+      className={`fixed bottom-0 z-20 hidden min-[1440px]:block ${s.scrolled ? "" : "pointer-events-none"}`}
+    />
     <div
       ref={box}
       data-testid={`side-rail-${side}`}
@@ -112,6 +122,7 @@ function Column({ side, items, title, moreLabel, start, top }: { side: RailSide;
         </div>
       )}
     </div>
+    </>
   );
 }
 

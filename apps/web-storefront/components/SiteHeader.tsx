@@ -14,7 +14,7 @@ import LanguageSwitcher from "./LanguageSwitcher";
 import NotificationBell from "./NotificationBell";
 import VehicleBar from "./VehicleBar";
 import HeaderPin from "./HeaderPin";
-import SideRailButtons from "./SideRailButtons";      // patch-side-rails: the brands and sections buttons (wide screens, home page)
+import SellOnLeap from "./SellOnLeap";      // patch-sell-on-leap (the side-column buttons are gone: a column comes back when the mouse goes to the side)
 import MobileTabBar from "./MobileTabBar";      // a phone: the bottom menu (Home, Sections, Search, Cart, Account)
 
 const actionClass = "relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-white hover:bg-white/10";
@@ -33,6 +33,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           {/* the top bar's message: not on a phone (support, currency and language stay) */}
           <span className="max-md:hidden">{pickHomeText(homeText?.topBar, lang, t(lang, "util_tagline"))}</span>
           <span className="flex items-center gap-5">
+            <SellOnLeap lang={lang} where="phone" />      {/* patch-sell-on-leap: a phone has no menu row */}
             <Link href="/support" className="hover:underline">{t(lang, "support")}</Link>
             <CurrencySwitcher />
             <Suspense fallback={null}><LanguageSwitcher /></Suspense>
@@ -40,7 +41,6 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
         </div>
       </div>
       <div className="relative bg-navy text-white">      {/* patch-side-rails: relative, for the two side buttons */}
-        <SideRailButtons brandsLabel={t(lang, "side_brands")} sectionsLabel={t(lang, "side_sections")} />
         <div className="mx-auto grid max-w-7xl items-center gap-x-6 gap-y-3 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-x-2 md:max-lg:relative md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:gap-x-3 md:max-lg:gap-y-2 max-md:px-3 max-md:py-2 sm:px-8 lg:py-2.5 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:transition-[padding] lg:group-data-[scrolled=true]:py-1.5">
           <Link href="/" aria-label={t(lang, "logo_home_label")} className={`flex items-center gap-3 text-[22px] font-bold lg:text-[19px] ${lang === "ar" ? "tracking-normal" : "tracking-tight"}`}>
             {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
@@ -64,6 +64,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
               ))}
               <Link href="/search" className="rounded-lg px-3 py-2.5 text-sm font-bold text-navy underline hover:bg-chalk">{t(lang, "all_sections")}</Link>
             </NavDropdown>
+            <SellOnLeap lang={lang} where="tablet" />      {/* patch-sell-on-leap: the tablet's menu is here */}
           </div>
           {/* a phone: only the gold quotation icon, so the search is wider (the cart, the account and the alerts are in the bottom menu; the wishlist in Account) */}
           {/* patch-shorter-bars: on a computer each label sits beside its icon (not under it), and the number sits on the icon */}
@@ -100,6 +101,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
             <Link href="/search" className="rounded-lg px-3 py-2.5 text-sm font-bold text-navy underline hover:bg-chalk">{t(lang, "all_sections")}</Link>
           </NavDropdown>
           <VehicleBar where="menu" />
+          <SellOnLeap lang={lang} where="menu" />      {/* patch-sell-on-leap: the end of the menu row */}
         </div>
       </nav>
       <VehicleBar where="row" />
