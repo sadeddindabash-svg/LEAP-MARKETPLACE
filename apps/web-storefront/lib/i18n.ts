@@ -237,6 +237,7 @@ const EN = {
   picker_choose_year: "Choose a year",
   picker_cta: "Show parts that fit",
   home_picker_cta: "Show parts",
+  picker_choose_car: "Choose your car",      // patch-picker-navy: the phone's finder button before a model is chosen
   stat_parts: "parts",
   stat_brands: "vehicle brands",
   stat_sections: "sections",
@@ -1345,6 +1346,7 @@ const AR: Record<DictKey, string> = {
   picker_choose_year: "اختر السنة",
   picker_cta: "اعرض القطع المناسبة",
   home_picker_cta: "أعرض القطع",
+  picker_choose_car: "اختر سيارتك",      // patch-picker-navy
   stat_parts: "قطعة",
   stat_brands: "ماركة مركبات",
   stat_sections: "قسم",
