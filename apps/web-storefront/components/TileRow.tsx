@@ -9,6 +9,7 @@ import { Children, useEffect, useRef, useState, type ReactNode } from "react";
  * On a phone (under 768 px) the sections are square tiles, 4 per line, and the 4th is the More tile; `phoneCollapsed` shows that many tiles on a phone (7 brands: 4 per line, 2 lines, the 8th is More).
  * `variant` is the look of the "More" tile, to go with the tiles: "classic" (a dashed card with an icon), "wide" (a dashed wide tile, the words only: with the section tiles), "round" (a dashed circle with the words under it: with the round brand photos).
  */
+// patch-phone-web: six tiles in view on a phone (smaller tiles, 6 px apart).
 // phoneSlide (the home page, confirmed with the person): on a phone (under 768 px) every tile is in ONE line that slides sideways, with no More tile.
 export default function TileRow({ children, moreLabel, fewerLabel, gridClassName, defaultColumns = 6, variant = "classic", maxCollapsed, phoneCollapsed, tabletCollapsed, phoneSlide = false }: { children: ReactNode; moreLabel: string; fewerLabel: string; gridClassName: string; defaultColumns?: number; maxCollapsed?: number; phoneCollapsed?: number; tabletCollapsed?: number; phoneSlide?: boolean; variant?: "classic" | "wide" | "round" }) {
   const tiles = Children.toArray(children);
@@ -60,8 +61,8 @@ export default function TileRow({ children, moreLabel, fewerLabel, gridClassName
   const shown = fits || open ? tiles.length : limit ?? columns - 1;
   const label = open ? fewerLabel : moreLabel;
   return (
-    <ul ref={list} className={phoneSlide ? `${gridClassName} max-md:-mx-4 max-md:flex! max-md:snap-x max-md:snap-proximity max-md:scroll-px-4 max-md:gap-2! max-md:overflow-x-auto max-md:px-4 max-md:pb-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden` : gridClassName}>
-      {tiles.map((tile, i) => <li key={i} hidden={i >= shown} className={phoneSlide ? "max-md:w-[76px] max-md:flex-none max-md:snap-start" : undefined}>{tile}</li>)}
+    <ul ref={list} className={phoneSlide ? `${gridClassName} max-md:-mx-4 max-md:flex! max-md:snap-x max-md:snap-proximity max-md:scroll-px-4 max-md:gap-1.5! max-md:overflow-x-auto max-md:px-4 max-md:pb-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden` : gridClassName}>
+      {tiles.map((tile, i) => <li key={i} hidden={i >= shown} className={phoneSlide ? "max-md:w-[calc((100vw-2rem-1.875rem)/6)] max-md:flex-none max-md:snap-start" : undefined}>{tile}</li>)}
       {!fits && (
         <li className={pillMode ? "col-span-3 sm:col-span-1" : undefined}>
           {variant === "wide" ? (

@@ -1,5 +1,5 @@
 import Link from "@/components/LocLink";
-import { fetchCategories, fetchHomeText } from "@/lib/api";
+import { fetchCategories, fetchHomeText, fetchVehicleBrands } from "@/lib/api";
 import { pickHomeText } from "@/lib/homeText";
 import { isShopReachable } from "@/lib/net";
 import { pickName, t, type Lang } from "@/lib/i18n";
@@ -22,7 +22,7 @@ const actionClass = "relative flex min-h-11 min-w-11 flex-col items-center justi
 // The header of every page, in the "Navy Workshop" theme: a thin bar (tagline, support, language), the main bar (logo, search, account, wishlist, alerts, cart), the menu
 // (Home, Products, Sections). A Server Component: the menu's section names come from the real categories, in the page's language.
 export default async function SiteHeader({ lang }: { lang: Lang }) {
-  const [categories, reachable, homeText] = await Promise.all([fetchCategories(), isShopReachable(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000"), fetchHomeText()]);
+  const [categories, reachable, homeText, brands] = await Promise.all([fetchCategories(), isShopReachable(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000"), fetchHomeText(), fetchVehicleBrands().catch(() => [])]);      // patch-phone-web: the brands, for the phone's Brands tab
   return (
     // It stays on top while the page scrolls (from the large screen up): its top is minus the thin line's height, so that line scrolls away and the rest stays (HeaderPin).
     <header data-pin="" className="group z-40 max-md:sticky max-md:top-[calc(-1*var(--topbar-h,36px))] lg:sticky lg:top-[calc(-1*var(--topbar-h,36px))] lg:transition-shadow lg:data-[scrolled=true]:shadow-[0_6px_18px_rgba(11,49,70,0.22)]">
@@ -113,7 +113,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           </Link>
         </span>
       } />
-      <MobileTabBar sections={categories.map((c) => ({ id: c.id, name: pickName(lang, c.nameEn, c.nameAr), photoUrl: c.photoUrl }))} />
+      <MobileTabBar sections={categories.map((c) => ({ id: c.id, name: pickName(lang, c.nameEn, c.nameAr), photoUrl: c.photoUrl }))} brands={brands.map((b) => ({ id: String(b.id), name: pickName(lang, b.name, b.nameAr), q: b.name, photoUrl: b.photoUrl }))} />
       {!reachable && <p role="alert" className="bg-[#a12a21] px-4 py-2 text-center text-sm font-semibold text-white">{t(lang, "shop_unreachable")}</p>}
     </header>
   );

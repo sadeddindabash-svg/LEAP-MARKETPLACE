@@ -451,6 +451,7 @@ const EN = {
   sell_on_leap: "Sell on Leap",      // patch-sell-on-leap
   sell_free: "Free",
   more_short: "More",      // patch-tablet-home
+  nav_brands: "Brands",      // patch-phone-web
   show_fewer: "Show fewer",
   section_filter: "Section: {section}",
   sf_filters: "Filters",
@@ -1565,6 +1566,7 @@ const AR: Record<DictKey, string> = {
   sell_on_leap: "افتح متجرك في ليب",      // patch-sell-on-leap
   sell_free: "مجانًا",
   more_short: "المزيد",      // patch-tablet-home
+  nav_brands: "الماركات",      // patch-phone-web
   show_fewer: "عرض أقل",
   section_filter: "القسم: {section}",
   sf_filters: "الفلاتر",

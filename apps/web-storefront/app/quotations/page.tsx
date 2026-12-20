@@ -32,7 +32,8 @@ export default function MyQuotationsPage() {
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-navy">{t("my_quotations")}</h1>
-        <Link href="/quotations/new" className="ms-auto inline-flex min-h-11 items-center rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-5 font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105">{"+ "}{t("quote_new_quotation")}</Link>
+        {/* patch-phone-web: on a phone the button floats in the lower corner, above the bottom menu */}
+        <Link href="/quotations/new" className="ms-auto inline-flex min-h-11 items-center max-md:fixed max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:end-4 max-md:z-40 max-md:min-h-12 max-md:shadow-[0_8px_18px_-6px_rgba(224,154,0,0.8)] rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-5 font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105">{"+ "}{t("quote_new_quotation")}</Link>
       </div>
       {failed && <p role="alert" className="mb-4 font-semibold text-[#a12a21]">{t("load_error_generic")}</p>}
       {list === null ? <p className="text-muted" aria-busy="true">{t("search_loading")}</p> : list.length === 0 ? (

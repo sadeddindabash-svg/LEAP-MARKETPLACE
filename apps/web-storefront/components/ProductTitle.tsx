@@ -127,6 +127,15 @@ export default function ProductTitle({ title, name, lang: langProp, variant = "c
     ro.observe(el);
     return () => ro.disconnect();
   }, [variant]);
+  // patch-phone-web: measure again once the web fonts are in (measured with the fallback font, a name could look like 2 lines and then need 3,
+  // and was cut with "…" instead of moving to show the rest)
+  const [, setFontsTick] = useState(0);
+  useEffect(() => {
+    if (variant !== "card" || typeof document === "undefined" || !document.fonts?.ready) return;
+    let live = true;
+    document.fonts.ready.then(() => { if (live) { setSplit(null); setMove(null); setFontsTick((n) => n + 1); } }).catch(() => {});
+    return () => { live = false; };
+  }, [variant]);
   const lastFull = useRef(full);
   useEffect(() => { if (lastFull.current !== full) { lastFull.current = full; setSplit(null); setMove(null); } }, [full]);
 
