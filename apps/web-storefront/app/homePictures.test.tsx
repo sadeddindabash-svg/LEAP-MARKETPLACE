@@ -1,3 +1,4 @@
+// patch-stats-ribbon: the big faint icon is the one checked (each part also has a small gold icon by its number)
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
@@ -26,19 +27,19 @@ describe("home page: the pictures of the four tiles", () => {
   it("a tile with a picture shows it (filling the gold tile) and no icon; a tile without one keeps its big faint icon", async () => {
     m.pictures.current = { parts: null, brands: "/uploads/brands.jpg", models: null, countries: "/uploads/countries.jpg" };
     const [parts, brands, models, countries] = await show();
-    expect(brands.querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/brands.jpg"); expect(brands.querySelector("svg")).toBeNull();
+    expect(brands.querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/brands.jpg"); expect(brands.querySelector('[data-testid="stat-tile-icon"]')).toBeNull();
     expect(countries.querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/countries.jpg");
-    for (const icon of [parts, models]) { expect(icon.querySelector("svg")).not.toBeNull(); expect(icon.querySelector("img")).toBeNull(); expect(icon.innerHTML).toContain("opacity-[0.17]"); }
+    for (const icon of [parts, models]) { expect(icon.querySelector('[data-testid="stat-tile-icon"]')).not.toBeNull(); expect(icon.querySelector("img")).toBeNull(); expect(icon.innerHTML).toContain("opacity-[0.14]"); }
     expect(brands.innerHTML).toContain("object-cover");
   });
   it("all four pictures set: all four tiles show a picture", async () => {
     m.pictures.current = { parts: "/uploads/a.jpg", brands: "/uploads/b.jpg", models: "/uploads/c.jpg", countries: "/uploads/d.jpg" };
-    for (const li of await show()) { expect(li.querySelector("img")).not.toBeNull(); expect(li.querySelector("svg")).toBeNull(); }
+    for (const li of await show()) { expect(li.querySelector("img")).not.toBeNull(); expect(li.querySelector('[data-testid="stat-tile-icon"]')).toBeNull(); }
   });
   it("no pictures at all, or the server cannot give them: the four icons, and the page still loads with its numbers", async () => {
     m.pictures.current = null;
     const tiles = [...await show()]; expect(tiles).toHaveLength(4);
-    for (const li of tiles) { expect(li.querySelector("svg")).not.toBeNull(); expect(li.querySelector("img")).toBeNull(); }
+    for (const li of tiles) { expect(li.querySelector('[data-testid="stat-tile-icon"]')).not.toBeNull(); expect(li.querySelector("img")).toBeNull(); }
     expect(tiles.map((li) => li.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]);
   });
   it("the picture does not change the number or the label, in Arabic too", async () => {

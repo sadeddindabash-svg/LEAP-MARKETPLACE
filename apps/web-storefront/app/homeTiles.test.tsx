@@ -21,9 +21,9 @@ async function show(lang: "en" | "ar" = "en") { vi.mocked((await import("@/lib/l
 beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.example.com"); m.cats.current = []; m.brands.current = []; m.pictures.current = { parts: null, brands: null, models: null, countries: null }; });
 
 describe("the four totals", () => {
-  it("are four GOLD tiles (92 px high) with the real numbers and labels, in a grid of 2 on a phone and 4 on a computer", async () => {
-    await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles).toHaveLength(4); expect(tiles.map((t) => t.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]); for (const t of tiles) { expect(t.className).toContain("h-[92px]"); expect(t.className).toContain("from-[#ffc83d]"); }
-    const ul = tiles[0].parentElement!; expect(ul.className).toContain("grid-cols-2"); expect(ul.className).toContain("lg:grid-cols-4");
+  it("are one NAVY RIBBON of four parts with the real numbers and labels (patch-stats-ribbon), 2 × 2 on a tablet and 4 in a row on a computer", async () => {
+    await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles).toHaveLength(4); expect(tiles.map((t) => t.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]); for (const t of tiles) expect(t.className).toContain("h-[104px]");
+    const ul = tiles[0].parentElement!; expect(ul.getAttribute("data-testid")).toBe("stat-ribbon"); for (const c of ["grid-cols-2", "lg:grid-cols-4", "from-[#07202F]", "rounded-[18px]", "overflow-hidden"]) expect(ul.className.split(" "), c).toContain(c); expect(ul.className).not.toContain("gap-3");
   });
   it("each tile has its own faint icon, and a picture the admin chose fills that tile instead", async () => { m.pictures.current = { parts: "/uploads/p.jpg", brands: null, models: null, countries: null }; await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles[0].querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/p.jpg"); expect(tiles[0].querySelector('[data-testid="stat-tile-icon"]')).toBeNull(); for (const t of tiles.slice(1)) expect(t.querySelector('[data-testid="stat-tile-icon"]')).not.toBeNull(); });
 });

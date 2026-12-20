@@ -73,7 +73,8 @@ export default async function HomePage() {
 
       {stats.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pt-5 max-md:hidden sm:px-8" aria-label="Leap Auto Parts">          {/* the totals: not on a phone */}
-          <ul className="grid grid-cols-2 gap-3 max-md:grid-cols-4 max-md:gap-1.5 sm:gap-4 lg:grid-cols-4">
+          <style>{"@keyframes leapStatLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}"}</style>      {/* patch-stats-ribbon: the gold line under each number draws in */}
+          <ul data-testid="stat-ribbon" className="grid grid-cols-2 overflow-hidden rounded-[18px] bg-gradient-to-r from-[#07202F] via-[#0B3146] to-[#123E57] shadow-[0_18px_34px_-22px_rgba(7,32,47,0.8)] rtl:bg-gradient-to-l lg:grid-cols-4">      {/* patch-stats-ribbon: one navy ribbon */}
             {stats.map((s) => <StatTile key={s.icon} n={number(s.n)} label={s.label} paths={STAT_ICONS[s.icon]} picture={s.picture} />)}
           </ul>
         </section>
