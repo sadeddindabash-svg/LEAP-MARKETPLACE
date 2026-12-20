@@ -19,6 +19,7 @@ import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
 import '../../services/quotations_api.dart';
 import '../garage/garage_screen.dart' show kMaxGarageVehicles;
+import '../../widgets/info_dot.dart';      // patch-quote-app-tidy
 
 /// "Get a quotation", like the website: from the parts ticked in the basket, an official quotation from Leap for a named party (insurance first),
 /// with the car, who pays (them, me, or split as an accident share) and where the parts go once ordered. The link it gives opens the website's check
@@ -233,7 +234,8 @@ Widget _signIn(BuildContext context, String title) => Scaffold(
 class _Card extends StatelessWidget {
   final String? title;
   final List<Widget> children;
-  const _Card({this.title, required this.children});
+  final String? info;      // patch-quote-app-tidy: an explanation in an (i) beside the title
+  const _Card({this.title, required this.children, this.info});
   @override
   Widget build(BuildContext context) {
     final p = LeapPalette.of(context);
@@ -242,7 +244,10 @@ class _Card extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: Premium.cardFor(p, radius: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (title != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(title!, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.ink))),
+        if (title != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+          Flexible(child: Text(title!, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.ink))),
+          if (info != null) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: InfoDot(info!, color: p.muted)),
+        ])),
         ...children,
       ]),
     );
@@ -311,11 +316,18 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
   Timer? _debounce;
   String? _checkedFor; // the car the parts were last looked up and checked for
 
+  bool _started = false;      // patch-quote-app-tidy: the lists are read once the person is signed in (also after signing in from here)
+
   @override
   void initState() {
     super.initState();
+    _start();
+  }
+
+  void _start() {
     final token = context.read<AuthState>().token;
-    if (token == null) return;
+    if (token == null || _started) return;
+    _started = true;
     _loadGarage(token);
     _loadAddresses(token);
     _loadCategories();
@@ -878,6 +890,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     final auth = context.watch<AuthState>();
     context.watch<LanguageState>();
     if (!auth.isLoggedIn) return _signIn(context, qtr(context, 'get_quotation'));
+    if (!_started) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !_started) setState(_start); });      // patch-quote-app-tidy: just signed in
     final body = switch (_step) { 0 => _carStep(p), 1 => _forStep(p), 2 => _partsStep(p), _ => _payStep(p) };
     return PopScope(
       canPop: _step == 0,
@@ -1106,6 +1119,7 @@ class MyQuotationsScreen extends StatefulWidget {
 class _MyQuotationsScreenState extends State<MyQuotationsScreen> {
   List<dynamic>? _list;
   String? _error;
+  bool _asked = false;      // patch-quote-app-tidy
 
   @override
   void initState() {
@@ -1116,6 +1130,7 @@ class _MyQuotationsScreenState extends State<MyQuotationsScreen> {
   Future<void> _load() async {
     final token = context.read<AuthState>().token;
     if (token == null) return;
+    _asked = true;
     try {
       final l = await QuotationsApi().mine(token, _lang(context));
       if (mounted) setState(() { _list = l; _error = null; });
@@ -1128,10 +1143,11 @@ class _MyQuotationsScreenState extends State<MyQuotationsScreen> {
   Widget build(BuildContext context) {
     final p = LeapPalette.of(context);
     if (!context.watch<AuthState>().isLoggedIn) return _signIn(context, qtr(context, 'my_quotations'));
+    if (_list == null && _error == null && !_asked) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !_asked) _load(); });      // patch-quote-app-tidy: just signed in
     final list = _list;
     return Scaffold(
       appBar: AppBar(title: Text(qtr(context, 'my_quotations'))),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => context.push('/quotations/new'), icon: const Icon(Icons.add), label: Text(qtr(context, 'new_quotation'))),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => context.push('/quotations/new'), backgroundColor: p.signal, foregroundColor: p.onSignal, icon: const Icon(Icons.add), label: Text(qtr(context, 'new_quotation'), style: const TextStyle(fontWeight: FontWeight.w800))),      // patch-quote-app-tidy: gold, as the app's buttons
       body: _error != null
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!), TextButton(onPressed: _load, child: Text(qtr(context, 'retry')))]))
           : list == null
@@ -1185,6 +1201,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   Map<String, dynamic>? _q;
   String? _error;
   bool _busy = false;
+  bool _asked = false;      // patch-quote-app-tidy
 
   @override
   void initState() {
@@ -1195,6 +1212,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   Future<void> _load() async {
     final token = context.read<AuthState>().token;
     if (token == null) return;
+    _asked = true;
     try {
       final q = await QuotationsApi().one(token, widget.quotationId, _lang(context));
       if (mounted) setState(() { _q = q; _error = null; });
@@ -1245,15 +1263,15 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ElevatedButton.icon(
-              key: const Key('quote-pay-my-share'),
-              icon: const Icon(Icons.verified_outlined, size: 18),
-              label: Text(qtr(context, 'pay_my_share').replaceAll('{amount}', _money(context, mine.first['amountUsd'] as num, currency))),
-              onPressed: _busy ? null : () => _confirmMyShare(q, mine.first, currency),
-            ),
-            Padding(padding: const EdgeInsets.only(top: 4), child: Text(
-              othersOpen ? qtr(context, 'pay_my_share_sub').replaceAll('{party}', partyName) : qtr(context, 'pay_my_share_last'),
-              textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 12))),
+            Row(children: [      // patch-quote-app-tidy: the line that was under the button is in the (i) beside it
+              Expanded(child: ElevatedButton.icon(
+                key: const Key('quote-pay-my-share'),
+                icon: const Icon(Icons.verified_outlined, size: 18),
+                label: Text(qtr(context, 'pay_my_share').replaceAll('{amount}', _money(context, mine.first['amountUsd'] as num, currency))),
+                onPressed: _busy ? null : () => _confirmMyShare(q, mine.first, currency),
+              )),
+              Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: InfoDot(othersOpen ? qtr(context, 'pay_my_share_sub').replaceAll('{party}', partyName) : qtr(context, 'pay_my_share_last'), color: p.muted, size: 20)),
+            ]),
           ]),
         )
       else if (othersOpen)
@@ -1303,6 +1321,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   Widget build(BuildContext context) {
     final p = LeapPalette.of(context);
     if (!context.watch<AuthState>().isLoggedIn) return _signIn(context, qtr(context, 'my_quotations'));
+    if (_q == null && _error == null && !_asked) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !_asked) _load(); });      // patch-quote-app-tidy: just signed in
     final q = _q;
     return Scaffold(
       appBar: AppBar(title: Text(widget.quotationId, textDirection: TextDirection.ltr)),
@@ -1359,9 +1378,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
         ]),
       ),
       if (state == 'open')
-        _Card(title: qtr(context, 'send_title'), children: [
-          Text(qtr(context, 'send_lead'), style: TextStyle(color: p.muted, fontSize: 13)),
-          const SizedBox(height: 10),
+        _Card(title: qtr(context, 'send_title'), info: qtr(context, 'send_lead'), children: [      // patch-quote-app-tidy: the explanation is in the (i)
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: p.chalk, borderRadius: BorderRadius.circular(8)),
@@ -1436,7 +1453,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
           Text(_money(context, q['totalUsd'] as num, currency), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
         ]),
       ]),
-      _Card(title: qtr(context, 'who_pays'), children: [
+      _Card(title: qtr(context, 'who_pays'), info: qtr(context, 'not_invoice'), children: [      // patch-quote-app-tidy: "This is a quotation, not a tax invoice..." is in the (i)
         for (final s in shares)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -1449,7 +1466,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
             ]),
           ),
       ]),
-      Padding(padding: const EdgeInsets.only(bottom: 24), child: Text(qtr(context, 'not_invoice'), style: TextStyle(color: p.muted, fontSize: 12))),
+      const SizedBox(height: 24),
     ];
   }
 }
