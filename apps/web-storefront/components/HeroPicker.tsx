@@ -29,7 +29,7 @@ export default function HeroPicker() {
           if (choice) router.push(modelSearchHref(choice));
         }}
       >
-        <ModelPicker idPrefix="hp" onChange={setChoice} progressive />
+        <ModelPicker idPrefix="hp" onChange={setChoice} progressive short />      {/* patch-phone-panels: the fields say Brand and Model */}
         <button type="submit" disabled={!choice} className="mt-4 min-h-13 w-full lg:mt-auto lg:min-h-11 md:max-lg:mt-auto md:max-lg:min-h-10 max-md:mt-1.5 max-md:min-h-10 rounded-[10px] bg-signal text-base font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50 max-md:rounded-xl max-md:font-extrabold max-md:disabled:border-[1.5px] max-md:disabled:border-dashed max-md:disabled:border-white/20 max-md:disabled:bg-white/[0.08] max-md:disabled:text-[#7f97a8] max-md:disabled:opacity-100">
           <span className="max-md:hidden">{t("home_picker_cta")}</span>
           <span className="md:hidden">{choice ? <>{t("home_picker_cta")} <span aria-hidden="true" className="inline-block rtl:rotate-180">→</span></> : t("picker_choose_car")}</span>

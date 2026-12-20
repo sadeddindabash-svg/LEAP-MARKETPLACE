@@ -25,6 +25,7 @@ import { splitLang } from "@/lib/i18n";
 type Section = { id: string; name: string; photoUrl?: string | null };
 // patch-phone-web: the third tab is Brands (it was Search: the search bar is at the top of every page). It opens a panel like Sections, with every car
 // brand (round logo and name, 4 per line); a brand opens its parts. It closes the same ways as Sections.
+// patch-phone-panels: both panels show 6 to a row (smaller tiles and names; a long name takes a second line)
 type Brand = { id: string; name: string; q: string; photoUrl?: string | null };
 
 const icon = (d: React.ReactNode) => (
@@ -86,12 +87,12 @@ export default function MobileTabBar({ sections, brands = [] }: { sections: Sect
           <button type="button" aria-label={t("cancel")} onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-[#07202f]/40" />
           <div id="mobile-sections" role="dialog" aria-label={t("nav_sections")} className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-50 max-h-[65vh] overflow-auto rounded-t-2xl border-t border-line bg-white p-4 shadow-[0_-8px_24px_rgba(7,32,47,0.18)]">
             <p className="mb-3 text-base font-extrabold text-ink">{t("nav_sections")}</p>
-            <ul className="grid grid-cols-4 gap-x-2 gap-y-3">
+            <ul className="grid grid-cols-6 gap-x-1.5 gap-y-2.5">
               {sections.map((s) => (
                 <li key={s.id}>
-                  <Link href={`/search?category=${encodeURIComponent(s.id)}`} onClick={() => setOpen(false)} className="flex flex-col items-center gap-1.5 text-center">
+                  <Link href={`/search?category=${encodeURIComponent(s.id)}`} onClick={() => setOpen(false)} className="flex flex-col items-center gap-1 text-center">
                     <PhotoBox src={s.photoUrl} className="aspect-square w-full" sizes="90px" />
-                    <span className="line-clamp-2 w-full text-[11.5px] font-bold leading-tight [overflow-wrap:anywhere]">{s.name}</span>
+                    <span className="line-clamp-2 w-full text-[9.5px] font-bold leading-tight [overflow-wrap:anywhere]">{s.name}</span>
                   </Link>
                 </li>
               ))}
@@ -105,14 +106,14 @@ export default function MobileTabBar({ sections, brands = [] }: { sections: Sect
           <button type="button" aria-label={t("cancel")} onClick={() => setBrandsOpen(false)} className="fixed inset-0 z-40 bg-[#07202f]/40" />
           <div id="mobile-brands" role="dialog" aria-label={t("nav_brands")} className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-50 max-h-[65vh] overflow-auto rounded-t-2xl border-t border-line bg-white p-4 shadow-[0_-8px_24px_rgba(7,32,47,0.18)]">
             <p className="mb-3 text-base font-extrabold text-ink">{t("side_brands")}</p>
-            <ul className="grid grid-cols-4 gap-x-2 gap-y-3">
+            <ul className="grid grid-cols-6 gap-x-1.5 gap-y-2.5">
               {brands.map((b) => (
                 <li key={b.id}>
-                  <Link href={`/search?q=${encodeURIComponent(b.q)}`} onClick={() => setBrandsOpen(false)} className="flex flex-col items-center gap-1.5 text-center">
-                    <span className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-full bg-chalk text-[11px] font-black uppercase text-[#8696a2]">
+                  <Link href={`/search?q=${encodeURIComponent(b.q)}`} onClick={() => setBrandsOpen(false)} className="flex flex-col items-center gap-1 text-center">
+                    <span className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-full bg-chalk text-[9px] font-black uppercase text-[#8696a2]">
                       {b.photoUrl ? <SafeImage src={resolveImageUrl(b.photoUrl)} alt="" fill sizes="90px" className="object-cover mix-blend-multiply" unoptimized /> : b.name.slice(0, 3)}
                     </span>
-                    <span className="line-clamp-2 w-full text-[11.5px] font-bold leading-tight [overflow-wrap:anywhere]">{b.name}</span>
+                    <span className="line-clamp-2 w-full text-[9.5px] font-bold leading-tight [overflow-wrap:anywhere]">{b.name}</span>
                   </Link>
                 </li>
               ))}

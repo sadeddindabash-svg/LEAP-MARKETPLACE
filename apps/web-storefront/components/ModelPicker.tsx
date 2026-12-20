@@ -12,7 +12,8 @@ export interface ModelChoice { brandId: string; modelId: string; label: string }
 const select = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink disabled:bg-chalk disabled:text-muted";
 
 /** Brand, then model. Tells its parent the choice once a model is chosen, and null while it is incomplete. progressive: on a phone the model box appears once a brand is chosen. */
-export default function ModelPicker({ idPrefix, onChange, progressive = false }: { idPrefix: string; onChange: (choice: ModelChoice | null) => void; progressive?: boolean }) {
+// patch-phone-panels: short: the fields themselves say "Brand" and "Model" (the labels above them are for screen readers only), so nothing is cut off in a narrow box
+export default function ModelPicker({ idPrefix, onChange, progressive = false, short = false }: { idPrefix: string; onChange: (choice: ModelChoice | null) => void; progressive?: boolean; short?: boolean }) {
   const lang = useLang();
   const t = useT();
   const [brands, setBrands] = useState<VehicleBrand[]>([]);
@@ -37,16 +38,16 @@ export default function ModelPicker({ idPrefix, onChange, progressive = false }:
   return (
     <div className={`grid gap-3 sm:grid-cols-2 ${progressive ? "max-md:gap-2" : ""}`}>
       <div>
-        <label htmlFor={`${idPrefix}-brand`} className="mb-1.5 block text-[13px] font-bold text-navy">{t("picker_brand")}</label>
+        <label htmlFor={`${idPrefix}-brand`} className={short ? "sr-only" : "mb-1.5 block text-[13px] font-bold text-navy"}>{t("picker_brand")}</label>
         <select id={`${idPrefix}-brand`} className={select} value={brandId} onChange={(e) => chooseBrand(e.target.value)}>
-          <option value="">{t("picker_choose_brand")}</option>
+          <option value="">{t(short ? "picker_brand" : "picker_choose_brand")}</option>
           {brands.map((b) => <option key={b.id} value={b.id}>{pickName(lang, b.name, b.nameAr)}</option>)}
         </select>
       </div>
       <div className={progressive && !brandId ? "max-md:hidden" : undefined}>
-        <label htmlFor={`${idPrefix}-model`} className="mb-1.5 block text-[13px] font-bold text-navy">{t("picker_model")}</label>
+        <label htmlFor={`${idPrefix}-model`} className={short ? "sr-only" : "mb-1.5 block text-[13px] font-bold text-navy"}>{t("picker_model")}</label>
         <select id={`${idPrefix}-model`} className={select} value={modelId} disabled={!brandId} onChange={(e) => chooseModel(e.target.value)}>
-          <option value="">{t("picker_choose_model")}</option>
+          <option value="">{t(short ? "picker_model" : "picker_choose_model")}</option>
           {models.map((m) => <option key={m.id} value={m.id}>{pickName(lang, m.name, m.nameAr)}</option>)}
         </select>
       </div>
