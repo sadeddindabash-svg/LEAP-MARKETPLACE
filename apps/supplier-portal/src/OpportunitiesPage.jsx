@@ -223,18 +223,23 @@ function MainBrandLogos({ data }) {
 // each product in Moderation, so telling Leap first was an extra step. (The server keeps the old offers for Leap's history.)
 const SHOW_SUPPLY_OFFER = false;
 
-export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
+// patch-opp-brand-tabs: the same title bar and tabs as the other pages; one tab per main brand (most models needing parts first, left), that brand's cars only
+const OPP_TAB_KEY = "leap.opportunities.brand";
+export default function OpportunitiesPage({ onAddParts, onPickBrands, TopBar = null }) {
   const { lang } = useLang();
   const font = useBodyFont();
   const { data, error, setData } = useGaps();
+  const [brandTab, setBrandTab] = useState(() => { try { return window.localStorage.getItem(OPP_TAB_KEY) || null; } catch { return null; } });
+  const pickBrand = (id) => { setBrandTab(id); try { window.localStorage.setItem(OPP_TAB_KEY, id); } catch { /* storage blocked */ } };
   // patch-rise-motion: when the cars arrive: the top box rises first, then the cards on the screen one after another, and their demand bar fills from the left
   const pageRef = useRef(null);
   const playedRef = useRef(false);
   useEffect(() => {
     const root = pageRef.current;
-    if (!data || playedRef.current || !root || reduceMotion()) return;
+    if (!data || !root || reduceMotion()) return;
+    const first = !playedRef.current;      // patch-opp-brand-tabs: the brand band rises the first time; the cards rise again on every brand tab
     playedRef.current = true;
-    rise(root.firstElementChild && root.firstElementChild.tagName === "STYLE" ? root.firstElementChild.nextElementSibling : root.firstElementChild, 0);
+    if (first) rise(root.querySelector("[data-opp-band]"), 0);
     const cards = [...root.querySelectorAll("[data-gap-card]")];
     riseCards(cards, Math.round(RISE_MS * 0.3));      // patch-rise-slow
     let k = 0;
@@ -245,7 +250,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
       bar.style.transformOrigin = document.documentElement.dir === "rtl" ? "right" : "left";
       k += 1;
     }
-  }, [data]);
+  }, [data, brandTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [filter, setFilter] = useState("all");
   const [openLead, setOpenLead] = useState(null);
   const [leadText, setLeadText] = useState("");
@@ -320,8 +325,15 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
     </div>
   );
 
+  const pageTitle = say(lang, "商机", "Opportunities", "Fırsatlar", "الفرص");      // patch-opp-brand-tabs
+  const pageInfo = say(lang, "您主营品牌中需要更多配件的车型：暂无供应商、配件很少或缺少类别。每个品牌一个标签，需要配件最多的品牌在最左边。买家最需要的车型排在前面。点“添加配件”即可为该车型添加配件。",
+    "Car models in your main brands that need more parts on Leap: no supplier yet, only a few parts, or missing categories. One tab per brand, the brand with the most models needing parts on the left. The cars buyers want most come first. “+ Add parts” adds parts for that car.",
+    "Ana markalarınızda Leap'te daha fazla parçaya ihtiyaç duyan araç modelleri. Her marka bir sekme; en çok parçaya ihtiyaç duyan marka solda. Alıcıların en çok istediği araçlar önce gelir.",
+    "موديلات السيارات في ماركاتك الرئيسية التي تحتاج إلى قطع أكثر على Leap. لكل ماركة تبويب، والماركة التي تحتاج أكثر في البداية. السيارات الأكثر طلبًا أولًا.");
   if (!data.mainBrands.length) {
     return (
+      <>
+      {TopBar && <TopBar title={pageTitle} subtitle={pageInfo} />}
       <div style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ border: `2px dashed ${C.lineStrong}`, borderRadius: 14, padding: 28, textAlign: "center", background: "#fff" }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: C.ink }}>{say(lang, "还没有主营品牌", "No main brands yet", "Henüz ana marka yok", "لا توجد ماركات رئيسية بعد")}</div>
@@ -329,6 +341,7 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
           <button type="button" onClick={onPickBrands} style={{ ...font, marginTop: 12, height: 38, padding: "0 18px", borderRadius: 9, border: "none", background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 800, cursor: "pointer" }}>{say(lang, "选择主营品牌", "Pick my main brands", "Ana markalarımı seç", "اختر ماركاتي الرئيسية")}</button>
         </div>
       </div>
+      </>
     );
   }
 
@@ -340,18 +353,54 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
   );
   const maxGarage = Math.max(1, ...data.brands.flatMap((b) => b.models.map((m) => m.demand.garage)));
 
+  // patch-opp-brand-tabs: brands with cars, the one with the most models needing parts first (then the most buyers); one shown at a time
+  const sumGarage = (b) => b.models.reduce((n, m) => n + (m.demand ? m.demand.garage : 0), 0);
+  const brandsShown = data.brands.filter((b) => b.models.filter(match).length > 0)
+    .sort((a, b) => b.models.length - a.models.length || sumGarage(b) - sumGarage(a));
+  const activeBrand = brandsShown.find((b) => String(b.id) === String(brandTab)) || brandsShown[0] || null;
+  const totals = [[t.none, say(lang, "暂无供应商", "No supplier", "Tedarikçi yok", "بلا مورد")], [t.few + t.cat, say(lang, "配件少或缺类别", "Few parts or categories", "Az parça / kategori", "قطع أو فئات قليلة")],
+    [t.buyers != null ? t.buyers : data.brands.reduce((n, b) => n + sumGarage(b), 0), say(lang, "有这些车的买家", "Buyers with these cars", "Bu araçlara sahip alıcılar", "مشترون لديهم هذه السيارات")], [t.hiring, say(lang, "Leap 正在招募", "Leap is hiring", "Leap arıyor", "Leap توظّف")]];
+
   return (
+    <>
+    {TopBar && <TopBar title={pageTitle} subtitle={pageInfo}
+      tabs={brandsShown.length ? { label: pageTitle, tabs: brandsShown.map((b) => ({ id: String(b.id), label: nameOf(lang, b), count: b.models.filter(match).length })), activeId: activeBrand ? String(activeBrand.id) : null, onSelect: pickBrand, maxVisible: 8 } : undefined} />}
     <div ref={pageRef} data-testid="opportunities-page" style={{ ...font, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{hoverCss("[data-gap-card]")}</style>      {/* patch-rise-motion */}
-      {header}
+      {!TopBar && header}
+      {/* patch-opp-brand-tabs: the whole page's numbers */}
+      <div data-opp-sum="" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {totals.map(([n, l]) => (
+          <div key={l} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "6px 12px", minWidth: 120 }}>
+            <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 17, fontWeight: 800, color: C.navy }}>{n}</div>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: C.muted }}>{l}</div>
+          </div>
+        ))}
+      </div>
       {bonusBox}
       {/* patch-readable-lists: no "Sorted by demand" row: the cars start right under the box */}
-      {data.brands.map((b) => {
+      {(activeBrand ? [activeBrand] : []).map((b) => {
         const list = b.models.filter(match);
         if (!list.length) return null;
+        const bNone = list.filter((m) => m.kind === "none").length;
+        const bFew = list.filter((m) => m.kind === "few" || m.kind === "cat").length;
         return (
           <div key={b.id}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            {/* patch-opp-brand-tabs: the brand's band and its own numbers */}
+            <div data-opp-band="" style={{ background: navyGrad, color: "#fff", borderRadius: 12, padding: "12px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+              {b.photoUrl ? <img src={/^https?:/.test(b.photoUrl) ? b.photoUrl : `${API_BASE_URL}${b.photoUrl}`} alt="" style={{ width: 44, height: 44, objectFit: "contain", background: "#fff", borderRadius: 10, padding: 3 }} />
+                : <span style={{ width: 44, height: 44, borderRadius: 10, background: "#fff", color: C.navy, display: "grid", placeItems: "center", fontWeight: 900, fontSize: 11 }}>{String(nameOf(lang, b)).slice(0, 6)}</span>}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 17, fontWeight: 800 }}>{nameOf(lang, b)}</div>
+                <div style={{ fontSize: 12, color: C.onNavyMuted }}>{say(lang, `${list.length} 个车型需要配件`, `${list.length} models need parts`, `${list.length} model parça bekliyor`, `${list.length} موديلاً يحتاج قطعاً`)}</div>
+              </div>
+              <div style={{ marginInlineStart: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {[[bNone, say(lang, "暂无供应商", "No supplier", "Tedarikçi yok", "بلا مورد")], [bFew, say(lang, "配件少或缺类别", "Few parts or categories", "Az parça / kategori", "قطع أو فئات قليلة")], [sumGarage(b), say(lang, "有这些车的买家", "Buyers with these cars", "Bu araçlara sahip alıcılar", "مشترون لديهم هذه السيارات")]].map(([n, l]) => (
+                  <span key={l} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 9, padding: "5px 10px", fontSize: 12, color: "#C9D6E0" }}><b style={{ color: C.signal, fontSize: 14, marginInlineEnd: 4 }}>{n}</b>{l}</span>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "none" }}>
               {b.photoUrl ? <img src={/^https?:/.test(b.photoUrl) ? b.photoUrl : `${API_BASE_URL}${b.photoUrl}`} alt="" style={{ width: 30, height: 30, objectFit: "contain", background: "#fff", borderRadius: 8, border: `1px solid ${C.line}` }} /> : null}
               <b style={{ fontSize: 16, color: C.ink }}>{nameOf(lang, b)}</b><span style={{ fontSize: 12, color: C.muted }}>{list.length}</span>
             </div>
@@ -420,5 +469,6 @@ export default function OpportunitiesPage({ onAddParts, onPickBrands }) {
         "Talep: garaj = bu aracı kaydeden alıcılar; arama = son 30 günde modeli anan aramalar; teklif = son 90 gündeki teklif talepleri. Diğer tedarikçilerin adları gösterilmez.",
         "الطلب: المرائب = مشترون حفظوا هذه السيارة؛ البحث = عمليات بحث تذكر الموديل خلال 30 يوماً؛ طلبات السعر = خلال 90 يوماً. لا تُعرض أسماء الموردين الآخرين.")}</div>
     </div>
+    </>
   );
 }

@@ -6219,7 +6219,7 @@ function PortalShell() {
   if (openOrder) content = <OrderDetailPanel order={openOrder} onBack={() => setOpenOrder(null)} onUpdated={(updated) => setOpenOrder({ ...openOrder, ...updated })} />;
   else if (page === "overview") content = <OverviewPage onSessionExpired={onLogout} />;
   else if (page === "products") content = <ProductsPage key={`products-${searchGo.n}-${addGo.n}`} openProductId={searchGo.productId} addFor={addGo.modelId ? addGo : null} />;
-  else if (page === "opportunities") content = <OpportunitiesPage onAddParts={addPartsFor} onPickBrands={() => goFromBanner("settings:verification")} />;      // patch-supplier-gaps
+  else if (page === "opportunities") content = <OpportunitiesPage TopBar={TopBar} onAddParts={addPartsFor} onPickBrands={() => goFromBanner("settings:verification")} />;      // patch-opp-brand-tabs: + TopBar (the same title bar and tabs as the other pages)      // patch-supplier-gaps
   else if (page === "investors") content = <InvestorsPage onSessionExpired={onLogout} TopBar={TopBar} />;      // patch-investors; patch-investors-frame: the page header like the other pages
   else if (page === "partRequests") content = <PartRequestsPage onSessionExpired={onLogout} />;
   else if (page === "orders") content = <OrdersPage onOpen={setOpenOrder} />;
