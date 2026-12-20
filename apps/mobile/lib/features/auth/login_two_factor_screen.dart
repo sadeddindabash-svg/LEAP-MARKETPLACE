@@ -41,7 +41,7 @@ class _LoginTwoFactorScreenState extends State<LoginTwoFactorScreen> {
       await context.read<AuthState>().verifyTwoFactorLogin(widget.userId, code);
       if (mounted) {
         PushState.initialize(context);
-        context.go('/account');
+        if (context.canPop()) { context.pop(true); } else { context.go('/account'); }      // patch-account-numbers (sign-in return): back to the sign-in, which goes back to where the person was
       }
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);

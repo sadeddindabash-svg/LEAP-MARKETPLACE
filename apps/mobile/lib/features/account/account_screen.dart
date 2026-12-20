@@ -22,6 +22,7 @@ import 'loyalty_card.dart';
 import '../../core/api_error_text.dart';
 import '../../core/visit_counter.dart';      // patch-visitors
 import '../quotations/quotations_screens.dart';
+import '../../services/quotations_api.dart';      // patch-account-numbers: how many quotations are still valid
 import 'site_pages.dart';
 import '../../widgets/info_dot.dart';      // patch-info-dots
 
@@ -47,6 +48,8 @@ class _AccountScreenState extends State<AccountScreen> {
   int? _wishlistCount;
   // patch-account-design-a: how many orders are in the To ship / Shipped / Returns tabs now, for the numbers on the My orders card
   Map<String, int> _orderCounts = const {};
+  // patch-account-numbers: a number on every tile that has something to count (hidden when 0)
+  Map<String, int> _more = const {};
 
   @override
   void didChangeDependencies() {
@@ -54,6 +57,7 @@ class _AccountScreenState extends State<AccountScreen> {
     _loadUnreadCount();
     _loadStats();
     _loadOrderCounts();
+    _loadMore();      // patch-account-numbers
     // Real push registration (new) -- covers the "already logged in,
     // reopening the app" case (the login screen's own call covers a
     // fresh login). Safe to call every time this screen loads: has
@@ -82,6 +86,28 @@ class _AccountScreenState extends State<AccountScreen> {
       if (mounted) setState(() => _orderCounts = {for (var i = 0; i < keys.length; i++) keys[i]: lists[i].length});
     } catch (_) {} // non-critical -- the numbers just stay off rather than breaking the page
   }
+
+  // patch-account-numbers: saved searches, addresses, VALID quotations (not expired, not ordered), return cases still open, friends who
+  // joined with your code. Each one alone: one that fails just shows no number.
+  Future<void> _loadMore() async {
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+    final lang = context.read<LanguageState>().language;
+    Future<int?> count(Future<int> Function() f) async { try { return await f(); } catch (_) { return null; } }
+    final r = await Future.wait([
+      count(() async => (await ApiClient().fetchSavedSearches(token)).length),
+      count(() async => (await ApiClient().fetchMyAddresses(token)).length),
+      count(() async => (await QuotationsApi().mine(token, lang)).where((q) => (q as Map<String, dynamic>)['state'] == 'open').length),
+      count(() async => (await ApiClient().fetchMyReturnCases(token)).where((c) => !const ['completed', 'rejected', 'cancelled', 'canceled', 'closed'].contains((c as Map<String, dynamic>)['status'])).length),
+      count(() async => (await ApiClient().fetchReferralHistory(token)).length),
+      count(() async => (await ApiClient().fetchMyOrders(token, status: 'delivered')).length),
+    ]);
+    const keys = ['saved', 'addresses', 'quotations', 'myReturns', 'referrals', 'delivered'];
+    if (mounted) setState(() => _more = {for (var i = 0; i < keys.length; i++) if (r[i] != null) keys[i]: r[i]!});
+  }
+
+  /// patch-account-numbers: open a tile's screen, and read the numbers again when the person comes back.
+  void _open(String path) => context.push(path).then((_) { if (mounted) { _loadStats(); _loadOrderCounts(); _loadMore(); _loadUnreadCount(); } });
 
   Future<void> _loadStats() async {
     final token = context.read<AuthState>().token;
@@ -113,26 +139,28 @@ class _AccountScreenState extends State<AccountScreen> {
     // the quick ones, My orders with its status counts, and Services. Each tile opens the same screen its row opened before.
     final isAr = context.watch<LanguageState>().isArabic;
     final quickTiles = [
-      _AcctTile(Icons.directions_car_outlined, tr(context, 'my_garage'), () => context.push('/garage')),
-      _AcctTile(Icons.favorite_border, tr(context, 'wishlist'), () => context.push('/wishlist')),
-      _AcctTile(Icons.bookmark_border, tr(context, 'saved_searches'), () => context.push('/saved-searches')),
-      _AcctTile(Icons.location_on_outlined, tr(context, 'addresses'), () => context.push('/addresses')),
+      _AcctTile(Icons.directions_car_outlined, tr(context, 'my_garage'), () => _open('/garage'), badge: _vehicleCount ?? 0),      // patch-account-numbers
+      _AcctTile(Icons.favorite_border, tr(context, 'wishlist'), () => _open('/wishlist'), badge: _wishlistCount ?? 0),
+      _AcctTile(Icons.bookmark_border, tr(context, 'saved_searches'), () => _open('/saved-searches'), badge: _more['saved'] ?? 0),
+      _AcctTile(Icons.location_on_outlined, tr(context, 'addresses'), () => _open('/addresses'), badge: _more['addresses'] ?? 0),
     ];
     // The same tabs as the Orders screen (kOrderTabs): a tap opens Orders on that tab. The number is how many orders are in it now.
     final orderTiles = [
       _AcctTile(Icons.inventory_2_outlined, tr(context, 'status_to_ship'), () => context.go('/orders?tab=to_ship'), badge: _orderCounts['to_ship'] ?? 0),
       _AcctTile(Icons.local_shipping_outlined, tr(context, 'status_shipped'), () => context.go('/orders?tab=shipped'), badge: _orderCounts['shipped'] ?? 0),
-      _AcctTile(Icons.check_circle_outline, tr(context, 'status_delivered'), () => context.go('/orders?tab=delivered')),
+      _AcctTile(Icons.check_circle_outline, tr(context, 'status_delivered'), () => context.go('/orders?tab=delivered'), badge: _more['delivered'] ?? 0),      // patch-account-numbers
       _AcctTile(Icons.assignment_return_outlined, tr(context, 'status_returns'), () => context.go('/orders?tab=returns'), badge: _orderCounts['returns'] ?? 0),
     ];
     final serviceTiles = [
-      _AcctTile(Icons.description_outlined, qtr(context, 'my_quotations'), () => context.push('/quotations')),
-      _AcctTile(Icons.assignment_return_outlined, tr(context, 'my_returns'), () => context.push('/returns')),
-      _AcctTile(Icons.card_giftcard_outlined, tr(context, 'referrals'), () => context.push('/referrals')),
-      _AcctTile(Icons.notifications_none, tr(context, 'notifications'), () => context.push('/notifications').then((_) => _loadUnreadCount()), badge: _unreadCount),
+      _AcctTile(Icons.description_outlined, qtr(context, 'my_quotations'), () => _open('/quotations'), badge: _more['quotations'] ?? 0),      // patch-account-numbers: valid ones only
+      _AcctTile(Icons.assignment_return_outlined, tr(context, 'my_returns'), () => _open('/returns'), badge: _more['myReturns'] ?? 0),
+      _AcctTile(Icons.card_giftcard_outlined, tr(context, 'referrals'), () => _open('/referrals'), badge: _more['referrals'] ?? 0),
+      _AcctTile(Icons.notifications_none, tr(context, 'notifications'), () => _open('/notifications'), badge: _unreadCount, tone: _Tone.alert),
       _AcctTile(Icons.bug_report_outlined, tr(context, 'report_bug_title'), () => context.push('/report-bug')),
       _AcctTile(Icons.alternate_email, tr(context, 'change_email'), () => context.push('/account/change-email')),
-      _AcctTile(Icons.shield_outlined, tr(context, 'two_factor_auth_label'), () => context.push('/account/two-factor')),
+      _AcctTile(Icons.shield_outlined, tr(context, 'two_factor_auth_label'), () => _open('/account/two-factor'),      // patch-account-numbers: On (green) / Off (grey)
+          text: (auth.user?['twoFactorEnabled'] as bool? ?? false) ? (isAr ? 'مفعّل' : 'On') : (isAr ? 'متوقف' : 'Off'),
+          tone: (auth.user?['twoFactorEnabled'] as bool? ?? false) ? _Tone.on : _Tone.off),
     ];
 
     return Scaffold(
@@ -330,8 +358,13 @@ class _AcctTile {
   final String label;
   final VoidCallback onTap;
   final int badge;
-  const _AcctTile(this.icon, this.label, this.onTap, {this.badge = 0});
+  final String? text;      // patch-account-numbers: a word instead of a number (two-factor: On / Off)
+  final _Tone tone;
+  const _AcctTile(this.icon, this.label, this.onTap, {this.badge = 0, this.text, this.tone = _Tone.normal});
 }
+
+/// patch-account-numbers: the badge's colour: normal (as before), alert (red: unread notifications), on (green), off (grey).
+enum _Tone { normal, alert, on, off }
 
 /// A white card of tiles, four to a row, with an optional title and an "All" link at the end of the title (patch-account-design-a).
 class _AcctCard extends StatelessWidget {
@@ -443,7 +476,7 @@ class _AcctTileView extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
         child: Column(
           children: [
-            tile.badge <= 0
+            tile.badge <= 0 && tile.text == null
                 ? square
                 : Stack(
                     clipBehavior: Clip.none,
@@ -457,14 +490,14 @@ class _AcctTileView extends StatelessWidget {
                           height: 18,
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           decoration: BoxDecoration(
-                            color: palette.ink,
+                            color: switch (tile.tone) { _Tone.alert => const Color(0xFFE5484D), _Tone.on => const Color(0xFF1E9D6B), _Tone.off => const Color(0xFF6B7A86), _Tone.normal => palette.ink },      // patch-account-numbers
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(color: palette.card, width: 2),
                           ),
                           alignment: Alignment.center,
                           child: Text(
-                            tile.badge > 99 ? '99+' : '${tile.badge}',
-                            style: TextStyle(color: palette.card, fontSize: 10, fontWeight: FontWeight.w800, height: 1),
+                            tile.text ?? (tile.badge > 99 ? '99+' : '${tile.badge}'),
+                            style: TextStyle(color: tile.tone == _Tone.normal ? palette.card : Colors.white, fontSize: 10, fontWeight: FontWeight.w800, height: 1),
                           ),
                         ),
                       ),

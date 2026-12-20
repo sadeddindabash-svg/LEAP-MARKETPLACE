@@ -23,6 +23,18 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   String? _errorMessage;
 
+
+  // patch-account-numbers (sign-in return): after signing in, go back to the page the person came from (Get quotation, Add vehicle, Orders, Checkout...),
+  // now signed in; only when there is no page behind (the app was opened on this screen) go to Account, as before.
+  void _finish() {
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop(true);
+    } else {
+      context.go('/account');
+    }
+  }
+
   Future<void> _submit() async {
     setState(() {
       _isSubmitting = true;
@@ -35,7 +47,8 @@ class _LoginScreenState extends State<LoginScreen> {
         // Real second factor (new) -- the real password already
         // checked out; this navigates to the real code-entry step
         // rather than treating the account as logged in yet.
-        context.push('/login/2fa', extra: result.userId);
+        final ok = await context.push<bool>('/login/2fa', extra: result.userId);      // patch-account-numbers (sign-in return): the code step says when it is done
+        if (ok == true) _finish();
         return;
       }
       // Real push registration (new) -- a real device token is only
@@ -45,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // nothing without real Firebase config files, which don't
       // exist yet).
       PushState.initialize(context);
-      context.go('/account');
+      _finish();      // patch-account-numbers (sign-in return) (was: always to /account)
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
     } catch (e) {
@@ -131,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 4),
             TextButton(
-              onPressed: () => context.push('/signup'),
+              onPressed: () async { final ok = await context.push<bool>('/signup'); if (ok == true) _finish(); },      // patch-account-numbers (sign-in return): a new account goes back too
               child: Text(tr(context, 'no_account_signup')),
             ),
           ],

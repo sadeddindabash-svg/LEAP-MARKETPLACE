@@ -91,7 +91,7 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
           );
         }
-        if (mounted) context.go('/account');
+        if (mounted) { if (context.canPop()) { context.pop(true); } else { context.go('/account'); } }      // patch-account-numbers (sign-in return): back to where the person was (or the sign-in, which goes back too)
       }
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
