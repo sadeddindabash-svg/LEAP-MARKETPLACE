@@ -93,6 +93,7 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
+      {/* patch-big-tablet: at 1024-1279 px the two boxes are used too (TabletTileBoxes) and the rows are hidden */}
       {/* patch-more-panel: on a phone the brands and sections rows are not shown (they are in the bottom menu: Sections and Brands) */}
       {/* patch-tablet-home: on a tablet, brands and sections are two boxes side by side (2 rows of 4 each) instead of the two rows below */}
       <TabletTileBoxes
@@ -101,7 +102,7 @@ export default async function HomePage() {
         brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "cancel")}
       />
       {categories.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden lg:max-xl:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
           {/* a phone: no title over the sliding sections (it stays for screen readers) */}
           <h2 id="home-sections" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_section")}</h2>
           <TileRow phoneSlide variant="wide" defaultColumns={5} gridClassName="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5 lg:max-xl:grid-cols-6 lg:max-xl:gap-3 md:max-lg:grid-cols-4 md:max-lg:gap-3" moreLabel={t(lang, "more_sections")} fewerLabel={t(lang, "show_fewer")}>
@@ -110,7 +111,7 @@ export default async function HomePage() {
         </section>
       )}
       {brands.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden lg:max-xl:hidden min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
           {/* a phone: no title over the sliding brands (it stays for screen readers) */}
           <h2 id="home-brands" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_brand")}</h2>
           <TileRow phoneSlide variant="round" defaultColumns={6} maxCollapsed={9} phoneCollapsed={7} tabletCollapsed={13} gridClassName="grid grid-cols-4 gap-x-1.5 gap-y-3 md:grid-cols-5 md:gap-x-4 md:gap-y-4 xl:grid-cols-10 md:max-lg:grid-cols-7 md:max-lg:gap-x-2" moreLabel={t(lang, "more_brands")} fewerLabel={t(lang, "show_fewer")}>
@@ -123,7 +124,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 pb-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-newest">
           <h2 id="home-newest" className="sr-only">{t(lang, "newest_parts")}</h2>      {/* patch-sell-on-leap: no visible title over the newest parts (it stays for screen readers) */}
           {/* The first parts are drawn here, on the server (in the page's HTML); the rest load by themselves as the buyer scrolls, eight at a time, until every part has been shown. */}
-          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}      {/* patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet */}
+          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:max-xl:grid-cols-4 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}      {/* patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet; patch-big-tablet: 4 at 1024-1279 px */}
         </section>
       )}
     </div>

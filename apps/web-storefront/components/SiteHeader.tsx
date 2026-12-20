@@ -26,7 +26,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
   const [categories, reachable, homeText, brands] = await Promise.all([fetchCategories(), isShopReachable(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000"), fetchHomeText(), fetchVehicleBrands().catch(() => [])]);      // patch-phone-web: the brands, for the phone's Brands tab
   return (
     // It stays on top while the page scrolls (from the large screen up): its top is minus the thin line's height, so that line scrolls away and the rest stays (HeaderPin).
-    <header data-pin="" className="group z-40 max-md:sticky max-md:top-[calc(-1*var(--topbar-h,36px))] lg:sticky lg:top-[calc(-1*var(--topbar-h,36px))] lg:transition-shadow lg:data-[scrolled=true]:shadow-[0_6px_18px_rgba(11,49,70,0.22)]">
+    <header data-pin="" className="group z-40 max-md:sticky max-md:top-[calc(-1*var(--topbar-h,36px))] lg:sticky lg:top-[calc(-1*var(--topbar-h,36px))] lg:max-xl:static lg:transition-shadow lg:data-[scrolled=true]:shadow-[0_6px_18px_rgba(11,49,70,0.22)]">
       <HeaderPin />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-signal focus:px-4 focus:py-2 focus:font-bold focus:text-on-signal">{t(lang, "skip_to_content")}</a>
       <div data-topbar="" className="bg-navy-deep text-[13px] text-[#c9d6de]">
@@ -34,8 +34,8 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           {/* the top bar's message: not on a phone (support, currency and language stay) */}
           <span className="max-md:hidden">{pickHomeText(homeText?.topBar, lang, t(lang, "util_tagline"))}</span>
           <span className="flex items-center gap-5">
-            <SellOnLeap lang={lang} where="phone" />      {/* patch-sell-on-leap: a phone has no menu row */}
             <Link href="/support" className="hover:underline">{t(lang, "support")}</Link>
+            <SellOnLeap lang={lang} where="phone" />      {/* patch-sell-on-leap; patch-big-tablet: after Support, on a phone and on a 1024-1279 px screen */}
             <CurrencySwitcher />
             <Suspense fallback={null}><LanguageSwitcher /></Suspense>
           </span>
@@ -49,7 +49,7 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
               {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
               {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
               <img src="/brand/leap-logo-animated.svg" alt="" width={52} height={52} className="size-[52px] shrink-0 rounded-full max-md:size-9 lg:size-10" />      {/* patch-shorter-bars: a smaller logo on a computer */}
-              <span className="max-md:sr-only">{/* patch-tablet-line: the words are back on a tablet */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
+              <span className="whitespace-nowrap max-md:sr-only">{/* patch-tablet-line: the words are back on a tablet; patch-big-tablet: on one line */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
             </Link>
             <HeaderSearch />
           </TabletPinnedSearch>
@@ -71,9 +71,9 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           </div>
           {/* a phone: only the gold quotation icon, so the search is wider (the cart, the account and the alerts are in the bottom menu; the wishlist in Account) */}
           {/* patch-shorter-bars: on a computer each label sits beside its icon (not under it), and the number sits on the icon */}
-          <nav aria-label={t(lang, "account_menu")} className="flex items-center justify-end gap-1 max-md:gap-0 max-md:[&>a>span:not([class])]:sr-only lg:[&_.flex-col]:min-h-10 lg:[&_.flex-col]:flex-row lg:[&_.flex-col]:gap-1.5 lg:[&_.flex-col]:px-2.5 lg:[&_.flex-col>.absolute]:-top-1.5 lg:[&_.flex-col>.absolute]:start-4 lg:[&_.flex-col>.absolute]:end-auto">
+          <nav aria-label={t(lang, "account_menu")} className="flex items-center justify-end gap-1 max-md:gap-0 max-md:[&>a>span:not([class])]:sr-only lg:[&_.flex-col]:min-h-10 lg:[&_.flex-col]:flex-row lg:[&_.flex-col]:gap-1.5 lg:[&_.flex-col]:px-2.5 lg:max-xl:gap-0 lg:max-xl:[&_.flex-col]:gap-1 lg:max-xl:[&_.flex-col]:px-1.5 lg:[&_.flex-col>.absolute]:-top-1.5 lg:[&_.flex-col>.absolute]:start-4 lg:[&_.flex-col>.absolute]:end-auto">
             {/* Get a quotation, car first (a phone: the gold icon) */}
-            <Link href="/quotations/new" aria-label={t(lang, "get_quotation")} className="me-1 flex min-h-10 items-center lg:min-h-[38px] gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3.5 text-sm font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105 max-md:size-10 max-md:justify-center max-md:px-0 md:max-lg:hidden">      {/* patch-tablet-line: on a tablet it is in the line under the menu */}
+            <Link href="/quotations/new" aria-label={t(lang, "get_quotation")} className="me-1 flex min-h-10 items-center lg:min-h-[38px] gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3.5 text-sm font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.4)] hover:brightness-105 max-md:size-10 max-md:justify-center max-md:px-0 md:max-lg:hidden lg:max-xl:hidden">      {/* patch-tablet-line: on a tablet it is in the line under the menu */}
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
               <span className="max-md:sr-only">{t(lang, "get_quotation")}</span>
             </Link>
@@ -105,6 +105,11 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           </NavDropdown>
           <VehicleBar where="menu" />
           <SellOnLeap lang={lang} where="menu" />      {/* patch-sell-on-leap: the end of the menu row */}
+          {/* patch-big-tablet: at 1024-1279 px Get a quotation ends the menu row (Sell on Leap is in the thin top line there) */}
+          <Link href="/quotations/new" className="ms-3 hidden min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark px-3.5 text-[13px] font-extrabold text-on-signal shadow-[0_4px_10px_rgba(227,159,12,0.35)] hover:brightness-105 lg:max-xl:flex">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+            {t(lang, "get_quotation")}
+          </Link>
         </div>
       </nav>
       {/* patch-tablet-line: the line under the menu on a tablet: Sell on Leap and Get a quotation in one half, "Shopping for" in the other */}

@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const TABLET = "(min-width: 768px) and (max-width: 1023.98px)";
+const TABLET = "(min-width: 768px) and (max-width: 1279.98px)";      // patch-big-tablet: also 1024-1279 px
 
 export default function TabletPinnedSearch({ children }: { children: React.ReactNode }) {
   const place = useRef<HTMLDivElement>(null);
@@ -31,11 +31,11 @@ export default function TabletPinnedSearch({ children }: { children: React.React
     return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); mq.removeEventListener?.("change", check); };
   }, []);
   return (
-    <div ref={place} data-testid="tablet-search-place" className="contents md:max-lg:col-span-2 md:max-lg:block" style={pinned && height ? { height } : undefined}>
+    <div ref={place} data-testid="tablet-search-place" className="contents md:max-lg:col-span-2 md:max-lg:block lg:max-xl:col-span-2 lg:max-xl:block" style={pinned && height ? { height } : undefined}>
       <div
         ref={row}
         data-pinned={pinned ? "true" : undefined}
-        className={`contents md:max-lg:grid md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:items-center md:max-lg:gap-x-3 ${pinned ? "md:max-lg:fixed md:max-lg:inset-x-0 md:max-lg:top-0 md:max-lg:z-40 md:max-lg:bg-navy md:max-lg:px-8 md:max-lg:py-2 md:max-lg:shadow-[0_6px_18px_rgba(11,49,70,0.3)]" : ""}`}
+        className={`contents md:max-lg:grid md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:items-center md:max-lg:gap-x-3 lg:max-xl:grid lg:max-xl:grid-cols-[auto_minmax(0,1fr)] lg:max-xl:items-center lg:max-xl:gap-x-6 ${pinned ? "md:max-lg:fixed md:max-lg:inset-x-0 md:max-lg:top-0 md:max-lg:z-40 md:max-lg:bg-navy md:max-lg:px-8 md:max-lg:py-2 md:max-lg:shadow-[0_6px_18px_rgba(11,49,70,0.3)] lg:max-xl:fixed lg:max-xl:inset-x-0 lg:max-xl:top-0 lg:max-xl:z-40 lg:max-xl:bg-navy lg:max-xl:px-8 lg:max-xl:py-2 lg:max-xl:shadow-[0_6px_18px_rgba(11,49,70,0.3)]" : ""}`}
       >
         {children}
       </div>

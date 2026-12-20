@@ -50,7 +50,7 @@ export default function TabletTileBoxes({ brands, sections, brandsTitle, section
   { brands: RailItem[]; sections: RailItem[]; brandsTitle: string; sectionsTitle: string; moreLabel: string; fewerLabel: string }) {
   if (!brands.length && !sections.length) return null;
   return (
-    <section data-testid="tablet-tile-boxes" aria-label={`${brandsTitle} · ${sectionsTitle}`} className="mx-auto hidden max-w-7xl grid-cols-2 items-start gap-3.5 px-8 pt-4 md:max-lg:grid">
+    <section data-testid="tablet-tile-boxes" aria-label={`${brandsTitle} · ${sectionsTitle}`} className="mx-auto hidden max-w-7xl grid-cols-2 items-start gap-3.5 px-8 pt-4 md:max-lg:grid lg:max-xl:grid lg:max-xl:gap-5 lg:max-xl:pt-5">      {/* patch-big-tablet: also on a 1024-1279 px screen */}
       {brands.length > 0 && <Box testId="tablet-brands" title={brandsTitle} items={brands} round moreLabel={moreLabel} closeLabel={fewerLabel} />}
       {sections.length > 0 && <Box testId="tablet-sections" title={sectionsTitle} items={sections} round={false} moreLabel={moreLabel} closeLabel={fewerLabel} />}
     </section>

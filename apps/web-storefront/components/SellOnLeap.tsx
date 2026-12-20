@@ -8,9 +8,9 @@ export const SUPPLIER_PORTAL_URL = (process.env.NEXT_PUBLIC_SUPPLIER_PORTAL_URL 
 /* patch-tablet-home: no store icon any more (on every screen) */
 
 const LOOK = {
-  menu: "ms-3 hidden min-h-9 items-center gap-2 rounded-[10px] bg-navy px-3 text-[13.5px] font-extrabold text-white hover:bg-navy-deep lg:flex",
+  menu: "ms-3 hidden min-h-9 items-center gap-2 rounded-[10px] bg-navy px-3 text-[13.5px] font-extrabold text-white hover:bg-navy-deep xl:flex",      // patch-big-tablet: 1280 px and up (1024-1279: the thin top line)
   tablet: "hidden min-h-[30px] shrink-0 items-center gap-2 rounded-[9px] bg-navy px-2.5 text-[12.5px] font-extrabold text-white hover:bg-navy-deep md:max-lg:flex",      // patch-tablet-home: beside "Shopping for"
-  phone: "flex min-h-6 items-center gap-1.5 text-[11.5px] font-extrabold text-signal md:hidden",
+  phone: "flex min-h-6 items-center gap-1.5 text-[11.5px] font-extrabold text-signal md:max-lg:hidden lg:text-[12.5px] xl:hidden",      // patch-big-tablet: also on a 1024-1279 px screen
 } as const;
 
 export default function SellOnLeap({ lang, where }: { lang: Lang; where: keyof typeof LOOK }) {
