@@ -93,7 +93,7 @@ describe("home page", () => {
     await renderHome("en");
     const totals = within(screen.getByLabelText("Leap Auto Parts"));
     expect(totals.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]);
-    expect(totals.getAllByRole("listitem").every((li) => li.querySelector("svg"))).toBe(true);
+    expect(totals.getAllByRole("listitem").every((li) => !li.querySelector("svg"))).toBe(true);      // patch-stats-clean: no icons in the totals
   });
 
   it("the totals have Arabic labels in the Arabic site", async () => {

@@ -1,4 +1,5 @@
 // patch-stats-ribbon: the big faint icon is the one checked (each part also has a small gold icon by its number)
+// patch-stats-clean: no icons at all now: a part without a picture is plain navy
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
@@ -29,7 +30,7 @@ describe("home page: the pictures of the four tiles", () => {
     const [parts, brands, models, countries] = await show();
     expect(brands.querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/brands.jpg"); expect(brands.querySelector('[data-testid="stat-tile-icon"]')).toBeNull();
     expect(countries.querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/countries.jpg");
-    for (const icon of [parts, models]) { expect(icon.querySelector('[data-testid="stat-tile-icon"]')).not.toBeNull(); expect(icon.querySelector("img")).toBeNull(); expect(icon.innerHTML).toContain("opacity-[0.14]"); }
+    for (const plain of [parts, models]) { expect(plain.querySelector("svg")).toBeNull(); expect(plain.querySelector("img")).toBeNull(); }
     expect(brands.innerHTML).toContain("object-cover");
   });
   it("all four pictures set: all four tiles show a picture", async () => {
@@ -39,7 +40,7 @@ describe("home page: the pictures of the four tiles", () => {
   it("no pictures at all, or the server cannot give them: the four icons, and the page still loads with its numbers", async () => {
     m.pictures.current = null;
     const tiles = [...await show()]; expect(tiles).toHaveLength(4);
-    for (const li of tiles) { expect(li.querySelector('[data-testid="stat-tile-icon"]')).not.toBeNull(); expect(li.querySelector("img")).toBeNull(); }
+    for (const li of tiles) { expect(li.querySelector("svg")).toBeNull(); expect(li.querySelector("img")).toBeNull(); }
     expect(tiles.map((li) => li.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]);
   });
   it("the picture does not change the number or the label, in Arabic too", async () => {
