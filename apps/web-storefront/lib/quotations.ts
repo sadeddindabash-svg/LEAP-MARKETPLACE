@@ -8,9 +8,9 @@ import type { ProductSummary } from "./api";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
-export type PartyType = "insurance" | "repair_shop" | "other_party" | "employer" | "other";
-export const PARTY_TYPES: readonly PartyType[] = ["insurance", "repair_shop", "other_party", "employer", "other"];
-export const PARTY_KEY: Record<PartyType, DictKey> = { insurance: "party_insurance", repair_shop: "party_repair_shop", other_party: "party_other_party", employer: "party_employer", other: "party_other" };
+export type PartyType = "insurance" | "repair_shop" | "other_party" | "employer" | "fleet" | "other";      // patch-quote-round2: + fleet
+export const PARTY_TYPES: readonly PartyType[] = ["insurance", "repair_shop", "other_party", "employer", "fleet", "other"];
+export const PARTY_KEY: Record<PartyType, DictKey> = { insurance: "party_insurance", repair_shop: "party_repair_shop", other_party: "party_other_party", employer: "party_employer", fleet: "party_fleet", other: "party_other" };
 export type QuoteState = "open" | "expired" | "ordered" | "cancelled";
 
 export interface QuoteVehicle { make: string; model: string; year: number; vin?: string | null; plate?: string | null; makeAr?: string | null; modelAr?: string | null; version?: string | null; versionAr?: string | null }

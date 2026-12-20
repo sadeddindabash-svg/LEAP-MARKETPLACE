@@ -22,7 +22,7 @@ const { buildSupplierLabelMap } = require('../shared/supplierAnonymize');
 
 const DEFAULT_VALIDITY_DAYS = 7;
 const MAX_ITEMS = 20;      // patch-quote-max-20: up to 20 different parts (any quantity of each), was 50
-const PARTY_TYPES = ['insurance', 'repair_shop', 'other_party', 'employer', 'other'];
+const PARTY_TYPES = ['insurance', 'repair_shop', 'other_party', 'employer', 'fleet', 'other'];      // patch-quote-round2: + fleet / rental company (migration 220)
 const CODE_CHARSET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L: read aloud or typed from paper
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -21,9 +21,10 @@ const input = "min-h-11 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg
 const card = "rounded-[14px] border border-line bg-white p-3 shadow-[0_1px_0_#fff_inset,0_2px_4px_rgba(11,49,70,0.06),0_10px_24px_rgba(11,49,70,0.10)]";
 const row = (on: boolean) => `flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] bg-white p-3 shadow-[0_2px_6px_rgba(11,49,70,0.06)] ${on ? "border-signal ring-1 ring-signal" : "border-line hover:border-navy"}`;
 const gold = "inline-flex min-h-12 items-center justify-center rounded-full bg-gradient-to-b from-[#ffd567] via-signal to-signal-dark px-6 text-base font-extrabold text-on-signal shadow-[0_5px_12px_rgba(227,159,12,0.4)] hover:brightness-105 disabled:opacity-50";
-const NAME_KEY = { insurance: "quote_name_insurance", repair_shop: "quote_name_repair_shop", other_party: "quote_name_other_party", employer: "quote_name_employer", other: "quote_name_other" } as const;
-const PARTY_ICON: Record<PartyType, string> = { insurance: "🛡️", repair_shop: "🔧", other_party: "🚗", employer: "🏢", other: "👤" };
-const PARTY_SUB: Record<PartyType, DictKey> = { insurance: "quote_party_insurance_sub", repair_shop: "quote_party_repair_shop_sub", other_party: "quote_party_other_party_sub", employer: "quote_party_employer_sub", other: "quote_party_other_sub" };
+// patch-quote-round2: + fleet / rental company
+const NAME_KEY = { insurance: "quote_name_insurance", repair_shop: "quote_name_repair_shop", other_party: "quote_name_other_party", employer: "quote_name_employer", fleet: "quote_name_fleet", other: "quote_name_other" } as const;
+const PARTY_ICON: Record<PartyType, string> = { insurance: "🛡️", repair_shop: "🔧", other_party: "🚗", employer: "🏢", fleet: "🚚", other: "👤" };
+const PARTY_SUB: Record<PartyType, DictKey> = { insurance: "quote_party_insurance_sub", repair_shop: "quote_party_repair_shop_sub", other_party: "quote_party_other_party_sub", employer: "quote_party_employer_sub", fleet: "quote_party_fleet_sub", other: "quote_party_other_sub" };
 const STEP_KEY: DictKey[] = ["quote_step_car", "quote_step_for", "quote_step_parts", "quote_step_pays"];
 const OTHER_CAR = "__other__";
 
