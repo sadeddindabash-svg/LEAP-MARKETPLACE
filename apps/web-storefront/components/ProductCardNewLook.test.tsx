@@ -20,8 +20,8 @@ const stock = () => screen.getByTestId("stock-box"); const link = () => screen.g
 beforeEach(() => { m.cart.current = { addItem: vi.fn(async () => {}) }; });
 
 describe("the stock box", () => {
-  it("in stock: a filled GREEN box with white text, and the delivery date beside it", () => { show(); expect(stock().textContent).toBe("In stock"); expect(stock().getAttribute("data-stock")).toBe("in"); for (const c of ["bg-[#0f6b49]", "text-white", "rounded-md", "font-bold"]) expect(stock().className.split(" "), c).toContain(c); expect(screen.getByText("Delivery: Oct. 29")).toBeInTheDocument(); });
-  it("out of stock: a filled RED box with white text, and no delivery date (nothing to deliver)", () => { show({ stockQuantity: 0 }); expect(stock().textContent).toBe("Out of stock"); expect(stock().getAttribute("data-stock")).toBe("out"); expect(stock().className).toContain("bg-[#c62f26]"); expect(stock().className).toContain("text-white"); expect(screen.queryByText(/Delivery:/)).not.toBeInTheDocument(); });
+  it("in stock: a soft GREEN box on the navy card (patch-card-midnight), and the delivery date beside it", () => { show(); expect(stock().textContent).toBe("In stock"); expect(stock().getAttribute("data-stock")).toBe("in"); for (const c of ["bg-[#1E9D6B]/[0.22]", "!text-[#8FE0BE]", "rounded-md", "font-bold"]) expect(stock().className.split(" "), c).toContain(c); expect(screen.getByText("Delivery: Oct. 29")).toBeInTheDocument(); });
+  it("out of stock: a soft RED box (patch-card-midnight), and no delivery date (nothing to deliver)", () => { show({ stockQuantity: 0 }); expect(stock().textContent).toBe("Out of stock"); expect(stock().getAttribute("data-stock")).toBe("out"); expect(stock().className).toContain("bg-[#C0362C]/[0.28]"); expect(stock().className).toContain("!text-[#FFB4AC]"); expect(screen.queryByText(/Delivery:/)).not.toBeInTheDocument(); });
   it("no estimate: just the box", () => { show({ estimatedDeliveryDays: null }); expect(screen.queryByText(/Delivery:/)).not.toBeInTheDocument(); expect(stock().textContent).toBe("In stock"); });
   it("in Arabic: متوفر / غير متوفر, with the Arabic date", () => { show({}, "ar"); expect(stock().textContent).toBe("متوفر"); expect(screen.getByText("التسليم: 29 أكتوبر")).toBeInTheDocument(); });
 });
@@ -40,7 +40,7 @@ describe("the brand logo and the discount", () => {
   });
   it("a discount: the tag -29% on the photo (the corner opposite the logo), the old price struck through beside the price", () => {
     show({ price: 10, originalPrice: 14, brandLogoUrl: "/uploads/byd.png", brand: "BYD" }); const tag = screen.getByTestId("discount-tag"); expect(tag.textContent).toBe("-29%"); expect(tag.getAttribute("aria-label")).toBe("-29% off"); for (const c of ["absolute", "end-2.5", "top-2.5"]) expect(tag.className.split(" "), c).toContain(c); expect(screen.getByTestId("brand-badge").className).toContain("start-2.5");
-    const old = screen.getByText("$14").closest("del")!; expect(old).not.toBeNull(); expect(old.className).toContain("text-muted"); expect(screen.getByText("$10").closest("del")).toBeNull();
+    const old = screen.getByText("$14").closest("del")!; expect(old).not.toBeNull(); expect(old.className).toContain("text-[#7f97a8]"); expect(screen.getByText("$10").closest("del")).toBeNull();
   });
   it("the tag colour grows with the discount: gold, orange, red", () => { for (const [orig, cls] of [[11, "#fab219"], [13, "#f26b21"], [20, "#d92d20"]] as const) { const v = show({ price: 10, originalPrice: orig }); expect(screen.getByTestId("discount-tag").className).toContain(cls); v.unmount(); } });
   it("no discount, or an old price that is not higher: no tag and no struck-through price", () => { for (const o of [null, undefined, 35, 20]) { const v = show({ originalPrice: o as never }); expect(screen.queryByTestId("discount-tag")).not.toBeInTheDocument(); expect(document.querySelector("del")).toBeNull(); v.unmount(); } });
@@ -49,7 +49,7 @@ describe("the brand logo and the discount", () => {
   it("in Arabic the tag says the same percentage and is named in Arabic", () => { show({ price: 10, originalPrice: 14 }, "ar"); expect(screen.getByTestId("discount-tag").textContent).toBe("-29%"); expect(screen.getByTestId("discount-tag").getAttribute("aria-label")).toBe("خصم 29%"); });
 });
 describe("the rest of the card is as before", () => {
-  it("one link to the part holds the photo, the name, the part number and the price; the photo is the part's first picture, drawn whole", () => { show(); expect(link().getAttribute("href")).toBe("/products/p1"); expect(link().textContent).toContain("61610044"); expect(link().textContent).toContain("$35"); const img = screen.getByAltText("Brake disc"); expect(img.className).toContain("object-contain"); expect(img.getAttribute("src")).toBe("https://api.example.com/uploads/d.jpg"); });
+  it("one link to the part holds the photo, the name, the part number and the price; the photo is the part's first picture, drawn whole", () => { show(); expect(link().getAttribute("href")).toBe("/products/p1"); expect(link().textContent).toContain("61610044"); expect(link().textContent).toContain("$35"); const img = screen.getByAltText("Brake disc"); expect(img.className).toContain("object-cover"); /* patch-card-midnight: fills its square */ expect(img.getAttribute("src")).toBe("https://api.example.com/uploads/d.jpg"); });
   it("a part with no photo shows the grey tile with an icon", () => { show({ images: [] }); expect(screen.queryByAltText("Brake disc")).not.toBeInTheDocument(); expect(link().querySelector("svg")).not.toBeNull(); });
   it("in Arabic the link keeps /ar", () => { show({}, "ar"); expect(link().getAttribute("href")).toBe("/ar/products/p1"); });
 });

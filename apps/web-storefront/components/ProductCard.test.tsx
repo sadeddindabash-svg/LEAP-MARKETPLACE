@@ -17,9 +17,9 @@ describe("the product card photo", () => {
     expect(frame.className).toContain("aspect-square");
     expect(frame.className).not.toMatch(/\bh-\d/);
     const photo = screen.getByAltText("Wiper blade 26 in");
-    expect(photo.className).toContain("object-contain");                       // the whole part is visible
-    expect(photo.className).not.toContain("object-cover");                     // never cut the edges off
-    expect(photo.parentElement?.className).toContain("inset-2");               // with a small margin around it
+    expect(photo.className).toContain("object-cover");                         // patch-card-midnight: the photo fills its square
+    expect(photo.parentElement?.className).toContain("inset-0");               // edge to edge, no margin
+    expect(photo.parentElement?.className).not.toContain("inset-2");
     expect(photo.getAttribute("src")).toContain("http://api/uploads/w.jpg");
   });
   it("with no photo the icon is centred in the same square, on grey", () => {

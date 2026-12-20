@@ -47,12 +47,12 @@ export default function CardPhotos({ images, alt }: { images: string[]; alt: str
   }, [key, count]);
 
   return (
-    <div ref={root} className="absolute inset-2">
+    <div ref={root} className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.05] motion-reduce:transition-none">      {/* patch-card-midnight: edge to edge (was inset-2), zooms a little on hover */}
       {(armed ? images : images.slice(0, 1)).map((src, i) => (
-        <SafeImage key={`${i}|${src}`} src={src} alt={i === index ? alt : ""} fill sizes="(min-width: 1024px) 25vw, 50vw" className={`object-contain transition-opacity duration-200 motion-reduce:transition-none ${i === index ? "opacity-100" : "opacity-0"}`} unoptimized />
+        <SafeImage key={`${i}|${src}`} src={src} alt={i === index ? alt : ""} fill sizes="(min-width: 1024px) 25vw, 50vw" className={`object-cover transition-opacity duration-200 motion-reduce:transition-none ${i === index ? "opacity-100" : "opacity-0"}`} unoptimized />
       ))}
-      {hovering && count > 1 && (
-        <div data-testid="photo-dots" aria-hidden="true" className="pointer-events-none absolute bottom-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/90 px-2 py-1 shadow-sm">
+      {hovering && count > 1 && (      // patch-card-midnight: the dots sit a little above the bottom edge now
+        <div data-testid="photo-dots" aria-hidden="true" className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/90 px-2 py-1 shadow-sm">
           {images.map((src, i) => <span key={src + i} data-active={i === index ? "true" : "false"} className={`h-1.5 rounded-full ${i === index ? "w-[18px] bg-navy" : "w-1.5 bg-navy/30"}`} />)}
         </div>
       )}

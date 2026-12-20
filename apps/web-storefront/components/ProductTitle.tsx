@@ -71,13 +71,13 @@ function Token({ t, lang }: { t: Tok; lang: Lang }) {
   if (t.k === "yr") return <bdi dir="ltr" className="inline-block whitespace-nowrap font-medium">{t.s}</bdi>;
   if (t.k === "pn") {
     return (
-      <span className="inline-block whitespace-nowrap rounded-[5px] bg-[#f1ece0] px-1.5 align-baseline text-[0.86em] font-medium leading-[inherit] text-[#5b4a1d]">
-        <span className="me-1 text-[#8a7440]">{WORDS[lang === "ar" ? "ar" : "en"].pn}</span>
+      <span className="inline-block whitespace-nowrap rounded-[5px] bg-[#f1ece0] px-1.5 align-baseline text-[0.86em] font-medium leading-[inherit] text-[#5b4a1d] in-data-[tone=dark]:border in-data-[tone=dark]:border-[#F9B317]/30 in-data-[tone=dark]:bg-[#F9B317]/[0.14] in-data-[tone=dark]:text-[#FFD36B]">      {/* patch-card-midnight: gold on the navy card */}
+        <span className="me-1 text-[#8a7440] in-data-[tone=dark]:text-[#C9A24A]">{WORDS[lang === "ar" ? "ar" : "en"].pn}</span>
         <bdi dir="ltr" className="font-plate">{t.s}</bdi>
       </span>
     );
   }
-  if (t.k === "more") return <span className="font-medium text-muted">{t.s}</span>;
+  if (t.k === "more") return <span className="font-medium text-muted in-data-[tone=dark]:text-[#9FB4C3]">{t.s}</span>;
   return <span className={t.k === "n" ? "font-bold" : "font-medium"}>{t.s}</span>;
 }
 
