@@ -58,7 +58,7 @@ export default async function HomePage() {
       <SideRails
         brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
         sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
-        brandsTitle={t(lang, "side_brands")} sectionsTitle={t(lang, "side_sections")} moreBrands={t(lang, "more_brands")} moreSections={t(lang, "more_sections")}
+        brandsTitle={t(lang, "side_brands")} sectionsTitle={t(lang, "side_sections")} moreBrands={t(lang, "more_brands")} moreSections={t(lang, "more_sections")} closeLabel={t(lang, "cancel")}
       />
       <JsonLd data={websiteJsonLd()} />
       {/* The left side of the hero is EITHER the headline and sub-headline OR the banner (one switch in the admin portal), never both. The banner is as big as the finder box beside it. The page keeps its h1 for search engines either way. */}
@@ -93,14 +93,15 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
+      {/* patch-more-panel: on a phone the brands and sections rows are not shown (they are in the bottom menu: Sections and Brands) */}
       {/* patch-tablet-home: on a tablet, brands and sections are two boxes side by side (2 rows of 4 each) instead of the two rows below */}
       <TabletTileBoxes
         brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
         sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
-        brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "show_fewer")}
+        brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "cancel")}
       />
       {categories.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
           {/* a phone: no title over the sliding sections (it stays for screen readers) */}
           <h2 id="home-sections" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_section")}</h2>
           <TileRow phoneSlide variant="wide" defaultColumns={5} gridClassName="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5 lg:max-xl:grid-cols-6 lg:max-xl:gap-3 md:max-lg:grid-cols-4 md:max-lg:gap-3" moreLabel={t(lang, "more_sections")} fewerLabel={t(lang, "show_fewer")}>
@@ -109,7 +110,7 @@ export default async function HomePage() {
         </section>
       )}
       {brands.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
           {/* a phone: no title over the sliding brands (it stays for screen readers) */}
           <h2 id="home-brands" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_brand")}</h2>
           <TileRow phoneSlide variant="round" defaultColumns={6} maxCollapsed={9} phoneCollapsed={7} tabletCollapsed={13} gridClassName="grid grid-cols-4 gap-x-1.5 gap-y-3 md:grid-cols-5 md:gap-x-4 md:gap-y-4 xl:grid-cols-10 md:max-lg:grid-cols-7 md:max-lg:gap-x-2" moreLabel={t(lang, "more_brands")} fewerLabel={t(lang, "show_fewer")}>

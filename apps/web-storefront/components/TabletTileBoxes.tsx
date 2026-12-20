@@ -1,33 +1,26 @@
 "use client";
 
-/* patch-tablet-home: on a tablet (768-1023 px) the home page's brands and sections are two boxes side by side, each with 2 rows of 4: seven icons
- * and a "More" that opens the rest in the same box (and "Show fewer" closes it). Not drawn on a phone or a computer (they keep their own rows).
- * patch-tablet-line: only the first row shows; the rest opens while the mouse is on the box, or with a tap on its title (a touch tablet has no mouse). */
+/* patch-tablet-home: on a tablet (768-1023 px) the home page's brands and sections are two boxes side by side. Not drawn on a phone or a computer.
+ * patch-more-panel: each box is one row with no title and no arrow: 4 icons and "More", which opens the floating panel (MorePanel: 4 rows, scrolls). */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "@/components/LocLink";
 import SafeImage from "@/components/SafeImage";
 import PhotoBox from "@/components/PhotoBox";
 import { resolveImageUrl } from "@/lib/api";
+import MorePanel from "./MorePanel";
 import type { RailItem } from "./SideRails";
 
-const SHOWN = 7;
+const SHOWN = 4;
 
-function Box({ title, items, round, moreLabel, fewerLabel, testId }: { title: string; items: RailItem[]; round: boolean; moreLabel: string; fewerLabel: string; testId: string }) {
+function Box({ title, items, round, moreLabel, closeLabel, testId }: { title: string; items: RailItem[]; round: boolean; moreLabel: string; closeLabel: string; testId: string }) {
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState(false);      // patch-tablet-line: the second row (and more) opened by a tap
-  const list = open ? items : items.slice(0, SHOWN);
+  const close = useCallback(() => setOpen(false), []);
   const icon = "size-[52px]";
   return (
-    <div data-testid={testId} data-open={rows || open} className="group rounded-2xl border border-line bg-white px-3 pb-3 pt-2.5">
-      <h2 className="mb-2 text-[14px] font-bold">
-        <button type="button" aria-expanded={rows || open} onClick={() => setRows((v) => !v)} className="flex w-full items-center justify-between gap-2 text-start">
-          {title}
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-muted transition-transform group-hover:rotate-180 ${rows || open ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-      </h2>
-      <ul className={`grid grid-cols-4 gap-x-1.5 gap-y-2 overflow-hidden transition-[max-height] duration-300 ease-in-out ${rows || open ? "max-h-[1000px]" : "max-h-[72px] group-hover:max-h-[1000px]"}`}>
-        {list.map((it) => (
+    <div data-testid={testId} aria-label={title} role="group" className="rounded-2xl border border-line bg-white p-2.5">
+      <ul className="grid grid-cols-5 gap-x-1.5">
+        {items.slice(0, SHOWN).map((it) => (
           <li key={it.id} className="min-w-0">
             <Link href={it.href} className="group flex flex-col items-center gap-1 text-center">
               {round ? (
@@ -41,13 +34,14 @@ function Box({ title, items, round, moreLabel, fewerLabel, testId }: { title: st
         ))}
         {items.length > SHOWN && (
           <li className="min-w-0">
-            <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full flex-col items-center gap-1 text-center">
-              <span className={`grid ${icon} place-items-center rounded-full border-[1.5px] border-dashed border-line text-lg font-bold text-muted`}>{open ? "−" : "⋯"}</span>
-              <span className="block w-full truncate text-[11px] font-bold leading-tight text-muted">{open ? fewerLabel : moreLabel}</span>
+            <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className="flex w-full flex-col items-center gap-1 text-center">
+              <span className={`grid ${icon} place-items-center rounded-full border-[1.5px] border-dashed border-line text-lg font-bold text-muted`}>⋯</span>
+              <span className="block w-full truncate text-[11px] font-bold leading-tight text-muted">{moreLabel}</span>
             </button>
           </li>
         )}
       </ul>
+      {open && <MorePanel title={title} items={items} round={round} onClose={close} closeLabel={closeLabel} />}
     </div>
   );
 }
@@ -57,8 +51,8 @@ export default function TabletTileBoxes({ brands, sections, brandsTitle, section
   if (!brands.length && !sections.length) return null;
   return (
     <section data-testid="tablet-tile-boxes" aria-label={`${brandsTitle} · ${sectionsTitle}`} className="mx-auto hidden max-w-7xl grid-cols-2 items-start gap-3.5 px-8 pt-4 md:max-lg:grid">
-      {brands.length > 0 && <Box testId="tablet-brands" title={brandsTitle} items={brands} round moreLabel={moreLabel} fewerLabel={fewerLabel} />}
-      {sections.length > 0 && <Box testId="tablet-sections" title={sectionsTitle} items={sections} round={false} moreLabel={moreLabel} fewerLabel={fewerLabel} />}
+      {brands.length > 0 && <Box testId="tablet-brands" title={brandsTitle} items={brands} round moreLabel={moreLabel} closeLabel={fewerLabel} />}
+      {sections.length > 0 && <Box testId="tablet-sections" title={sectionsTitle} items={sections} round={false} moreLabel={moreLabel} closeLabel={fewerLabel} />}
     </section>
   );
 }

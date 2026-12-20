@@ -17,7 +17,9 @@ describe("SideRails", () => {
     expect(col.querySelectorAll("li a")).toHaveLength(8);
     expect(col.className).toContain("min-[1440px]:block");
     fireEvent.click(screen.getByRole("button", { name: "More brands" }));
-    expect(col.querySelectorAll("a")).toHaveLength(8 + 10);
+    // patch-more-panel: a floating panel (drawn at the end of the page) with every brand
+    expect(screen.getAllByRole("link", { hidden: false }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("dialog", { name: "Car brands" }).querySelectorAll("a")).toHaveLength(10);
     // 6 sections: no ⋯
     expect(screen.queryByRole("button", { name: "More sections" })).toBeNull();
   });

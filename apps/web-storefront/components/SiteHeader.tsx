@@ -14,7 +14,8 @@ import LanguageSwitcher from "./LanguageSwitcher";
 import NotificationBell from "./NotificationBell";
 import VehicleBar from "./VehicleBar";
 import HeaderPin from "./HeaderPin";
-import SellOnLeap from "./SellOnLeap";      // patch-sell-on-leap (the side-column buttons are gone: a column comes back when the mouse goes to the side)
+import SellOnLeap from "./SellOnLeap";
+import TabletPinnedSearch from "./TabletPinnedSearch";      // patch-more-panel      // patch-sell-on-leap (the side-column buttons are gone: a column comes back when the mouse goes to the side)
 import MobileTabBar from "./MobileTabBar";      // a phone: the bottom menu (Home, Sections, Search, Cart, Account)
 
 const actionClass = "relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-white hover:bg-white/10";
@@ -42,13 +43,16 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
       </div>
       <div className="relative bg-navy text-white">      {/* patch-side-rails: relative, for the two side buttons */}
         <div className="mx-auto grid max-w-7xl items-center gap-x-6 gap-y-3 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-x-2 md:max-lg:relative md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:gap-x-3 md:max-lg:gap-y-2 max-md:px-3 max-md:py-2 sm:px-8 lg:py-2.5 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:transition-[padding] lg:group-data-[scrolled=true]:py-1.5">
-          <Link href="/" aria-label={t(lang, "logo_home_label")} className={`flex items-center gap-3 text-[22px] font-bold lg:text-[19px] ${lang === "ar" ? "tracking-normal" : "tracking-tight"}`}>
-            {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
-            {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
-            <img src="/brand/leap-logo-animated.svg" alt="" width={52} height={52} className="size-[52px] shrink-0 rounded-full max-md:size-9 lg:size-10" />      {/* patch-shorter-bars: a smaller logo on a computer */}
-            <span className="max-md:sr-only">{/* patch-tablet-line: the words are back on a tablet */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
-          </Link>
-          <HeaderSearch />
+          {/* patch-more-panel: on a tablet the logo and the search stay at the top as the page scrolls (the menu row does not) */}
+          <TabletPinnedSearch>
+            <Link href="/" aria-label={t(lang, "logo_home_label")} className={`flex items-center gap-3 text-[22px] font-bold lg:text-[19px] ${lang === "ar" ? "tracking-normal" : "tracking-tight"}`}>
+              {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- an animated SVG is shown as it is (next/image would not play it) */}
+              <img src="/brand/leap-logo-animated.svg" alt="" width={52} height={52} className="size-[52px] shrink-0 rounded-full max-md:size-9 lg:size-10" />      {/* patch-shorter-bars: a smaller logo on a computer */}
+              <span className="max-md:sr-only">{/* patch-tablet-line: the words are back on a tablet */}{t(lang, "brand_lead")}<span className="font-medium"> {t(lang, "brand_rest")}</span></span>
+            </Link>
+            <HeaderSearch />
+          </TabletPinnedSearch>
           {/* patch-ipad-header: the iPad upright (768-1023 px) has Home, Products and Sections here, beside the icons (the white menu row is hidden there) */}
           <div className="hidden items-center gap-1 md:max-lg:flex">
             <Link href="/" className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-white hover:bg-white/10">{t(lang, "nav_home")}</Link>

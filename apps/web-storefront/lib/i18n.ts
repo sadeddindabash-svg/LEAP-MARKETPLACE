@@ -1563,7 +1563,7 @@ const AR: Record<DictKey, string> = {
   more_brands: "المزيد من الماركات",
   side_brands: "ماركات السيارات",      // patch-side-rails
   side_sections: "أقسام القطع",
-  sell_on_leap: "افتح متجرك في ليب",      // patch-sell-on-leap
+  sell_on_leap: "ابدأ البيع",      // patch-sell-on-leap; patch-more-panel: "ابدأ البيع"
   sell_free: "مجانًا",
   more_short: "المزيد",      // patch-tablet-home
   nav_brands: "الماركات",      // patch-phone-web

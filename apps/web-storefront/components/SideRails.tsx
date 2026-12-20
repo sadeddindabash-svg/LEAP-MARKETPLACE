@@ -6,7 +6,8 @@
  * (they slide out in 0.8 s). patch-sell-on-leap: no header buttons any more; moving the mouse into the empty space beside the page brings that
  * column back while the mouse stays there or on the column. patch-side-rails-align: at the top of the page a column starts level with the first row's three boxes. Below 1440 px nothing here is drawn and the home page keeps its rows. */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import MorePanel from "./MorePanel";      // patch-more-panel
 import Link from "@/components/LocLink";
 import SafeImage from "@/components/SafeImage";
 import PhotoBox from "@/components/PhotoBox";
@@ -47,21 +48,13 @@ function Icon({ item, round }: { item: RailItem; round: boolean }) {
   ) : <PhotoBox src={item.photo} className="size-11" sizes="44px" />;
 }
 
-function Column({ side, items, title, moreLabel, start, top }: { side: RailSide; items: RailItem[]; title: string; moreLabel: string; start: boolean; top: number | null }) {
+function Column({ side, items, title, moreLabel, closeLabel, start, top }: { side: RailSide; items: RailItem[]; title: string; moreLabel: string; closeLabel: string; start: boolean; top: number | null }) {
   const s = useRails();
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const shown = railShown(s, side);
   const round = side === "brands";
-  useEffect(() => {
-    if (!all) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setAll(false);
-    };
-    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-  }, [all]);
-  useEffect(() => { if (!shown) setAll(false); }, [shown]);
+  const closeAll = useCallback(() => setAll(false), []);      // patch-more-panel: the floating panel closes itself (✕, outside, Escape)
   // the name tip and the full list open towards the page (inwards)
   const tip = start ? "start-full ms-2" : "end-full me-2";
   return (
@@ -83,10 +76,11 @@ function Column({ side, items, title, moreLabel, start, top }: { side: RailSide;
       role="navigation"
       onMouseEnter={() => s.scrolled && hoverRail(side, true)}
       onMouseLeave={() => hoverRail(side, false)}
-      style={{ transitionDuration: RAIL_SPEED, // at the top of the page the column starts level with the three boxes of the first row (numbers, photos, Find parts) and moves with them
+      style={{ transitionDuration: RAIL_SPEED, // patch-more-panel: not drawn until its place is measured, so it does not jump up and back down on loading or a language change
+               // at the top of the page the column starts level with the three boxes of the first row (numbers, photos, Find parts) and moves with them
                top: s.scrolled || top === null ? "calc(var(--header-h, 0px) + 16px)" : `${top}px`,
                [start ? "insetInlineStart" : "insetInlineEnd"]: "max(12px, calc((100vw - 80rem) / 4 - 34px))" }}
-      className={`fixed z-30 hidden transition-[translate,opacity] ease-in-out min-[1440px]:block ${shown ? "" : `pointer-events-none opacity-0 ${start ? "-translate-x-[160%] rtl:translate-x-[160%]" : "translate-x-[160%] rtl:-translate-x-[160%]"}`}`}
+      className={`fixed z-30 hidden transition-[translate,opacity] ease-in-out min-[1440px]:block ${top === null && !s.scrolled ? "invisible" : ""} ${shown ? "" : `pointer-events-none opacity-0 ${start ? "-translate-x-[160%] rtl:translate-x-[160%]" : "translate-x-[160%] rtl:-translate-x-[160%]"}`}`}
     >
       <ul className="grid w-[68px] gap-1.5 rounded-2xl border border-line bg-white p-2 shadow-[0_10px_26px_-14px_rgba(7,32,47,0.45)]">
         {items.slice(0, RAIL_ICONS).map((item) => (
@@ -99,35 +93,21 @@ function Column({ side, items, title, moreLabel, start, top }: { side: RailSide;
         ))}
         {items.length > RAIL_ICONS && (
           <li>
-            <button type="button" aria-label={moreLabel} aria-expanded={all} onClick={() => setAll((v) => !v)} className="group relative grid h-11 w-full place-items-center rounded-xl border border-dashed border-line text-lg font-bold text-muted hover:bg-chalk">
+            <button type="button" aria-label={moreLabel} aria-haspopup="dialog" aria-expanded={all} onClick={() => setAll(true)} className="group relative grid h-11 w-full place-items-center rounded-xl border border-dashed border-line text-lg font-bold text-muted hover:bg-chalk">
               ⋯
               <span aria-hidden="true" className={`pointer-events-none absolute top-1/2 ${tip} -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-semibold text-white opacity-0 transition-opacity ${all ? "" : "group-hover:opacity-100"}`}>{moreLabel}</span>
             </button>
           </li>
         )}
       </ul>
-      {all && (
-        <div className={`absolute top-0 ${tip} max-h-[70vh] w-[300px] overflow-y-auto rounded-2xl border border-line bg-white p-2 text-ink shadow-lg`}>
-          <p className="px-2 pb-1 pt-1 text-xs font-bold uppercase tracking-wide text-muted">{title}</p>
-          <ul className="grid grid-cols-2 gap-1">
-            {items.map((item) => (
-              <li key={item.id}>
-                <Link href={item.href} className="flex items-center gap-2 rounded-lg p-1.5 text-[13px] font-semibold hover:bg-chalk">
-                  <span className="[&>span]:size-8"><Icon item={item} round={round} /></span>
-                  <span className="min-w-0 truncate">{item.name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {all && <MorePanel title={title} items={items} round={round} onClose={closeAll} closeLabel={closeLabel} />}
     </div>
     </>
   );
 }
 
-export default function SideRails({ brands, sections, brandsTitle, sectionsTitle, moreBrands, moreSections }:
-  { brands: RailItem[]; sections: RailItem[]; brandsTitle: string; sectionsTitle: string; moreBrands: string; moreSections: string }) {
+export default function SideRails({ brands, sections, brandsTitle, sectionsTitle, moreBrands, moreSections, closeLabel = "Close" }:
+  { brands: RailItem[]; sections: RailItem[]; brandsTitle: string; sectionsTitle: string; moreBrands: string; moreSections: string; closeLabel?: string }) {
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     // the top of the first row's boxes on the screen (the row's own top plus its 20 px top space), measured again as the page scrolls or resizes
@@ -150,8 +130,8 @@ export default function SideRails({ brands, sections, brandsTitle, sectionsTitle
   }, []);
   return (
     <>
-      {brands.length > 0 && <Column side="brands" items={brands} title={brandsTitle} moreLabel={moreBrands} start top={top} />}
-      {sections.length > 0 && <Column side="sections" items={sections} title={sectionsTitle} moreLabel={moreSections} start={false} top={top} />}
+      {brands.length > 0 && <Column side="brands" items={brands} title={brandsTitle} moreLabel={moreBrands} closeLabel={closeLabel} start top={top} />}
+      {sections.length > 0 && <Column side="sections" items={sections} title={sectionsTitle} moreLabel={moreSections} closeLabel={closeLabel} start={false} top={top} />}
     </>
   );
 }
