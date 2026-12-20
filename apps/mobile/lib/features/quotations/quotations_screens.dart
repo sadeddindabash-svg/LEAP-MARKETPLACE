@@ -1860,8 +1860,11 @@ class _MarqueeState extends State<_Marquee> with SingleTickerProviderStateMixin 
     }
     if (!_c.isAnimating) _c.repeat();
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    // patch-quote-marquee-fix: a fixed height too (the line's own): inside a chip the height is not bounded, and the sliding line must not try
+    // to be as tall as the space it is given (it took the whole car box down with it)
     return SizedBox(
       width: widget.maxWidth,
+      height: painter.height,
       child: ClipRect(
         child: AnimatedBuilder(
           animation: _c,
@@ -1870,7 +1873,7 @@ class _MarqueeState extends State<_Marquee> with SingleTickerProviderStateMixin 
             final t = ((_c.value - 0.15) / 0.7).clamp(0.0, 1.0);
             return Transform.translate(offset: Offset((rtl ? 1 : -1) * extra * Curves.easeInOut.transform(t), 0), child: child);
           },
-          child: OverflowBox(alignment: AlignmentDirectional.centerStart, minWidth: 0, maxWidth: double.infinity, child: Text(widget.text, maxLines: 1, softWrap: false)),
+          child: OverflowBox(alignment: AlignmentDirectional.centerStart, minWidth: 0, maxWidth: double.infinity, minHeight: 0, maxHeight: painter.height, child: Text(widget.text, maxLines: 1, softWrap: false)),
         ),
       ),
     );
