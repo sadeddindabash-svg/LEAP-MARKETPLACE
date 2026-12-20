@@ -285,9 +285,11 @@ export default function NewQuotationPage() {
                   <b className="line-clamp-2 text-[13px] leading-snug"><bdi>{p.name}</bdi></b>
                   <Price usd={p.price} className="text-[13px] font-extrabold text-signal-dark" />
                   {fitMark(true)}
+                  {/* patch-quote-stock-order: the stock, so an out-of-stock part is seen (and cannot be added) while choosing */}
+                  <span data-testid="quote-stock" className={`inline-block self-start rounded-md px-2 py-0.5 text-[11px] font-extrabold ${p.stockQuantity <= 0 ? "bg-[#eef0f3] text-[#7b8794]" : p.stockQuantity <= 2 ? "bg-[#FDF1D3] text-[#8A5A12]" : "bg-[#E6F5EE] text-[#127A4B]"}`}>{p.stockQuantity <= 0 ? t("out_of_stock") : p.stockQuantity <= 2 ? t("only_n_left", { n: p.stockQuantity }) : `${t("in_stock")} · ${p.stockQuantity}`}</span>
                   <div className="mt-auto pt-1">
                     {q > 0 ? stepper(q, (n) => setQty(info, n)) : (
-                      <button type="button" onClick={() => setQty(info, 1)} className="min-h-9 w-full rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark text-sm font-extrabold text-on-signal">+ {t("quote_add")}</button>
+                      <button type="button" disabled={p.stockQuantity <= 0} onClick={() => setQty(info, 1)} className="min-h-9 w-full rounded-full bg-gradient-to-b from-[#ffd567] to-signal-dark text-sm font-extrabold text-on-signal disabled:cursor-not-allowed disabled:from-[#eef0f3] disabled:to-[#eef0f3] disabled:text-[#b3bcc5]">+ {t("quote_add")}</button>
                     )}
                   </div>
                 </div>

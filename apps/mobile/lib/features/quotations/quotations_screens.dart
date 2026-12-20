@@ -122,6 +122,13 @@ const _text = <String, Map<String, String>>{
   'view_order': {'en': 'View the order', 'ar': 'عرض الطلب'},
   'none_yet': {'en': 'No quotations yet. Tick the parts in your basket, then tap Get a quotation.', 'ar': 'لا توجد عروض أسعار بعد. حدّد القطع في السلة ثم اضغط «الحصول على عرض سعر».'},
   'parts_count': {'en': '{n} parts', 'ar': '{n} قطع'},
+  // patch-quote-stock-order
+  'in_stock_n': {'en': 'In stock · {n}', 'ar': 'متوفر · {n}'},
+  'only_left': {'en': 'Only {n} left', 'ar': 'بقي {n} فقط'},
+  'out_of_stock': {'en': 'Out of stock', 'ar': 'غير متوفر'},
+  'for_label': {'en': 'For', 'ar': 'لصالح'},
+  'parts_title': {'en': 'Parts · {n}', 'ar': 'القطع · {n}'},
+  'you': {'en': 'You', 'ar': 'أنت'},
   'issued': {'en': 'Issued', 'ar': 'تاريخ الإصدار'},
   'valid_until': {'en': 'Valid until', 'ar': 'صالح حتى'},
   'subtotal': {'en': 'Subtotal', 'ar': 'المجموع'},
@@ -661,6 +668,21 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
         ]),
       );
 
+  /// patch-quote-stock-order: "In stock · 6" (green), "Only 2 left" (gold), "Out of stock" (grey).
+  Widget _stockChip(int n) {
+    final (text, back, fore) = n <= 0
+        ? (qtr(context, 'out_of_stock'), const Color(0xFFEEF0F3), const Color(0xFF7B8794))
+        : n <= 2
+            ? (qtr(context, 'only_left').replaceAll('{n}', '$n'), const Color(0xFFFDF1D3), const Color(0xFF8A5A12))
+            : (qtr(context, 'in_stock_n').replaceAll('{n}', '$n'), const Color(0xFFE6F5EE), const Color(0xFF127A4B));
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(6)),
+      child: Text(text, style: TextStyle(color: fore, fontSize: 11, fontWeight: FontWeight.w800)),
+    );
+  }
+
   Widget _resultRow(Product r, LeapPalette p) {
     final inQuote = _items[r.id];
     final photo = r.images.isNotEmpty ? ApiClient.resolveMediaUrl(r.images.first) : null;
@@ -676,6 +698,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
             Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             Text(formatPrice(context, r.price), style: const TextStyle(color: Color(0xFFC98A00), fontWeight: FontWeight.w900, fontSize: 12.5)),
             _fitMark(true, p),
+            _stockChip(r.stockQuantity),      // patch-quote-stock-order: the stock, seen while choosing
           ]),
         ),
         const SizedBox(width: 6),
@@ -683,8 +706,8 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
           _stepper(inQuote, p)
         else
           ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),
-            onPressed: () => setState(() { _items[r.id] = _QItem(productId: r.id, name: r.name, price: r.price, photo: photo, fits: true); _error = null; }),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),      // patch-quote-stock-order: an out-of-stock part cannot be added
+            onPressed: r.stockQuantity <= 0 ? null : () => setState(() { _items[r.id] = _QItem(productId: r.id, name: r.name, price: r.price, photo: photo, fits: true); _error = null; }),
             child: Text('+ ${qtr(context, 'add')}'),
           ),
       ]),
@@ -1263,15 +1286,12 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [      // patch-quote-app-tidy: the line that was under the button is in the (i) beside it
-              Expanded(child: ElevatedButton.icon(
-                key: const Key('quote-pay-my-share'),
-                icon: const Icon(Icons.verified_outlined, size: 18),
-                label: Text(qtr(context, 'pay_my_share').replaceAll('{amount}', _money(context, mine.first['amountUsd'] as num, currency))),
-                onPressed: _busy ? null : () => _confirmMyShare(q, mine.first, currency),
-              )),
-              Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: InfoDot(othersOpen ? qtr(context, 'pay_my_share_sub').replaceAll('{party}', partyName) : qtr(context, 'pay_my_share_last'), color: p.muted, size: 20)),
-            ]),
+            ElevatedButton.icon(      // patch-quote-stock-order: no (i) beside it (the person); it sits inside Who pays
+              key: const Key('quote-pay-my-share'),
+              icon: const Icon(Icons.verified_outlined, size: 18),
+              label: Text(qtr(context, 'pay_my_share').replaceAll('{amount}', _money(context, mine.first['amountUsd'] as num, currency))),
+              onPressed: _busy ? null : () => _confirmMyShare(q, mine.first, currency),
+            ),
           ]),
         )
       else if (othersOpen)
@@ -1333,6 +1353,9 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     );
   }
 
+  // patch-quote-stock-order: the quotation page, restyled (mockup chosen by the person): a navy box with the state, the total and the car;
+  // Who pays with each share (a bar, its state) and the buyer's own button inside it; Send it with three small buttons; the parts with a
+  // photo box, the name on 2 lines and the price at the end; then subtotal and total.
   List<Widget> _body(BuildContext context, LeapPalette p, Map<String, dynamic> q) {
     final state = q['state'] as String;
     final currency = q['currency'] as Map<String, dynamic>;
@@ -1340,84 +1363,67 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     final link = (q['link'] as String?) ?? '';
     final items = (q['items'] as List).cast<Map<String, dynamic>>();
     final shares = (q['shares'] as List).cast<Map<String, dynamic>>();
+    final open = state == 'open' || state == 'ordered';
     final stateText = switch (state) {
-      'open' => qtr(context, 'state_open').replaceAll('{date}', _date(context, q['expiresAt'] as String)),
+      'open' => '${qtr(context, 'state_open_title')} · ${qtr(context, 'valid_until')} ${_date(context, q['expiresAt'] as String)}',
       'expired' => qtr(context, 'state_expired').replaceAll('{date}', _date(context, q['expiresAt'] as String)),
       'ordered' => qtr(context, 'state_ordered').replaceAll('{order}', '${q['orderId'] ?? ''}'),
       _ => qtr(context, 'state_cancelled'),
     };
+    const pale = Color(0xFFC9D6E0);
+    final mark = open ? '✓' : '!';
+    Widget heroCell(String label, String value, {bool end = false}) => Column(
+          crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: pale, fontSize: 12)),
+            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
+          ],
+        );
     return [
-      // the status in raised navy: "Genuine quotation" on the first line, "Valid until ..." on the second; a big badge centred on the box's height
       Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        padding: const EdgeInsets.all(16),
         margin: const EdgeInsets.only(bottom: 12),
-        decoration: Premium.navyRaised(radius: 16),
-        foregroundDecoration: Premium.gloss(radius: 16),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: state == 'open'
-                  ? [
-                      Text(qtr(context, 'state_open_title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-                      const SizedBox(height: 3),
-                      Text('${qtr(context, 'valid_until')} ${_date(context, q['expiresAt'] as String)}', style: const TextStyle(color: Color(0xFFF9D77A), fontWeight: FontWeight.w700, fontSize: 13)),
-                    ]
-                  : [Text(stateText, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14))],
-            ),
-          ),
-          if (state == 'ordered' && q['orderId'] != null)
-            TextButton(onPressed: () => context.push('/orders/${q['orderId']}'), style: TextButton.styleFrom(foregroundColor: const Color(0xFFF9D77A)), child: Text(qtr(context, 'view_order'))),
-          const SizedBox(width: 10),
+        decoration: Premium.navyRaised(radius: 18),
+        foregroundDecoration: Premium.gloss(radius: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
-            width: 50,
-            height: 50,
-            decoration: state == 'open' || state == 'ordered' ? Premium.goldRaised(radius: 25) : BoxDecoration(color: _stateColor(state), shape: BoxShape.circle),
-            child: Icon(state == 'open' || state == 'ordered' ? Icons.verified : Icons.error_outline, size: 30, color: state == 'open' || state == 'ordered' ? const Color(0xFF0B3146) : Colors.white),
-          ),
-        ]),
-      ),
-      if (state == 'open')
-        _Card(title: qtr(context, 'send_title'), info: qtr(context, 'send_lead'), children: [      // patch-quote-app-tidy: the explanation is in the (i)
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: p.chalk, borderRadius: BorderRadius.circular(8)),
-            child: Text(link, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 13)),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: open ? const Color(0x401E9D6B) : const Color(0x40C0362C), borderRadius: BorderRadius.circular(99)),
+            child: Text('$mark $stateText', style: TextStyle(color: open ? const Color(0xFF8FE0BE) : const Color(0xFFFFB4AC), fontWeight: FontWeight.w800, fontSize: 12)),
           ),
           const SizedBox(height: 10),
-          // Copy link + Share on the first line, Download PDF on the second: both lines the same width
+          Text(_money(context, q['totalUsd'] as num, currency), style: const TextStyle(color: Color(0xFFF9B317), fontWeight: FontWeight.w900, fontSize: 28)),
+          Text('${qtr(context, 'parts_count').replaceAll('{n}', '${items.length}')} · ${_vehicleLine(q['vehicle'] as Map<String, dynamic>, ar: _ar(context))}', style: const TextStyle(color: Color(0xFF9FB4C3), fontSize: 12.5)),
+          const SizedBox(height: 12),
           Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.copy, size: 18),
-                label: FittedBox(fit: BoxFit.scaleDown, child: Text(qtr(context, 'copy'))),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: link));
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(qtr(context, 'copied'))));
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: OutlinedButton.icon(icon: const Icon(Icons.share, size: 18), label: FittedBox(fit: BoxFit.scaleDown, child: Text(qtr(context, 'share'))), onPressed: () => Share.share('${q['id']} — $link'))),
+            Expanded(child: heroCell(qtr(context, 'for_label'), '${party['name']} · ${qtr(context, 'party_${party['type']}')}')),
+            const SizedBox(width: 12),
+            heroCell(qtr(context, 'issued'), _date(context, q['createdAt'] as String), end: true),
           ]),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(icon: const Icon(Icons.picture_as_pdf_outlined, size: 18), label: Text(qtr(context, 'pdf')), onPressed: () {
-              // the website's PDF in the app's language (Arabic: its /ar/ address), the same on every device
-              final pdf = Uri.parse('$link/print');
-              _open(_ar(context) && !pdf.path.startsWith('/ar/') ? pdf.replace(path: '/ar${pdf.path}').toString() : pdf.toString());
-            }),
-          ),
-          const SizedBox(height: 6),
-          TextButton(onPressed: () => _open(link), child: Text(qtr(context, 'confirm_shares'))),
-          if (q['openCount'] != null) Text(qtr(context, 'opened').replaceAll('{n}', '${q['openCount']}'), style: TextStyle(color: p.muted, fontSize: 12)),
+          if (party['policyNumber'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${qtr(context, 'policy').replaceAll(RegExp(r' \(.*\)'), '')}: ${party['policyNumber']}', style: const TextStyle(color: pale, fontSize: 12))),
+          if (state == 'ordered' && q['orderId'] != null)
+            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: () => context.push('/orders/${q['orderId']}'), style: TextButton.styleFrom(foregroundColor: const Color(0xFFF9D77A)), child: Text(qtr(context, 'view_order')))),
         ]),
-      // patch-quote-my-share: a quotation someone else pays (all or part of): the buyer confirms ONLY his own share, never the whole price.
-      if (state == 'open' && q['orderId'] == null && shares.any((s) => s['payer'] != 'buyer'))
-        ..._myShare(context, p, q, shares, party, currency),
-      // The buyer orders the parts himself: to the basket, to pay as any order (an insurer instead confirms its share on the link).
-      if (state == 'open' && q['orderId'] == null && shares.every((s) => s['payer'] == 'buyer'))      // patch-quote-my-share: only when he pays it all
+      ),
+      _Card(title: qtr(context, 'who_pays'), info: qtr(context, 'not_invoice'), children: [
+        for (final s in shares)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('${s['payer'] == 'party' ? party['name'] : qtr(context, 'you')} · ${s['percent']}%', style: const TextStyle(fontWeight: FontWeight.w700))),
+                Text(_money(context, s['amountUsd'] as num, currency), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 6),
+              ClipRRect(borderRadius: BorderRadius.circular(99), child: Container(height: 8, color: s['confirmed'] == true ? const Color(0xFF1E9D6B) : p.chalk)),
+              const SizedBox(height: 3),
+              Text(s['confirmed'] == true ? qtr(context, 'confirmed') : qtr(context, 'waiting'), style: TextStyle(color: s['confirmed'] == true ? const Color(0xFF0F6B49) : p.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        if (state == 'open' && q['orderId'] == null && shares.any((s) => s['payer'] != 'buyer'))
+          ..._myShare(context, p, q, shares, party, currency),
+      ]),
+      if (state == 'open' && q['orderId'] == null && shares.every((s) => s['payer'] == 'buyer'))
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1427,48 +1433,65 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
         ),
       if (state == 'expired')
         Padding(padding: const EdgeInsets.only(bottom: 12), child: ElevatedButton(onPressed: _busy ? null : _renew, child: Text(qtr(context, 'renew')))),
-      _Card(children: [
-        Text('${party['name']} · ${qtr(context, 'party_${party['type']}')}', style: const TextStyle(fontWeight: FontWeight.w800)),
-        if (party['policyNumber'] != null) Text('${qtr(context, 'policy').replaceAll(RegExp(r' \(.*\)'), '')}: ${party['policyNumber']}', style: TextStyle(color: p.muted)),
-        Text(_vehicleLine(q['vehicle'] as Map<String, dynamic>, ar: _ar(context)), style: TextStyle(color: p.muted)),
-        Text('${qtr(context, 'issued')} ${_date(context, q['createdAt'] as String)}', style: TextStyle(color: p.muted, fontSize: 12.5)),
-        const Divider(height: 22),
+      if (state == 'open')
+        _Card(title: qtr(context, 'send_title'), info: qtr(context, 'send_lead'), children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(color: p.chalk, borderRadius: BorderRadius.circular(10)),
+            child: Text(link, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12.5)),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              icon: const Icon(Icons.copy, size: 16),
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(qtr(context, 'copy'))),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: link));
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(qtr(context, 'copied'))));
+              },
+            )),
+            const SizedBox(width: 6),
+            Expanded(child: OutlinedButton.icon(icon: const Icon(Icons.share, size: 16), label: FittedBox(fit: BoxFit.scaleDown, child: Text(qtr(context, 'share'))), onPressed: () => Share.share('${q['id']} — $link'))),
+            const SizedBox(width: 6),
+            Expanded(child: OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_outlined, size: 16), label: FittedBox(fit: BoxFit.scaleDown, child: Text(qtr(context, 'pdf'))), onPressed: () {
+              // the website's PDF in the app's language (Arabic: its /ar/ address), the same on every device
+              final pdf = Uri.parse('$link/print');
+              _open(_ar(context) && !pdf.path.startsWith('/ar/') ? pdf.replace(path: '/ar${pdf.path}').toString() : pdf.toString());
+            })),
+          ]),
+          Row(children: [
+            if (q['openCount'] != null) Expanded(child: Text(qtr(context, 'opened').replaceAll('{n}', '${q['openCount']}'), style: TextStyle(color: p.muted, fontSize: 12))) else const Spacer(),
+            TextButton(onPressed: () => _open(link), child: Text(qtr(context, 'confirm_shares'), style: const TextStyle(fontSize: 12.5))),
+          ]),
+        ]),
+      _Card(title: qtr(context, 'parts_title').replaceAll('{n}', '${items.length}'), children: [
         for (final i in items)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(width: 44, height: 44, decoration: BoxDecoration(color: p.chalk, borderRadius: BorderRadius.circular(10)), child: Icon(Icons.settings_outlined, size: 20, color: p.muted)),
+              const SizedBox(width: 10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${i['name']} × ${i['quantity']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${qtr(context, 'seller')}: ${i['seller'] ?? '—'} · ${qtr(context, 'valid_until')} ${_date(context, i['validUntil'] as String)}', style: TextStyle(color: p.muted, fontSize: 12)),
+                Text('${i['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                Text('× ${i['quantity']} · ${qtr(context, 'seller')}: ${i['seller'] ?? '—'}', style: TextStyle(color: p.muted, fontSize: 11.5)),
               ])),
-              Text(_money(context, i['totalUsd'] as num, currency), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              Text(_money(context, i['totalUsd'] as num, currency), style: const TextStyle(fontWeight: FontWeight.w800)),
             ]),
           ),
-        const Divider(height: 18),
-        Row(children: [Expanded(child: Text(qtr(context, 'subtotal'))), Text(_money(context, q['subtotalUsd'] as num, currency))]),
-        if ((q['shippingUsd'] as num) > 0) Row(children: [Expanded(child: Text(qtr(context, 'shipping'))), Text(_money(context, q['shippingUsd'] as num, currency))]),
+        const Divider(height: 14),
+        Row(children: [Expanded(child: Text(qtr(context, 'subtotal'), style: TextStyle(color: p.muted))), Text(_money(context, q['subtotalUsd'] as num, currency))]),
+        if ((q['shippingUsd'] as num) > 0) Row(children: [Expanded(child: Text(qtr(context, 'shipping'), style: TextStyle(color: p.muted))), Text(_money(context, q['shippingUsd'] as num, currency))]),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(child: Text(qtr(context, 'total').replaceAll('{code}', '${currency['code']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           Text(_money(context, q['totalUsd'] as num, currency), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: p.ink)),
         ]),
       ]),
-      _Card(title: qtr(context, 'who_pays'), info: qtr(context, 'not_invoice'), children: [      // patch-quote-app-tidy: "This is a quotation, not a tax invoice..." is in the (i)
-        for (final s in shares)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${s['payer'] == 'party' ? party['name'] : qtr(context, 'buyer')} · ${s['percent']}%', style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(s['confirmed'] == true ? qtr(context, 'confirmed') : qtr(context, 'waiting'), style: TextStyle(color: s['confirmed'] == true ? const Color(0xFF0F6B49) : p.muted, fontSize: 12.5)),
-              ])),
-              Text(_money(context, s['amountUsd'] as num, currency)),
-            ]),
-          ),
-      ]),
       const SizedBox(height: 24),
     ];
   }
+
 }
 
 // patch-quote-my-share: the buyer confirms his own share: name, email, phone and a payment method for the delivery country (no money online).

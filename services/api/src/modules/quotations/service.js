@@ -304,12 +304,20 @@ async function hasOrderDisplayColumns(q) {
   return orderDisplayColumns;
 }
 
-/** Turns a fully confirmed quotation into an order, on the caller's transaction. Stock is taken now; not enough stock refuses it all. */
+/**
+ * Turns a fully confirmed quotation into an order, on the caller's transaction. Stock is taken now.
+ * patch-quote-stock-order: a part that ran out since the quotation does NOT stop the order (the person: "let them order, and notify the
+ * supplier to change the stock"): its stock goes down to 0 and, once the order exists, its seller is told to update the stock (or refuse the
+ * order as usual if they cannot send it).
+ */
 async function createOrderFromQuotation(q, full) {
   const { quote, items } = full;
+  const short = [];
   for (const it of items) {
-    const { rows } = await q.query('UPDATE products SET stock_quantity = stock_quantity - $1 WHERE id = $2 AND stock_quantity >= $1 RETURNING id', [it.quantity, it.product_id]);
-    if (rows.length === 0) throw fail(409, `${it.name} is out of stock now, so the order cannot be placed. Ask for a new quotation.`, 'quote_out_of_stock');
+    const { rows } = await q.query('SELECT stock_quantity, supplier_id FROM products WHERE id = $1 FOR UPDATE', [it.product_id]);
+    const have = rows[0] ? Number(rows[0].stock_quantity) : 0;
+    await q.query('UPDATE products SET stock_quantity = GREATEST(stock_quantity - $1, 0) WHERE id = $2', [it.quantity, it.product_id]);
+    if (have < it.quantity && rows[0]) short.push({ supplierId: rows[0].supplier_id, name: it.name, nameAr: it.name_ar || it.name, quantity: it.quantity, have });
   }
   const { rows: n } = await q.query("SELECT nextval('order_id_seq') AS n");
   const orderId = `LP-${200000 + Number(n[0].n)}`;
@@ -341,6 +349,18 @@ async function createOrderFromQuotation(q, full) {
     }
   }
   await q.query("UPDATE quotations SET status = 'ordered', order_id = $1 WHERE id = $2", [orderId, quote.id]);
+  // patch-quote-stock-order: each seller of a part that was short is told at once, in the supplier portal
+  if (short.length > 0) {
+    const { notifySupplierUsers } = require('../orderResponse/helpers');
+    for (const s of short) {
+      await notifySupplierUsers(s.supplierId, {
+        title: `Update your stock: order ${orderId}`,
+        body: `Order ${orderId} has ${s.name} x ${s.quantity}, but your stock said ${s.have}. Update its stock, or refuse the order if you cannot send it.`,
+        titleAr: `حدّث المخزون: الطلب ${orderId}`,
+        bodyAr: `الطلب ${orderId} يحتوي ${s.nameAr} × ${s.quantity}، لكن مخزونك كان ${s.have}. حدّث المخزون، أو ارفض الطلب إن لم تستطع إرساله.`,
+      }, orderId, q);
+    }
+  }
   return orderId;
 }
 
