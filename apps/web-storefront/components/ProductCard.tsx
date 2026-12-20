@@ -40,7 +40,7 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
         </div>
         {/* a phone (confirmed with the person via mockup): every line in its own place, the same in every card: the name (2 lines), the stars, the stock box,
             the delivery date, the price with the add-to-cart icon, the discount; a line a card does not have keeps its place, so the cards line up */}
-        <div data-tone="dark" className="flex flex-1 flex-col gap-2 bg-gradient-to-br from-[#0B3146] to-[#07202F] p-4 max-md:grid max-md:flex-none max-md:grid-rows-[33px_16px_20px_16px_32px_16px] max-md:gap-[3px] max-md:p-2">
+        <div data-tone="dark" className="flex flex-1 flex-col gap-2 bg-gradient-to-br from-[#0B3146] to-[#07202F] p-4 max-md:grid max-md:flex-none max-md:grid-rows-[33px_16px_20px_16px_22px_26px] max-md:gap-[3px] max-md:p-2">
           <h3 className="text-base font-bold leading-snug text-white max-md:text-[13px] max-md:leading-[16.5px]"><ProductTitle title={p.fitTitle} name={p.name} lang={lang} /></h3>
           {p.oemNumber && !p.fitTitle && <p className="self-start rounded-[6px] border border-[#F9B317]/30 bg-[#F9B317]/[0.14] px-1.5 font-plate text-[12.5px] font-bold text-[#FFD36B] max-md:hidden">{p.oemNumber}</p>}
           <CardReviews rating={p.rating} count={p.reviewCount} lang={lang} />
@@ -48,18 +48,19 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
             <span data-testid="stock-box" data-stock={inStock ? "in" : "out"} className={`rounded-md px-2.5 py-0.5 text-[12.5px] font-bold text-white max-md:self-center max-md:justify-self-start max-md:rounded-[5px] max-md:px-[7px] max-md:text-[11px] ${inStock ? "bg-[#1E9D6B]/[0.22] !text-[#8FE0BE]" : "bg-[#C0362C]/[0.28] !text-[#FFB4AC]"}`}>{t(lang, inStock ? "in_stock" : "out_of_stock")}</span>
             {delivery ? <span className="max-md:truncate max-md:text-[11.5px] max-md:leading-4">{p.localSale && <b data-testid="local-tag" className="font-extrabold text-[#8FE0BE]">{t(lang, "local_tag")} · </b>}{/* patch-local-sales */}{p.exportSale && <b data-testid="gulf-tag" className="font-extrabold text-[#9CC3F0]">{t(lang, "gulf_tag")} · </b>}{/* patch-gulf-route */}{delivery}</span> : <span aria-hidden="true" className="md:hidden">&nbsp;</span>}
           </p>
-          <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-3 pe-14 max-md:contents">
-            <span className="text-[22px] font-extrabold text-[#F9B317] max-md:self-center max-md:pe-10 max-md:text-base"><Price usd={p.price} /></span>
+          {/* patch-card-oldprice: the old price (before the discount) is as big as the price, on its own line ABOVE it, struck through in red; a phone too */}
+          <p data-testid="card-prices" className="mt-auto flex flex-col-reverse items-start pt-3 pe-14 max-md:contents">
+            <span className="text-[22px] font-extrabold text-[#F9B317] max-md:row-start-6 max-md:self-center max-md:pe-10 max-md:text-base"><Price usd={p.price} /></span>
             {percent !== null && p.originalPrice != null ? (
-              <span className="inline-flex items-baseline gap-1.5 max-md:items-center max-md:text-[11.5px]">
+              <span className="inline-flex items-center gap-1.5 max-md:row-start-5 max-md:self-center">
                 <span aria-hidden="true" className={`rounded-[5px] px-[5px] text-[11px] font-extrabold leading-4 md:hidden ${cardDiscountTagClasses(percent)}`}><bdi dir="ltr">-{percent}%</bdi></span>
-                <del className="text-sm text-[#7f97a8] max-md:text-[11.5px]"><Price usd={p.originalPrice} /></del>
+                <del className="text-[22px] font-bold leading-tight text-[#9FB4C3] decoration-[#FF6B5E] decoration-2 max-md:text-base"><Price usd={p.originalPrice} /></del>
               </span>
-            ) : <span aria-hidden="true" className="md:hidden">&nbsp;</span>}
+            ) : <span aria-hidden="true" className="md:hidden max-md:row-start-5">&nbsp;</span>}
           </p>
         </div>
       </Link>
-      <div className="absolute bottom-4 end-4 [&_button:disabled]:bg-[#1F5574] [&_button:disabled]:text-[#6f8aa0] max-md:bottom-[27px] max-md:end-2 max-md:[&_button]:size-8 max-md:[&_button]:rounded-[9px] max-md:[&_svg]:size-4"><CardAddToCart productId={p.id} name={p.name} inStock={inStock} /></div>
+      <div className="absolute bottom-4 end-4 [&_button:disabled]:bg-[#1F5574] [&_button:disabled]:text-[#6f8aa0] max-md:bottom-[5px] max-md:end-2 max-md:[&_button]:size-8 max-md:[&_button]:rounded-[9px] max-md:[&_svg]:size-4"><CardAddToCart productId={p.id} name={p.name} inStock={inStock} /></div>
       <WishlistHeart productId={p.id} name={p.name} variant="card" />
     </li>
   );
