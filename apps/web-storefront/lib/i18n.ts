@@ -446,6 +446,8 @@ const EN = {
   home_stat_countries: "Countries",
   more_sections: "More sections",
   more_brands: "More brands",
+  side_brands: "Car brands",      // patch-side-rails
+  side_sections: "Part sections",
   show_fewer: "Show fewer",
   section_filter: "Section: {section}",
   sf_filters: "Filters",
@@ -1555,6 +1557,8 @@ const AR: Record<DictKey, string> = {
   home_stat_countries: "الدول",
   more_sections: "المزيد من الأقسام",
   more_brands: "المزيد من الماركات",
+  side_brands: "ماركات السيارات",      // patch-side-rails
+  side_sections: "أقسام القطع",
   show_fewer: "عرض أقل",
   section_filter: "القسم: {section}",
   sf_filters: "الفلاتر",

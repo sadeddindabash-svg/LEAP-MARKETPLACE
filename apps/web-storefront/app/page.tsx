@@ -3,6 +3,7 @@ import TileRow from "@/components/TileRow";
 import StatTile from "@/components/StatTile";
 import SectionTile from "@/components/SectionTile";
 import BrandTile from "@/components/BrandTile";
+import SideRails from "@/components/SideRails";      // patch-side-rails
 import HeroPicker from "@/components/HeroPicker";
 import { JsonLd } from "@/components/JsonLd";
 import InfiniteProductGrid from "@/components/InfiniteProductGrid";
@@ -52,6 +53,12 @@ export default async function HomePage() {
     <div>
       {/* The announcement line belongs to the HOME page only: it is no longer in the header, so no other page has it. */}
       <AnnouncementBar announcements={announcements} />
+      {/* patch-side-rails: the brands and sections as two columns of icons beside the page (1440 px and up) */}
+      <SideRails
+        brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
+        sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
+        brandsTitle={t(lang, "side_brands")} sectionsTitle={t(lang, "side_sections")} moreBrands={t(lang, "more_brands")} moreSections={t(lang, "more_sections")}
+      />
       <JsonLd data={websiteJsonLd()} />
       {/* The left side of the hero is EITHER the headline and sub-headline OR the banner (one switch in the admin portal), never both. The banner is as big as the finder box beside it. The page keeps its h1 for search engines either way. */}
       {/* Every block of the page is 20 px (pt-5) below the one above it: the same space as between the product cards (gap-5). */}
@@ -86,7 +93,7 @@ export default async function HomePage() {
         </section>
       )}
       {categories.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-sections">
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
           {/* a phone: no title over the sliding sections (it stays for screen readers) */}
           <h2 id="home-sections" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_section")}</h2>
           <TileRow phoneSlide variant="wide" defaultColumns={5} gridClassName="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5 lg:max-xl:grid-cols-6 lg:max-xl:gap-3 md:max-lg:grid-cols-4 md:max-lg:gap-3" moreLabel={t(lang, "more_sections")} fewerLabel={t(lang, "show_fewer")}>
@@ -95,7 +102,7 @@ export default async function HomePage() {
         </section>
       )}
       {brands.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-brands">
+        <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 min-[1440px]:hidden" aria-labelledby="home-brands">      {/* patch-side-rails: 1440 px and up, the brands are a column beside the page */}
           {/* a phone: no title over the sliding brands (it stays for screen readers) */}
           <h2 id="home-brands" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_brand")}</h2>
           <TileRow phoneSlide variant="round" defaultColumns={6} maxCollapsed={9} phoneCollapsed={7} tabletCollapsed={13} gridClassName="grid grid-cols-4 gap-x-1.5 gap-y-3 md:grid-cols-5 md:gap-x-4 md:gap-y-4 xl:grid-cols-10 md:max-lg:grid-cols-7 md:max-lg:gap-x-2" moreLabel={t(lang, "more_brands")} fewerLabel={t(lang, "show_fewer")}>

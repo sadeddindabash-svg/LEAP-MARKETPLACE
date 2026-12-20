@@ -14,6 +14,7 @@ import LanguageSwitcher from "./LanguageSwitcher";
 import NotificationBell from "./NotificationBell";
 import VehicleBar from "./VehicleBar";
 import HeaderPin from "./HeaderPin";
+import SideRailButtons from "./SideRailButtons";      // patch-side-rails: the brands and sections buttons (wide screens, home page)
 import MobileTabBar from "./MobileTabBar";      // a phone: the bottom menu (Home, Sections, Search, Cart, Account)
 
 const actionClass = "relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-white hover:bg-white/10";
@@ -38,7 +39,8 @@ export default async function SiteHeader({ lang }: { lang: Lang }) {
           </span>
         </div>
       </div>
-      <div className="bg-navy text-white">
+      <div className="relative bg-navy text-white">      {/* patch-side-rails: relative, for the two side buttons */}
+        <SideRailButtons brandsLabel={t(lang, "side_brands")} sectionsLabel={t(lang, "side_sections")} />
         <div className="mx-auto grid max-w-7xl items-center gap-x-6 gap-y-3 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-x-2 md:max-lg:relative md:max-lg:grid-cols-[auto_minmax(0,1fr)] md:max-lg:gap-x-3 md:max-lg:gap-y-2 max-md:px-3 max-md:py-2 sm:px-8 lg:py-2.5 lg:grid-cols-[auto_minmax(260px,1fr)_auto] lg:transition-[padding] lg:group-data-[scrolled=true]:py-1.5">
           <Link href="/" aria-label={t(lang, "logo_home_label")} className={`flex items-center gap-3 text-[22px] font-bold lg:text-[19px] ${lang === "ar" ? "tracking-normal" : "tracking-tight"}`}>
             {/* the logo, drawn like an engraving when the site opens (public/brand/leap-logo-animated.svg: the same as the portals and the apps) */}
