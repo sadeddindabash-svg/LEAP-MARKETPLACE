@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLang, useT } from "./LangProvider";
+import { getAuthToken } from "./AuthProvider";      // patch-quote-test-methods
 import { fetchPaymentMethodsForCountry, type PaymentMethod } from "@/lib/api";
 import { confirmQuotationShare, quoteErrorText, quoteMoney, type Quotation, type QuoteShare } from "@/lib/quotations";
 
@@ -17,7 +18,8 @@ export default function QuotationShares({ quote, onChange }: { quote: Quotation;
   useEffect(() => {
     if (!country) return;
     let current = true;
-    fetchPaymentMethodsForCountry(country).then((m) => { if (current) setMethods(m); }).catch(() => { if (current) setMethods([]); });
+    // patch-quote-test-methods: with the sign-in when there is one, as at checkout, so a test buyer also sees the card method in test mode
+    fetchPaymentMethodsForCountry(country, getAuthToken()).then((m) => { if (current) setMethods(m); }).catch(() => { if (current) setMethods([]); });
     return () => { current = false; };
   }, [country]);
   const open = quote.state === "open";
