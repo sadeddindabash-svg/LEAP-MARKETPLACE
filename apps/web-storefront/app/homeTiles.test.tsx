@@ -22,7 +22,7 @@ beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.example.com"
 
 describe("the four totals", () => {
   it("are one NAVY RIBBON of four parts with the real numbers and labels (patch-stats-ribbon), 2 × 2 on a tablet and 4 in a row on a computer", async () => {
-    await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles).toHaveLength(4); expect(tiles.map((t) => t.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]); for (const t of tiles) expect(t.className).toContain("h-[104px]");
+    await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles).toHaveLength(4); expect(tiles.map((t) => t.textContent)).toEqual(["1,284Parts", "48Brands", "312Models", "39Countries"]); for (const t of tiles) expect(t.className).toContain("h-[78px]");      // patch-shorter-bars
     const ul = tiles[0].parentElement!; expect(ul.getAttribute("data-testid")).toBe("stat-ribbon"); for (const c of ["grid-cols-2", "lg:grid-cols-4", "from-[#07202F]", "rounded-[18px]", "overflow-hidden"]) expect(ul.className.split(" "), c).toContain(c); expect(ul.className).not.toContain("gap-3");
   });
   it("a picture the admin chose is faint behind its part; no part has an icon (patch-stats-clean)", async () => { m.pictures.current = { parts: "/uploads/p.jpg", brands: null, models: null, countries: null }; await show(); const tiles = screen.getAllByTestId("stat-tile"); expect(tiles[0].querySelector("img")!.getAttribute("src")).toBe("https://api.example.com/uploads/p.jpg"); expect(tiles[0].querySelector('[data-testid="stat-tile-icon"]')).toBeNull(); for (const t of tiles) expect(t.querySelector("svg")).toBeNull(); });

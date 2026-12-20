@@ -29,7 +29,7 @@ export default function HeaderSearch() {
   return (
     <form
       role="search"
-      className="flex min-h-12 w-full items-stretch rounded-[10px] border-[1.5px] border-white bg-white"
+      className="flex min-h-12 w-full items-stretch rounded-[10px] border-[1.5px] border-white bg-white lg:min-h-[42px]" /* patch-shorter-bars: 48 -> 42 px on a computer */
       onSubmit={(e) => {
         e.preventDefault();
         const value = q.trim();

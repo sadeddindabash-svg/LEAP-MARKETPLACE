@@ -9,7 +9,7 @@ const PATHS = ["M21 8 12 3 3 8v8l9 5 9-5V8Z", "m3 8 9 5 9-5M12 13v8"];
 const show = (picture?: string | null) => render(<ul><StatTile n="1,284" label="Parts" paths={PATHS} picture={picture} /></ul>);
 describe("a part of the navy ribbon (patch-stats-clean: no icons, no gold line)", () => {
   it("has only the big GOLD number and the label", () => {
-    show(); const tile = screen.getByTestId("stat-tile"); for (const c of ["h-[104px]", "overflow-hidden", "group", "first:before:hidden"]) expect(tile.className.split(" "), c).toContain(c); expect(tile.className.split(" ")).not.toContain("bg-white");
+    show(); const tile = screen.getByTestId("stat-tile"); /* patch-shorter-bars */ for (const c of ["h-[78px]", "overflow-hidden", "group", "first:before:hidden"]) expect(tile.className.split(" "), c).toContain(c); expect(tile.className.split(" ")).not.toContain("bg-white");
     expect(screen.getByText("1,284").className).toContain("text-[#F9B317]"); expect(screen.getByText("1,284").tagName).toBe("B"); expect(screen.getByText("Parts").className).toContain("text-[#C9D6E0]");
     expect(tile.querySelector("svg")).toBeNull(); expect(screen.queryByTestId("stat-tile-line")).toBeNull(); expect(screen.queryByTestId("stat-tile-mark")).toBeNull();
   });

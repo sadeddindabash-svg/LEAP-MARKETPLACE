@@ -97,6 +97,8 @@ body {
 .leap-ticker-track { display: flex; width: max-content; white-space: nowrap; animation: leap-ticker-rtl var(--ticker-seconds, 30s) linear infinite; }
 .leap-ticker[data-lang="ar"] .leap-ticker-track { animation-name: leap-ticker-ltr; }
 .leap-ticker-copy { display: flex; flex: none; align-items: center; gap: 2rem; padding-inline: 1rem; min-width: 100vw; min-height: 2.5rem; }
+/* patch-shorter-bars: the gold news line is shorter on a tablet and a computer (40 -> 34 px) */
+@media (min-width: 768px) { .leap-ticker-copy { min-height: 2.125rem; } }
 .leap-ticker:hover .leap-ticker-track { animation-play-state: paused; }
 .leap-ticker-static { display: none; }
 @keyframes leap-ticker-rtl { from { transform: translateX(0); } to { transform: translateX(-50%); } }
