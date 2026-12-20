@@ -7,7 +7,7 @@ import { fetchProductsPaginated, type ProductSummary } from "@/lib/api";
 import { localizePath, t, type Lang } from "@/lib/i18n";
 import { breadcrumbJsonLd } from "@/lib/seo";
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 25;      // patch-cards-five: five full rows of 5
 
 export type LandingFilter = { category?: string; part?: string; brandId?: string; modelId?: string };
 
@@ -58,7 +58,7 @@ export default async function LandingView({ lang, title, intro, filter, links, c
             total={total}
             startPage={1}
             pageSize={PAGE_SIZE}
-            gridClassName="grid grid-cols-2 gap-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"
+            gridClassName="grid grid-cols-2 gap-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-5 lg:gap-4" /* patch-cards-five: 5 in a row on a computer */
           />
         )}
       </div>

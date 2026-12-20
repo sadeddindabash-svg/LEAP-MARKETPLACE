@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const number = (n: number) => n.toLocaleString("en-US");      // Western digits in both languages, like the rest of the page
-const NEWEST_PAGE_SIZE = 8;
+const NEWEST_PAGE_SIZE = 10;      // patch-cards-five: two full rows of 5
 // The picture tile of each total: a plain placeholder until a real photo is chosen for it.
 const STAT_ICONS: Record<string, string[]> = {
   parts: ["M21 8 12 3 3 8v8l9 5 9-5V8Z", "m3 8 9 5 9-5M12 13v8"],
@@ -108,7 +108,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 pb-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-newest">
           <h2 id="home-newest" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "newest_parts")}</h2>
           {/* The first parts are drawn here, on the server (in the page's HTML); the rest load by themselves as the buyer scrolls, eight at a time, until every part has been shown. */}
-          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 lg:grid-cols-4" />
+          <InfiniteProductGrid id="home-newest-grid" source={{ kind: "newest" }} initial={newest} total={null} pageSize={NEWEST_PAGE_SIZE} gridClassName="grid grid-cols-2 gap-5 max-md:gap-2 lg:grid-cols-5 lg:gap-4" />      {/* patch-cards-five: 5 cards in a row on a computer */}
         </section>
       )}
     </div>

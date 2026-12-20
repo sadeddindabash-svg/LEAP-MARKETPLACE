@@ -19,13 +19,13 @@ import { LangProvider } from "@/components/LangProvider";
 beforeEach(() => { m.grid.mockClear(); vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.example.com"); });
 
 describe("home page: newest parts load as you scroll", () => {
-  it("the grid starts with the first eight, asks for the newest, eight at a time, and has no cap and no see-all link", async () => {
+  it("the grid starts with the first ten (patch-cards-five: two rows of 5), asks for the newest, ten at a time, and has no cap and no see-all link", async () => {
     const { default: HomePage } = await import("./page");
     const view = render(<LangProvider lang="en">{await HomePage()}</LangProvider>);
     expect(view.getByTestId("newest-grid")).toBeInTheDocument();
     const props = m.grid.mock.calls[0][0] as { source: unknown; initial: { id: string }[]; total: unknown; pageSize: number; maxExtraPages?: number; seeAllHref?: string };
-    expect(props.source).toEqual({ kind: "newest" }); expect(props.initial.map((p) => p.id)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
-    expect(props.total).toBeNull(); expect(props.pageSize).toBe(8);
+    expect(props.source).toEqual({ kind: "newest" }); expect(props.initial.map((p) => p.id)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"]);
+    expect(props.total).toBeNull(); expect(props.pageSize).toBe(10);
     expect(props.maxExtraPages).toBeUndefined(); expect(props.seeAllHref).toBeUndefined();
   });
 });

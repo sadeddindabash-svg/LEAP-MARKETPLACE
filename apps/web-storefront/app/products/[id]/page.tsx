@@ -171,11 +171,12 @@ export default async function ProductPage({ params }: PageProps) {
       </div>
 
       {/* The rows under a part, in the mobile app's order (other suppliers and reviews are in the photo column above). Each one is drawn only when it has something to show. */}
+      {/* patch-cards-five: each row of parts shows 10 (two rows of 5) */}
       {(product.model || (product.fitCarCount ?? 0) > 0) && (
-        <LazyProductRow id="model-h" title={t(lang, "more_model_parts", { name: [product.brand, product.model].filter(Boolean).join(" ") })} source={{ kind: "sameModel", productId: product.id }} pageSize={8} maxExtraPages={2} fullRows />
+        <LazyProductRow id="model-h" title={t(lang, "more_model_parts", { name: [product.brand, product.model].filter(Boolean).join(" ") })} source={{ kind: "sameModel", productId: product.id }} pageSize={10} maxExtraPages={2} fullRows />
       )}
-      {product.brand && <LazyProductRow id="brand-h" title={t(lang, "more_brand_parts", { brand: product.brand })} source={{ kind: "sameBrand", productId: product.id }} pageSize={8} maxExtraPages={2} fullRows />}
-      <LazyProductRow id="newest-h" title={t(lang, "newest_products")} source={{ kind: "newest" }} pageSize={8} hiddenId={product.id} />
+      {product.brand && <LazyProductRow id="brand-h" title={t(lang, "more_brand_parts", { brand: product.brand })} source={{ kind: "sameBrand", productId: product.id }} pageSize={10} maxExtraPages={2} fullRows />}
+      <LazyProductRow id="newest-h" title={t(lang, "newest_products")} source={{ kind: "newest" }} pageSize={10} hiddenId={product.id} />
     </div>
   );
 }

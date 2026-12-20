@@ -93,11 +93,11 @@ describe("the full product page", () => {
     expect((await render()).find((e) => e.type === NotifyWhenInStock)?.props.productId).toBe("cur");
   });
 
-  it("CRITICAL: the three rows ask for the right lists: the model row and the brand row stop after two more batches of 8; the newest row never stops and hides this part", async () => {
+  it("CRITICAL: the three rows ask for the right lists: the model row and the brand row stop after two more batches of 10 (patch-cards-five); the newest row never stops and hides this part", async () => {
     const rows = (await render()).filter((e) => e.type === LazyProductRow).map((e) => e.props);
-    expect(rows[0]).toMatchObject({ id: "model-h", title: "More parts for BYD Seal", source: { kind: "sameModel", productId: "cur" }, pageSize: 8, maxExtraPages: 2 });
-    expect(rows[1]).toMatchObject({ id: "brand-h", title: "More BYD parts", source: { kind: "sameBrand", productId: "cur" }, pageSize: 8, maxExtraPages: 2 });
-    expect(rows[2]).toMatchObject({ id: "newest-h", title: "Newest products", source: { kind: "newest" }, pageSize: 8, hiddenId: "cur" });
+    expect(rows[0]).toMatchObject({ id: "model-h", title: "More parts for BYD Seal", source: { kind: "sameModel", productId: "cur" }, pageSize: 10, maxExtraPages: 2 });
+    expect(rows[1]).toMatchObject({ id: "brand-h", title: "More BYD parts", source: { kind: "sameBrand", productId: "cur" }, pageSize: 10, maxExtraPages: 2 });
+    expect(rows[2]).toMatchObject({ id: "newest-h", title: "Newest products", source: { kind: "newest" }, pageSize: 10, hiddenId: "cur" });
     expect(rows[2].maxExtraPages).toBeUndefined();
   });
 

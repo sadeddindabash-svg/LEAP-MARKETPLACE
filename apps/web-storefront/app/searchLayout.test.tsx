@@ -44,7 +44,7 @@ describe("the products page layout", () => {
   it("the parts are in four columns on a wide screen (three on a tablet, two on a phone)", async () => {
     await show();
     const cls = screen.getByTestId("results").className;
-    expect(cls).toContain("grid-cols-2"); expect(cls).toContain("md:grid-cols-3"); expect(cls).toContain("lg:grid-cols-4");
+    expect(cls).toContain("grid-cols-2"); expect(cls).toContain("md:grid-cols-3"); expect(cls).toContain("lg:grid-cols-5"); /* patch-cards-five */
   });
 });
 
