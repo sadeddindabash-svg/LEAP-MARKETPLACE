@@ -95,6 +95,39 @@ function useUnread(on: boolean, here: string): number {
   return n;
 }
 
+// patch-quote-fixes: a number beside every menu item that has something to count (hidden when 0), as in the app: orders still on their way,
+// VALID quotations (not expired, not ordered), return cases still open, addresses, cars in My garage, wishlist, saved searches and friends who
+// joined. Read once on each page of the menu; one that fails just shows no number.
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+const DONE_ORDER = ["delivered", "cancelled", "canceled", "refunded", "completed"];
+const CLOSED_CASE = ["completed", "rejected", "cancelled", "canceled", "closed"];
+function useCounts(on: boolean, here: string): Record<string, number> {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!on) return;
+    const token = getAuthToken();
+    if (!token) return;
+    let live = true;
+    const get = async (path: string) => { const r = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+    const arr = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v : []);
+    const jobs: Array<[string, () => Promise<number>]> = [
+      ["/orders", async () => arr(await get("/order")).filter((o) => !DONE_ORDER.includes(String(o.status))).length],
+      ["/quotations", async () => arr(await get("/quotations/me")).filter((q) => q.state === "open").length],
+      ["/returns", async () => arr(await get("/returns/my-cases")).filter((c) => !CLOSED_CASE.includes(String(c.status))).length],
+      ["/addresses", async () => arr(await get("/addresses/me")).length],
+      ["/garage", async () => arr(await get("/garage/me")).length],
+      ["/wishlist", async () => arr(await get("/wishlist/me")).length],
+      ["/saved-searches", async () => arr(await get("/saved-searches/me")).length],
+      ["/referrals", async () => Number(((await get("/referrals/me")) as { totalReferred?: number }).totalReferred) || 0],
+    ];
+    Promise.all(jobs.map(([href, f]) => f().then((n) => [href, n] as const).catch(() => null))).then((all) => {
+      if (live) setCounts(Object.fromEntries(all.filter((x): x is readonly [string, number] => x !== null)));
+    });
+    return () => { live = false; };
+  }, [on, here]);
+  return counts;
+}
+
 // Support and Report a bug (reached from Contact us) open with the navy box too: their title and a short line, with Contact us marked in the menu.
 // Compare parts is a tab of Wishlist: its box is Wishlist's (with the heart), and Wishlist is marked in the menu.
 const REACHED_HEADS: Array<[string, DictKey, DictKey]> = [["/support", "support", "acct_desc_support"], ["/report-bug", "report_bug_title", "acct_desc_report_bug"], ["/compare", "wishlist", "acct_desc_compare"]];
@@ -126,6 +159,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   const t = useT();
   const here = splitLang(usePathname() || "/").path;
   const unread = useUnread(!!user && inAccountMenu(here), here);
+  const counts = useCounts(!!user && inAccountMenu(here), here);      // patch-quote-fixes
   const lang = useLang();
   // a phone or a tablet (under 1024 px): the menu opens OVER the page from "☰ Menu", and closes on a page, ✕, Escape or a tap outside
   const [open, setOpen] = useState(false);
@@ -167,6 +201,7 @@ export default function AccountShell({ children }: { children: ReactNode }) {
                 {marked === href && <span aria-hidden="true" className="absolute inset-y-2.5 start-0 w-[3px] rounded-full bg-signal" />}
                 <span className={`flex-none ${marked === href ? "text-signal" : "text-[#8a97a3]"}`}><Icon href={href} size={18} /></span>
                 <span className="min-w-0 flex-1">{t(key)}</span>
+                {href !== "/notifications" && (counts[href] ?? 0) > 0 && <span aria-hidden="true" data-testid="menu-count" className={`flex h-5 min-w-5 flex-none items-center justify-center rounded-full px-1.5 text-xs font-extrabold ${marked === href ? "bg-signal text-navy" : "bg-[#e9eef2] text-navy"}`}>{counts[href] > 99 ? "99+" : counts[href]}</span>}
                 {href === "/notifications" && unread > 0 && <span aria-hidden="true" data-testid="menu-unread" className="flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-signal px-1.5 text-xs font-extrabold text-navy">{unread > 99 ? "99+" : unread}</span>}
               </Link>
             </li>

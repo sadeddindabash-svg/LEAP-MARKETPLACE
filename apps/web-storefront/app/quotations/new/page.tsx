@@ -53,7 +53,6 @@ export default function NewQuotationPage() {
   const [otherCar, setOtherCar] = useState<VehicleChoice | null>(null);
   const [otherKey, setOtherKey] = useState(0);
   const [saveCar, setSaveCar] = useState(true);
-  const [vin, setVin] = useState("");
   const [plate, setPlate] = useState("");
   const [partyType, setPartyType] = useState<PartyType>("insurance");
   const [partyName, setPartyName] = useState("");
@@ -161,7 +160,7 @@ export default function NewQuotationPage() {
     setBusy(true);
     try {
       const q = await createQuotation(token, {
-        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })), vehicle: { ...car, vin: vin.trim() || null, plate: plate.trim() || null },
+        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })), vehicle: { ...car, vin: null, plate: plate.trim() || null },      // patch-quote-fixes: no VIN
         partyType, partyName: partyName.trim(), policyNumber: partyType === "insurance" ? policy.trim() || undefined : undefined, reportNumber: report.trim() || undefined,
         shares: sharesFor(payMode, pct), addressId: address.id, lang, displayCurrency: currencyCode,
       });
@@ -226,7 +225,7 @@ export default function NewQuotationPage() {
           )}
         </div>
       )}
-      <label className="mt-2 grid max-w-md gap-1 text-sm font-semibold">{t("quote_vin")}<input className={`${input} uppercase`} dir="ltr" maxLength={17} value={vin} onChange={(e) => setVin(e.target.value)} /></label>
+      {/* patch-quote-fixes: no VIN on a quotation */}
     </section>
   );
 
@@ -247,7 +246,7 @@ export default function NewQuotationPage() {
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2">
           <label className="grid gap-1 text-sm font-semibold">{t(NAME_KEY[partyType])}<input className={input} value={partyName} onChange={(e) => setPartyName(e.target.value)} /></label>
           {partyType === "insurance" && <label className="grid gap-1 text-sm font-semibold">{t("quote_policy")}<input className={input} dir="ltr" value={policy} onChange={(e) => setPolicy(e.target.value)} /></label>}
-          <label className="grid gap-1 text-sm font-semibold">{t("quote_report")}<input className={input} dir="ltr" value={report} onChange={(e) => setReport(e.target.value)} /><span className="text-xs font-normal text-muted">{t("quote_report_hint")}</span></label>
+          <label className="grid gap-1 text-sm font-semibold">{t("quote_report")}<input className={input} dir="ltr" value={report} onChange={(e) => setReport(e.target.value)} /></label>      {/* patch-quote-fixes: no "For example, the Najm report..." line */}
           <label className="grid gap-1 text-sm font-semibold">{t("quote_plate")}<input className={input} dir="ltr" value={plate} onChange={(e) => setPlate(e.target.value)} /></label>
         </div>
       </section>
@@ -305,7 +304,8 @@ export default function NewQuotationPage() {
   const payStep = (
     <>
       {carBanner}
-      <div className="grid items-start gap-2 lg:grid-cols-2">
+      {/* patch-quote-fixes: two columns that never grow wider than the page (a long address stays inside its box) */}
+      <div className="grid items-start gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
         <section className={card} aria-labelledby="qn-pay">
           <h2 id="qn-pay" className="mb-2 text-lg font-bold text-navy">{t("quote_who_pays")}</h2>
           <div className="grid gap-2" role="radiogroup" aria-labelledby="qn-pay">
@@ -330,11 +330,11 @@ export default function NewQuotationPage() {
           {addresses === null ? <p className="text-muted" aria-busy="true">{t("search_loading")}</p> : addresses.length === 0 ? (
             <p className="text-muted">{t("quote_no_address")} <Link href="/addresses" className="font-semibold text-navy underline underline-offset-4">{t("quote_add_address")}</Link></p>
           ) : (
-            <div className="grid gap-2" role="radiogroup" aria-labelledby="qn-to">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2" role="radiogroup" aria-labelledby="qn-to">
               {addresses.map((a) => (
-                <label key={a.id} className={row(address?.id === a.id)}>
+                <label key={a.id} className={`${row(address?.id === a.id)} min-w-0`}>
                   <input type="radio" name="qn-to" className="size-5 accent-[#e39f0c]" checked={address?.id === a.id} onChange={() => setAddressId(a.id)} />
-                  <span className="min-w-0"><span className="block font-bold"><bdi>{a.label}</bdi> · <bdi>{a.recipientName}</bdi></span><span className="block truncate text-sm text-muted"><bdi>{a.streetAddress}, {a.city}</bdi>, {countryName(lang, a.country)}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-bold"><bdi>{a.label}</bdi> · <bdi>{a.recipientName}</bdi></span><span className="line-clamp-2 break-words text-sm text-muted"><bdi>{a.streetAddress}, {a.city}</bdi>, {countryName(lang, a.country)}</span></span>
                 </label>
               ))}
             </div>
@@ -381,8 +381,8 @@ export default function NewQuotationPage() {
           {step >= 2 && partyName.trim() && <p className="flex justify-between gap-3 py-1 text-sm"><span className="text-muted">{t("quote_for")}</span><b className="truncate"><bdi>{partyName.trim()}</bdi></b></p>}
           <div className="my-2 border-t border-line" />
           {items.length === 0 ? <p className="text-sm text-muted">{t("quote_no_parts_yet")}</p> : (
-            <ul className="grid gap-1 text-sm">
-              {items.map((i) => <li key={i.productId} className="flex justify-between gap-3"><span className="min-w-0 truncate"><bdi>{i.name}</bdi> × {i.quantity}</span><Price usd={i.price * i.quantity} /></li>)}
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-sm">      {/* patch-quote-fixes: each line stays inside the box: the name on up to 2 lines, the price on the end */}
+              {items.map((i) => <li key={i.productId} className="flex min-w-0 items-start justify-between gap-3"><span className="line-clamp-2 min-w-0 flex-1 break-words"><bdi>{i.name}</bdi> × {i.quantity}</span><span className="flex-none whitespace-nowrap"><Price usd={i.price * i.quantity} /></span></li>)}
             </ul>
           )}
           <p className="mt-2 flex justify-between border-t border-dashed border-muted pt-2 font-extrabold"><span>{t("quote_total_estimate")}</span><Price usd={estimate} /></p>

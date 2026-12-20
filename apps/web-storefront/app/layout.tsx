@@ -18,6 +18,7 @@ import { getLang } from "@/lib/lang";
 import { indexingOff, SITE_NAME, siteUrl } from "@/lib/seo";      // patch-seo-launch
 import "./globals.css";
 import { cookies } from "next/headers";
+import LastPage from "@/components/LastPage";      // patch-quote-fixes: signing in goes back to the page you were on
 
 // patch-price-country: the visitor's country (the leap_country cookie, set by AuthProvider) for the prices on the pages this server builds
 // (lib/api.ts adds it to the product requests). Kept on globalThis so every page's copy of lib/api.ts finds it.
@@ -67,6 +68,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <GarageProvider>
               <CurrencyProvider>
                 <CartProvider>
+                  <LastPage />
                   <SiteHeader lang={lang} />
                   {/* the account menu stays on every page it lists (it does nothing on the other pages) */}
                   <main id="main" className="flex-1"><AccountShell>{children}</AccountShell></main>

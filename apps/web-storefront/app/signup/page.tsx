@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { lastPage } from "@/components/LastPage";      // patch-quote-fixes
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/LocLink";
 import AuthCard from "@/components/AuthCard";
@@ -32,7 +33,7 @@ function SignupForm() {
     if (!EMAIL_PATTERN.test(email.trim())) return setError(t("please_enter_valid_email"));
     if (password.length < PASSWORD_MIN) return setError(t("password_too_short"));
     setBusy(true);
-    try { await signup(email.trim(), password, referralCode.trim() || undefined, name.trim() || undefined); router.push(next); }
+    try { await signup(email.trim(), password, referralCode.trim() || undefined, name.trim() || undefined); router.push(safeNext(params.get("next")) ?? lastPage() ?? "/"); }      // patch-quote-fixes: back to the page the person was on
     catch (err) { setError(err instanceof Error && err.message ? err.message : t("something_went_wrong")); }
     finally { setBusy(false); }
   };

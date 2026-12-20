@@ -468,7 +468,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
     setState(() => _error = null);
     final vehicle = _vehicle;
     if (vehicle == null) { setState(() { _step = 0; _error = qtr(context, 'err_quote_vehicle'); }); return; }
-    vehicle['vin'] = _vin.text.trim().isEmpty ? null : _vin.text.trim();
+    vehicle['vin'] = null;      // patch-quote-fixes: no VIN
     vehicle['plate'] = _plate.text.trim().isEmpty ? null : _plate.text.trim();
     final addresses = (_addresses ?? const []).cast<Map<String, dynamic>>();
     final addressId = _addressId ?? addresses.where((a) => a['isDefault'] == true).map((a) => a['id'] as String).fold<String?>(null, (found, id) => found ?? id) ?? (addresses.isNotEmpty ? addresses.first['id'] as String : null);
@@ -709,7 +709,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
               ),
             ),
         ],
-        _field(_vin, qtr(context, 'vin'), ltr: true),
+        // patch-quote-fixes: no VIN on a quotation
       ]),
       if (widget.fromBasket && _items.isNotEmpty)
         Text(qtr(context, 'basket_note').replaceAll('{n}', '${_items.length}'), style: TextStyle(color: p.muted, fontSize: 12.5)),
@@ -754,7 +754,7 @@ class _NewQuotationScreenState extends State<NewQuotationScreen> {
           const SizedBox(height: 6),
           _field(_name, qtr(context, 'name_$_party')),
           if (_party == 'insurance') _field(_policy, qtr(context, 'policy'), ltr: true),
-          _field(_report, qtr(context, 'report'), hint: qtr(context, 'report_hint'), ltr: true),
+          _field(_report, qtr(context, 'report'), ltr: true),      // patch-quote-fixes: no "For example, the Najm report..." line
           _field(_plate, qtr(context, 'plate'), ltr: true),
         ]),
       ]);

@@ -44,6 +44,7 @@ async function livePriceUsd(p, q) {
     const n = (v) => (v === null || v === undefined ? null : Number(v));
     const result = await calculateBuyerPriceUsd({
       supplierCostCny: Number(p.price), supplierCurrency: p.currency_code, weightKg: n(shipped.weight_kg), lengthCm: n(shipped.length_cm), widthCm: n(shipped.width_cm), heightCm: n(shipped.height_cm),
+      supplierId: p.supplier_id,      // patch-quote-fixes: as the cart does: a seller in Saudi Arabia (Local sales) is priced locally, not as if shipped from China (prices were far too high)
     });
     base = result.buyerPriceUsd;
   }

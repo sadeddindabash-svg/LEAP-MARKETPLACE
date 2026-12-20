@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import InfoDot from "@/components/InfoDot";      // patch-quote-fixes
 import { useParams } from "next/navigation";
 import Link from "@/components/LocLink";
 import SignInPrompt from "@/components/SignInPrompt";
@@ -75,8 +76,7 @@ export default function MyQuotationPage() {
       <QuotationStateBanner quote={quote} orderLink />
       {quote.state === "open" && (
         <section className="rounded-[14px] border border-line bg-white p-3" aria-labelledby="quote-send">
-          <h2 id="quote-send" className="text-lg font-bold text-navy">{t("quote_send_title")}</h2>
-          <p className="mt-1 text-sm text-muted">{t("quote_send_lead")}</p>
+          <h2 id="quote-send" className="flex items-center text-lg font-bold text-navy">{t("quote_send_title")}<InfoDot text={t("quote_send_lead")} /></h2>      {/* patch-quote-fixes: the explanation is in the (i) */}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <code data-testid="quotation-link" className="min-w-0 flex-1 truncate rounded-lg bg-[#f4f6f8] px-3 py-2.5 text-sm max-sm:basis-full" dir="ltr">{link}</code>
             <button type="button" onClick={copy} className={outline}>{copied ? t("quote_link_copied") : t("quote_copy_link")}</button>

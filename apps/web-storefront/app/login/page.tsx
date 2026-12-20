@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useT } from "@/components/LangProvider";
 import { useLocRouter } from "@/components/useLocRouter";
 import { isSixDigitCode, normalizeCode, safeNext } from "@/lib/auth";
+import { lastPage } from "@/components/LastPage";      // patch-quote-fixes
 
 const input = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
 const label = "mb-1.5 block text-[13px] font-bold text-navy";
@@ -17,7 +18,10 @@ function LoginForm() {
   const { login, completeTwoFactor } = useAuth();
   const t = useT();
   const router = useLocRouter();
-  const next = safeNext(useSearchParams().get("next")) ?? "/";
+  const asked = safeNext(useSearchParams().get("next"));
+  const next = asked ?? "/";
+  // patch-quote-fixes (sign-in return): after signing in, back to the page the person was on (else the home page)
+  const after = () => asked ?? lastPage() ?? "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -31,7 +35,7 @@ function LoginForm() {
     if (awaiting) {
       if (!isSixDigitCode(code)) return setError(t("two_factor_login_prompt"));
       setBusy(true);
-      try { await completeTwoFactor(awaiting, normalizeCode(code)); router.push(next); }
+      try { await completeTwoFactor(awaiting, normalizeCode(code)); router.push(after()); }
       catch (err) { setError(err instanceof Error && err.message ? err.message : t("login_failed")); }
       finally { setBusy(false); }
       return;
@@ -40,7 +44,7 @@ function LoginForm() {
     try {
       const result = await login(email.trim(), password);
       if (result.status === "two_factor") setAwaiting(result.userId);
-      else router.push(next);
+      else router.push(after());
     } catch (err) { setError(err instanceof Error && err.message ? err.message : t("login_failed")); }
     finally { setBusy(false); }
   };
