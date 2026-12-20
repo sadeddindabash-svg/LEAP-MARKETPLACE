@@ -27,8 +27,8 @@ function CarIcon({ className = "" }: { className?: string }) {
   );
 }
 
-const CARD = "group flex h-12 w-full min-w-0 items-center justify-end gap-3 text-ink md:max-lg:h-9";      // patch-tablet-home: a shorter line on a tablet
-const CAR_BOX = "relative h-12 w-40 shrink-0 md:max-lg:h-9 md:max-lg:w-28";                                                       // the car's place in the row (48 px high, like the row)
+const CARD = "group flex h-12 w-full min-w-0 items-center justify-end gap-3 text-ink md:max-lg:h-9 max-md:h-[38px]";      // patch-phone-shorter: 38 px on a phone      // patch-tablet-home: a shorter line on a tablet
+const CAR_BOX = "relative h-12 w-40 shrink-0 md:max-lg:h-9 md:max-lg:w-28 max-md:h-[38px] max-md:w-24";                                                       // the car's place in the row (48 px high, like the row)
 // patch-model-only-fit (the header car): the car (or the brand's logo) is exactly as tall as the row: top to top, bottom to bottom, never cut (it reached
 // 10 px out above and below, and a logo's white square covered the strip under the menu); no shadow under it any more
 const CAR_RISE = "pointer-events-none absolute inset-0 z-10 overflow-hidden";
@@ -44,7 +44,7 @@ export default function VehicleBar({ where, after }: { where: "menu" | "row"; af
     where === "menu" ? (
       <div data-where="menu" className="ms-auto hidden min-w-[17rem] max-w-[34rem] shrink lg:block">{card}</div>
     ) : (
-      <div data-where="row" className="border-b border-line bg-white lg:hidden"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:max-lg:py-1"><div className="min-w-0 flex-1 md:max-lg:basis-1/2">{card}</div>{after}</div></div>
+      <div data-where="row" className="border-b border-line bg-white lg:hidden"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:max-lg:py-1 max-md:py-1"><div className="min-w-0 flex-1 md:max-lg:basis-1/2">{card}</div>{after}</div></div>
     );
 
   if (isLoading || (user && loading)) return place(<div aria-hidden="true" data-testid="vehicle-card-loading" className="h-12 w-full rounded-[10px] bg-chalk" />);
