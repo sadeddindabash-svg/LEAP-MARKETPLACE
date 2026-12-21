@@ -3,6 +3,8 @@
  * real photo: the background a little out of focus with a soft fall-off of light, the part slightly turned and off centre (never twice the same),
  * a soft shadow from one light at the top left, the part's colour nudged toward the background's light, and one fine grain over all of it.
  * The same product photo and background always give the same picture (the "seed").
+ * patch-photo-bg-size: the part is as big as on the plain grey: Settings > Product photos > Part size (fillPct, of the part's own longer side, before
+ * it is turned), with only a little variety (at most 3% either way).
  *   placeOnBackground(cutout, background, { seed, fillPct }) -> webp buffer, 1000 x 1000
  */
 const sharp = require('sharp');
@@ -31,13 +33,13 @@ async function placeOnBackground(cutout, background, { seed = 1, fillPct = 62 } 
     }
   }
   mean = mean.map((v) => v / (S * S));
-  // the part: turned a little, sized to fill about fillPct of the square
+  // the part: sized like on the plain grey (its longer side = fillPct of the square, give or take 3%), then turned a little
   const angle = between(-4.5, 4.5);
-  const turned = await sharp(cutout).ensureAlpha().rotate(angle, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-  const meta = await sharp(turned).metadata();
-  const want = (S * Math.max(0.45, Math.min(0.8, fillPct / 100)) * between(0.94, 1.02)) / Math.max(meta.width, meta.height);
-  const pw = Math.max(1, Math.round(meta.width * want)); const ph = Math.max(1, Math.round(meta.height * want));
-  const P = await sharp(turned).resize(pw, ph, { fit: 'fill', kernel: want > 1 ? 'lanczos3' : 'mitchell' }).ensureAlpha().raw().toBuffer();
+  const meta0 = await sharp(cutout).metadata();
+  const want = (S * Math.max(0.5, Math.min(0.92, fillPct / 100)) * between(0.97, 1.03)) / Math.max(meta0.width, meta0.height);
+  const sized = await sharp(cutout).ensureAlpha().resize(Math.max(1, Math.round(meta0.width * want)), Math.max(1, Math.round(meta0.height * want)), { fit: 'fill', kernel: want > 1 ? 'lanczos3' : 'mitchell' }).png().toBuffer();
+  const turned = await sharp(sized).rotate(angle, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const pw = turned.info.width; const ph = turned.info.height; const P = turned.data;
   const ox = Math.round((S - pw) / 2 + between(-0.04, 0.04) * S); const oy = Math.round((S - ph) / 2 + between(-0.035, 0.02) * S);
   // the shadow: the part's own outline, moved down and right (light from the top left), very soft
   const sh = Buffer.alloc(S * S); const sx = Math.round(between(0.012, 0.024) * S); const sy = Math.round(between(0.022, 0.034) * S);

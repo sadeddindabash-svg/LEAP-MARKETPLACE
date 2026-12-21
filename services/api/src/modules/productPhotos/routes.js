@@ -98,7 +98,7 @@ router.post('/admin/check/:id', ...admin, require('../auth/middleware').requireF
         if (!job.cutout_url) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Leap could not cut this part out clearly, so it can only keep its own background' }); }
         const { rows: [bg] } = await client.query('SELECT id, url FROM photo_backgrounds WHERE id = $1 AND active', [choice]);
         if (!bg) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'This background is not in the library (or is switched off)' }); }
-        const pic = await placeOnBackground(await readPhoto(job.cutout_url), await readPhoto(bg.url), { seed: `${job.original_url}|${bg.id}` });
+        const pic = await placeOnBackground(await readPhoto(job.cutout_url), await readPhoto(bg.url), { seed: `${job.original_url}|${bg.id}`, fillPct: (await getRules()).fillPct }      /* patch-photo-bg-size: the Part size setting */);
         newUrl = await savePhoto(pic); backgroundId = Number(bg.id);
         await client.query('UPDATE photo_backgrounds SET used = used + 1 WHERE id = $1', [bg.id]);
       }
@@ -131,10 +131,10 @@ router.get('/admin/check/:id/preview', ...admin, async (req, res, next) => {
     if (!job || !job.cutout_url) return res.status(404).json({ error: 'This photo has no cut-out part' });
     const { rows: [bg] } = await db.query('SELECT id, url FROM photo_backgrounds WHERE id = $1', [req.query.background]);
     if (!bg) return res.status(404).json({ error: 'No such background' });
-    const key = `${job.cutout_url}|${bg.id}`;
+    const key = `${job.cutout_url}|${bg.id}|${(await getRules()).fillPct}`;      // patch-photo-bg-size: a new Part size makes new previews
     let pic = previews.get(key);
     if (!pic) {
-      pic = await placeOnBackground(await readPhoto(job.cutout_url), await readPhoto(bg.url), { seed: `${job.original_url}|${bg.id}` });
+      pic = await placeOnBackground(await readPhoto(job.cutout_url), await readPhoto(bg.url), { seed: `${job.original_url}|${bg.id}`, fillPct: (await getRules()).fillPct }      /* patch-photo-bg-size: the Part size setting */);
       previews.set(key, pic); if (previews.size > 60) previews.delete(previews.keys().next().value);
     }
     res.set('Content-Type', 'image/webp').set('Cache-Control', 'private, max-age=600').send(pic);
