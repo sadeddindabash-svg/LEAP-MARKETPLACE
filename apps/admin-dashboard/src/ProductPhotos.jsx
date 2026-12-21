@@ -2,7 +2,7 @@
 // patch-photo-backgrounds: every improved photo is checked here; the admin approves it with its own background, plain grey, or a background from
 // the library (Settings > Product photos > Backgrounds), keeps the supplier's photo, or rejects it.
 // Server: /product-photos/admin/* (services/api/src/modules/productPhotos).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { C, body, disp } from "./theme";
 import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
 
@@ -203,7 +203,12 @@ export function PhotoBackgrounds({ onSessionExpired }) {
   );
 }
 
+// patch-photo-zoom: the mouse on one of the three pictures opens a big copy (520 x 520) beside the card, zoomed 2 times toward the mouse; it opens on
+// the side of the card that has room (over the card when neither has), and closes when the mouse leaves the picture
+const ZOOM_SIDE = 520;
 function CheckCard({ it, backgrounds, busy, onDecide }) {
+  const [zoom, setZoom] = useState(null);      // { url, label, x, y, left } while the mouse is on a picture
+  const cardRef = useRef(null);
   const [choice, setChoice] = useState("own");
   const [all, setAll] = useState(false);
   const preview = useAuthedPicture(/^\d+$/.test(choice) ? `/check/${it.id}/preview?background=${choice}` : null);
@@ -213,9 +218,18 @@ function CheckCard({ it, backgrounds, busy, onDecide }) {
   const choiceName = choice === "own" ? "original background" : choice === "grey" ? "plain grey" : (byId.get(choice) || {}).name || "background";
   const tag = it.returned ? ["Was approved by Leap", "#fef3c7", "#92400e"] : (it.notes || []).length ? ["Leap not sure", "#fee2e2", "#991b1b"] : ["New", "#e0f2fe", "#075985"];
   const btn = { ...body, flex: 1, border: "none", borderRadius: 9, padding: "9px 10px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" };
+  const hover = (url, label) => (e) => {
+    if (!url || !cardRef.current) return;
+    const box = e.currentTarget.getBoundingClientRect(); const card = cardRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)); const y = Math.max(0, Math.min(1, (e.clientY - box.top) / box.height));
+    const room = (typeof window !== "undefined" ? window.innerWidth : 1600) - card.right;
+    const left = room >= ZOOM_SIDE + 16 ? card.width + 12 : card.left >= ZOOM_SIDE + 16 ? -(ZOOM_SIDE + 12) : Math.max(0, (card.width - ZOOM_SIDE) / 2);
+    setZoom({ url, label, x, y, left });
+  };
   const pic = (url, label, n, gold) => (
     <div style={{ minWidth: 0 }}>
-      <div style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", background: "#eef2f6", border: gold ? `3px solid ${C.signal}` : `1px solid ${C.line}` }}>
+      <div data-testid="photo-zoom-target" onMouseMove={hover(url, label)} onMouseLeave={() => setZoom(null)}
+        style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", background: "#eef2f6", cursor: url ? "zoom-in" : "default", border: gold ? `3px solid ${C.signal}` : `1px solid ${C.line}` }}>
         {url ? <img src={url} alt={label} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : <div style={{ ...body, fontSize: 12, color: C.muted, display: "grid", placeItems: "center", height: "100%" }}>Making it…</div>}
       </div>
       <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, marginTop: 5 }}>{n} · {label}</div>
@@ -229,8 +243,14 @@ function CheckCard({ it, backgrounds, busy, onDecide }) {
     </button>
   );
   return (
-    <div data-testid="photo-check-card" style={{ background: "#fff", borderRadius: 14, border: `1px solid ${C.line}`, overflow: "hidden" }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderBottom: `1px solid ${C.line}` }}>
+    <div ref={cardRef} data-testid="photo-check-card" style={{ position: "relative", background: "#fff", borderRadius: 14, border: `1px solid ${C.line}` }}>
+      {zoom && (
+        <div data-testid="photo-zoom" aria-hidden="true" style={{ position: "absolute", top: 10, left: zoom.left, width: ZOOM_SIDE, height: ZOOM_SIDE, zIndex: 50, pointerEvents: "none", background: "#fff", borderRadius: 14, border: `1px solid ${C.line}`, boxShadow: "0 20px 50px rgba(7,32,47,0.35)", overflow: "hidden" }}>
+          <img src={zoom.url} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", transform: "scale(2)", transformOrigin: `${zoom.x * 100}% ${zoom.y * 100}%` }} />
+          <span style={{ position: "absolute", left: 10, top: 10, ...body, fontSize: 11.5, fontWeight: 800, borderRadius: 999, padding: "3px 10px", background: "rgba(11,49,70,0.85)", color: "#fff" }}>{zoom.label}</span>
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderBottom: `1px solid ${C.line}`, borderRadius: "14px 14px 0 0" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ ...body, fontSize: 14, fontWeight: 800 }}>{it.productName}</div>
           <div style={{ ...body, fontSize: 12, color: C.muted }}>{it.supplierName || "—"}{it.oe ? ` · OE ${it.oe}` : ""}{it.uses > 1 ? ` · used by ${it.uses} products` : ""}</div>

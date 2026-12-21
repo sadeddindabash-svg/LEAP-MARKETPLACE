@@ -88,4 +88,18 @@ describe("Admin: Products > Photos to check", () => {
     await screen.findByRole("status");
     expect(JSON.parse(calls.find(([, o]) => o.method === "POST")[1].body)).toEqual({ action: "keep" });
   });
+  it("the mouse on a picture opens a big zoomed copy beside the card (patch-photo-zoom), and leaving closes it", async () => {
+    const calls = []; mock(calls);
+    render(<PhotosToCheck />);
+    await screen.findByTestId("photo-check-card");
+    expect(screen.queryByTestId("photo-zoom")).toBeNull();
+    const target = screen.getAllByTestId("photo-zoom-target")[0];
+    fireEvent.mouseMove(target, { clientX: 10, clientY: 10 });
+    const big = screen.getByTestId("photo-zoom");
+    expect(big.querySelector("img").getAttribute("src")).toMatch(/\/uploads\/a\.webp$/);
+    expect(big.querySelector("img").style.transform).toBe("scale(2)");
+    expect(big.textContent).toContain("Supplier's photo");
+    fireEvent.mouseLeave(target);
+    expect(screen.queryByTestId("photo-zoom")).toBeNull();
+  });
 });
