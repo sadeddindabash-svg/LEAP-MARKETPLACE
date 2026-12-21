@@ -600,8 +600,11 @@ router.get('/products', async (req, res, next) => {
     if (!isContinuation && typeof search === 'string' && search.trim().length >= 3) {
       require('../supplierGaps/alerts').logSearch({ query: search.trim(), resultCount: totalCount, modelId: modelId || null, generationId: generationId || null });
     }
-    if (page !== undefined || limit !== undefined) {
-      const limitNum = Math.min(Math.max(Number(limit) || 24, 1), 100);
+    // patch-page-cap: a visitor gets one page of at most 48 products (asking for none = the first 48), so the whole catalogue never leaves in one
+    // answer. Leap's own servers (the website's server builds the sitemap and the Google feed) keep the old answer: everything, or pages up to 100.
+    const ownServer = require('../../middleware/rateLimit').isOwnAddress(req.ip);
+    if (page !== undefined || limit !== undefined || !ownServer) {
+      const limitNum = Math.min(Math.max(Number(limit) || (ownServer ? 24 : 48), 1), ownServer ? 100 : 48);
       const pageNum = Math.max(Number(page) || 1, 1);
       const start = (pageNum - 1) * limitNum;
       entries = entries.slice(start, start + limitNum);

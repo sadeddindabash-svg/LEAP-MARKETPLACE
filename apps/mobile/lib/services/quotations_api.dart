@@ -50,7 +50,7 @@ class QuotationsApi {
       if (vehicle['versionId'] != null) 'versionId': '${vehicle['versionId']}',
       if (search.isNotEmpty) 'search': search,
       if (category != null) 'category': category,
-      'limit': '60',
+      'limit': '48',      // patch-page-cap: 48, the most one answer holds
       'lang': lang,
     });
     final body = await _send(() => _http.get(uri));

@@ -91,6 +91,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   final GlobalKey _filterKey = GlobalKey();
   Future<List<Product>>? _feedFuture;
   String? _loadedForFeedKey;
+  // patch-page-cap: the feed loads 24 products at a time (the server sends at most 48 in one answer); the next 24 load by themselves as the buyer
+  // comes near the end of the page
+  static const int _feedPageSize = 24;
+  Future<List<Product>> Function(int page)? _feedLoader;
+  final List<Product> _feedMore = [];
+  int _feedPage = 1;
+  bool _feedReady = false;
+  bool _feedMoreLoading = false;
+  bool _feedDone = false;
 
   // Real recently viewed products (migration 032), synced to the real
   // buyer's account -- confirmed scope: logged-in buyers only.
@@ -162,14 +171,50 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final key = '$_feedFilter|$language|${myCarVehicle?.id ?? ""}';
     if (_loadedForFeedKey == key) return;
     _loadedForFeedKey = key;
+    _feedMore.clear();      // patch-page-cap
+    _feedPage = 1;
+    _feedReady = false;
+    _feedMoreLoading = false;
+    _feedDone = false;
+    _feedLoader = null;
     if (_feedFilter == 'newest') {
-      _feedFuture = ApiClient().fetchProducts(sort: 'newest', lang: language);
+      _feedLoader = (page) => ApiClient().fetchProducts(sort: 'newest', lang: language, limit: _feedPageSize, page: page);
     } else if (myCarVehicle != null) {
-      _feedFuture = myCarVehicle.hasYear      // patch-garage-optional-year: a car saved without its year shows its model's parts
-          ? ApiClient().fetchProducts(generationId: myCarVehicle.generationId, year: myCarVehicle.year, lang: language)
-          : ApiClient().fetchProducts(modelId: myCarVehicle.modelId, lang: language);
+      _feedLoader = myCarVehicle.hasYear      // patch-garage-optional-year: a car saved without its year shows its model's parts
+          ? (page) => ApiClient().fetchProducts(generationId: myCarVehicle.generationId, year: myCarVehicle.year, lang: language, limit: _feedPageSize, page: page)
+          : (page) => ApiClient().fetchProducts(modelId: myCarVehicle.modelId, lang: language, limit: _feedPageSize, page: page);
+    }
+    final loader = _feedLoader;
+    if (loader != null) {
+      _feedFuture = loader(1).then((first) {
+        if (key == _loadedForFeedKey) {
+          _feedReady = true;
+          if (first.length < _feedPageSize) _feedDone = true;
+        }
+        return first;
+      });
     } else {
       _feedFuture = Future.value(const []); // no saved vehicle -- real empty state shown separately, not an error
+    }
+  }
+
+  /// patch-page-cap: the next 24 of the feed, when the buyer comes near the end of the page
+  Future<void> _loadMoreFeed() async {
+    final loader = _feedLoader;
+    if (loader == null || !_feedReady || _feedMoreLoading || _feedDone) return;
+    final key = _loadedForFeedKey;
+    setState(() => _feedMoreLoading = true);
+    try {
+      final next = await loader(_feedPage + 1);
+      if (!mounted || key != _loadedForFeedKey) return;
+      setState(() {
+        _feedMore.addAll(next);
+        _feedPage += 1;
+        if (next.length < _feedPageSize) _feedDone = true;
+        _feedMoreLoading = false;
+      });
+    } catch (_) {
+      if (mounted && key == _loadedForFeedKey) setState(() => _feedMoreLoading = false);
     }
   }
 
@@ -305,8 +350,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
       body: body,
       ),
-      child: NotificationListener<UserScrollNotification>(
-        onNotification: _onUserScroll,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is UserScrollNotification) _onUserScroll(n);
+          // patch-page-cap: near the end of the page (the page itself, not the rows that slide sideways): the next part of the feed
+          if (n.depth == 0 && n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 700) _loadMoreFeed();
+          return false;
+        },
         child: SafeArea(
         // Real, branded pull-to-refresh (#121) -- renders the real
         // logo (assets/images/leap_logo.png) instead of Flutter's
@@ -539,7 +589,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         child: Text('${tr(context, 'could_not_load_products')}\n${feedSnapshot.error}', style: TextStyle(color: palette.muted), textAlign: TextAlign.center),
                       );
                     }
-                    final products = feedSnapshot.data ?? [];
+                    final first = feedSnapshot.data ?? [];
+                    final products = [...first, ..._feedMore];      // patch-page-cap: the first page and the ones loaded since
                     if (products.isEmpty) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -550,7 +601,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       builder: (context, gridConstraints) {
                         final cardWidth = (gridConstraints.maxWidth - 10) / 2;
                         final cardHeight = productCardHeightFor(cardWidth);
-                        return GridView.builder(
+                        return Column(children: [      // patch-page-cap: the grid, then a small spinner while the next part loads
+                          GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -572,7 +624,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               showConfirmedFitBadge: _feedFilter == 'my_car' && (firstVehicle?.hasYear ?? false),      // patch-garage-optional-year
                             );
                       },
-                    );
+                    ),
+                          if (_feedMoreLoading)
+                            const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))),
+                        ]);
                   },
                     );
                   },

@@ -86,7 +86,7 @@ export const confirmQuotationShare = (code: string, shareId: number, payer: { na
 
 /** The parts that fit a car of the catalogue: the shop filtered to its generation, year and version (the sellers' fitment). Up to 60, for a search or a section. */
 export async function fetchFittingParts(vehicle: NewQuoteVehicle, opts: { search?: string; category?: string | null; lang: Lang }): Promise<ProductSummary[]> {
-  const q = new URLSearchParams({ generationId: vehicle.generationId, year: String(vehicle.year), limit: "60" });
+  const q = new URLSearchParams({ generationId: vehicle.generationId, year: String(vehicle.year), limit: "48" });      // patch-page-cap: 48, the most one answer holds
   if (vehicle.versionId) q.set("versionId", vehicle.versionId);
   if (opts.search) q.set("search", opts.search);
   if (opts.category) q.set("category", opts.category);

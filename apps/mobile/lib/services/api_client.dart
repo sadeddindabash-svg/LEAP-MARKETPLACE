@@ -181,6 +181,16 @@ class ApiClient {
   /// nothing meaningful this whole time. Now takes generationId/year,
   /// the same real, populated filter the search vehicle picker uses.
   Future<List<Product>> fetchProducts({String? sort, String? generationId, int? year, String? modelId, String lang = 'en', int? limit, int? page}) async {
+    // patch-page-cap: one answer holds at most 48 products; more than that (the garage asks for up to 200) is read page by page
+    if (page == null && limit != null && limit > pageCap) {
+      final out = <Product>[];
+      for (var p = 1; out.length < limit; p++) {
+        final part = await fetchProducts(sort: sort, generationId: generationId, year: year, modelId: modelId, lang: lang, limit: pageCap, page: p);
+        out.addAll(part);
+        if (part.length < pageCap) break;
+      }
+      return out.length > limit ? out.sublist(0, limit) : out;
+    }
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       if (sort != null) 'sort': sort,
       if (generationId != null) 'generationId': generationId,
@@ -204,7 +214,7 @@ class ApiClient {
   /// for the full multi-word matching logic). Empty/whitespace-only
   /// queries are the caller's responsibility to avoid; this method
   /// doesn't special-case that.
-  Future<List<Product>> searchProducts(String query, {String lang = 'en', String? generationId, int? year, String? brandId, String? modelId, String? sort, num? minPrice, num? maxPrice, int? maxDeliveryDays}) async {
+  Future<List<Product>> searchProducts(String query, {String lang = 'en', String? generationId, int? year, String? brandId, String? modelId, String? sort, num? minPrice, num? maxPrice, int? maxDeliveryDays, int searchPage = 1}) async {
     final uri = Uri.parse('$baseUrl/catalog/products').replace(queryParameters: {
       if (query.isNotEmpty) 'search': query,
       'lang': lang,
@@ -216,16 +226,23 @@ class ApiClient {
       if (minPrice != null) 'minPrice': '$minPrice',
       if (maxPrice != null) 'maxPrice': '$maxPrice',
       if (maxDeliveryDays != null) 'maxDeliveryDays': '$maxDeliveryDays',
-      'page': '1',      // patch-system-load-safe: the first 100 results, in the same order (a common word could match thousands)
-      'limit': '100',
+      'page': '$searchPage',      // patch-system-load-safe: the first results, in the same order (a common word could match thousands)
+      'limit': '$pageCap',      // patch-page-cap: two pages of 48 (96 results, as the 100 before)
     });
     final response = await _client.get(uri);
     if (response.statusCode != 200) {
       throw ApiException('Search failed (${response.statusCode})');
     }
     final body = jsonDecode(response.body) as List;
-    return body.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
+    final found = body.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
+    if (searchPage == 1 && found.length == pageCap) {
+      found.addAll(await searchProducts(query, lang: lang, generationId: generationId, year: year, brandId: brandId, modelId: modelId, sort: sort, minPrice: minPrice, maxPrice: maxPrice, maxDeliveryDays: maxDeliveryDays, searchPage: 2));
+    }
+    return found;
   }
+
+  /// patch-page-cap: the most products one answer of GET /catalog/products holds (the server's cap for buyers)
+  static const int pageCap = 48;
 
   // ---------------- Structured Brand -> Model -> Generation cascade
   // (migration 010) -- the SAME reference data the supplier portal uses
