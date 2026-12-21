@@ -9,12 +9,53 @@
  * When the cut-out is not clear, nothing is cut or erased: the photo is only lit and framed on grey, and marked "check".
  * Same steps as the test bench the person approved (22 of their photos).
  *
- * improve(buffer, rules, models) -> { result: 'clean' | 'check' | 'tiny' | 'nopart', improved, framed, width, height, notes, removedText, enlarged }
+ * improve(buffer, rules, models) -> { result: 'clean' | 'check' | 'tiny' | 'nopart', improved, framed, ownBg, cutout, width, height, notes, removedText, enlarged }
  *   improved / framed: webp buffers (framed = the whole original photo, lit and framed on grey: used for "Keep original").
+ * patch-photo-backgrounds: two more results, and nothing is final until an admin approves it (Admin > Products > Photos to check):
+ *   ownBg:  the photo improved with its OWN background kept: 1000 x 1000, the part centred, light and colour corrected, writing that is not on the
+ *           part painted over with the background around it;
+ *   cutout: the part alone (transparent around it, webp with alpha), for placing it on a background from the library (background.js).
+ *   When the cut-out is not sure, ownBg is the whole photo, lit and squared (nothing painted over), and cutout is null.
  */
 const sharp = require('sharp');
 
 const SIDE = 1000;
+
+/** patch-photo-backgrounds: pixels under `mask` (1) are filled from the pixels around them (a blur that only counts the others), so writing
+ *  on a plain background disappears into it */
+async function fillFrom(rgb, w, h, mask, sigma) {
+  const valid = Buffer.alloc(w * h); const masked = Buffer.alloc(w * h * 3);
+  for (let i = 0; i < w * h; i += 1) { if (!mask[i]) { valid[i] = 255; masked[i * 3] = rgb[i * 3]; masked[i * 3 + 1] = rgb[i * 3 + 1]; masked[i * 3 + 2] = rgb[i * 3 + 2]; } }
+  const s = Math.max(2, Math.min(60, sigma));
+  const B = await sharp(masked, { raw: { width: w, height: h, channels: 3 } }).blur(s).raw().toBuffer();
+  const V = await sharp(valid, { raw: { width: w, height: h, channels: 1 } }).blur(s).extractChannel(0).raw().toBuffer();
+  const out = Buffer.from(rgb);
+  for (let i = 0; i < w * h; i += 1) {
+    if (!mask[i]) continue;
+    const v = V[i] / 255;
+    for (let c = 0; c < 3; c += 1) out[i * 3 + c] = v > 0.02 ? Math.max(0, Math.min(255, Math.round(B[i * 3 + c] / v))) : rgb[i * 3 + c];
+  }
+  return out;
+}
+
+/** patch-photo-backgrounds: a 1000 x 1000 square of the photo itself, centred on the part (box) with the part filling `fill` of it; where the square
+ *  goes past the photo's edge, the photo is mirrored, so the background simply continues */
+async function ownSquare(rgb, w, h, box, fill) {
+  let cx = w / 2; let cy = h / 2; let side = Math.max(w, h);
+  if (box) { cx = (box.x0 + box.x1) / 2; cy = (box.y0 + box.y1) / 2; side = Math.max(box.x1 - box.x0 + 1, box.y1 - box.y0 + 1) / fill; }
+  side = Math.max(16, Math.round(side));
+  let left = Math.round(cx - side / 2); let top = Math.round(cy - side / 2);
+  const pad = { left: Math.max(0, -left), top: Math.max(0, -top), right: Math.max(0, left + side - w), bottom: Math.max(0, top + side - h) };
+  const most = Math.min(w, h) - 1;      // a mirror cannot be wider than the photo: past that the square is smaller
+  if (Math.max(pad.left, pad.top, pad.right, pad.bottom) > most) {
+    side = Math.min(side, Math.min(w, h) + 2 * most); left = Math.round(cx - side / 2); top = Math.round(cy - side / 2);
+    pad.left = Math.max(0, -left); pad.top = Math.max(0, -top); pad.right = Math.max(0, left + side - w); pad.bottom = Math.max(0, top + side - h);
+  }
+  let img = sharp(rgb, { raw: { width: w, height: h, channels: 3 } });
+  if (pad.left || pad.top || pad.right || pad.bottom) img = sharp(await img.extend({ ...pad, extendWith: 'mirror' }).raw().toBuffer(), { raw: { width: w + pad.left + pad.right, height: h + pad.top + pad.bottom, channels: 3 } });
+  return img.extract({ left: left + pad.left, top: top + pad.top, width: side, height: side }).resize(SIDE, SIDE, { kernel: side < SIDE ? 'lanczos3' : 'mitchell' })
+    .webp({ quality: 86 }).toBuffer();
+}
 
 function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
@@ -202,12 +243,14 @@ async function improve(buffer, rules, models) {
   let unsure = 0; for (let i = 0; i < n; i += 1) if (soft[i] > 38 && soft[i] < 217) unsure += 1;
   if (unsure / kept > 0.25) {
     notes.push('cut-out not sure: photo only framed');
-    return { result: 'check', framed, improved: framed, width: w, height: h, notes, removedText: 0, enlarged: null };
+    const ownBg = await ownSquare(lit, w, h, null, 1);      // patch-photo-backgrounds
+    return { result: 'check', framed, improved: framed, ownBg, cutout: null, width: w, height: h, notes, removedText: 0, enlarged: null };
   }
   let onPart = 0; let removed = 0;
+  const offPart = [];      // patch-photo-backgrounds: the writing boxes that are not on the part (painted over in ownBg)
   for (const b of boxes) {
     let cov = 0; for (let y = b.y0; y < b.y1; y += 1) for (let x = b.x0; x < b.x1; x += 1) cov += keep[y * w + x];
-    if (cov / Math.max(1, (b.x1 - b.x0) * (b.y1 - b.y0)) > 0.35) onPart += 1; else removed += 1;
+    if (cov / Math.max(1, (b.x1 - b.x0) * (b.y1 - b.y0)) > 0.35) onPart += 1; else { removed += 1; offPart.push(b); }
   }
   if (onPart) notes.push('writing on the part');
   const dk = dilate(keep, w, h, 3);
@@ -222,7 +265,21 @@ async function improve(buffer, rules, models) {
   for (let y = 0; y < ph; y += 1) { litPart.copy(part, y * pw * 3, ((y0 + y) * w + x0) * 3, ((y0 + y) * w + x0 + pw) * 3); alpha.copy(pa, y * pw, (y0 + y) * w + x0, (y0 + y) * w + x0 + pw); }
   const { webp, enlarged } = await compose(part, pa, pw, ph, rules, { shadow: rules.shadow !== false, sharpen: true });
   if (enlarged > enlargeCheck) notes.push(`enlarged ${enlarged.toFixed(1)} times`);
-  return { result: notes.length ? 'check' : 'clean', improved: webp, framed, width: w, height: h, notes, removedText: removed, enlarged: Math.round(enlarged * 10) / 10 };
+  // patch-photo-backgrounds: the photo with its own background (writing off the part painted over), and the part alone
+  const fill = Math.max(0.7, Math.min(0.92, (rules.fillPct || 84) / 100));
+  let ownRgb = lit;      // the light measured on the whole photo, so its own background keeps its colour
+  if (offPart.length) {
+    const tm = new Uint8Array(n); let tallest = 0;
+    for (const b of offPart) {
+      const pad = Math.max(3, Math.round(0.25 * (b.y1 - b.y0))); tallest = Math.max(tallest, b.y1 - b.y0);
+      for (let y = Math.max(0, b.y0 - pad); y < Math.min(h, b.y1 + pad); y += 1) for (let x = Math.max(0, b.x0 - pad); x < Math.min(w, b.x1 + pad); x += 1) if (!dk[y * w + x]) tm[y * w + x] = 1;
+    }
+    ownRgb = await fillFrom(lit, w, h, tm, tallest * 0.9);
+  }
+  const ownBg = await ownSquare(ownRgb, w, h, { x0, y0, x1, y1 }, fill);
+  const rgba = Buffer.alloc(pw * ph * 4); for (let i = 0; i < pw * ph; i += 1) { rgba[i * 4] = part[i * 3]; rgba[i * 4 + 1] = part[i * 3 + 1]; rgba[i * 4 + 2] = part[i * 3 + 2]; rgba[i * 4 + 3] = pa[i]; }
+  const cut = await sharp(rgba, { raw: { width: pw, height: ph, channels: 4 } }).resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 90, alphaQuality: 100 }).toBuffer();
+  return { result: notes.length ? 'check' : 'clean', improved: webp, framed, ownBg, cutout: cut, width: w, height: h, notes, removedText: removed, enlarged: Math.round(enlarged * 10) / 10 };
 }
 
-module.exports = { improve, hexToRgb, components, dilate, SIDE };
+module.exports = { improve, hexToRgb, components, dilate, fillFrom, ownSquare, SIDE };

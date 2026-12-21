@@ -1,4 +1,4 @@
-// patch-product-photos
+// patch-product-photos; patch-photo-backgrounds: every photo is checked, with a background chosen
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
@@ -19,12 +19,13 @@ describe("Admin: Settings > Product photos", () => {
     }));
     render(<ProductPhotoRules />);
     await screen.findByTestId("product-photo-rules");
-    expect(screen.getByTestId("photo-rules-plain").textContent).toContain("#DDE1E6 background, 1000 × 1000, the part filling 84%, with a soft shadow");
+    expect(screen.getByTestId("photo-rules-plain").textContent).toContain("for a #DDE1E6 background or one from the library, the part filling 84%, with a soft shadow");
+    expect(screen.getByTestId("photo-rules-plain").textContent).toContain("Nothing goes live by itself");
     const save = screen.getByTestId("photo-rules-save"); expect(save.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Background #F2F3F5" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Off" })[0]);
     fireEvent.change(screen.getByLabelText("Part size"), { target: { value: "80" } });
-    expect(screen.getByTestId("photo-rules-plain").textContent).toContain("#F2F3F5 background, 1000 × 1000, the part filling 80%.");
+    expect(screen.getByTestId("photo-rules-plain").textContent).toContain("for a #F2F3F5 background or one from the library, the part filling 80%.");
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(calls.some(([, o]) => o.method === "PUT")).toBe(true));
@@ -40,20 +41,51 @@ describe("Admin: Settings > Product photos", () => {
 });
 
 describe("Admin: Products > Photos to check", () => {
-  it("approve removes the card and calls the server", async () => {
-    const calls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, opts = {}) => {
-      calls.push([url, opts]);
-      if (opts.method === "POST") return ok({ ok: true });
-      return ok({ items: [{ id: 7, productName: "Rear hub", supplierName: "LAP", oe: "123", originalUrl: "/uploads/a.webp", improvedUrl: "/uploads/b.webp", notes: ["writing on the part"], width: 532, height: 562, uses: 1 }] });
-    }));
+  const ITEM = { id: 7, productName: "Rear hub", supplierName: "LAP", oe: "123", originalUrl: "/uploads/a.webp", improvedUrl: "/uploads/b.webp", ownBgUrl: "/uploads/o.webp", cutoutUrl: "/uploads/c.webp",
+    suggested: [21], returned: true, notes: ["writing on the part"], width: 532, height: 562, uses: 1 };
+  const BGS = [{ id: 21, name: "Concrete", url: "/uploads/k.webp" }, { id: 22, name: "Oak", url: "/uploads/w.webp" }];
+  const mock = (calls, items = [ITEM]) => vi.stubGlobal("fetch", vi.fn(async (url, opts = {}) => {
+    calls.push([url, opts]);
+    if (opts.method === "POST") return ok({ ok: true });
+    if (/\/preview\?/.test(url)) return { ok: true, status: 200, blob: async () => new Blob(["x"]) };
+    return ok({ items, backgrounds: BGS });
+  }));
+  it("shows three pictures; approving with the original background sends background: own and removes the card", async () => {
+    const calls = []; mock(calls);
     render(<PhotosToCheck />);
     await screen.findByTestId("photo-check-card");
     expect(screen.getByText(/Is it really on the part/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Approve"));
+    expect(screen.getByText("Was approved by Leap")).toBeTruthy();
+    expect(screen.getByAltText(/Supplier's photo/).getAttribute("src")).toMatch(/\/uploads\/a\.webp$/);
+    expect(screen.getByAltText(/What buyers will see: original background/).getAttribute("src")).toMatch(/\/uploads\/o\.webp$/);
+    fireEvent.click(screen.getByText("Approve with original background"));
     await screen.findByRole("status");
     expect(screen.queryByTestId("photo-check-card")).toBeNull();
-    expect(calls[1][0]).toMatch(/\/product-photos\/admin\/check\/7$/);
-    expect(JSON.parse(calls[1][1].body)).toEqual({ action: "approve" });
+    const post = calls.find(([, o]) => o.method === "POST");
+    expect(post[0]).toMatch(/\/product-photos\/admin\/check\/7$/);
+    expect(JSON.parse(post[1].body)).toEqual({ action: "approve", background: "own" });
+  });
+  it("a library background: the preview is asked for, and approving sends its id", async () => {
+    const calls = []; mock(calls);
+    render(<PhotosToCheck />);
+    await screen.findByTestId("photo-check-card");
+    expect(screen.queryByTitle("Oak")).toBeNull();      // only the suggested ones, until "All"
+    fireEvent.click(screen.getByTitle("Concrete"));
+    await waitFor(() => expect(calls.some(([u]) => /\/check\/7\/preview\?background=21$/.test(u))).toBe(true));
+    fireEvent.click(screen.getByText("All 2 ›"));
+    expect(screen.getByTitle("Oak")).toBeTruthy();
+    fireEvent.click(screen.getByText("Approve on Concrete"));
+    await screen.findByRole("status");
+    expect(JSON.parse(calls.find(([, o]) => o.method === "POST")[1].body)).toEqual({ action: "approve", background: "21" });
+  });
+  it("no clear cut-out: only its own background; Use supplier's photo sends keep", async () => {
+    const calls = []; mock(calls, [{ ...ITEM, cutoutUrl: null, suggested: [], returned: false, notes: ["cut-out not sure: photo only framed"] }]);
+    render(<PhotosToCheck />);
+    await screen.findByTestId("photo-check-card");
+    expect(screen.queryByTitle("Plain grey")).toBeNull(); expect(screen.queryByTitle("Concrete")).toBeNull();
+    expect(screen.getByText("Leap not sure")).toBeTruthy();
+    fireEvent.click(screen.getByText("Use supplier's photo"));
+    await screen.findByRole("status");
+    expect(JSON.parse(calls.find(([, o]) => o.method === "POST")[1].body)).toEqual({ action: "keep" });
   });
 });

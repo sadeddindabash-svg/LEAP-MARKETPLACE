@@ -1,8 +1,9 @@
 // patch-product-photos: the queue. Every product photo (product_images row) gets a job; the worker improves one at a time.
 //   * new photos (added after this was installed, or a supplier's replacement) any time; the photos that were there before: at night
 //     (1:00 to 7:00 Riyadh) when "night only" is on
-//   * clean result -> the product shows the improved photo at once; not sure -> the original stays and the photo waits in
-//     Admin > Products > Photos to check; too small or no part -> the supplier's "Photos to improve" list (reminders)
+//   * patch-photo-backgrounds: every result waits in Admin > Products > Photos to check (the product shows the supplier's photo until then); the
+//     admin approves it with its own background or one from the library (final_url), keeps the supplier's photo, or rejects it.
+//     Too small or no part -> the supplier's "Photos to improve" list (reminders)
 //   * the original file is never deleted (its address stays in the job), so an admin can always go back
 //   * the same photo used by several products is improved once; a product edit that saves the improved address again is recognised
 const fs = require('fs');
@@ -103,18 +104,22 @@ async function scan(q = db) {
   let added = 0;
   for (const r of fresh) {
     const { rows: [same] } = await q.query(
-      `SELECT * FROM product_photo_jobs WHERE (improved_url = $1 OR framed_url = $1 OR original_url = $1) AND status NOT IN ('waiting', 'working', 'gone') ORDER BY (improved_url = $1 OR framed_url = $1) DESC, id LIMIT 1`, [r.url]);
+      `SELECT * FROM product_photo_jobs WHERE (improved_url = $1 OR framed_url = $1 OR original_url = $1 OR final_url = $1 OR own_bg_url = $1) AND status NOT IN ('waiting', 'working', 'gone')
+       ORDER BY (final_url = $1) DESC NULLS LAST, (decided_by IS NOT NULL) DESC, (improved_url = $1 OR framed_url = $1) DESC, id LIMIT 1`, [r.url]);      // patch-photo-backgrounds: an admin's decision first
     if (same) {
       // the same photo again (another product, or a product edit that saved it again): copy what was found
       let status = same.status;
       if (same.improved_url === r.url && same.status !== 'check') status = 'done';
       if (same.framed_url === r.url && same.framed_url !== same.improved_url) status = 'kept';
+      if (same.final_url && same.final_url === r.url && ['done', 'kept'].includes(same.status)) status = same.status;      // patch-photo-backgrounds
       await q.query(
-        `INSERT INTO product_photo_jobs (image_id, product_id, supplier_id, original_url, improved_url, framed_url, status, notes, removed_text, enlarged, width, height, seconds)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0) ON CONFLICT (image_id) DO NOTHING`,
-        [r.id, r.product_id, r.supplier_id, same.original_url, same.improved_url, same.framed_url, status, JSON.stringify(same.notes || []), same.removed_text, same.enlarged, same.width, same.height]);
-      if (r.url === same.original_url && status === 'done' && same.improved_url) await q.query('UPDATE product_images SET url = $2 WHERE id = $1 AND url = $3', [r.id, same.improved_url, r.url]);
-      if (r.url === same.original_url && status === 'kept' && same.framed_url) await q.query('UPDATE product_images SET url = $2 WHERE id = $1 AND url = $3', [r.id, same.framed_url, r.url]);
+        `INSERT INTO product_photo_jobs (image_id, product_id, supplier_id, original_url, improved_url, framed_url, status, notes, removed_text, enlarged, width, height, seconds,
+                                         own_bg_url, cutout_url, final_url, background_id, decided_by, decided_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, $14, $15, $16, $17, $18) ON CONFLICT (image_id) DO NOTHING`,
+        [r.id, r.product_id, r.supplier_id, same.original_url, same.improved_url, same.framed_url, status, JSON.stringify(same.notes || []), same.removed_text, same.enlarged, same.width, same.height,
+          same.own_bg_url, same.cutout_url, ['done', 'kept'].includes(status) ? same.final_url : null, same.background_id, ['done', 'kept'].includes(status) ? same.decided_by : null, ['done', 'kept'].includes(status) ? same.decided_at : null]);
+      // patch-photo-backgrounds: the same photo on another product shows what the admin chose for it (nothing before an admin decided)
+      if (r.url === same.original_url && ['done', 'kept'].includes(status) && same.final_url && same.final_url !== r.url) await q.query('UPDATE product_images SET url = $2 WHERE id = $1 AND url = $3', [r.id, same.final_url, r.url]);
     } else {
       await q.query(`INSERT INTO product_photo_jobs (image_id, product_id, supplier_id, original_url, urgent) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (image_id) DO NOTHING`,
         [r.id, r.product_id, r.supplier_id, r.url, Number(r.id) > mark]);
@@ -123,10 +128,12 @@ async function scan(q = db) {
   }
   // 2. a photo changed in place (not to one of ours): start again, soon
   await q.query(
-    `UPDATE product_photo_jobs j SET original_url = pi.url, improved_url = NULL, framed_url = NULL, status = 'waiting', notes = '[]'::jsonb, removed_text = 0,
+    `UPDATE product_photo_jobs j SET original_url = pi.url, improved_url = NULL, framed_url = NULL, own_bg_url = NULL, cutout_url = NULL, final_url = NULL, background_id = NULL,
+            returned = false, status = 'waiting', notes = '[]'::jsonb, removed_text = 0,
             enlarged = NULL, width = NULL, height = NULL, attempts = 0, error = NULL, urgent = true, decided_by = NULL, decided_at = NULL, updated_at = now()
      FROM product_images pi WHERE pi.id = j.image_id AND j.status <> 'working'
-       AND pi.url IS DISTINCT FROM j.original_url AND pi.url IS DISTINCT FROM j.improved_url AND pi.url IS DISTINCT FROM j.framed_url`);
+       AND pi.url IS DISTINCT FROM j.original_url AND pi.url IS DISTINCT FROM j.improved_url AND pi.url IS DISTINCT FROM j.framed_url
+       AND pi.url IS DISTINCT FROM j.final_url AND pi.url IS DISTINCT FROM j.own_bg_url`);      // patch-photo-backgrounds: the admin's choice is ours too
   // 3. photos that were removed: their job goes (the original file is then free for the usual clean-up)
   await q.query('DELETE FROM product_photo_jobs j WHERE NOT EXISTS (SELECT 1 FROM product_images pi WHERE pi.id = j.image_id) AND j.status <> \'working\'');
   return { added, mark };
@@ -167,17 +174,20 @@ async function applyResult(job, r, rules) {
   }
   const improved = r.improved ? await savePhoto(Buffer.from(r.improved)) : null;
   const framed = r.framed ? (r.improved && Buffer.from(r.framed).equals(Buffer.from(r.improved)) ? improved : await savePhoto(Buffer.from(r.framed))) : null;
-  const status = r.result === 'clean' ? 'done' : r.result === 'check' ? 'check' : 'tiny';
+  // patch-photo-backgrounds: every improved photo waits for an admin (clean or not); its own-background version and the part alone are kept for that
+  const ownBg = r.ownBg ? await savePhoto(Buffer.from(r.ownBg)) : null;
+  const cutout = r.cutout ? await savePhoto(Buffer.from(r.cutout)) : null;
+  const status = r.result === 'clean' || r.result === 'check' ? 'check' : 'tiny';
   if (r.result === 'nopart') notes.splice(0, notes.length, 'no part found');
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
     // this job and every waiting job for the same photo
     const { rows: same } = await client.query(
-      `UPDATE product_photo_jobs SET status = $2, improved_url = $3, framed_url = $4, notes = $5, removed_text = $6, enlarged = $7, width = $8, height = $9, seconds = $10, error = NULL, updated_at = now()
+      `UPDATE product_photo_jobs SET status = $2, improved_url = $3, framed_url = $4, notes = $5, removed_text = $6, enlarged = $7, width = $8, height = $9, seconds = $10, error = NULL,
+              own_bg_url = $12, cutout_url = $13, updated_at = now()
        WHERE (id = $1 OR (original_url = $11 AND status = 'waiting')) RETURNING image_id`,
-      [job.id, status, improved, framed, JSON.stringify(notes), r.removedText || 0, r.enlarged, r.width, r.height, r.seconds || null, job.original_url]);
-    if (status === 'done') await client.query('UPDATE product_images SET url = $1 WHERE id = ANY($2) AND url = $3', [improved, same.map((x) => x.image_id), job.original_url]);
+      [job.id, status, improved, framed, JSON.stringify(notes), r.removedText || 0, r.enlarged, r.width, r.height, r.seconds || null, job.original_url, ownBg, cutout]);
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -226,7 +236,7 @@ async function remind(now = new Date()) {
     const { rows: [w] } = await db.query("SELECT COUNT(*)::int AS waiting FROM product_photo_jobs WHERE status IN ('waiting', 'working')");
     const { rows: [k] } = await db.query("SELECT COUNT(*)::int AS n FROM product_photo_jobs WHERE status = 'check'");
     await tellAdmins('Product photos this week',
-      `${n.done || 0} improved, ${k.n} waiting for you in Products › Photos to check, ${(n.tiny || 0) + (n.asked || 0)} sent to suppliers, ${n.failed || 0} failed, ${w.waiting} still in the queue.`);
+      `${n.done || 0} approved, ${k.n} waiting for you in Products › Photos to check, ${(n.tiny || 0) + (n.asked || 0)} sent to suppliers, ${n.failed || 0} failed, ${w.waiting} still in the queue.`);
     await db.query('UPDATE product_photo_rules SET last_summary_at = now() WHERE id = 1');
   }
   return { sent };

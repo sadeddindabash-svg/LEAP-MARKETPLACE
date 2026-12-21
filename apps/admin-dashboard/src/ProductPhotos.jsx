@@ -1,4 +1,6 @@
 // patch-product-photos: Admin > Settings > Product photos (how a product photo works, as a flow) and Admin > Products > Photos to check.
+// patch-photo-backgrounds: every improved photo is checked here; the admin approves it with its own background, plain grey, or a background from
+// the library (Settings > Product photos > Backgrounds), keeps the supplier's photo, or rejects it.
 // Server: /product-photos/admin/* (services/api/src/modules/productPhotos).
 import React, { useEffect, useState } from "react";
 import { C, body, disp } from "./theme";
@@ -64,11 +66,11 @@ export function ProductPhotoRules({ onSessionExpired }) {
   const queue = (c.waiting || 0) + (c.working || 0) + ((info && info.notScanned) || 0);
   const secs = (info && info.avgSeconds) || 4.5;
   const plain = [
-    `Every product photo is put on a ${draft.background} background, 1000 × 1000, the part filling ${draft.fillPct}%${draft.shadow ? ", with a soft shadow" : ""}.`,
+    `Every product photo is improved to 1000 × 1000 with its own background, and the part is also cut out for a ${draft.background} background or one from the library, the part filling ${draft.fillPct}%${draft.shadow ? ", with a soft shadow" : ""}.`,
     "Writing that is not on the part is removed. The original photo is always kept.",
     draft.nightOnly ? "Photos that were there before are done at night (1:00 to 7:00 Riyadh time); new photos within minutes." : "All photos are done any time, one at a time; new photos first.",
-    "A clean result goes live at once.",
-    `If not sure (unclear cut-out, writing on the part, enlarged more than ${draft.enlargeCheck} times), the original stays live and the photo waits in Products › Photos to check, for admins only.`,
+    "Nothing goes live by itself: an admin checks every improved photo in Products › Photos to check and chooses its background. Until then the supplier's photo is shown.",
+    `Photos Leap is not sure about (unclear cut-out, writing on the part, enlarged more than ${draft.enlargeCheck} times) are marked on the card.`,
     `Photos under ${draft.tinyPx} px, or with no part found, go to the supplier, with a reminder every ${draft.remindDays} day${Number(draft.remindDays) === 1 ? "" : "s"}.`,
     draft.tell === "every" ? "You are told every time a photo needs checking." : draft.tell === "weekly" ? "You get a summary every Monday." : "You are told only when something fails.",
   ];
@@ -77,7 +79,7 @@ export function ProductPhotoRules({ onSessionExpired }) {
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <span style={{ ...disp, fontSize: 17, fontWeight: 800 }}>How a product photo works</span>
-          <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.gauge, background: "#e3f6ea", borderRadius: 999, padding: "3px 10px" }}>● Fully automatic</span>
+          <span style={{ ...body, fontSize: 11.5, fontWeight: 800, color: C.gauge, background: "#e3f6ea", borderRadius: 999, padding: "3px 10px" }}>● Every photo checked by an admin</span>
         </div>
         {info && info.models && !info.models.installed && (
           <div role="alert" data-testid="models-missing" style={{ ...body, fontSize: 12.5, color: C.redInk || C.red, background: C.redBg, borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
@@ -97,13 +99,14 @@ export function ProductPhotoRules({ onSessionExpired }) {
           {ctl("Final size", <><b>1000 × 1000</b>{hint("square, part centred")}</>)}
           {ctl("Writing not on the part", <><b>Removed</b>{hint("names, OE numbers, phone numbers, “left/right” lines")}</>)}
         </>)}
-        {step(3, "Leap checks the result", "Nothing uncertain goes live by itself.", (
+        {step(3, "An admin checks it", "Nothing goes live by itself. Until an admin decides, the shop shows the supplier's photo.", (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8 }}>
-            {branch("g", "Clean result", <>Shown in the shop at once.<br />{tagEnd("Normal photo ✓")}</>)}
-            {branch("y", "Not sure", <>The cut-out is unclear, writing is on the part, or it was enlarged more than {num("enlargeCheck", 1.5, 4, 0.5, "Enlarged more than")} times. The original stays in the shop until an admin decides.<br />{tagGo("Products › Photos to check")}</>)}
+            {branch("g", "Every improved photo", <>Approve with its own background, plain grey, or a background from the library; or keep the supplier's photo.<br />{tagGo("Products › Photos to check")}</>)}
+            {branch("y", "Leap not sure", <>The cut-out is unclear, writing is on the part, or it was enlarged more than {num("enlargeCheck", 1.5, 4, 0.5, "Enlarged more than")} times: marked on the card.<br />{tagGo("Products › Photos to check")}</>)}
             {branch("r", "Can't be saved", <>Under {num("tinyPx", 100, 400, 10, "Too small under")} px, or no part found. The supplier is asked for a new photo, reminded every {num("remindDays", 1, 30, 1, "Remind every")} days.<br />{tagGo("Supplier: Photos to improve")}</>)}
           </div>
         ))}
+        <PhotoBackgrounds onSessionExpired={onSessionExpired} />
         {step(4, "What you are told", "Failures always come to you at once.", <>
           {ctl("Report", <>{chip("tell", "every", "Every time")}{chip("tell", "weekly", "Once a week (summary)")}{chip("tell", "fail", "Only when something fails")}</>)}
         </>, true)}
@@ -124,57 +127,177 @@ export function ProductPhotoRules({ onSessionExpired }) {
   );
 }
 
-const WHY = (n) => (n === "writing on the part" ? "Writing on the part was kept. Is it really on the part?" : /^enlarged/.test(n) ? `${n[0].toUpperCase()}${n.slice(1)}: check it is sharp enough.` : /cut-out/.test(n) ? "Cut-out not sure: the photo was only framed on grey, nothing cut." : n);
+const WHY = (n) => (n === "writing on the part" ? "Writing on the part was kept. Is it really on the part?" : /^enlarged/.test(n) ? `${n[0].toUpperCase()}${n.slice(1)}: check it is sharp enough.` : /cut-out/.test(n) ? "Cut-out not sure: only its own background can be used." : n);
+
+/** patch-photo-backgrounds: a picture only an admin may see (the preview): fetched with the sign-in, shown from memory */
+function useAuthedPicture(path) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!path) { setUrl(null); return undefined; }
+    let alive = true; let made = null;
+    setUrl(null);
+    fetch(`${API_BASE_URL}/product-photos/admin${path}`, { headers: { Authorization: `Bearer ${getStoredToken()}` } })
+      .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (alive && b) { made = URL.createObjectURL(b); setUrl(made); } }).catch(() => {});
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [path]);
+  return url;
+}
+
+/** patch-photo-backgrounds: Settings > Product photos > Backgrounds (the library the admin chooses from when approving a photo) */
+export function PhotoBackgrounds({ onSessionExpired }) {
+  const [items, setItems] = useState(null);
+  const [name, setName] = useState("");
+  const [file, setFile] = useState(null);
+  const [state, setState] = useState(null);
+  const fail = (err) => { if (err instanceof SessionExpiredError) return onSessionExpired && onSessionExpired(); setState(err.message); };
+  const load = () => api("/backgrounds").then((d) => setItems(d.items)).catch(fail);
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = async () => {
+    if (!file) return;
+    setState("Uploading…");
+    try {
+      const fd = new FormData(); fd.append("name", name.trim() || file.name.replace(/\.[^.]+$/, "")); fd.append("photo", file);
+      const r = await fetch(`${API_BASE_URL}/product-photos/admin/backgrounds`, { method: "POST", headers: { Authorization: `Bearer ${getStoredToken()}` }, body: fd });
+      if (r.status === 401) throw new SessionExpiredError("Session expired");
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `Error ${r.status}`);
+      setItems((l) => [...(l || []), d]); setName(""); setFile(null); setState("Added to the library.");
+    } catch (err) { fail(err); }
+  };
+  const toggle = async (b) => { try { const d = await api(`/backgrounds/${b.id}`, { method: "PATCH", body: JSON.stringify({ active: !b.active }) }); setItems((l) => l.map((x) => (x.id === b.id ? d : x))); } catch (err) { fail(err); } };
+  const remove = async (b) => {
+    if (!window.confirm(`Take "${b.name}" out of the library? Photos already approved on it keep their picture.`)) return;
+    try { await api(`/backgrounds/${b.id}`, { method: "DELETE" }); setItems((l) => l.filter((x) => x.id !== b.id)); } catch (err) { fail(err); }
+  };
+  const on = (items || []).filter((b) => b.active).length;
+  return (
+    <div data-testid="photo-backgrounds" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", margin: "0 0 12px 56px" }}>
+      <div style={{ ...body, fontSize: 14.5, fontWeight: 800 }}>Backgrounds</div>
+      <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 10 }}>
+        Real photos of real surfaces (concrete, a workbench, cardboard, wood…), at least 500 × 500 px (1000 × 1000 or more is best). When approving a photo you choose one of these, so the shop does not look like one machine made it. Use only photos Leap may use: your own, or free-licence ones (Pixabay, Unsplash, Pexels).
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+        <input aria-label="Background name" placeholder="Name, e.g. Concrete floor" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} style={{ ...body, fontSize: 12.5, border: `1px solid ${C.line}`, borderRadius: 8, padding: "7px 9px", width: 210 }} />
+        <input aria-label="Background photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)} style={{ ...body, fontSize: 12 }} />
+        <button type="button" disabled={!file} onClick={add} style={{ ...body, border: "none", borderRadius: 9, padding: "8px 13px", fontWeight: 800, fontSize: 12.5, cursor: file ? "pointer" : "not-allowed", background: C.signal, color: C.onSignal, opacity: file ? 1 : 0.5 }}>Add to the library</button>
+        <span style={{ ...body, fontSize: 12, color: state && /Uploading|Added/.test(state) ? C.muted : C.red }}>{state}</span>
+      </div>
+      {!items ? <div style={{ ...body, fontSize: 12.5, color: C.muted }}>Loading…</div> : items.length === 0 ? <div style={{ ...body, fontSize: 12.5, color: C.muted }}>No backgrounds yet. Until you add some, photos can be approved with their own background or plain grey.</div> : (
+        <>
+          <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 6 }}>{on} of {items.length} switched on</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: 10 }}>
+            {items.map((b) => (
+              <div key={b.id} data-testid="photo-background" style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: 6, opacity: b.active ? 1 : 0.5 }}>
+                <img src={src(b.url)} alt={b.name} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 7, display: "block" }} />
+                <div style={{ ...body, fontSize: 12, fontWeight: 700, margin: "5px 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={b.name}>{b.name}</div>
+                <div style={{ ...body, fontSize: 11, color: C.muted, marginBottom: 5 }}>Used {b.used} time{b.used === 1 ? "" : "s"}</div>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button type="button" aria-pressed={b.active} onClick={() => toggle(b)} style={{ ...body, flex: 1, fontSize: 11.5, fontWeight: 700, borderRadius: 7, padding: "4px 6px", cursor: "pointer", border: `1px solid ${C.line}`, background: b.active ? C.navy : "#fff", color: b.active ? "#fff" : C.ink }}>{b.active ? "On" : "Off"}</button>
+                  <button type="button" aria-label={`Remove ${b.name}`} onClick={() => remove(b)} style={{ ...body, fontSize: 11.5, borderRadius: 7, padding: "4px 7px", cursor: "pointer", border: `1px solid ${C.line}`, background: "#fff", color: C.red }}>✕</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CheckCard({ it, backgrounds, busy, onDecide }) {
+  const [choice, setChoice] = useState("own");
+  const [all, setAll] = useState(false);
+  const preview = useAuthedPicture(/^\d+$/.test(choice) ? `/check/${it.id}/preview?background=${choice}` : null);
+  const byId = new Map(backgrounds.map((b) => [String(b.id), b]));
+  const shown = it.cutoutUrl ? (all ? backgrounds : (it.suggested || []).map((id) => byId.get(String(id))).filter(Boolean)) : [];
+  const result = choice === "own" ? src(it.ownBgUrl || it.improvedUrl) : choice === "grey" ? src(it.improvedUrl) : preview;
+  const choiceName = choice === "own" ? "original background" : choice === "grey" ? "plain grey" : (byId.get(choice) || {}).name || "background";
+  const tag = it.returned ? ["Was approved by Leap", "#fef3c7", "#92400e"] : (it.notes || []).length ? ["Leap not sure", "#fee2e2", "#991b1b"] : ["New", "#e0f2fe", "#075985"];
+  const btn = { ...body, flex: 1, border: "none", borderRadius: 9, padding: "9px 10px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" };
+  const pic = (url, label, n, gold) => (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", background: "#eef2f6", border: gold ? `3px solid ${C.signal}` : `1px solid ${C.line}` }}>
+        {url ? <img src={url} alt={label} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : <div style={{ ...body, fontSize: 12, color: C.muted, display: "grid", placeItems: "center", height: "100%" }}>Making it…</div>}
+      </div>
+      <div style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.muted, marginTop: 5 }}>{n} · {label}</div>
+    </div>
+  );
+  const opt = (key, label, thumb) => (
+    <button key={key} type="button" aria-pressed={choice === key} title={label} onClick={() => setChoice(key)}
+      style={{ ...body, width: 74, padding: 3, borderRadius: 10, cursor: "pointer", background: "#fff", border: `2px solid ${choice === key ? C.signal : C.line}`, boxShadow: choice === key ? `0 0 0 2px ${C.navy}` : "none", fontSize: 10.5, fontWeight: 700, color: C.ink }}>
+      <span style={{ display: "block", aspectRatio: "1", borderRadius: 7, overflow: "hidden", background: thumb && thumb[0] === "#" ? thumb : "#eef2f6", marginBottom: 3 }}>{thumb && thumb[0] !== "#" && <img src={thumb} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}</span>
+      <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+    </button>
+  );
+  return (
+    <div data-testid="photo-check-card" style={{ background: "#fff", borderRadius: 14, border: `1px solid ${C.line}`, overflow: "hidden" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderBottom: `1px solid ${C.line}` }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ ...body, fontSize: 14, fontWeight: 800 }}>{it.productName}</div>
+          <div style={{ ...body, fontSize: 12, color: C.muted }}>{it.supplierName || "—"}{it.oe ? ` · OE ${it.oe}` : ""}{it.uses > 1 ? ` · used by ${it.uses} products` : ""}</div>
+        </div>
+        <span style={{ ...body, fontSize: 10.5, fontWeight: 800, borderRadius: 6, padding: "2px 7px", background: tag[1], color: tag[2], whiteSpace: "nowrap" }}>{tag[0]}</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, padding: 10 }}>
+        {pic(src(it.originalUrl), `Supplier's photo (shown now)${it.width ? `, ${it.width}×${it.height}` : ""}`, 1)}
+        {pic(src(it.ownBgUrl || it.improvedUrl), "Improved by Leap, own background", 2)}
+        {pic(result, `What buyers will see: ${choiceName}`, 3, true)}
+      </div>
+      {(it.notes || []).length > 0 && <div style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.amberInk || C.amber, padding: "0 12px 8px" }}>{it.notes.map((n) => <div key={n}>⚠ {WHY(n)}</div>)}</div>}
+      <div style={{ padding: "8px 12px 10px", borderTop: `1px solid ${C.line}` }}>
+        <div style={{ ...body, fontSize: 12.5, fontWeight: 800, marginBottom: 6 }}>Background</div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-start" }}>
+          {opt("own", "Original background", src(it.ownBgUrl || it.improvedUrl))}
+          {it.cutoutUrl && opt("grey", "Plain grey", src(it.improvedUrl))}
+          {shown.map((b) => opt(String(b.id), b.name, src(b.url)))}
+          {it.cutoutUrl && backgrounds.length > shown.length && !all && <button type="button" onClick={() => setAll(true)} style={{ ...body, height: 74, padding: "0 10px", borderRadius: 10, cursor: "pointer", border: `1.5px dashed ${C.line}`, background: "#fff", fontSize: 12, fontWeight: 800, color: C.navy }}>All {backgrounds.length} ›</button>}
+        </div>
+        {!it.cutoutUrl && <div style={{ ...body, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Leap could not cut this part out clearly, so it keeps its own background.</div>}
+      </div>
+      <div style={{ display: "flex", gap: 8, padding: "10px 12px", borderTop: `1px solid ${C.line}` }}>
+        <button type="button" disabled={busy} onClick={() => onDecide(it, "approve", choice, choiceName)} style={{ ...btn, background: C.gauge, color: "#fff" }}>{choice === "own" ? "Approve with original background" : `Approve on ${choiceName}`}</button>
+        <button type="button" disabled={busy} onClick={() => onDecide(it, "keep")} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.ink }}>Use supplier's photo</button>
+        <button type="button" disabled={busy} onClick={() => onDecide(it, "ask")} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.red }}>Reject</button>
+      </div>
+    </div>
+  );
+}
 
 export function PhotosToCheck({ onSessionExpired }) {
   const [items, setItems] = useState(null);
+  const [backgrounds, setBackgrounds] = useState([]);
+  const [filter, setFilter] = useState("all");
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(null);
   const fail = (err) => { if (err instanceof SessionExpiredError) return onSessionExpired && onSessionExpired(); setError(err.message); };
-  const load = () => api("/check").then((d) => setItems(d.items)).catch(fail);
+  const load = () => api("/check").then((d) => { setItems(d.items); setBackgrounds(d.backgrounds || []); }).catch(fail);
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const decide = async (it, action) => {
+  const decide = async (it, action, background, choiceName) => {
     setBusy(it.id); setError(null);
     try {
-      await api(`/check/${it.id}`, { method: "POST", body: JSON.stringify({ action }) });
+      await api(`/check/${it.id}`, { method: "POST", body: JSON.stringify(action === "approve" ? { action, background } : { action }) });
       setItems((l) => l.filter((x) => x.id !== it.id));
-      setDone(action === "approve" ? `Approved: "${it.productName}" shows the improved photo.` : action === "keep" ? `"${it.productName}" keeps its original photo, framed on grey.` : `"${it.productName}" is on the supplier's list; they were told.`);
+      setDone(action === "approve" ? `Approved: "${it.productName}" shows the photo on ${choiceName}.` : action === "keep" ? `"${it.productName}" keeps the supplier's photo as it was sent.` : `Rejected: "${it.productName}" is on the supplier's list and they were told; their photo stays until they send a new one.`);
     } catch (err) { fail(err); } finally { setBusy(null); }
   };
-  const btn = { ...body, border: "none", borderRadius: 9, padding: "8px 13px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" };
-  const box = (url, label, size) => (
-    <div style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", background: "#eef2f6", border: `1px solid ${C.line}` }}>
-      {url && <img src={src(url)} alt={label} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />}
-      <span style={{ position: "absolute", left: 6, top: 6, ...body, fontSize: 11, fontWeight: 800, borderRadius: 99, padding: "2px 8px", background: "rgba(15,28,38,.75)", color: "#fff" }}>{label}</span>
-      {size && <span style={{ position: "absolute", right: 6, bottom: 6, ...body, fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "2px 6px", background: "#fff" }}>{size}</span>}
-    </div>
-  );
+  const kind = (it) => (it.returned ? "returned" : (it.notes || []).length ? "unsure" : "new");
+  const n = { all: (items || []).length, returned: 0, new: 0, unsure: 0 }; (items || []).forEach((it) => { n[kind(it)] += 1; });
+  const list = (items || []).filter((it) => filter === "all" || kind(it) === filter);
   return (
     <div data-testid="photos-to-check" style={{ padding: 24 }}>
       <div style={{ ...body, fontSize: 13, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
-        <b>Until you decide, the shop keeps showing the original photo.</b> <span style={{ color: C.muted }}>Approve = the improved photo goes live. Keep original = the original stays, framed on grey. Ask supplier = it goes on the supplier's list and they are told.</span>
+        <b>Every improved photo waits here; until you decide, the shop shows the supplier's photo.</b> <span style={{ color: C.muted }}>Choose the background (its own, plain grey, or one from the library: Settings › Product photos), then approve. Use supplier's photo = it stays as it was sent. Reject = the supplier is asked for a new one.</span>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+        {[["all", "All waiting"], ["returned", "Was approved by Leap"], ["new", "New"], ["unsure", "Leap not sure"]].map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} style={{ ...body, fontSize: 12.5, fontWeight: 700, borderRadius: 999, padding: "6px 12px", cursor: "pointer", border: `1px solid ${filter === k ? C.navy : C.line}`, background: filter === k ? C.navy : "#fff", color: filter === k ? "#fff" : C.ink }}>{l} ({n[k]})</button>
+        ))}
       </div>
       {error && <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red, marginBottom: 10 }}>{error}</div>}
       {done && <div role="status" style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.gauge, background: "#e5f6ee", borderRadius: 10, padding: "8px 12px", marginBottom: 10 }}>{done}</div>}
-      {!items ? <div style={{ ...body, color: C.muted }}>Loading…</div> : items.length === 0 ? <div style={{ ...body, color: C.muted }}>Nothing to check. Every improved photo so far was clean.</div> : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 16 }}>
-          {items.map((it) => (
-            <div key={it.id} data-testid="photo-check-card" style={{ background: "#fff", borderRadius: 14, padding: 12, border: `1px solid ${C.line}` }}>
-              <div style={{ ...body, fontSize: 14, fontWeight: 800 }}>{it.productName}</div>
-              <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 8 }}>{it.supplierName || "—"}{it.oe ? ` · OE ${it.oe}` : ""}{it.uses > 1 ? ` · used by ${it.uses} products` : ""}</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                {box(it.originalUrl, "Original (live now)", it.width ? `${it.width}×${it.height}` : null)}
-                {box(it.improvedUrl, "Improved", "1000×1000")}
-              </div>
-              <div style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.amberInk || C.amber, margin: "8px 2px 0" }}>{(it.notes || []).map((n) => <div key={n}>⚠ {WHY(n)}</div>)}</div>
-              <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                <button type="button" disabled={busy === it.id} onClick={() => decide(it, "approve")} style={{ ...btn, background: C.signal, color: C.onSignal }}>Approve</button>
-                <button type="button" disabled={busy === it.id} onClick={() => decide(it, "keep")} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.ink }}>Keep original</button>
-                <button type="button" disabled={busy === it.id} onClick={() => decide(it, "ask")} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.ink }}>Ask supplier</button>
-              </div>
-            </div>
-          ))}
+      {!items ? <div style={{ ...body, color: C.muted }}>Loading…</div> : list.length === 0 ? <div style={{ ...body, color: C.muted }}>Nothing to check here.</div> : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(460px, 1fr))", gap: 16 }}>
+          {list.map((it) => <CheckCard key={it.id} it={it} backgrounds={backgrounds} busy={busy === it.id} onDecide={decide} />)}
         </div>
       )}
     </div>
