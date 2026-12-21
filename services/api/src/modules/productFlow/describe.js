@@ -168,27 +168,21 @@ function describe(p, version = null) {
   const doesEn = (lib ? [lib[2], lib[3]] : cat ? [cat[0], cat[1]] : []).map(sentence);
   const doesAr = lib ? [lib[4], lib[5]] : cat ? [cat[2], cat[3]] : [];
   const k = v % 2;
-  const closeEn = [
-    confirmed ? null : 'The seller gave no model years, so please check that the OE number matches your car.',
-    'Please compare the OE number with your old part before ordering.',
-    'Every order is checked at the Leap hub before it ships.',
-  ].filter(Boolean);
-  const closeAr = [
-    confirmed ? null : 'لم يحدد البائع سنوات الصنع، لذا يرجى التأكد من مطابقة رقم OE لسيارتك.',
-    'يرجى مطابقة رقم القطعة الأصلي مع القطعة القديمة قبل الطلب.',
-    'يتم فحص كل طلب في مركز ليب قبل الشحن.',
-  ].filter(Boolean);
+  // patch-describe-part-only: the text is only about the part (what it is, what it does, where it is used): no sentence about model years
+  // the seller did not give, about checking the OE number, or about the hub check
+  const closeEn = [];
+  const closeAr = [];
   const build = (open, does, close) => {
     let t = clean(open[v]);
-    for (const s of [does[k], does[1 - k]].filter(Boolean)) { if (`${t} ${s}`.length <= MAX) { t = `${t} ${s}`; break; } }
+    for (const s of [does[k], does[1 - k]].filter(Boolean)) { if (`${t} ${s}`.length <= MAX) t = `${t} ${s}`; if (t.length >= MIN) break; }      // patch-describe-part-only: both when the first is not enough
     for (const s of close) if (`${t} ${s}`.length <= MAX) t = `${t} ${s}`;
     if (t.length > MAX) t = t.slice(0, MAX).replace(/[,،]?\s+\S*$/, '').replace(/[,،]$/, '') + '.';
     return t;
   };
   let en = build(openEn, doesEn, closeEn);
   let ar = build(openAr, doesAr, closeAr);
-  if (en.length < MIN) en = clean(`${en} This part is listed on Leap by a checked supplier.`);
-  if (ar.length < MIN) ar = clean(`${ar} هذه القطعة معروضة على ليب من مورّد موثّق.`);
+  if (en.length < MIN) en = clean(`${en} ${cap(subjEn)} is a direct replacement for the original part and fits in its place.`);      // patch-describe-part-only
+  if (ar.length < MIN) ar = clean(`${ar} ${subjAr} بديل مباشر للقطعة الأصلية ويُركّب في مكانها.`);
   return { en, ar, version: v, versions: VERSIONS, from };
 }
 
