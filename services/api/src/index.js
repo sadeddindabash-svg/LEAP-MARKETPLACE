@@ -162,6 +162,13 @@ app.use((req, res, next) => {
   next();
 });
 // Limits on repeated tries: sign-in, sign-up, password reset, codes, guest claim and lookup, promo codes, quotation shares, orders.
+// patch-ai-crawlers (protection step 4): the API's own robots.txt (the photos are served from this address). Crawlers that collect pages to train
+// AI models may read nothing here; every other crawler (Google, Bing, Google Images) as before. Same list as the website's app/robots.ts.
+const AI_CRAWLERS = ['GPTBot', 'CCBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended', 'Bytespider', 'PerplexityBot', 'meta-externalagent'];
+app.get('/robots.txt', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('text/plain').send(`${AI_CRAWLERS.map((b) => `User-agent: ${b}`).join('\n')}\nDisallow: /\n\nUser-agent: *\nAllow: /\n`);
+});
 app.use(require('./middleware/rateLimit').publicLimits);
 
 // Serves uploaded product images — see modules/uploads/routes.js header

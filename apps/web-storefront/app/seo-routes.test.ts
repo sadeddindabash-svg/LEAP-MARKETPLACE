@@ -28,13 +28,22 @@ describe("robots.txt", () => {
   it("CRITICAL: crawlers may read the site except the private pages, and are pointed at the sitemap", async () => {
     const { default: robots } = await import("./robots");
     const { PRIVATE_PATHS } = await import("@/lib/seo");
-    const r = robots() as { rules: { userAgent: string; allow: string; disallow: string[] }; sitemap: string };
+    const all = robots() as { rules: { userAgent: string | string[]; allow?: string; disallow: string | string[] }[]; sitemap: string };
+    const r = { rules: all.rules[1] as { userAgent: string; allow: string; disallow: string[] }, sitemap: all.sitemap };
     expect(r.rules).toEqual({ userAgent: "*", allow: "/", disallow: [...PRIVATE_PATHS, ...PRIVATE_PATHS.map((p) => `/ar${p}`), "/api/"] });          // /api/ is the lists' door for their next page: not for crawlers
     expect(r.rules.disallow).toEqual(expect.arrayContaining(["/cart", "/checkout", "/login", "/orders", "/support", "/ar/cart", "/ar/checkout", "/ar/login", "/ar/orders", "/ar/support"]));       // both languages
     expect(r.rules.disallow).not.toContain("/products");
     expect(r.rules.disallow).not.toContain("/search");
     expect(r.rules.disallow).not.toContain("/ar/search");
     expect(r.sitemap).toBe("https://shop.example.com/sitemap.xml");
+  });
+  // patch-ai-crawlers
+  it("CRITICAL: AI-training crawlers may read nothing; the search engines are not named (they follow the \"*\" rules)", async () => {
+    const { default: robots, AI_CRAWLERS } = await import("./robots");
+    const r = robots() as { rules: { userAgent: string | string[]; disallow: string | string[] }[] };
+    expect(r.rules[0]).toEqual({ userAgent: AI_CRAWLERS, disallow: "/" });
+    for (const bot of ["GPTBot", "CCBot", "ClaudeBot", "Google-Extended", "Applebot-Extended", "Bytespider", "PerplexityBot", "meta-externalagent"]) expect(AI_CRAWLERS).toContain(bot);
+    for (const search of ["Googlebot", "Bingbot", "*"]) expect(AI_CRAWLERS).not.toContain(search);
   });
 });
 
