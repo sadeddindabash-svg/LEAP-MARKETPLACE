@@ -182,6 +182,7 @@ app.use(require('./middleware/rateLimit').publicLimits);
 // request even reaching the network at all; this one makes any
 // request that does reach the network as cheap as possible.
 app.use('/uploads', require('./modules/uploads/thumbs').thumbs);      // patch-photo-thumbs: ?w=120|240|480 sends a small WebP copy for lists (made once, kept on disk)
+app.use('/uploads', require('./modules/uploads/thumbs').capped);      // patch-photo-public-cap: everything else: at most 1,200 px for buyers (protection step 3)
 app.use('/uploads/p', require('./modules/shared/privateFiles').router);      // patch-security-fixes-2: private files, by signed link only
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
   maxAge: '365d',

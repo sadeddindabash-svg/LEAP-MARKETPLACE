@@ -66,4 +66,74 @@ function thumbs(req, res, next) {
   });
 }
 
-module.exports = { thumbs, SIZES };
+// patch-photo-public-cap (protection step 3): buyers never get the full stored photo. Any other request for a photo under /uploads (no ?w size above,
+// ?download=1, a size not in SIZES, an old link) gets a copy whose longest side is at most PUBLIC_MAX px (1,200 by default; PHOTO_PUBLIC_MAX_PX in
+// .env, 480 to 1,600). A photo already that small is sent as it is (most of Leap's finished photos are 1,000 px). The copy is WebP (it keeps
+// transparency), made once and kept on disk like the small copies. Admins and hub staff who send their sign-in get the full file.
+// The photo pipeline, imports and every server job read the files from the disk, so they still use the full photos.
+const PUBLIC_MAX = Math.min(1600, Math.max(480, parseInt(process.env.PHOTO_PUBLIC_MAX_PX, 10) || 1200));
+const SMALL = new Map();      // photo|size|time -> true when it is already within PUBLIC_MAX (no copy needed)
+function staffAsking(req) {
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Bearer ')) return false;
+  try {
+    const p = require('jsonwebtoken').verify(h.slice(7), require('../../config/env').env.jwtSecret);
+    return Boolean(p && p.sub && p.purpose !== '2fa' && (p.role === 'admin' || p.role === 'hub_staff'));
+  } catch { return false; }
+}
+function capped(req, res, next) {
+  if (!sharp || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+  let rel;
+  try { rel = decodeURIComponent(req.path); } catch { return next(); }
+  if (!PHOTO.test(rel) || rel.includes('..')) return next();
+  if (staffAsking(req)) return next();
+  const src = path.join(UPLOAD_DIR, rel);
+  if (!src.startsWith(UPLOAD_DIR + path.sep)) return next();
+  let st;
+  try { st = fs.statSync(src); } catch { return next(); }
+  if (!st.isFile()) return next();
+  const key = `${rel}|${st.size}|${st.mtimeMs}`;
+  if (SMALL.has(key)) return next();
+  const name = crypto.createHash('sha1').update(key).digest('hex');
+  const out = path.join(CACHE_DIR, `max${PUBLIC_MAX}`, name.slice(0, 2), `${name}.webp`);
+  const send = () => {
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.type('image/webp');
+    if (req.query.download !== undefined) res.attachment(`${path.basename(rel).replace(/\.[^.]+$/, '')}.webp`);
+    res.sendFile(out, { maxAge: 31536000000, immutable: true }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+  };
+  if (fs.existsSync(out)) return send();
+  let job = MAKING.get(out);
+  if (!job) {
+    job = (async () => {
+      const meta = await sharp(src, { failOn: 'none' }).metadata();
+      const w = meta.autoOrient ? meta.autoOrient.width : meta.width; const h = meta.autoOrient ? meta.autoOrient.height : meta.height;
+      if (!(w > 0 && h > 0)) throw new Error('not a picture');
+      if (Math.max(w, h) <= PUBLIC_MAX) return 'small';
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const tmp = `${out}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      try {
+        await sharp(src, { failOn: 'error' }).rotate().resize({ width: PUBLIC_MAX, height: PUBLIC_MAX, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 85, effort: 4 }).toFile(tmp);
+        fs.renameSync(tmp, out);
+      } catch (e) {
+        try { fs.unlinkSync(tmp); } catch { /* none */ }
+        throw e;
+      }
+      return 'copy';
+    })();
+    MAKING.set(out, job);
+    job.then(() => MAKING.delete(out), () => MAKING.delete(out));
+  }
+  job.then((what) => {
+    if (what === 'small') { if (SMALL.size > 50000) SMALL.clear(); SMALL.set(key, true); return next(); }
+    return send();
+  }, (e) => {
+    // never the full photo to a buyer: if no copy can be made, the photo is not sent (the next try makes it)
+    console.warn('[photos] could not make the public copy:', rel, e.message);
+    res.set('Cache-Control', 'no-store');
+    res.status(503).end();
+  });
+}
+
+module.exports = { thumbs, capped, SIZES, PUBLIC_MAX };
