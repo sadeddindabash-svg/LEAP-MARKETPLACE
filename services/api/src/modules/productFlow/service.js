@@ -17,6 +17,7 @@ const NAME_MAX = 100;
 const DESC_MIN = 100;
 const DESC_MAX = 250;      // patch-human-descriptions: about 250 characters (was 150)
 const { describe, isOldAuto } = require('./describe');      // patch-human-descriptions
+const { readSides, withSide } = require('./sideWords');      // patch-side-words
 const HAS_CHINESE = /[㐀-鿿豈-﫿]/;
 const oeKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -160,7 +161,9 @@ async function fillTexts(list, mins) {
   if (!mt.isConfigured()) return fillDescriptionsOnly(list);
   const todo = list.filter((p) => !p.name_ar || !p.description || !p.description_ar || !p.name || HAS_CHINESE.test(p.name));
   if (!todo.length) return 0;
-  const source = (p) => clean(p.name_zh || p.name);
+  // patch-side-words: the left / right words are taken out before translating, and Leap writes the side itself (sideWords.js)
+  const sides = new Map(todo.map((p) => [p.id, readSides(clean(p.name_zh || p.name))]));
+  const source = (p) => clean(sides.get(p.id).rest);
   const fromLang = (p) => (HAS_CHINESE.test(source(p)) ? 'zh' : 'en');
   const enNames = await Promise.all(todo.map(async (p) => (fromLang(p) === 'en' ? source(p) : null)));
   const needEn = todo.filter((p, i) => enNames[i] === null);
@@ -180,8 +183,9 @@ async function fillTexts(list, mins) {
   let filled = 0;
   for (let i = 0; i < todo.length; i += 1) {
     const p = todo[i];
-    const nameEn = (!p.name || HAS_CHINESE.test(p.name)) ? withCar(enNames[i], p, mins.en, false) : null;
-    const nameAr = !p.name_ar ? withCar(arName.get(p.id) || '', p, mins.ar, true) : null;
+    const side = sides.get(p.id);      // patch-side-words
+    const nameEn = (!p.name || HAS_CHINESE.test(p.name)) ? withCar(withSide(enNames[i], side, 'en'), p, mins.en, false) : null;
+    const nameAr = !p.name_ar ? withCar(arName.get(p.id) ? withSide(arName.get(p.id), side, 'ar') : '', p, mins.ar, true) : null;
     const dEn = !p.description ? descEn[i] : null;
     const dAr = !p.description_ar ? descAr[i] : null;      // patch-human-descriptions
     // only empty texts (and an English name that is still Chinese); the row must still be waiting for review
@@ -244,6 +248,7 @@ async function checkProduct(p, reqs, mins, rules, q = db) {
   if (p.photoCount < minPhotos) problems.push(`${p.photoCount} photo(s): needs ${minPhotos}`);
   if (reqs.video_required && !p.video_url) problems.push('No video');
   if (!p.category || !p.part) problems.push('No category or part');
+  if (readSides(p.name_zh || p.name).kind === 'check') problems.push('Check the side: the name says 左右 (a pair, or one part for either side?)');      // patch-side-words
   if (!p.generations.length) problems.push('No car');
   const len = (s) => clean(s).length;
   if (!p.name || HAS_CHINESE.test(p.name) || len(p.name) < mins.en || len(p.name) > NAME_MAX) problems.push('English name missing or wrong length');

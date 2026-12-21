@@ -259,25 +259,25 @@ const ENTRIES = WORDS.split('\n').map((l) => l.trim()).filter((l) => l && !l.sta
   return left.split(',').map((w) => w.trim()).filter((w) => w && !/\s/.test(w)).map((w) => ({ key: norm(w), parts }));
 }).flat().filter((e) => e.key.length >= 2);
 
-// position words in the item name (the name says where the part goes): longest first
-const POS = [
-  [/左前|前左|FL\b/i, 'Front-Left'], [/右前|前右|FR\b/i, 'Front-Right'], [/左后|后左|RL\b/i, 'Rear-Left'], [/右后|后右|RR\b/i, 'Rear-Right'],
-];
+// patch-side-words: the side is read by productFlow/sideWords.js (one reader for the position and the name): LH / RH too, a number next to
+// L / R is not a side (1.5L, R18), 左后视镜 is a left mirror (not rear), and a pair or "either side" (L+R, L/R, 左右…) has no one side.
+// 上 / 下 at the start or after a side word = Upper / Lower when the name says nothing about front or rear.
 /** "后杠支架 左" -> "Rear-Left", "安全带 右前" -> "Front-Right", "LED大灯 L" -> "Left". Only what the name says; null when it says nothing. */
 function positionFromName(name) {
   const s = String(name || '');
-  for (const [re, p] of POS) if (re.test(s)) return p;
-  const left = /左|(^|[^A-Za-z])L([^A-Za-z]|$)|\(L\)|（L）/.test(s);
-  const right = /右|(^|[^A-Za-z])R([^A-Za-z]|$)|\(R\)|（R）/.test(s);
-  const front = /^前|前(保|杠|大灯|雾灯|门|叶子板|翼子板|挡|刹车|减震|避震|标|牌照|拖车|中网)|[\s(（]前([\s)）]|$)/.test(s);
-  const rear = /^后|后(保|杠|尾|门|叶子板|翼子板|挡|刹车|减震|避震|标|牌照|拖车|雾灯|视镜)|[\s(（]后([\s)）]|$)/.test(s);
-  if (/后视镜|倒车镜/.test(s) && !/后视镜.*后|后.*后视镜/.test(s.replace(/后视镜|倒车镜/, ''))) {      // 后视镜 is a mirror, not "rear"
-    if (left) return 'Left';
-    if (right) return 'Right';
-    return null;
+  const { readSides } = require('../productFlow/sideWords');
+  const side = readSides(s);
+  const lr = side.kind === 'left' ? 'Left' : side.kind === 'right' ? 'Right' : null;
+  let fr = side.corner;
+  if (!fr) {
+    const front = /^前|前(保|杠|大灯|雾灯|门|叶子板|翼子板|挡|刹车|减震|避震|标|牌照|拖车|中网)|[\s(（]前([\s)）]|$)/.test(s);
+    const rear = /^后(?!视镜)|后(保|杠|尾|门|叶子板|翼子板|挡|刹车|减震|避震|标|牌照|拖车|雾灯)|[\s(（]后([\s)）]|$)/.test(s.replace(/后视镜|倒车镜/g, ''));
+    fr = front && !rear ? 'Front' : rear && !front ? 'Rear' : null;
   }
-  const fr = front && !rear ? 'Front' : rear && !front ? 'Rear' : null;
-  const lr = left && !right ? 'Left' : right && !left ? 'Right' : null;
+  if (!fr) {
+    const up = /(^|[\s左右前后(（])上(?![海])/.test(s); const down = /(^|[\s左右前后(（])下(?![载单])/.test(s);
+    fr = up && !down ? 'Upper' : down && !up ? 'Lower' : null;
+  }
   if (fr && lr) return `${fr}-${lr}`;
   return fr || lr || null;
 }

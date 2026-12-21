@@ -49,7 +49,8 @@ const EXTRAS = [
   [/加热/, 'heated', 'مع خاصية التسخين'],
 ];
 const POS_EN = { Front: 'front', Rear: 'rear', Left: 'left', Right: 'right', Upper: 'upper', Lower: 'lower' };
-const POS_AR = { Front: 'الأمامية', Rear: 'الخلفية', Left: 'اليسرى', Right: 'اليمنى', Upper: 'العلوية', Lower: 'السفلية' };
+const POS_AR = { Front: 'الأمامية', Rear: 'الخلفية', Left: 'اليسار', Right: 'اليمين',      // patch-side-words: يسار / يمين (the person's choice)
+  Upper: 'العلوية', Lower: 'السفلية' };
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // a library line that only names the thing ("The handle on the outside of the door that you pull.") becomes a sentence: "It is the handle …"
@@ -126,7 +127,8 @@ function describe(p, version = null) {
   // what it is
   let nounEn = lib ? lib[0] : (p.part ? p.part.toLowerCase() : 'car part');
   const nounAr = lib ? lib[1] : (p.part_name_ar || p.part || 'قطعة غيار');
-  const pos = String(p.position || '').split('-').filter((x) => POS_EN[x]);
+  // patch-side-words: no position saved: the side the name says (L, R, LH, RH, 左, 右…)
+  const pos = String(p.position || require('../smartImport/partWords').positionFromName(p.name_zh || p.name) || '').split('-').filter((x) => POS_EN[x]);
   const posEn = pos.map((x) => POS_EN[x]).filter((w) => !new RegExp(`\\b${w}\\b`).test(nounEn)).join(' ');
   const posAr = pos.length ? ` للجهة ${pos.map((x) => POS_AR[x]).join(' ')}` : '';
   let subjEn = `${posEn ? `${posEn} ` : ''}${nounEn}`;
