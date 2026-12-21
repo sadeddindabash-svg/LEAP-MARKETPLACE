@@ -3352,8 +3352,10 @@ function ModerationPage({ onSessionExpired }) {
       if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
       if (res.status === 409) { const d = await res.json().catch(() => ({})); setTextNote({ conflict: true, text: d.error }); return; }      // patch-moderation-text-sync
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || `Request failed (${res.status})`); }
+      const next = nextAfter(productId);      // patch-review-window: the next product opens by itself
       cancelReview();
-      load();
+      setQueue((q) => q.filter((x) => x.id !== productId)); refreshQuietly();      // patch-review-window: no "loading" flash behind the window
+      if (next) openAt(next);
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
       setErrorMessage(err.message);
@@ -3366,8 +3368,10 @@ function ModerationPage({ onSessionExpired }) {
     setActioningId(productId);
     try {
       await moderateProduct(getStoredToken(), productId, "reject", { rejectionReasons: reasons, rejectionNote: note || undefined });
+      const next = nextAfter(productId);      // patch-review-window: the next product opens by itself
       setRejectingId(null);
-      load();
+      setQueue((q) => q.filter((x) => x.id !== productId)); refreshQuietly();      // patch-review-window: no "loading" flash behind the window
+      if (next) openAt(next);
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
       setErrorMessage(err.message);
@@ -3376,11 +3380,26 @@ function ModerationPage({ onSessionExpired }) {
     }
   };
 
-  // patch-product-cards: the review (or the reject reasons) opens under the cards: bring it into view
+  // patch-review-window: the review (or the reject reasons) opens in a floating window over the cards, where the admin is: the page does not scroll.
+  // ‹ › move to the previous or next product without closing; after an approval or a rejection the next product opens by itself;
+  // ✕, Cancel, Escape or a click outside close it, and the list is where it was.
   const reviewPanelRef = useRef(null);
+  const openId = reviewingId || rejectingId;
+  const closeWindow = () => { cancelReview(); setRejectingId(null); };
+  const openAt = (m) => { setRejectingId(null); if (m) openReview(m); else cancelReview(); };
+  const stepTo = (delta) => {
+    const i = queue.findIndex((x) => x.id === openId);
+    if (i < 0 || queue.length < 2) return;
+    openAt(queue[(i + delta + queue.length) % queue.length]);
+  };
+  const refreshQuietly = () => fetchModerationQueue(getStoredToken()).then(setQueue).catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
+  const nextAfter = (id) => { const i = queue.findIndex((x) => x.id === id); return i < 0 ? null : (queue[i + 1] || null); };
   useEffect(() => {
-    if ((reviewingId || rejectingId) && reviewPanelRef.current && reviewPanelRef.current.scrollIntoView) reviewPanelRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [reviewingId, rejectingId]);
+    if (!openId) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") closeWindow(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleSelected = (id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -3565,9 +3584,16 @@ function ModerationPage({ onSessionExpired }) {
         )}
         {bulkMode === "none" && loadState === "ready" && queue.filter((m) => m.id === reviewingId || m.id === rejectingId).map(m => {
           const isReviewing = reviewingId === m.id;
+          const at = queue.findIndex((x) => x.id === m.id);
+          const navBtn = { ...body, width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, background: "#fff", cursor: "pointer", fontSize: 16, fontWeight: 700, color: C.ink, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" };
           return (
-            <Card key={m.id}>
-              <div ref={reviewPanelRef} style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 16px 12px" }}>
+            /* patch-review-window: a floating window over the cards */
+            <div key={m.id} data-testid="review-window" onMouseDown={(e) => { if (e.target === e.currentTarget) closeWindow(); }}
+              style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(7,32,47,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+            <div role="dialog" aria-modal="true" aria-label={`${isReviewing ? "Review" : "Reject"}: ${m.nameZh || m.name}`}
+              style={{ width: "min(960px, 100%)", maxHeight: "92vh", overflowY: "auto", borderRadius: 18, boxShadow: "0 30px 70px rgba(0,0,0,0.4)", background: "#fff" }}>
+            <Card>
+              <div ref={reviewPanelRef} style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 16px 12px", position: "sticky", top: 0, zIndex: 2, background: "#fff", borderBottom: `1px solid ${C.line}` }}>
                 {m.images && m.images.length > 0 ? (
                   <img src={`${API_BASE_URL}${m.images[0]}`} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}` }} />
                 ) : (
@@ -3576,6 +3602,16 @@ function ModerationPage({ onSessionExpired }) {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{isReviewing ? "Review" : "Reject"}: {m.nameZh || m.name}</div>
                   <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>{m.supplierName} · {m.category} · {m.part} · OEM {m.oemNumber} · submitted {new Date(m.submittedAt).toLocaleDateString()}</div>
+                </div>
+                {/* patch-review-window: switch between review and reject, move to the previous / next product, close */}
+                <div style={{ marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
+                  {isReviewing
+                    ? <button type="button" data-testid="review-window-reject" onClick={() => { setReviewingId(null); setRejectingId(m.id); }} style={{ ...body, padding: "7px 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.red, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Reject</button>
+                    : <button type="button" data-testid="review-window-back" onClick={() => openAt(m)} style={{ ...body, padding: "7px 12px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", color: C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Back to review</button>}
+                  <button type="button" aria-label="Previous product" data-testid="review-window-prev" disabled={queue.length < 2} onClick={() => stepTo(-1)} style={navBtn}>‹</button>
+                  <span style={{ ...body, fontSize: 12.5, fontWeight: 700, color: C.muted, whiteSpace: "nowrap" }}>{at + 1} of {queue.length}</span>
+                  <button type="button" aria-label="Next product" data-testid="review-window-next" disabled={queue.length < 2} onClick={() => stepTo(1)} style={navBtn}>›</button>
+                  <button type="button" aria-label="Close" data-testid="review-window-close" onClick={closeWindow} style={navBtn}>✕</button>
                 </div>
               </div>
 
@@ -3684,6 +3720,8 @@ function ModerationPage({ onSessionExpired }) {
                 </div>
               )}
             </Card>
+            </div>
+            </div>
           );
         })}
       </div>
