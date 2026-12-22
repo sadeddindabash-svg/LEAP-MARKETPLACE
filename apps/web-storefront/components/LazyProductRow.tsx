@@ -21,11 +21,24 @@ interface Props {
  * A row of parts under a product page that is only asked for when the buyer scrolls close to it (so the page opens faster and the shop is not asked for three lists nobody may reach).
  * Once it is near, its first batch is fetched and drawn, and the rest load as the buyer keeps scrolling. A row with nothing to show leaves no heading and no gap.
  */
-// fullRows (same model, same brand; confirmed with the person via mockup): only full lines are shown. Tablet and computer: 4 per line and a
-// multiple of 4 (an unfinished last line is hidden); phone: 2 per line and a multiple of 2 (an odd last card is hidden). Fewer than one line
-// shows nothing. Done by the page's styles, so it also holds for the batches that load while scrolling.
-const FULL_ROWS_GRID = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 max-md:[&>*:last-child:nth-child(odd)]:hidden md:[&>*:nth-child(4n+1):nth-last-child(-n+3)]:hidden md:[&>*:nth-child(4n+1):nth-last-child(-n+3)~*]:hidden";
+// fullRows (same model, same brand; confirmed with the person via mockup): only full lines are shown (an unfinished last line is hidden; fewer
+// than one line shows nothing). Done by the page's styles, so it also holds for the batches that load while scrolling.
+// patch-row-cards-five: the SAME cards per line as every other list of parts (NORMAL_GRID): 5 on a computer, 4 at 1024-1279 px and on a phone
+// held sideways, 3 on a tablet, 2 on a phone. Each size hides its own unfinished last line; the phone-sideways size (any width up to 1023 px,
+// at most 500 px high) is kept apart from the phone and tablet sizes, which therefore apply only when upright or taller than 500 px.
+// Every class is written out in full (Tailwind finds only whole class names in the files).
+const FULL_ROWS_GRID = [
+  "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:max-xl:grid-cols-4 [@media(orientation:landscape)_and_(max-height:500px)_and_(max-width:1023px)]:grid-cols-4!",
+  "[@media(max-width:767px)_and_(orientation:portrait)]:[&>*:last-child:nth-child(odd)]:hidden [@media(max-width:767px)_and_(min-height:501px)]:[&>*:last-child:nth-child(odd)]:hidden",
+  "[@media(min-width:768px)_and_(max-width:1023px)_and_(orientation:portrait)]:[&>*:nth-child(3n+1):nth-last-child(-n+2)]:hidden [@media(min-width:768px)_and_(max-width:1023px)_and_(orientation:portrait)]:[&>*:nth-child(3n+1):nth-last-child(-n+2)~*]:hidden",
+  "[@media(min-width:768px)_and_(max-width:1023px)_and_(min-height:501px)]:[&>*:nth-child(3n+1):nth-last-child(-n+2)]:hidden [@media(min-width:768px)_and_(max-width:1023px)_and_(min-height:501px)]:[&>*:nth-child(3n+1):nth-last-child(-n+2)~*]:hidden",
+  "[@media(orientation:landscape)_and_(max-height:500px)_and_(max-width:1023px)]:[&>*:nth-child(4n+1):nth-last-child(-n+3)]:hidden [@media(orientation:landscape)_and_(max-height:500px)_and_(max-width:1023px)]:[&>*:nth-child(4n+1):nth-last-child(-n+3)~*]:hidden",
+  "lg:max-xl:[&>*:nth-child(4n+1):nth-last-child(-n+3)]:hidden lg:max-xl:[&>*:nth-child(4n+1):nth-last-child(-n+3)~*]:hidden",
+  "xl:[&>*:nth-child(5n+1):nth-last-child(-n+4)]:hidden xl:[&>*:nth-child(5n+1):nth-last-child(-n+4)~*]:hidden",
+].join(" ");
 const NORMAL_GRID = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:max-lg:grid-cols-3 md:max-lg:gap-3.5 lg:grid-cols-5 lg:max-xl:grid-cols-4 [@media(orientation:landscape)_and_(max-height:500px)_and_(max-width:1023px)]:grid-cols-4!";      // patch-cards-five: 5 cards in a row on a computer; patch-tablet-home + patch-tablet-line: 3 cards in a row on a tablet; patch-big-tablet: 4 at 1024-1279 px; patch-phone-panels: 4 on a phone held sideways
+
+export { FULL_ROWS_GRID, NORMAL_GRID };      // patch-row-cards-five: for the test
 
 export default function LazyProductRow({ id, title, source, pageSize = 8, maxExtraPages, hiddenId, fullRows = false }: Props & { fullRows?: boolean }) {
   const lang = useLang();

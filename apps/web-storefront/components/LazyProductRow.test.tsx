@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 const m = vi.hoisted(() => ({ lang: { current: "en" as "en" | "ar" }, grid: vi.fn() }));
 vi.mock("./LangProvider", () => ({ useLang: () => m.lang.current, useT: () => (key: string, vars?: Record<string, string | number>) => t(m.lang.current, key as never, vars) }));
 vi.mock("./InfiniteProductGrid", () => ({ default: (props: Record<string, unknown>) => { m.grid(props); return <div data-testid="grid" />; } }));
-import LazyProductRow from "./LazyProductRow";
+import LazyProductRow, { FULL_ROWS_GRID, NORMAL_GRID } from "./LazyProductRow";      // patch-row-cards-five: the two grids
 
 type Watcher = { callback: (entries: { isIntersecting: boolean }[]) => void; disconnect: ReturnType<typeof vi.fn>; options?: IntersectionObserverInit };
 let watchers: Watcher[] = []; const fetchMock = vi.fn();
@@ -63,5 +63,21 @@ describe("LazyProductRow", () => {
   });
   it("stops watching when the page is left", () => {
     const view = show(); view.unmount(); expect(watchers[0].disconnect).toHaveBeenCalled();
+  });
+});
+
+// patch-row-cards-five
+describe("the 'same model' and 'same brand' rows: the same cards per line as everywhere else", () => {
+  it("CRITICAL: the same columns as every other list (5 on a computer, 4 at 1024-1279 and on a phone held sideways, 3 on a tablet, 2 on a phone)", () => {
+    const columns = (s: string) => s.split(" ").filter((c) => /grid-cols-|gap-/.test(c)).sort();
+    expect(columns(FULL_ROWS_GRID)).toEqual(columns(NORMAL_GRID.replace(/\s+/g, " ")));
+    expect(FULL_ROWS_GRID).not.toMatch(/(^| )md:grid-cols-4( |$)/);
+  });
+  it("only full lines: each size hides its own unfinished last line", () => {
+    expect(FULL_ROWS_GRID).toContain("xl:[&>*:nth-child(5n+1):nth-last-child(-n+4)]:hidden");
+    expect(FULL_ROWS_GRID).toContain("lg:max-xl:[&>*:nth-child(4n+1):nth-last-child(-n+3)]:hidden");
+    expect(FULL_ROWS_GRID).toContain("[@media(orientation:landscape)_and_(max-height:500px)_and_(max-width:1023px)]:[&>*:nth-child(4n+1):nth-last-child(-n+3)~*]:hidden");
+    expect(FULL_ROWS_GRID).toContain("[@media(min-width:768px)_and_(max-width:1023px)_and_(orientation:portrait)]:[&>*:nth-child(3n+1):nth-last-child(-n+2)]:hidden");
+    expect(FULL_ROWS_GRID).toContain("[@media(max-width:767px)_and_(orientation:portrait)]:[&>*:last-child:nth-child(odd)]:hidden");
   });
 });
