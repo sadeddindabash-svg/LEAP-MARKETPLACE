@@ -110,7 +110,38 @@ async function isProductPhoto(rel) {
     }).catch(() => { productFiles.loading = null; productFiles.at = Date.now() - 60 * 1000; });
   }
   if (!productFiles.at && productFiles.loading) await productFiles.loading;
-  return productFiles.set.has(rel);
+  if (productFiles.set.has(rel)) return true;
+  return askedNow(rel);      // patch-mark-new-photos: a photo added in the last 2 minutes is not in the list yet: ask the database
+}
+// patch-mark-new-photos: a photo just added to a product was sent WITHOUT the mark until the list above refreshed (up to 2 minutes), with the
+// year-long cache, so Cloudflare kept that clean copy for buyers. Now a file not in the list is looked up at once (a "no" is remembered 20 s).
+const notProduct = new Map();      // rel -> when the database said "not a product photo"
+async function askedNow(rel) {
+  const t = notProduct.get(rel);
+  if (t && Date.now() - t < 20 * 1000) return false;
+  try {
+    const { rows } = await db.query(
+      `SELECT p.supplier_id FROM product_images i LEFT JOIN products p ON p.id = i.product_id
+       WHERE i.url = $1 OR right(i.url, length($1)) = $1 LIMIT 1`, [`/uploads${rel}`]);
+    if (rows.length) {
+      productFiles.set.add(rel);
+      if (rows[0].supplier_id && !productFiles.owner.has(rel)) productFiles.owner.set(rel, String(rows[0].supplier_id));
+      notProduct.delete(rel);
+      return true;
+    }
+  } catch { return false; }
+  if (notProduct.size > 5000) notProduct.clear();
+  notProduct.set(rel, Date.now());
+  return false;
+}
+/** patch-mark-new-photos: a photo file under a day old that is not a product photo YET (being added in a portal, not saved): sent with a
+ *  2-minute cache instead of a year, so once it becomes a product photo the marked one reaches buyers (and Cloudflare) at once. */
+function shortCacheIfNew(src, res) {
+  try {
+    if (Date.now() - fs.statSync(src).mtimeMs > 24 * 3600 * 1000) return;
+    const wh = res.writeHead;
+    res.writeHead = function writeHead(...a) { if (!/private/.test(String(res.getHeader('Cache-Control') || ''))) res.setHeader('Cache-Control', 'public, max-age=120'); return wh.apply(this, a); };
+  } catch { /* no file: as before */ }
 }
 
 // ---- drawing the mark ----
@@ -232,7 +263,7 @@ async function marked(req, res, next) {
     if (w === 120 || w === 240) return next();      // tiny photos: never marked
     if (w === 480 && !m.onLists && !jpg) return next();
     if (require('./thumbs').staffAsking(req)) return next();
-    if (!(await isProductPhoto(rel))) return next();
+    if (!(await isProductPhoto(rel))) { if (rel.startsWith('/') && !rel.includes('..')) shortCacheIfNew(path.join(UPLOAD_DIR, rel), res); return next(); }      // patch-mark-new-photos
     const src = path.join(UPLOAD_DIR, rel);
     if (!src.startsWith(UPLOAD_DIR + path.sep)) return next();
     let st;
@@ -344,5 +375,5 @@ router.post('/feed-links', express.json({ limit: '5mb' }), async (req, res, next
   } catch (e) { next(e); }
 });
 
-const _forTests = { reset() { cache = { at: 0, value: null }; productFiles = { at: 0, set: new Set(), owner: new Map(), loading: null }; OVERLAYS.clear(); } };
+const _forTests = { reset() { cache = { at: 0, value: null }; productFiles = { at: 0, set: new Set(), owner: new Map(), loading: null }; notProduct.clear(); OVERLAYS.clear(); } };
 module.exports = { marked, router, getMark, saveMark, newFeedKey, makePass, passOk, makeSupplierPass, supplierPassOk, feedCode, codeOk, drawMarked, MarkError, _forTests };
