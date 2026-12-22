@@ -66,7 +66,7 @@ describe("home page", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Find the right part for your car");
     expect(screen.getByRole("heading", { name: "Shop by section" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Brake System" }).getAttribute("href")).toBe("/search?category=brake");
-    expect(screen.getByRole("link", { name: "BYD" }).getAttribute("href")).toBe("/search?q=BYD");
+    expect(screen.getByRole("link", { name: "BYD" }).getAttribute("href")).toBe("/search?brandId=b1");      // patch-brand-links: the Brand filter shows BYD
     expect(screen.getAllByText(/Delivery: Oct\. 29/).length).toBe(2);
   });
 

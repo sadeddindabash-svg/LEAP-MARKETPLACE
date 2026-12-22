@@ -1,3 +1,4 @@
+// patch-brand-links: a brand opens its parts with the brand chosen in the Brand filter (?brandId=), not as a word search (?q=)
 import type { Metadata } from "next";
 import TileRow from "@/components/TileRow";
 import StatTile from "@/components/StatTile";
@@ -56,7 +57,7 @@ export default async function HomePage() {
       <AnnouncementBar announcements={announcements} />
       {/* patch-side-rails: the brands and sections as two columns of icons beside the page (1440 px and up) */}
       <SideRails
-        brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
+        brands={brands.map((b) => ({ id: String(b.id), href: `/search?brandId=${encodeURIComponent(String(b.id))}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
         sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
         brandsTitle={t(lang, "side_brands")} sectionsTitle={t(lang, "side_sections")} moreBrands={t(lang, "more_brands")} moreSections={t(lang, "more_sections")} closeLabel={t(lang, "cancel")}
       />
@@ -97,7 +98,7 @@ export default async function HomePage() {
       {/* patch-more-panel: on a phone the brands and sections rows are not shown (they are in the bottom menu: Sections and Brands) */}
       {/* patch-tablet-home: on a tablet, brands and sections are two boxes side by side (2 rows of 4 each) instead of the two rows below */}
       <TabletTileBoxes
-        brands={brands.map((b) => ({ id: String(b.id), href: `/search?q=${encodeURIComponent(b.name)}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
+        brands={brands.map((b) => ({ id: String(b.id), href: `/search?brandId=${encodeURIComponent(String(b.id))}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
         sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
         brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "cancel")}
       />
@@ -115,7 +116,7 @@ export default async function HomePage() {
           {/* a phone: no title over the sliding brands (it stays for screen readers) */}
           <h2 id="home-brands" className="mb-6 text-3xl font-bold tracking-tight max-md:sr-only">{t(lang, "shop_by_brand")}</h2>
           <TileRow phoneSlide variant="round" defaultColumns={6} maxCollapsed={9} phoneCollapsed={7} tabletCollapsed={13} gridClassName="grid grid-cols-4 gap-x-1.5 gap-y-3 md:grid-cols-5 md:gap-x-4 md:gap-y-4 xl:grid-cols-10 md:max-lg:grid-cols-7 md:max-lg:gap-x-2" moreLabel={t(lang, "more_brands")} fewerLabel={t(lang, "show_fewer")}>
-            {brands.map((b) => <BrandTile key={b.id} href={`/search?q=${encodeURIComponent(b.name)}`} name={pickName(lang, b.name, b.nameAr)} photo={b.photoUrl} />)}
+            {brands.map((b) => <BrandTile key={b.id} href={`/search?brandId=${encodeURIComponent(String(b.id))}`} name={pickName(lang, b.name, b.nameAr)} photo={b.photoUrl} />)}
           </TileRow>
         </section>
       )}

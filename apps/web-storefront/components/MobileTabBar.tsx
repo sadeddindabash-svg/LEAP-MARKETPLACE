@@ -109,7 +109,7 @@ export default function MobileTabBar({ sections, brands = [] }: { sections: Sect
             <ul className="grid grid-cols-6 gap-x-1.5 gap-y-2.5">
               {brands.map((b) => (
                 <li key={b.id}>
-                  <Link href={`/search?q=${encodeURIComponent(b.q)}`} onClick={() => setBrandsOpen(false)} className="flex flex-col items-center gap-1 text-center">
+                  <Link href={`/search?brandId=${encodeURIComponent(b.id)}`}      /* patch-brand-links: the Brand filter shows the brand */ onClick={() => setBrandsOpen(false)} className="flex flex-col items-center gap-1 text-center">
                     <span className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-full bg-chalk text-[9px] font-black uppercase text-[#8696a2]">
                       {b.photoUrl ? <SafeImage src={resolveImageUrl(b.photoUrl)} alt="" fill sizes="90px" className="object-cover mix-blend-multiply" unoptimized /> : b.name.slice(0, 3)}
                     </span>

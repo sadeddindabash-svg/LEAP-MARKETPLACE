@@ -37,7 +37,7 @@ describe("shop by section", () => {
 });
 describe("shop by brand", () => {
   it("is a grid of round photos: 3 per row on a phone, 5 on a tablet, 10 on a wide screen (9 brands and More), each a link to the brand's parts", async () => {
-    m.brands.current = Array.from({ length: 6 }, (_, i) => brand(i, `/uploads/b${i}.png`)); await show(); const tiles = screen.getAllByTestId("brand-tile"); expect(tiles).toHaveLength(6); expect(tiles[0].getAttribute("href")).toBe("/search?q=Brand%200");
+    m.brands.current = Array.from({ length: 6 }, (_, i) => brand(i, `/uploads/b${i}.png`)); await show(); const tiles = screen.getAllByTestId("brand-tile"); expect(tiles).toHaveLength(6); expect(tiles[0].getAttribute("href")).toBe("/search?brandId=b0");      // patch-brand-links
     const ul = tiles[0].closest("ul")!; for (const c of ["grid-cols-4", "md:grid-cols-5", "xl:grid-cols-10"]) expect(ul.className.split(" "), c).toContain(c);
   });
   it("the More tile is the dashed circle with the words under it", async () => { m.brands.current = Array.from({ length: 12 }, (_, i) => brand(i)); const { container } = await show(); const more = container.querySelector('button[data-variant="round"]'); expect(more).not.toBeNull(); expect(more!.textContent).toContain("More brands"); const shown = [...screen.getAllByTestId("brand-tile")].filter((t) => !t.closest("li")!.hasAttribute("hidden")); expect(shown).toHaveLength(9); });
