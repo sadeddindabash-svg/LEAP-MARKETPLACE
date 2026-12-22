@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C, body, disp } from "./theme";
 import { API_BASE_URL, getStoredToken, SessionExpiredError } from "./auth";
+import PhotoMark, { usePhotoPass, withPass } from "./PhotoMark";      // patch-photo-mark
 
 async function api(path, opts = {}) {
   const r = await fetch(`${API_BASE_URL}/product-photos/admin${path}`, { ...opts, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}`, ...(opts.headers || {}) } });
@@ -13,7 +14,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;
 }
-const src = (u) => (!u ? "" : /^https?:/i.test(u) ? u : `${API_BASE_URL}${u}`);
+const src = (u) => withPass(!u ? "" : /^https?:/i.test(u) ? u : `${API_BASE_URL}${u}`);      // patch-photo-mark: with the pass, photos without the mark
 const GREYS = ["#F2F3F5", "#ECEEF1", "#E6E8EC", "#DDE1E6"];
 const KEYS = ["background", "fillPct", "shadow", "nightOnly", "enlargeCheck", "tinyPx", "remindDays", "tell"];
 
@@ -107,6 +108,7 @@ export function ProductPhotoRules({ onSessionExpired }) {
           </div>
         ))}
         <PhotoBackgrounds onSessionExpired={onSessionExpired} />
+        <PhotoMark onSessionExpired={onSessionExpired} />{/* patch-photo-mark */}
         {step(4, "What you are told", "Failures always come to you at once.", <>
           {ctl("Report", <>{chip("tell", "every", "Every time")}{chip("tell", "weekly", "Once a week (summary)")}{chip("tell", "fail", "Only when something fails")}</>)}
         </>, true)}
@@ -283,6 +285,7 @@ function CheckCard({ it, backgrounds, busy, onDecide }) {
 }
 
 export function PhotosToCheck({ onSessionExpired }) {
+  usePhotoPass();      // patch-photo-mark: the photos here come without the Leap mark
   const [items, setItems] = useState(null);
   const [backgrounds, setBackgrounds] = useState([]);
   const [filter, setFilter] = useState("all");

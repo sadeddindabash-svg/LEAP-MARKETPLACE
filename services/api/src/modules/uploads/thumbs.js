@@ -137,4 +137,4 @@ function capped(req, res, next) {
   });
 }
 
-module.exports = { thumbs, capped, SIZES, PUBLIC_MAX };
+module.exports = { thumbs, capped, SIZES, PUBLIC_MAX, staffAsking };      // patch-photo-mark: staffAsking for the mark

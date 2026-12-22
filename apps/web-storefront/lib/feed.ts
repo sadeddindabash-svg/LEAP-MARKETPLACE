@@ -34,7 +34,26 @@ async function allProducts(lang: Lang): Promise<ProductSummary[]> {
   return out;
 }
 
-export async function buildFeed(lang: Lang): Promise<string> {
+// patch-photo-mark: with the Leap mark on product photos, Google must get them WITHOUT it (Google Shopping refuses watermarked photos). The feed
+// address carries a key (Admin > Photos > Rules > "Leap mark on photos" shows it); with it, the shop's API gives every photo link its own code,
+// and a photo asked for with its code comes clean. A wrong key: the feed answers "not found". No key: the feed as before (photos as buyers see them).
+export class FeedKeyError extends Error {}
+async function cleanLinks(key: string, urls: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < urls.length; i += 500) {      // 500 links a request (the API takes small requests)
+    const part = urls.slice(i, i + 500);
+    const res = await fetch(`${API}/photo-mark/feed-links`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, urls: part }), cache: "no-store", signal: AbortSignal.timeout(60000),
+    });
+    if (res.status === 403) throw new FeedKeyError("wrong feed key");
+    if (!res.ok) throw new Error(`/photo-mark/feed-links: ${res.status}`);
+    const { links } = (await res.json()) as { links: string[] };
+    part.forEach((u, n) => out.set(u, typeof links?.[n] === "string" ? links[n] : u));
+  }
+  return out;
+}
+
+export async function buildFeed(lang: Lang, key?: string | null): Promise<string> {
   const [{ data: rates }, products, english] = await Promise.all([
     json<{ rates: Record<string, number> }>("/pricing/display-rates"),
     allProducts(lang),
@@ -43,12 +62,14 @@ export async function buildFeed(lang: Lang): Promise<string> {
   const sar = Number(rates?.rates?.SAR);
   if (!Number.isFinite(sar) || sar <= 0) throw new Error("no SAR rate");
   const enName = new Map(english.map((p) => [p.id, p.name]));
+  const cleanPhotos = key ? await cleanLinks(key, [...new Set(products.flatMap((p) => p.images.map(resolveImageUrl)))]) : null;      // patch-photo-mark
+  const photo = (u: string) => (cleanPhotos ? cleanPhotos.get(u) ?? u : u);
   const money = (usd: number) => `${(usd * sar).toFixed(2)} SAR`;
   const items = products
     .filter((p) => p.price > 0 && p.images.length > 0)
     .map((p) => {
       const link = absoluteUrl(localizePath(lang, productPath(p.id, lang === "ar" ? enName.get(p.id) ?? null : p.name)));
-      const [first, ...more] = p.images.map(resolveImageUrl);
+      const [first, ...more] = p.images.map(resolveImageUrl).map(photo);
       const onSale = p.originalPrice != null && p.originalPrice > p.price;
       return [
         "<item>",
