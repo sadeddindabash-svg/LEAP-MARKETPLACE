@@ -881,6 +881,8 @@ router.get('/products/:id/reviews', async (req, res, next) => {
 });
 
 // ---------------- Catalog moderation (ADM-002, admin-only) ----------------
+// patch-moderation-everything: filling in category/part, asking the supplier, and the suppliers' changes to live products
+router.use(require('./moderationMore').router);
 // Kept in this file rather than a separate module since it operates
 // entirely on the products table this module already owns.
 
@@ -911,6 +913,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
         p.name_ar, p.description, p.description_ar,      -- patch-moderation-text-sync: what is saved now
         p.texts_auto, p.auto_problems, p.spot_check_due, p.went_live_by, p.status,      -- patch-products-go-live
+        p.price, p.currency_code, p.asked_for, p.supplier_answered_at,      -- patch-moderation-everything
         s.name AS supplier_name,
         s.created_at AS supplier_created_at,
         (SELECT COUNT(*) FROM product_fitment_entries pfe WHERE pfe.product_id = p.id) AS fitment_count
@@ -927,6 +930,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
     const imagesOf = new Map();
     allImages.forEach((im) => { if (!imagesOf.has(im.product_id)) imagesOf.set(im.product_id, []); imagesOf.get(im.product_id).push({ url: im.url }); });
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const more = require('./moderationMore'); const reqs = await more.requirementsOf();      // patch-moderation-everything
     const withImages = await Promise.all(rows.map(async (r) => {
       const images = imagesOf.get(r.id) || [];      // patch-products-go-live
       const flags = [];
@@ -950,6 +954,10 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         submittedAt: r.created_at,
         flags,
         textsAuto: Boolean(r.texts_auto), autoProblems: r.auto_problems || [], spotCheck: Boolean(r.spot_check_due), wentLiveBy: r.went_live_by || null,      // patch-products-go-live
+        // patch-moderation-everything: what it still misses before it can be approved; the supplier sent what Leap asked for
+        price: r.price == null ? null : Number(r.price), currencyCode: r.currency_code || null,
+        missing: r.status === 'translating' ? more.missingOf(r, images.length, reqs) : [],
+        supplierAnswered: r.supplier_answered_at ? { at: r.supplier_answered_at, askedFor: r.asked_for || [] } : null,
       };
     }));
     res.json(withImages);
@@ -1007,6 +1015,9 @@ router.patch('/products/:id/moderate', requireAuth, requireRole('admin'), requir
       const { rows: [owner] } = await db.query('SELECT s.name, s.verification_status, s.frozen_at FROM products p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = $1', [req.params.id]);
       if (owner && owner.verification_status !== 'verified') return res.status(409).json({ error: `Approve the supplier ${owner.name} first (Suppliers page): its products go on sale once the supplier is approved.`, code: 'supplier_not_verified' });
       if (owner && owner.frozen_at) return res.status(409).json({ error: `${owner.name} is frozen: unfreeze the supplier first (Suppliers page).`, code: 'supplier_frozen' });      // patch-supplier-freeze
+      // patch-moderation-everything: only a product that meets the minimum (price, category, part, photos, video when required) goes live
+      const notYet = await require('./moderationMore').missingFor(req.params.id);
+      if (notYet && notYet.length) return res.status(409).json({ error: require('./moderationMore').missingSentence(notYet), code: 'missing', missing: notYet });
     }
     // Both required, not just English — the confirmed 40-country launch
     // list includes the entire GCC plus Jordan, real markets where
@@ -1137,6 +1148,8 @@ router.post('/products/bulk-moderate', requireAuth, requireRole('admin'), requir
       // untranslated in nameEn/nameAr, rather than a genuine
       // English/Arabic translation.
       if (action === 'approve') {
+        const notYet = await require('./moderationMore').missingFor(productId);      // patch-moderation-everything
+        if (notYet && notYet.length) { results.push({ productId, success: false, error: require('./moderationMore').missingSentence(notYet), code: 'missing', missing: notYet }); continue; }
         const stillChinese = [];
         if (containsChineseCharacters(nameEn)) stillChinese.push('nameEn');
         if (containsChineseCharacters(descriptionEn)) stillChinese.push('descriptionEn');

@@ -544,6 +544,7 @@ async function productsVersion(supplierId) {
        coalesce((SELECT string_agg(md5(pfe::text), '' ORDER BY md5(pfe::text))
                  FROM product_fitment_entries pfe JOIN products p ON p.id = pfe.product_id WHERE p.supplier_id = $1 AND p.deleted_at IS NULL), '') || '|' ||
        coalesce((SELECT string_agg(cp.id || ':' || coalesce(cp.weight_kg::text, '') || coalesce(cp.length_cm::text, '') || coalesce(cp.width_cm::text, '') || coalesce(cp.height_cm::text, ''), ',' ORDER BY cp.id) FROM category_parts cp), '')      -- patch-supplier-lists-light: a part's new weight and size
+       || '|' || coalesce((SELECT string_agg(c.id || ':' || c.status || ':' || c.updated_at, ',' ORDER BY c.id) FROM product_change_requests c WHERE c.supplier_id = $1), '')      -- patch-moderation-everything
      ) AS v`,
     [supplierId]
   );
@@ -853,7 +854,8 @@ router.get('/me/products', requireAuth, requireRole('supplier'), async (req, res
     if (req.query.v && req.query.v === version) return res.status(204).end();
     const { rows } = await db.query('SELECT * FROM products WHERE supplier_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC', [req.user.supplierId]);      // deleted by the admin: gone from the supplier's list
     const dtos = await attachManyImagesAndFitment(rows.map(toProductDto));      // patch-supplier-mass-ready: 3 queries, not 3 per product
-    res.json(dtos);
+    const pending = await require('./changeRequests').pendingFor(db, rows.map((r) => r.id));      // patch-moderation-everything: a change waiting for Leap
+    res.json(dtos.map((d) => (pending.has(d.id) ? { ...d, pendingChange: pending.get(d.id) } : d)));
   } catch (err) {
     next(err);
   }
@@ -1397,17 +1399,20 @@ router.patch('/me/products/price-stock', requireAuth, requireRole('supplier'), a
       }
     }
     const ids = items.map((it) => it.id);
-    const { rows: before } = await db.query('SELECT id, stock_quantity FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2 AND deleted_at IS NULL', [ids, req.user.supplierId]);
+    const { rows: before } = await db.query('SELECT id, stock_quantity, price, status FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2 AND deleted_at IS NULL', [ids, req.user.supplierId]);
     const mine = new Map(before.map((r) => [r.id, r]));
     const list = items.filter((it) => mine.has(it.id));
+    // patch-moderation-everything: a live product's new price waits for Leap; its stock is updated at once
+    let waiting = 0;
+    for (const it of list) if (mine.get(it.id).status === 'active' && Number(it.price) !== Number(mine.get(it.id).price)) { await require('./changeRequests').requestChange(db, { productId: it.id, supplierId: req.user.supplierId, price: Number(it.price) }); waiting += 1; }
     const { rows } = list.length ? await db.query(
-      `UPDATE products p SET price = v.price, stock_quantity = v.stock
+      `UPDATE products p SET price = CASE WHEN p.status = 'active' THEN p.price ELSE v.price END, stock_quantity = v.stock
        FROM (SELECT * FROM unnest($1::text[], $2::numeric[], $3::int[]) AS t(id, price, stock)) v
        WHERE p.id = v.id AND p.supplier_id = $4 RETURNING p.*`,
       [list.map((it) => it.id), list.map((it) => Number(it.price)), list.map((it) => Number(it.stockQuantity)), req.user.supplierId]
     ) : { rows: [] };
     for (const r of rows) if (mine.get(r.id) && mine.get(r.id).stock_quantity === 0 && r.stock_quantity > 0) notifyRestock(r).catch((err) => console.error('[back-in-stock] notify failed (non-fatal):', err.message));
-    res.json({ updated: rows.length, ignored: items.length - list.length });
+    res.json({ updated: rows.length, ignored: items.length - list.length, pricesWaitingForLeap: waiting });      // patch-moderation-everything
   } catch (err) {
     next(err);
   }
@@ -1530,10 +1535,11 @@ router.post('/me/products/bulk-import', requireAuth, requireRole('supplier'), as
       // A row with everything one product needs goes straight to review ('translating'); any other row is a draft that keeps what it has.
       // weight and size: set by Leap, never required of the supplier
       const check = validateCompleteFields({ category, part, position: position || 'Universal', ...dims, images, videoUrl, shippingFromPart: true }, requirements);
-      const status = check.valid && !noPrice ? 'translating' : 'draft';      // patch-smart-import: no price -> draft
+      // patch-moderation-everything: EVERY row goes to admin Moderation; a row that misses something carries what it misses (Leap asks the supplier)
+      const status = 'translating';
       const missing = [];
       if (noPrice) missing.push('price');
-      if (status === 'draft') {
+      if (!(check.valid && !noPrice)) {
         if (!category) missing.push('category');
         if (!part) missing.push('part');
         if (images.length < photoLimits(requirements).min) missing.push('photos');      // patch-photos-up-to-4
@@ -1631,7 +1637,8 @@ router.get('/me/products/drafts', requireAuth, requireRole('supplier'), async (r
     const withAll = await attachManyImagesAndFitment(rows.map(toProductDto));      // patch-supplier-lists-light: 3 queries, not 3 per draft
     const dtos = await Promise.all(rows.map(async (row, idx) => {
       const dto = withAll[idx];
-      if (row.rejected_at) return { ...dto, missing: [] };      // rejected by Leap: it shows its reasons instead
+      const asked = row.asked_at ? { askedAt: row.asked_at, askedFor: row.asked_for || [], askNote: row.ask_note || null } : {};      // patch-moderation-everything: what Leap asked for
+      if (row.rejected_at) return { ...dto, ...asked, missing: [] };      // rejected by Leap: it shows its reasons instead
       const missing = [];
       if (!(Number(row.price) > 0)) missing.push('price');      // patch-smart-import: a product read from a file without a price
       if (!row.category) missing.push('category');
@@ -1639,7 +1646,7 @@ router.get('/me/products/drafts', requireAuth, requireRole('supplier'), async (r
       // position: not required any more
       if (Number(row.photo_count) < photoLimits(requirements).min) missing.push('photos');      // patch-photos-up-to-4
       if (requirements.video_required && !row.video_url) missing.push('video');
-      return { ...dto, missing };
+      return { ...dto, ...asked, missing };      // patch-moderation-everything
     }));
     res.json(dtos);
   } catch (err) {
@@ -1710,7 +1717,8 @@ router.patch('/me/products/:id/complete', requireAuth, requireRole('supplier'), 
     await client.query(
       `UPDATE products SET
          category = $1, part = $2, position = $3, weight_kg = $4, length_cm = $5, width_cm = $6, height_cm = $7,
-         video_url = $8, status = 'translating', price = $10
+         video_url = $8, status = 'translating', price = $10,
+         supplier_answered_at = CASE WHEN asked_at IS NOT NULL THEN now() ELSE supplier_answered_at END, asked_at = NULL      -- patch-moderation-everything: back to Moderation, marked
        WHERE id = $9`,
       [category, part, position, shippingFromPart ? null : weightKg, shippingFromPart ? null : lengthCm, shippingFromPart ? null : widthCm, shippingFromPart ? null : heightCm, videoUrl || null, req.params.id, finalPrice]
     );
@@ -1828,14 +1836,18 @@ router.patch('/me/products/bulk-price-update', requireAuth, requireRole('supplie
       ? `GREATEST(price * (1 + $1 / 100.0), 0.01)`
       : `GREATEST(price + $1, 0.01)`;
 
+    // patch-moderation-everything: the live products' new prices wait for Leap; the others change at once
+    const { rows: live } = await db.query(`SELECT id, ${priceExpr} AS new_price FROM products WHERE id = ANY($2::text[]) AND supplier_id = $3 AND status = 'active' AND deleted_at IS NULL`, [adjustmentValue, productIds, req.user.supplierId]);
+    for (const r of live) await require('./changeRequests').requestChange(db, { productId: r.id, supplierId: req.user.supplierId, price: Number(r.new_price) });
     const { rows } = await db.query(
-      `UPDATE products SET price = ${priceExpr}
+      `UPDATE products SET price = CASE WHEN status = 'active' THEN price ELSE ${priceExpr} END
        WHERE id = ANY($2::text[]) AND supplier_id = $3
        RETURNING *`,
       [adjustmentValue, productIds, req.user.supplierId]
     );
+    const pending = await require('./changeRequests').pendingFor(db, rows.map((r) => r.id));
     const dtos = await Promise.all(rows.map((r) => attachImagesAndFitment(toProductDto(r))));
-    res.json(dtos);
+    res.json(dtos.map((d) => (pending.has(d.id) ? { ...d, pendingChange: pending.get(d.id) } : d)));
   } catch (err) {
     next(err);
   }
@@ -1873,9 +1885,15 @@ router.patch('/me/products/bulk-update', requireAuth, requireRole('supplier'), a
         : 'GREATEST(price + $5::numeric, 0.01)';
     }
     const { rows: before } = await db.query('SELECT id, stock_quantity FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2', [productIds, req.user.supplierId]);
+    // patch-moderation-everything: the live products' new prices wait for Leap; the others change at once; stock never waits
+    if (priceAdjustment !== undefined) {
+      const { rows: live } = await db.query(`SELECT id, ${priceExpr.split('$5').join('$3')} AS new_price FROM products WHERE id = ANY($1::text[]) AND supplier_id = $2 AND status = 'active' AND deleted_at IS NULL`,
+        [productIds, req.user.supplierId, priceAdjustment.value]);
+      for (const r of live) await require('./changeRequests').requestChange(db, { productId: r.id, supplierId: req.user.supplierId, price: Number(r.new_price) });
+    }
     const { rows } = await db.query(
       `UPDATE products SET
-         price = ${priceExpr},
+         price = CASE WHEN status = 'active' THEN price ELSE ${priceExpr} END,
          stock_quantity = COALESCE($3::int, stock_quantity),
          low_stock_threshold = COALESCE($4::int, low_stock_threshold)
        WHERE id = ANY($1::text[]) AND supplier_id = $2
@@ -1885,8 +1903,9 @@ router.patch('/me/products/bulk-update', requireAuth, requireRole('supplier'), a
     // Back in stock (0 -> more): the buyers who saved it are told, as for one product.
     const wasEmpty = new Set(before.filter((r) => r.stock_quantity === 0).map((r) => r.id));
     for (const r of rows) if (wasEmpty.has(r.id) && r.stock_quantity > 0) notifyRestock(r).catch((err) => console.error('[back-in-stock] Real notify failed (non-fatal):', err.message));
+    const pending = await require('./changeRequests').pendingFor(db, rows.map((r) => r.id));      // patch-moderation-everything
     const dtos = await Promise.all(rows.map((r) => attachImagesAndFitment(toProductDto(r))));
-    res.json(dtos);
+    res.json(dtos.map((d) => (pending.has(d.id) ? { ...d, pendingChange: pending.get(d.id) } : d)));
   } catch (err) {
     next(err);
   }
@@ -1937,6 +1956,10 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
       if (beforeRows.length > 0) previousStock = beforeRows[0].stock_quantity;
     }
 
+    // patch-moderation-everything: on a LIVE product, a new price or category/part waits for Leap (buyers keep the current one); stock never waits
+    const pendingChange = await require('./changeRequests').requestChange(db, { productId: req.params.id, supplierId: req.user.supplierId, price: price ?? null, category: newCategory, part: newPart });
+    const { rows: [now] } = await db.query('SELECT status FROM products WHERE id = $1 AND supplier_id = $2', [req.params.id, req.user.supplierId]);
+    const held = now && now.status === 'active';
     const { rows } = await db.query(
       `UPDATE products SET
          price = COALESCE($1, price),
@@ -1946,7 +1969,7 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
          part = COALESCE($7, part)
        WHERE id = $4 AND supplier_id = $5
        RETURNING *`,
-      [price ?? null, stockQuantity ?? null, lowStockThreshold ?? null, req.params.id, req.user.supplierId, newCategory, newPart]
+      [held ? null : (price ?? null), stockQuantity ?? null, lowStockThreshold ?? null, req.params.id, req.user.supplierId, held ? null : newCategory, held ? null : newPart]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Product not found' });
 
@@ -1957,7 +1980,8 @@ router.patch('/me/products/:id', requireAuth, requireRole('supplier'), async (re
       notifyRestock(rows[0]).catch((err) => console.error('[back-in-stock] Real notify failed (non-fatal):', err.message));
     }
 
-    res.json(await attachImagesAndFitment(toProductDto(rows[0])));
+    const dto = await attachImagesAndFitment(toProductDto(rows[0]));
+    res.json(pendingChange ? { ...dto, pendingChange } : dto);      // patch-moderation-everything
   } catch (err) {
     next(err);
   }

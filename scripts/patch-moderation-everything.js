@@ -130,8 +130,8 @@ const FILES = [
 "path": "apps/admin-dashboard/src/App.jsx",
 "edits": [
 {
-"old": "import { ProductRulesCard, FlowBadges } from \"./ProductRules\";      // patch-products-go-live\nimport { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from \"./CategoryVisibility\";      // patch-category-visibility",
-"new": "import { ProductRulesCard, FlowBadges } from \"./ProductRules\";      // patch-products-go-live\nimport { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList } from \"./ModerationExtras\";      // patch-moderation-everything\nimport { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from \"./CategoryVisibility\";      // patch-category-visibility"
+"old": "import { QuotationsSection } from \"./Quotations\";      // patch-admin-quotations\nimport { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from \"./CategoryVisibility\";      // patch-category-visibility",
+"new": "import { QuotationsSection } from \"./Quotations\";      // patch-admin-quotations\nimport { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList } from \"./ModerationExtras\";      // patch-moderation-everything\nimport { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from \"./CategoryVisibility\";      // patch-category-visibility"
 },
 {
 "old": "  const [queue, setQueue] = useState([]);\n  const [modTab, setModTab] = useState(\"waiting\");      // patch-products-go-live: waiting | rules\n  const [loadState, setLoadState] = useState(\"loading\");",

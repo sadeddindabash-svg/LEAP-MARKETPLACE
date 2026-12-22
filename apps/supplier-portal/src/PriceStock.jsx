@@ -25,6 +25,7 @@ export default function PriceStockPanel({ products, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  const [waiting, setWaiting] = useState(0);      // patch-moderation-everything
   const [confirmDrop, setConfirmDrop] = useState(false);
 
   const download = async () => {
@@ -77,7 +78,7 @@ export default function PriceStockPanel({ products, onDone }) {
     setBusy(true); setError(null);
     try {
       const r = await updatePriceStock(getStoredToken(), changes.map((c) => ({ id: c.p.id, price: c.price, stockQuantity: c.stock })));
-      setDone(r.updated); setChanges(null); setConfirmDrop(false);
+      setDone(r.updated); setWaiting(r.pricesWaitingForLeap || 0); setChanges(null); setConfirmDrop(false);      // patch-moderation-everything: + the live prices waiting for Leap
       if (onDone) onDone();
     } catch (err) {
       if (err instanceof SessionExpiredError) { setError(err.message); return; }
@@ -103,7 +104,7 @@ export default function PriceStockPanel({ products, onDone }) {
         </label>
       </div>
       {error && <div role="alert" style={{ background: N.redBg, color: N.red, borderRadius: 10, padding: 10, fontSize: 13, marginBottom: 12 }}>{error}</div>}
-      {done !== null && <div role="status" style={{ background: N.greenBg, color: N.green, borderRadius: 10, padding: 10, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>✓ {L(`已更新 ${done} 个商品`, `${done} products updated`)}</div>}
+      {done !== null && <div role="status" style={{ background: N.greenBg, color: N.green, borderRadius: 10, padding: 10, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>✓ {L(`已更新 ${done} 个商品`, `${done} products updated`)}{waiting > 0 && <div data-testid="prices-wait-for-leap" style={{ fontWeight: 600, marginTop: 4 }}>{L(`其中 ${waiting} 个上架商品的新价格需 Leap 批准后生效（库存已更新）。`, `${waiting} new prices of live products go live once Leap approves them (their stock is updated).`)}</div>}</div>}
       {changes && (
         <div style={box}>
           <div style={{ fontWeight: 800, color: N.navy, marginBottom: 6 }}>{L(`将修改 ${changes.length} 个商品`, `${changes.length} products will change`)}</div>

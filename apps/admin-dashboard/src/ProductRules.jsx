@@ -118,14 +118,15 @@ export function ProductRulesCard({ onSessionExpired }) {
               <div style={{ marginTop: 6 }}><button type="button" onClick={runNow} style={{ ...font, minHeight: 32, padding: "0 12px", borderRadius: 8, border: "1px solid #CFD4DB", background: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Run the checks now</button> <span style={{ fontSize: 12, color: K.muted }}>{ran}</span></div>
             </>
           ))}
-          {step(2, "Which suppliers are trusted", "Their products that pass every check go live without waiting.", (
+          {step(2, "Which suppliers are trusted", "Shown on their products in the review list. Nothing goes live without an admin.", (      // patch-moderation-everything
             <>
-              {ctl("Go live by the rules", <>{chip(!form.enabled, "Off", () => set("enabled", false))}{chip(form.enabled, "On", () => set("enabled", true))}</>)}
+              {/* patch-moderation-everything: always off: every product is approved by an admin in Moderation */}
+              {ctl("Go live by the rules", <><span data-testid="go-live-off" style={pill(K.redBg, K.red)}>Off</span><span style={{ fontSize: 12.5, color: K.muted }}>every product waits for an admin's Approve</span></>)}
               {ctl("Verified supplier", <span style={{ fontSize: 12.5 }}>required (and not frozen)</span>)}
               {ctl("Already approved by a person", <>{"at least "}{num("minApproved")}<span style={{ fontSize: 12.5 }}>products</span></>)}
               {ctl("Rejected lately", <>{"at most "}{num("maxRejectedPct")}<span style={{ fontSize: 12.5 }}>% in the last 30 days</span></>)}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, marginTop: 8 }}>
-                {branch("g", "Trusted and passes", "Goes live at once.", "Live ✓")}
+                {branch("g", "Trusted and passes", "Waits for an admin, first in the list.", "Review list ↑")}      {/* patch-moderation-everything */}
                 {branch("r", "Fails a check", "Waits in the review list with the reason (e.g. the price).")}
                 {branch("y", "Not trusted yet", "Waits in the review list, texts filled in.", "Review list ↑")}
               </div>

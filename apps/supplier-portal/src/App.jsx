@@ -57,7 +57,7 @@ import { useVehicleCascade } from "./vehicleCascade";
 import { setApiLanguage, apiMessage, uiLocale } from "./serverMessages";
 import VerificationPage from "./VerificationPage";
 import { tx, tt, withLangs, localeOf, trText, isRtl, ENABLED_LANGS, LANG_SHORT, LANG_NAMES, startLang, savedLang, saveLang, langForCountry, applyTextOverrides, setEnabledLangs, chosenLang } from "./i18n";
-import ProductBrowser, { CornerRibbon } from "./ProductBrowser";      // patch-supplier-badges-angled: CornerRibbon
+import ProductBrowser, { CornerRibbon, pendingChangeText } from "./ProductBrowser";      // patch-moderation-everything: pendingChangeText      // patch-supplier-badges-angled: CornerRibbon
 //      // patch-supplier-product-cards      // patch-supplier-verification
 import HubInboundLabel from "./HubInboundLabel";
 import OpportunitiesPage, { OpportunitiesBox } from "./OpportunitiesPage";      // patch-supplier-gaps: Leap is hiring
@@ -2561,8 +2561,9 @@ function BulkUploadPanel({ onCancel, onImported }) {
       <Card title={b.title} action={closeButton}>
         <div style={{ padding: 20 }}>
           <div data-testid="bulk-results-summary" style={{ ...font, fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 6 }}>
-            {L(tt`导入完成：${review} 件已提交审核，${drafts} 件为草稿`, tt`Import complete: ${review} sent for review, ${drafts} saved as drafts`)}{updated > 0 && L(tt`，${updated} 件已更新价格`, tt`, ${updated} prices updated`)}{skipped > 0 && L(tt`，${skipped} 件重复已跳过`, tt`, ${skipped} repeated rows skipped`)}{failed > 0 && L(tt`，${failed} 件失败`, tt`, ${failed} failed`)}
+            {L(tt`导入完成：${review} 件已交给 Leap 审核`, tt`Import complete: ${review} sent to Leap for review`)}{drafts > 0 && L(tt`，${drafts} 件为草稿`, tt`, ${drafts} saved as drafts`)}{updated > 0 && L(tt`，${updated} 件已更新价格`, tt`, ${updated} prices updated`)}{skipped > 0 && L(tt`，${skipped} 件重复已跳过`, tt`, ${skipped} repeated rows skipped`)}{failed > 0 && L(tt`，${failed} 件失败`, tt`, ${failed} failed`)}
           </div>
+          {ok.some((r) => r.status === 'translating' && (r.missing || []).length) && <div data-testid="bulk-results-leap-asks" style={{ ...font, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>{L('如有缺少的内容，Leap 会通知您补充（产品 › 未发布）。', 'If anything is missing, Leap will ask you (Products › Not published).')}</div>}{/* patch-moderation-everything */}
           {drafts > 0 && <div style={{ ...font, fontSize: 12.5, color: C.muted, marginBottom: 14 }}>{L('草稿请前往"我的草稿（未发布）"补全缺少的内容。', 'Finish the drafts in My Drafts (Not published): each one says what it still needs.')}</div>}
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr><Th>{L('行', 'Row')}</Th><Th>OE Number</Th><Th>{L('名称', 'Name')}</Th><Th align="right">{L('价格 (¥)', 'Price (¥)')}</Th><Th>{L('状态', 'Status')}</Th></tr></thead>
@@ -2575,6 +2576,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                   <Td align="right">{rows[r.index]?.price ?? '—'}</Td>
                   <Td>{!r.success ? (r.repeated ? chip(L('文件中重复：已跳过', 'Repeated in this file: skipped'), C.muted, '#EEF0F3') : <span style={{ ...font, color: C.red, fontSize: 12 }}>{apiMessage(r.error)}</span>)
                     : r.status === 'updated' ? chip(L('已更新价格', 'Price updated'), '#1D4E89', '#E5EEF9')
+                    : r.status === 'translating' && (r.missing || []).length ? chip(L(tt`已交给 Leap · 缺少 ${(r.missing || []).map(missingText).join('、')}`, tt`Sent to Leap · ${(r.missing || []).map(missingText).join(', ')} missing`), ...AMBER)      // patch-moderation-everything
                     : r.status === 'translating' ? chip(L('已提交审核', 'Sent for review'), ...GREEN)
                     : chip(L(tt`草稿：缺少 ${(r.missing || []).map(missingText).join('、')}`, tt`Draft: needs ${(r.missing || []).map(missingText).join(', ')}`), ...AMBER)}
                     {r.success && r.nameWarning && <div style={{ ...font, fontSize: 11, color: '#8A5A12', marginTop: 4 }}>{L('名称不符合字数要求', 'Name outside the length rule')}</div>}</Td>
@@ -2666,7 +2668,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
               {(counts.update || 0) > 0 && chip(L(tt`${counts.update} 行此车型已有此 OE 编号（更新价格）`, tt`${counts.update} already yours for this car (price updated)`), '#1D4E89', '#E5EEF9')}
               {rows.some((r) => r.sameOe && r.sameOe.length) && chip(L(tt`${rows.filter((r) => r.sameOe && r.sameOe.length).length} 行 OE 编号相同但名称不同：各为一个商品`, tt`${rows.filter((r) => r.sameOe && r.sameOe.length).length} same OE, different name: each its own product`), ...GREEN)}
               {(counts.repeated || 0) > 0 && chip(L(tt`${counts.repeated} 行在文件中重复（跳过）`, tt`${counts.repeated} repeated in this file (skipped)`), C.muted, '#EEF0F3')}
-              {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行将成为草稿`, tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} will be drafts`), ...AMBER)}
+              {rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0) > 0 && chip(L(tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} 行缺少内容：也交给 Leap，Leap 会通知您`, tt`${rows.length - (counts.ready || 0) - (counts.update || 0) - (counts.repeated || 0)} miss something: sent to Leap too, Leap will ask you`), ...AMBER)}{/* patch-moderation-everything */}
             </div>
 
             {(bulkSlots > 0 || showVideo) && <div style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1.5px dashed #9DB4D6', background: '#F4F8FD', borderRadius: 10, padding: '12px 14px', marginBottom: 12, flexWrap: 'wrap' }}>
@@ -2718,7 +2720,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
                             : state === 'update' ? chip(L('此车型已有此 OE 编号和名称：将更新价格', 'Already yours for this car: price will be updated'), '#1D4E89', '#E5EEF9')
                             : state === 'ready' ? chip(L('可提交审核', 'Ready: goes to review'), ...GREEN)
                             : state === 'choose' ? chip(r.match === 'many' ? L(tt`${r.candidates.length} 个可能：请选择`, tt`${r.candidates.length} possible: choose`) : L('未识别：请选择', 'Not found: choose'), ...AMBER)
-                            : chip(L(tt`草稿：缺少${missingText(state)}`, tt`Draft: ${missingText(state)} missing`), ...AMBER)}
+                            : chip(L(tt`缺少${missingText(state)}：Leap 会通知您`, tt`${missingText(state)} missing: Leap will ask you`), ...AMBER)}{/* patch-moderation-everything */}
                           {state !== 'repeated' && ((r.sameOe && r.sameOe.length) || rows.some((x) => x.sameOe && x.sameOe.includes(i))) && <span data-testid={`bulk-same-oe-${i}`} style={{ ...font, fontSize: 11, color: '#127A4B', fontWeight: 700 }}>{L('同一 OE 编号、不同名称：独立商品', 'Same OE, other name: its own product')}</span>}
                           {!supplierNameRule(r.itemName, requirements).ok && <div data-testid={`bulk-name-warning-${i}`} style={{ ...font, fontSize: 11, color: '#8A5A12' }}>{nameRuleText(r)}</div>}
                           {r.rowError && <div style={{ ...font, fontSize: 11, color: C.red }}>{r.rowError}</div>}
@@ -2790,7 +2792,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
               </table>
             </div>
             <div style={{ ...font, fontSize: 11.5, color: C.muted, marginTop: 10 }}>
-              {L('每一行都可以在这里修改。信息完整的行将直接提交审核；缺少内容的行会保存为草稿，并在"我的草稿（未发布）"中提示补全。', 'Every row can be changed here. A row with everything goes straight to review; a row still missing something is imported as a draft with what it has, and asks for the rest in My Drafts (Not published).')}
+              {L('每一行都可以在这里修改。每一行都会交给 Leap 审核；缺少内容的行，Leap 会在"未发布"中通知您补充。', 'Every row can be changed here. Every row goes to Leap for review; for a row still missing something, Leap asks you for the rest in Not published.')}{/* patch-moderation-everything */}
             </div>
           </div>
         )}
@@ -2799,7 +2801,7 @@ function BulkUploadPanel({ onCancel, onImported }) {
       <div style={{ margin: "0 20px 20px" }}>
         {error && <div role="alert" data-testid="bulk-message" style={{ ...font, fontSize: 13, fontWeight: 600, padding: "10px 16px", borderRadius: "14px 14px 0 0", background: "#FBE7E5", color: "#B42318", border: "1px solid #F4C7C1", borderBottom: "none" }}>⚠ {error}</div>}
         <div style={{ padding: "12px 16px", borderRadius: error ? "0 0 14px 14px" : 14, background: `linear-gradient(120deg, ${C.navyDeep}, ${C.navy} 60%, ${C.navySoft})`, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{step === 'preview' ? L('信息完整的行提交审核；其余保存为草稿。', 'Rows with everything go to review; the others are saved as drafts.') : L('先选择车型，再上传文件。导入前您会逐行检查。', 'Choose the car, then upload the file. You check every row before anything is imported.')}</span>
+          <span style={{ ...font, flex: "1 1 240px", fontSize: 12.5, color: C.onNavyMuted }}>{step === 'preview' ? L('每一行都交给 Leap 审核；缺少的内容 Leap 会通知您。', 'Every row goes to Leap for review; Leap asks you for anything missing.') : L('先选择车型，再上传文件。导入前您会逐行检查。', 'Choose the car, then upload the file. You check every row before anything is imported.')}</span>
           {step === 'preview' ? (
             <>
               {/* patch-supplier-mass-ready: the stock of rows with none in the file */}
@@ -2959,6 +2961,7 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
     <Card title={draft.name} action={<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button>}>
       <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {error && <div style={{ ...font, fontSize: 12, color: C.red, background: '#FBE7E5', borderRadius: 8, padding: 10 }}>{error}</div>}
+        {draft.askedAt && !draft.rejected && <div style={{ marginBottom: 12 }}><LeapAskedBox d={draft} /></div>}{/* patch-moderation-everything */}
         {draft.rejected ? (
           <>
             <div data-testid="rejection-box" style={{ ...font, background: C.redBg, borderRadius: 8, padding: '10px 12px', fontSize: 12.5, color: C.ink }}>
@@ -3073,6 +3076,20 @@ function CompleteDraftForm({ draft, onCancel, onCompleted }) {
   );
 }
 
+// patch-moderation-everything: what Leap asked for (and its note): the supplier sends it with Complete, and it goes back to Leap marked
+function LeapAskedBox({ d }) {
+  const { lang } = useLang();
+  const font = useBodyFont();
+  const name = { photos: ['照片', 'photos'], price: ['价格', 'the price'], video: ['视频', 'the video'], category: ['分类和部件类型', 'the category and part'], other: ['其他信息', 'more information'] };
+  const asks = (d.askedFor || []).map((a) => (name[a] ? (lang === 'zh' ? name[a][0] : name[a][1]) : a));
+  return (
+    <div data-testid="leap-asked" style={{ ...font, fontSize: 12, color: C.ink, marginTop: 6, background: '#FFF4D6', border: '1px solid #F2D58A', borderRadius: 8, padding: '6px 8px' }}>
+      <b style={{ color: '#8A5A00' }}>{tx(lang, 'Leap 需要您补充：', 'Leap asked you for: ')}</b>{asks.join(tx(lang, '、', ', '))}
+      {d.askNote && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>{tx(lang, '说明：', 'Note: ')}{d.askNote}</div>}
+    </div>
+  );
+}
+
 // Real list of a supplier's own bulk-imported drafts still needing
 // completion (new) -- see GET /me/products/drafts.
 function DraftsPanel({ onCancel }) {
@@ -3109,7 +3126,7 @@ function DraftsPanel({ onCancel }) {
   const draftMissingText = (m) => ({ price: cascadeLabel('价格', 'price'), category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
 
   return (
-    <Card title={cascadeLabel('我的草稿（未发布）', 'My Drafts (Not published)')} action={<span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0 }}>{loadState === 'ready' && drafts.length > 0 && <span data-testid="drafts-search" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
+    <Card title={cascadeLabel('Leap 需要您处理（未发布）', 'Leap asked you (Not published)')} action={<span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0 }}>{loadState === 'ready' && drafts.length > 0 && <span data-testid="drafts-search" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
               <Search size={14} color={C.muted} />
               <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', background: 'none', fontSize: 12.5, width: '100%', color: C.ink }} />
             </span>}<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button></span>}>      {/* patch-products-tidy */}
@@ -3117,7 +3134,7 @@ function DraftsPanel({ onCancel }) {
         {/* patch-products-tidy: no All / Rejected / Needs completion buttons; the search is in the title row */}
         {loadState === 'loading' && <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('加载中…', 'Loading…')}</div>}
         {loadState === 'ready' && drafts.length === 0 && (
-          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有待完善的商品。', 'No drafts need completion right now.')}</div>
+          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('Leap 目前没有需要您补充的商品。', 'Leap is not asking you for anything right now.')}</div>
         )}
         {loadState === 'ready' && drafts.length > 0 && shown.length === 0 && (
           <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有符合条件的草稿。', 'No draft matches.')}</div>
@@ -3135,7 +3152,7 @@ function DraftsPanel({ onCancel }) {
                   <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                       : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                    <CornerRibbon testId="draft-badge" color="#C8372D" corner={lang === "ar" ? "right" : "left"} text={d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : cascadeLabel('草稿', 'Draft')} />{/* patch-supplier-badges-angled */}
+                    <CornerRibbon testId="draft-badge" color="#C8372D" corner={lang === "ar" ? "right" : "left"} text={d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : d.askedAt ? cascadeLabel('Leap 需要', 'Leap asked') : cascadeLabel('草稿', 'Draft')} />{/* patch-supplier-badges-angled */}
                   </div>
                   <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
@@ -3145,6 +3162,7 @@ function DraftsPanel({ onCancel }) {
                         ? <> · {cascadeLabel('拒绝于 ', 'Rejected on ')}{d.rejectedAt ? new Date(d.rejectedAt).toLocaleDateString(uiLocale()) : ''}</>
                         : needs.length > 0 && <> · {cascadeLabel('缺少：', 'Needs: ')}{needs.map(draftMissingText).join(cascadeLabel('、', ', '))}</>}
                     </div>
+                    {d.askedAt && !d.rejected && <LeapAskedBox d={d} />}{/* patch-moderation-everything */}
                     {d.rejected && (
                       <div style={{ fontSize: 12, color: C.ink, marginTop: 6, background: C.redBg, borderRadius: 8, padding: '6px 8px' }}>
                         <b style={{ color: C.redInk }}>{cascadeLabel('拒绝原因：', 'Why: ')}</b>{rejectionReasonsText(d.rejectionReasons, lang)}
@@ -3618,6 +3636,7 @@ function EditProductModal({ product, onClose, onSaved }) {
     return () => { live = false; };
   }, [category]);
 
+  const [sentToLeap, setSentToLeap] = useState(false);      // patch-moderation-everything
   const handleSave = async () => {
     const priceNum = parseFloat(price);
     const stockNum = parseInt(stockQuantity, 10);
@@ -3630,7 +3649,8 @@ function EditProductModal({ product, onClose, onSaved }) {
     setIsSaving(true);
     setError(null);
     try {
-      await updateProduct(getStoredToken(), product.id, { price: priceNum, stockQuantity: stockNum, lowStockThreshold: thresholdNum, ...(classificationChanged ? { category, part } : {}) });
+      const saved = await updateProduct(getStoredToken(), product.id, { price: priceNum, stockQuantity: stockNum, lowStockThreshold: thresholdNum, ...(classificationChanged ? { category, part } : {}) });
+      if (saved && saved.pendingChange && saved.pendingChange.status === "waiting") { setSentToLeap(true); return; }      // patch-moderation-everything: say so before closing
       onSaved();
     } catch (err) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
@@ -3648,6 +3668,15 @@ function EditProductModal({ product, onClose, onSaved }) {
       <div role="dialog" aria-label={L("编辑商品", "Edit product")} style={{ background: "#fff", borderRadius: 12, padding: 24, width: 440, maxWidth: "92vw" }}>
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{lang === "zh" ? product.nameZh || product.name : product.name}</div>
         <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>{L("编辑价格、分类、部件类型、库存与库存预警阈值", "Edit price, category, classification, stock and low-stock threshold")}</div>
+        {/* patch-moderation-everything: a live product's new price or category waits for Leap; stock changes at once */}
+        {product.status === "active" && !sentToLeap && <div data-testid="edit-leap-note" style={{ fontSize: 12, color: "#8A5A00", background: "#FFF4D6", borderRadius: 8, padding: "6px 9px", marginBottom: 12 }}>{L("上架中的商品：新价格、分类和部件类型需 Leap 批准后生效，买家在此之前看到原来的。库存立即更新。", "Live product: a new price, category or part goes live once Leap approves it; buyers see the current one until then. Stock changes at once.")}</div>}
+        {product.pendingChange && product.pendingChange.status === "waiting" && !sentToLeap && <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>⏳ {pendingChangeText(product.pendingChange, lang === "zh" ? "zh" : "en", moneySymbol())}</div>}
+        {sentToLeap && (
+          <div data-testid="edit-sent-to-leap" role="status" style={{ fontSize: 13, color: "#0E5C40", background: "#DDF3E8", borderRadius: 8, padding: "10px 12px", marginBottom: 12 }}>
+            {L("已保存。新价格/分类已交给 Leap 批准；库存已更新。", "Saved. The new price / category was sent to Leap for approval; the stock is updated.")}
+            <div style={{ marginTop: 8 }}><button type="button" onClick={onSaved} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{L("好的", "OK")}</button></div>
+          </div>
+        )}
 
         <label style={label} htmlFor="edit-price">{L("价格 (¥ 人民币)", "Price (¥ RMB)")}</label>
         <input id="edit-price" type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} style={input} />

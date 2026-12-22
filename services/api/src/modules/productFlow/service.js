@@ -28,7 +28,7 @@ async function getRules(q = db) {
   const { rows } = await q.query('SELECT * FROM product_live_rules WHERE id = 1');
   const r = rows[0] || {};
   return {
-    enabled: Boolean(r.enabled),
+    enabled: false,      // patch-moderation-everything: nothing goes live without an admin (the rule is off for good)
     priceBandPct: r.price_band_pct == null ? 50 : Number(r.price_band_pct),
     minApproved: r.min_approved == null ? 20 : Number(r.min_approved),
     maxRejectedPct: r.max_rejected_pct == null ? 5 : Number(r.max_rejected_pct),
@@ -49,7 +49,7 @@ async function saveRules(body, adminId) {
     if (!Number.isFinite(v) || v < lo || v > hi) throw new RulesError(`${key} must be between ${lo} and ${hi}.`);
     next[key] = key === 'priceBandPct' || key === 'maxRejectedPct' ? Math.round(v * 10) / 10 : Math.round(v);
   }
-  if (b.enabled !== undefined) { if (typeof b.enabled !== 'boolean') throw new RulesError('enabled must be true or false.'); next.enabled = b.enabled; }
+  if (b.enabled !== undefined) { if (typeof b.enabled !== 'boolean') throw new RulesError('enabled must be true or false.'); if (b.enabled) throw new RulesError('Every product is approved by an admin: products cannot go live by themselves.'); next.enabled = false; }      // patch-moderation-everything
   if (b.onSpotReject !== undefined) { if (!['distrust', 'hide'].includes(b.onSpotReject)) throw new RulesError('onSpotReject must be distrust or hide.'); next.onSpotReject = b.onSpotReject; }
   if (b.tell !== undefined) { if (!['every', 'daily', 'fail'].includes(b.tell)) throw new RulesError('tell must be every, daily or fail.'); next.tell = b.tell; }
   await db.query(
@@ -320,7 +320,7 @@ async function processNew(ids = null, { limit = 200 } = {}) {
     for (const p of list) {
       const problems = await checkProduct(p, reqs, mins, rules);
       const t = await trust(p.supplier_id, p, rules);
-      const goLive = rules.enabled && problems.length === 0 && t.trusted;
+      const goLive = false;      // patch-moderation-everything: only an admin's Approve makes a product live
       if (goLive) {
         const spot = Math.random() < 1 / rules.spotOneIn;
         const { rows: wentLive } = await db.query(

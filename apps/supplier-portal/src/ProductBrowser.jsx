@@ -50,6 +50,16 @@ const STATUS_LOOK = {
   active: [C.gaugeInk, C.gaugeBg], translating: [C.amberInk, C.amberBg], rejected: [C.redInk, C.redBg], inactive: [C.muted, "#EEF0F3"],
 };
 export const statusOf = (p) => (p.rejected ? "rejected" : p.status);
+// patch-moderation-everything: a new price or category on a live product waits for Leap (buyers see the current one); or Leap's "no" and why
+export function pendingChangeText(c, lang, sym = "¥") {
+  if (!c) return null;
+  const zh = lang === "zh";
+  if (c.status === "rejected") return zh ? `Leap 未批准您的修改：${c.reason || ""}` : `Leap did not approve your change: ${c.reason || ""}`;
+  const parts = [];
+  if (c.price) parts.push(zh ? `新价格 ${sym}${c.price.to} 待 Leap 批准（买家仍看到 ${sym}${c.price.from}）` : `New price ${sym}${c.price.to} waits for Leap (buyers see ${sym}${c.price.from})`);
+  if (c.classification) parts.push(zh ? `新的分类和部件类型待 Leap 批准` : `New category and part wait for Leap`);
+  return parts.join(" · ");
+}
 const thresholdOf = (p) => (p.lowStockThreshold == null ? 5 : Number(p.lowStockThreshold));
 export const stockOf = (p) => (Number(p.stockQuantity) <= 0 ? "out" : Number(p.stockQuantity) < thresholdOf(p) ? "low" : "in");
 
@@ -304,6 +314,11 @@ export default function ProductBrowser({ query = null, onQueryChange = null, pro
                 {fits && <div style={{ display: "inline-block", maxWidth: "100%", marginTop: 6, fontSize: 11, color: "#CFE0FA", background: "rgba(156,195,240,0.16)", borderRadius: 6, padding: "2px 7px", lineHeight: 1.45, boxSizing: "border-box" }}>{L.fits}: {fits.first}{fits.more > 0 ? ` ${L.more(fits.more)}` : ""}</div>}
                 {st === "rejected" && (p.rejectionNote || (p.rejectionReasons && p.rejectionReasons.length > 0)) && (
                   <div style={{ display: "flex", gap: 4, alignItems: "flex-start", marginTop: 6, fontSize: 11, color: "#FFB4AC" }}><AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{L.rejected}: {[reasonsText(p), p.rejectionNote].filter(Boolean).join(" · ")}</span></div>
+                )}
+                {p.pendingChange && (      /* patch-moderation-everything */
+                  <div data-testid="pending-change" style={{ marginTop: 6, fontSize: 11, lineHeight: 1.4, borderRadius: 6, padding: "3px 7px", color: p.pendingChange.status === "rejected" ? "#FFB4AC" : "#FFE3A3", background: p.pendingChange.status === "rejected" ? "rgba(192,54,44,0.18)" : "rgba(249,179,23,0.16)" }}>
+                    {p.pendingChange.status === "rejected" ? "✕ " : "⏳ "}{pendingChangeText(p.pendingChange, lang, SYMBOLS[p.currencyCode] || "¥")}
+                  </div>
                 )}
               </div>
               <div style={{ ...font, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "9px 12px", borderTop: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.12)", borderRadius: "0 0 14px 14px" }}>

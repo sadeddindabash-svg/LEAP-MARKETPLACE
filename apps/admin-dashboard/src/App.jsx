@@ -9,6 +9,7 @@ import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-porta
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
+import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList } from "./ModerationExtras";      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -3242,7 +3243,10 @@ function ModerationPage({ onSessionExpired }) {
   const [textNote, setTextNote] = useState(null);      // { conflict, text }
   const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
-  const [modTab, setModTab] = useState("waiting");      // patch-products-go-live: waiting | rules
+  const [modTab, setModTab] = useState("waiting");      // patch-products-go-live: waiting | rules      // patch-moderation-everything: + asked | changes
+  const [modFilter, setModFilter] = useState("all");      // patch-moderation-everything: all | complete | missing | answered
+  const [asking, setAsking] = useState(null);      // patch-moderation-everything: the product the "Ask the supplier" window is for
+  const [tabCounts, setTabCounts] = useState({});
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
   const [actioningId, setActioningId] = useState(null);
@@ -3479,13 +3483,17 @@ function ModerationPage({ onSessionExpired }) {
       <TopBar title="Catalog moderation" subtitle={loadState === "ready" ? (queue.total > queue.length ? `${queue.total} listings awaiting review · the first ${queue.length} shown` : `${queue.length} listings awaiting review`) : "Loading…"} />
       {/* patch-products-go-live: Waiting | ⚙ Rules */}
       <div role="tablist" style={{ display: "flex", gap: 6, padding: "12px 24px 0" }}>
-        {[["waiting", `Waiting${loadState === "ready" ? ` (${queue.total || queue.length})` : ""}`], ["rules", "⚙ Rules"]].map(([id, label]) => (
+        {[["waiting", `Waiting${loadState === "ready" ? ` (${queue.total || queue.length})` : ""}`], ["asked", `Asked the supplier${tabCounts.asked != null ? ` (${tabCounts.asked})` : ""}`], ["changes", `Changes${tabCounts.changes != null ? ` (${tabCounts.changes})` : ""}`], ["rules", "⚙ Rules"]].map(([id, label]) => (      // patch-moderation-everything
           <button key={id} type="button" role="tab" aria-selected={modTab === id} onClick={() => setModTab(id)} data-testid={`moderation-tab-${id}`}
             style={{ ...body, minHeight: 36, padding: "0 14px", borderRadius: 999, border: `1px solid ${modTab === id ? C.navy : C.line}`, background: modTab === id ? C.navy : "#fff", color: modTab === id ? "#fff" : C.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{label}</button>
         ))}
       </div>
       {modTab === "rules" && <div style={{ padding: 24 }}><ProductRulesCard onSessionExpired={onSessionExpired} /></div>}
-      <div style={{ padding: 24, display: modTab === "rules" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
+      {modTab === "asked" && <div style={{ padding: 24 }}><AskedList onSessionExpired={onSessionExpired} onCount={(n) => setTabCounts((c) => ({ ...c, asked: n }))} /></div>}      {/* patch-moderation-everything */}
+      {modTab === "changes" && <div style={{ padding: 24 }}><ChangesList onSessionExpired={onSessionExpired} onCount={(n) => setTabCounts((c) => ({ ...c, changes: n }))} /></div>}
+      {asking && <AskDialog m={asking} onSessionExpired={onSessionExpired} onClose={() => setAsking(null)}
+        onDone={(id) => { setAsking(null); setQueue((q) => q.filter((x) => x.id !== id)); setTabCounts((c) => ({ ...c, asked: c.asked == null ? undefined : c.asked + 1 })); refreshQuietly(); }} />}
+      <div style={{ padding: 24, display: modTab !== "waiting" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading moderation queue…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load the moderation queue: {errorMessage}</div></Card>}
         {loadState === "ready" && queue.length === 0 && (
@@ -3498,6 +3506,7 @@ function ModerationPage({ onSessionExpired }) {
           <div style={{ ...body, fontSize: 12, color: C.gauge, background: C.gaugeBg, borderRadius: 8, padding: 10 }}>{bulkResultMessage}</div>
         )}
 
+        {loadState === "ready" && queue.length > 0 && bulkMode === "none" && <ModerationFilters queue={queue} value={modFilter} onChange={setModFilter} />}      {/* patch-moderation-everything */}
         {loadState === "ready" && queue.length > 0 && bulkMode === "none" && (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 4px" }}>
             <label style={{ ...body, display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
@@ -3572,12 +3581,15 @@ function ModerationPage({ onSessionExpired }) {
 
         {bulkMode === "none" && loadState === "ready" && queue.length > 0 && (
           <div data-testid="moderation-grid" style={productGrid}>
-            {queue.map((m) => (
+            {moderationFilter(queue, modFilter).map((m) => (
               <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <ModerationTags m={m} />      {/* patch-moderation-everything */}
                 <FlowBadges m={m} />      {/* patch-products-go-live */}
                 <ModerationCard m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
                   onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
                   busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
+                <MissingBox m={m} onSessionExpired={onSessionExpired} onAsk={setAsking}      /* patch-moderation-everything */
+                  onChanged={(ch) => setQueue((q) => q.map((x) => (x.id === m.id ? { ...x, ...ch } : x)))} />
               </div>
             ))}
           </div>
@@ -3706,14 +3718,20 @@ function ModerationPage({ onSessionExpired }) {
                         {textNote.conflict && <button type="button" onClick={() => reloadText(m.id)} style={{ ...body, marginLeft: "auto", padding: "5px 12px", borderRadius: 7, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Reload them</button>}
                       </div>
                     )}
+                    {(m.missing || []).length > 0 && (      /* patch-moderation-everything */
+                      <div role="status" data-testid="review-missing" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: C.redBg, color: C.red }}>
+                        <span>It still needs {m.missing.map((x) => ({ price: "a price", category: "a category", part: "a part", photos: "the photos", video: "a video" }[x] || x)).join(", ")}: it cannot be approved yet.</span>
+                        <button type="button" onClick={() => { closeWindow(); setAsking(m); }} style={{ ...body, marginLeft: "auto", padding: "5px 12px", borderRadius: 7, border: "none", background: C.navy, color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Ask the supplier…</button>
+                      </div>
+                    )}
                     <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
                       <button onClick={cancelReview} style={{ ...body, padding: "9px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
                       <button type="button" data-testid="moderation-save-text" disabled={actioningId === m.id} onClick={() => saveTextOnly(m.id)}      /* patch-moderation-text-sync */
                         style={{ ...body, padding: "9px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "#fff", fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id ? "default" : "pointer" }}>Save, approve later</button>
                       <button
-                        disabled={actioningId === m.id}
+                        disabled={actioningId === m.id || (m.missing || []).length > 0}      /* patch-moderation-everything: not while something is missing */
                         onClick={() => confirmApproval(m.id)}
-                        style={{ ...body, padding: "9px 16px", borderRadius: 8, border: "none", background: actioningId === m.id ? "#D1D5DB" : C.gauge, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id ? "default" : "pointer" }}
+                        style={{ ...body, padding: "9px 16px", borderRadius: 8, border: "none", background: actioningId === m.id || (m.missing || []).length > 0 ? "#D1D5DB" : C.gauge, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: actioningId === m.id || (m.missing || []).length > 0 ? "default" : "pointer" }}
                       >{actioningId === m.id ? "Approving…" : "Confirm Approval"}</button>
                     </div>
                   </div>
