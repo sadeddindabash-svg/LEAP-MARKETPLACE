@@ -81,7 +81,7 @@ export default function PhotoMark({ onSessionExpired }) {
   );
   const on = draft.style !== "off";
   const words = [
-    !on ? "No mark: every photo is sent clean." : `${STYLE_NAME[draft.style]}${draft.style === "corner" ? ` (${CORNER_NAME[draft.corner]})` : ""}: your logo${draft.withUrl ? " with leapautoparts.com" : ""}, ${draft.strength}% strong.`,
+    !on ? "No mark: every photo is sent clean." : `${STYLE_NAME[draft.style]}${draft.style === "corner" ? ` (${CORNER_NAME[draft.corner]})` : ""}: your logo${draft.withUrl && draft.style !== "tile" ? " with leapautoparts.com" : ""}, ${draft.strength}% strong.`,
     on && `On product page photos and downloads${draft.onLists ? ", and on list photos" : "; list photos stay clean"}. WhatsApp previews always have it; tiny photos (cart) never.`,
     "Only product photos: category pictures, brand logos, backgrounds and review photos stay clean.",
     "Clean for admins and hub staff, on Photos to check, and for Google's feed.",
@@ -94,7 +94,7 @@ export default function PhotoMark({ onSessionExpired }) {
       </div>
       <div style={{ ...body, fontSize: 12, color: C.muted, margin: "2px 0 8px" }}>Added when a photo is sent: your photos on the server stay clean, and a change here changes every product photo at once.</div>
       {ctl("Mark", <>{chip("style", "corner", STYLE_NAME.corner)}{chip("style", "centre", STYLE_NAME.centre)}{chip("style", "tile", STYLE_NAME.tile)}{chip("style", "off", "Off")}</>)}
-      {on && ctl("Shows", <>{chip("withUrl", false, "Your logo")}{chip("withUrl", true, "Logo + leapautoparts.com")}</>)}
+      {on && draft.style !== "tile" && ctl("Shows", <>{chip("withUrl", false, "Your logo")}{chip("withUrl", true, "Logo + leapautoparts.com")}</>)}{/* patch-mark-refresh: the repeated mark is the logo only */}
       {on && ctl("Strength", <><input type="range" aria-label="Strength" min={10} max={70} step={5} value={draft.strength} onChange={(e) => set("strength", Number(e.target.value))} style={{ width: 160 }} /><b>{draft.strength}%</b>{hint("how see-through it is (10 to 70)")}</>)}
       {on && ctl("Size", <>{chip("size", "s", "Small")}{chip("size", "m", "Medium")}{chip("size", "l", "Large")}</>)}
       {on && draft.style === "corner" && ctl("Corner", <>{["tl", "tr", "bl", "br"].map((c) => chip("corner", c, CORNER_NAME[c][0].toUpperCase() + CORNER_NAME[c].slice(1)))}</>)}

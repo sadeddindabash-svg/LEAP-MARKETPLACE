@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
     unoptimized: localApi,
     remotePatterns: [{ protocol: apiBase.protocol === "http:" ? "http" : "https", hostname: apiBase.hostname, port: apiBase.port, pathname: "/uploads/**" }],
     formats: ["image/webp"],
-    minimumCacheTTL: 31536000,
+    // patch-mark-refresh: the resized photos are kept at least ONE day (was a year), so a change to the Leap mark on photos reaches the website
+    // within a day. Photos the server marks as unchanging (all but product photos with the mark) are still kept a year.
+    minimumCacheTTL: 86400,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

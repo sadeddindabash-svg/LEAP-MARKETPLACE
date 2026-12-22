@@ -31,14 +31,14 @@ describe("Admin: Leap mark on photos", () => {
     expect(screen.queryByLabelText("Strength")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Repeated across" }));
     fireEvent.change(screen.getByLabelText("Strength"), { target: { value: "30" } });
-    fireEvent.click(screen.getByRole("button", { name: "Logo + leapautoparts.com" }));
-    expect(screen.getByText(/Repeated across: your logo with leapautoparts.com, 30% strong/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Logo + leapautoparts.com" })).toBeNull();      // patch-mark-refresh: the repeated mark is the logo only
+    expect(screen.getByText(/Repeated across: your logo, 30% strong/)).toBeTruthy();
     await waitFor(() => expect(calls.some(([u]) => /preview\?.*style=tile.*strength=30/.test(u))).toBe(true), { timeout: 2000 });
     expect(calls.some(([u]) => /preview\?.*list=1/.test(u))).toBe(true);
     expect(calls.some(([u]) => /preview\?style=off$/.test(u))).toBe(true);
     fireEvent.click(screen.getByTestId("photo-mark-save"));
     await waitFor(() => expect(calls.some(([, o]) => o.method === "PATCH")).toBe(true));
-    expect(JSON.parse(calls.find(([, o]) => o.method === "PATCH")[1].body)).toEqual({ style: "tile", withUrl: true, strength: 30, size: "m", corner: "br", onLists: true });
+    expect(JSON.parse(calls.find(([, o]) => o.method === "PATCH")[1].body)).toEqual({ style: "tile", withUrl: false, strength: 30, size: "m", corner: "br", onLists: true });
     expect(await screen.findByText(/Saved\. Buyers see the change within a day/)).toBeTruthy();
   });
   it("the corner choice only for the corner mark; the feed addresses with their key, and a warning while the mark is on", async () => {
@@ -52,6 +52,8 @@ describe("Admin: Leap mark on photos", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/Merchant Center before turning the mark on/);
     fireEvent.click(screen.getByRole("button", { name: "Large, faint, in the middle" }));
     expect(screen.queryByRole("button", { name: "Top left" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Logo + leapautoparts.com" }));
+    expect(screen.getByText(/in the middle: your logo with leapautoparts.com/)).toBeTruthy();
   });
   it("a strange answer from the server shows a message, never a broken page", async () => {
     server({ style: undefined });
