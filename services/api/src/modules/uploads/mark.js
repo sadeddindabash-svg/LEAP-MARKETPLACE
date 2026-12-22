@@ -6,6 +6,7 @@
 //   - the product page photo (up to 1,000 px), downloads and old links: marked.
 //   - list photos (?w=480): marked when "on lists" is on; WhatsApp previews (?w=480&f=jpg): always marked.
 //   - tiny photos (?w=120 / 240): never marked (the mark could not be read).
+// patch-portal-clean-photos: the portals (admin, supplier, hub) show photos clean with a pass from GET /photo-mark/pass (a supplier: own products only).
 // Clean (no mark): a signed-in admin or hub staff (Authorization), the admin's photo pages (a 24-hour pass ?k=, sent "private" so Cloudflare
 // does not keep it), and Google's product feed: each photo link in the feed carries its own code (?g=), given only to a feed address with the key.
 // Starts OFF: nothing changes until the admin chooses a mark and saves.
@@ -80,18 +81,32 @@ function passOk(secret, k, now = Date.now()) {
   const want = sign(secret, `pass|${m[1]}`).slice(0, 22);
   return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(m[2]));
 }
+// patch-portal-clean-photos: a supplier's pass (their portal): clean photos of their OWN products only, for 24 hours
+function makeSupplierPass(secret, supplierId, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + 24 * 3600; const sid = Buffer.from(String(supplierId)).toString('base64url');
+  return `${exp}.${sid}.${sign(secret, `spass|${exp}|${supplierId}`).slice(0, 22)}`;
+}
+function supplierPassOk(secret, k, now = Date.now()) {      // -> the supplier id, or null
+  const m = /^(\d{10})\.([A-Za-z0-9_-]{1,80})\.([A-Za-z0-9_-]{22})$/.exec(String(k || ''));
+  if (!m || Number(m[1]) * 1000 < now) return null;
+  let sid; try { sid = Buffer.from(m[2], 'base64url').toString(); } catch { return null; }
+  const want = sign(secret, `spass|${m[1]}|${sid}`).slice(0, 22);
+  return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(m[3])) ? sid : null;
+}
 function codeOk(secret, rel, g) {
   const want = feedCode(secret, rel); const got = String(g || '');
   return got.length === want.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(got));
 }
 
 // ---- which files are product photos (refreshed every 2 minutes) ----
-let productFiles = { at: 0, set: new Set(), loading: null };
+let productFiles = { at: 0, set: new Set(), owner: new Map(), loading: null };      // patch-portal-clean-photos: owner = the file's supplier
 const relOf = (url) => { const m = /\/uploads(\/[^?#]+)/.exec(String(url || '')); return m ? m[1] : null; };
 async function isProductPhoto(rel) {
   if (Date.now() - productFiles.at > 2 * 60 * 1000 && !productFiles.loading) {
-    productFiles.loading = db.query('SELECT DISTINCT url FROM product_images').then(({ rows }) => {
-      productFiles = { at: Date.now(), set: new Set(rows.map((r) => relOf(r.url)).filter(Boolean)), loading: null };
+    productFiles.loading = db.query('SELECT DISTINCT i.url, p.supplier_id FROM product_images i LEFT JOIN products p ON p.id = i.product_id').then(({ rows }) => {
+      const owner = new Map();
+      for (const r of rows) { const rel = relOf(r.url); if (rel && r.supplier_id && !owner.has(rel)) owner.set(rel, String(r.supplier_id)); }
+      productFiles = { at: Date.now(), set: new Set(rows.map((r) => relOf(r.url)).filter(Boolean)), owner, loading: null };
     }).catch(() => { productFiles.loading = null; productFiles.at = Date.now() - 60 * 1000; });
   }
   if (!productFiles.at && productFiles.loading) await productFiles.loading;
@@ -207,6 +222,10 @@ async function marked(req, res, next) {
     if (!m.secret) return next();
     if (req.query.g !== undefined) return codeOk(m.secret, rel, req.query.g) ? next() : res.status(404).end();      // Google's feed: clean
     if (req.query.k !== undefined && passOk(m.secret, req.query.k)) { privately(res); return next(); }      // the admin's photo pages: clean
+    if (req.query.k !== undefined) {      // patch-portal-clean-photos: a supplier's own product photos, in their portal: clean
+      const sid = supplierPassOk(m.secret, req.query.k);
+      if (sid) { await isProductPhoto(rel); const owner = productFiles.owner.get(rel); if (!owner || owner === sid) { privately(res); return next(); } }
+    }
     if (m.style === 'off') return next();
     const w = req.query.w !== undefined ? Number(req.query.w) : null;
     const jpg = req.query.f === 'jpg';
@@ -299,6 +318,16 @@ router.get('/admin/preview', ...admin, async (req, res, next) => {
 router.get('/admin/pass', ...admin, async (req, res, next) => {
   try { const m = await getMark(); res.set('Cache-Control', 'no-store').json({ pass: m.secret ? makePass(m.secret) : null }); } catch (e) { next(e); }
 });
+// patch-portal-clean-photos: the pass for every portal (admin, hub staff: all photos; a supplier: their own products' photos)
+router.get('/pass', requireAuth, requireRole('admin', 'hub_staff', 'supplier'), async (req, res, next) => {
+  try {
+    const m = await getMark();
+    res.set('Cache-Control', 'no-store');
+    if (!m.secret) return res.json({ pass: null });
+    if (req.user.role === 'supplier') return res.json({ pass: req.user.supplierId ? makeSupplierPass(m.secret, req.user.supplierId) : null });
+    res.json({ pass: makePass(m.secret) });
+  } catch (e) { next(e); }
+});
 // the website's feed asks for the clean links of its photos; only with the right key
 router.post('/feed-links', express.json({ limit: '5mb' }), async (req, res, next) => {
   try {
@@ -315,5 +344,5 @@ router.post('/feed-links', express.json({ limit: '5mb' }), async (req, res, next
   } catch (e) { next(e); }
 });
 
-const _forTests = { reset() { cache = { at: 0, value: null }; productFiles = { at: 0, set: new Set(), loading: null }; OVERLAYS.clear(); } };
-module.exports = { marked, router, getMark, saveMark, newFeedKey, makePass, passOk, feedCode, codeOk, drawMarked, MarkError, _forTests };
+const _forTests = { reset() { cache = { at: 0, value: null }; productFiles = { at: 0, set: new Set(), owner: new Map(), loading: null }; OVERLAYS.clear(); } };
+module.exports = { marked, router, getMark, saveMark, newFeedKey, makePass, passOk, makeSupplierPass, supplierPassOk, feedCode, codeOk, drawMarked, MarkError, _forTests };

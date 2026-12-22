@@ -66,18 +66,19 @@ function show(img, url, blobUrl) {
   const done = () => { img.removeEventListener("load", done); img.removeEventListener("error", failed); unpaint(img); };
   const failed = () => {      // the downloaded photo would not show (a page rule against blob: photos): the normal way
     img.removeEventListener("load", done); img.removeEventListener("error", failed);
-    if (blobUrl && img.dataset.leapFrom === url) { img.dataset.leapPlainUrl = url; img.src = url; }
+    if (blobUrl && img.dataset.leapFrom === url) { const plain = withPass(url); img.dataset.leapPlainUrl = plain; img.src = plain; }
     unpaint(img);
   };
   img.addEventListener("load", done); img.addEventListener("error", failed);
   if (blobUrl) img.src = blobUrl;
-  else { img.dataset.leapPlainUrl = url; img.src = url; }
+  else { const plain = withPass(url); img.dataset.leapPlainUrl = plain; img.src = plain; }      // patch-portal-clean-photos: with the pass
 }
 
 async function download(url, job) {
   let blobUrl = null;
   try {
-    const res = await fetch(url, { mode: "cors", credentials: "omit" });
+    await askPass();      // patch-portal-clean-photos
+    const res = await fetch(withPass(url), { mode: "cors", credentials: "omit" });
     if (!res.ok || !res.body) throw new Error("not readable");
     const type = res.headers.get("content-type") || "";
     if (type && !/^image\//i.test(type)) throw new Error("not a photo");
@@ -129,10 +130,36 @@ function smaller(img, url) {
   return u.href;
 }
 
+// patch-portal-clean-photos: the Leap mark is for the storefront and the app only. Inside the portals (admin, supplier, hub) product photos
+// come without it: a signed-in person gets a pass from the API (GET /photo-mark/pass, 24 hours; a supplier's pass is for their own products
+// only), and every product photo of the API's /uploads is asked for with it (?k=). Without a pass (signed out, or the API says no), as before.
+let PASS = null; let passAt = 0; let passWait = null; let passToken = () => null;
+function askPass() {
+  const token = passToken();
+  if (!token || !API_ORIGIN) return Promise.resolve();
+  if (PASS && Date.now() - passAt < 12 * 3600 * 1000) return Promise.resolve();
+  if (!passWait) {
+    const stop = new Promise((r) => setTimeout(r, 4000));      // never hold the photos longer than this
+    passWait = Promise.race([stop, fetch(`${API_ORIGIN}/photo-mark/pass`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.pass) { PASS = d.pass; passAt = Date.now(); } }).catch(() => {})])
+      .finally(() => { passWait = null; });
+  }
+  return passWait;
+}
+function isOurPhoto(u) { return (u.origin === API_ORIGIN || /^api(-cn)?\./i.test(u.hostname)) && /^\/uploads\/(?!p\/)/.test(u.pathname); }
+function withoutPass(url) {
+  try { const u = new URL(url); if (!u.searchParams.has("k")) return url; u.searchParams.delete("k"); return u.href; } catch { return url; }
+}
+function withPass(url) {
+  if (!PASS) return url;
+  try { const u = new URL(url); if (!isOurPhoto(u) || u.searchParams.has("g")) return url; u.searchParams.set("k", PASS); return u.href; } catch { return url; }
+}
+
 let lazy = null;
 function handle(img, force = false) {
-  const first = wanted(img);
-  if (!first) return;
+  const asked = wanted(img);
+  if (!asked) return;
+  const first = withoutPass(asked);      // patch-portal-clean-photos: a page that added the pass itself still gets the small copy
   const url = smaller(img, first);      // patch-photo-thumbs: the small copy when the photo is shown small
   if (img.dataset.leapFrom === url) return;
   if (img.complete && img.naturalWidth > 0) return;      // already shown (from the cache)
@@ -149,9 +176,10 @@ function handle(img, force = false) {
   else job.imgs.add(img);
 }
 
-export function installPhotoProgress() {
+export function installPhotoProgress({ getToken } = {}) {      // patch-portal-clean-photos: getToken = the portal's sign-in, for the pass
   if (typeof window === "undefined" || window.__leapPhotoProgress) return;
   window.__leapPhotoProgress = true;
+  if (typeof getToken === "function") passToken = () => { try { return getToken(); } catch { return null; } };
   if (!window.fetch || !window.ReadableStream || !window.MutationObserver || !window.URL || !URL.createObjectURL) return;
   if ("IntersectionObserver" in window) {
     lazy = new IntersectionObserver((entries) => {
