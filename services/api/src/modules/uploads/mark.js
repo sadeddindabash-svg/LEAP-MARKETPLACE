@@ -21,6 +21,7 @@ try { sharp = require('sharp'); } catch { /* without sharp there is no mark */ }
 const STYLES = ['off', 'corner', 'centre', 'tile'];
 const SIZES = ['s', 'm', 'l'];
 const CORNERS = ['tl', 'tr', 'bl', 'br'];
+const COLOURS = ['white', 'gold', 'edge'];      // patch-mark-colour: white, golden yellow, golden yellow with a dark edge (the middle and repeated marks)
 class MarkError extends Error {}
 
 // ---- settings (one row) ----
@@ -28,6 +29,7 @@ let cache = { at: 0, value: null };
 function fromRow(r) {
   return {
     style: r && STYLES.includes(r.style) ? r.style : 'off', withUrl: Boolean(r && r.with_url), strength: r && Number.isInteger(r.strength) ? r.strength : 35,
+    colour: r && COLOURS.includes(r.colour) ? r.colour : 'white',      // patch-mark-colour
     size: r && SIZES.includes(r.size) ? r.size : 'm', corner: r && CORNERS.includes(r.corner) ? r.corner : 'br', onLists: r ? r.on_lists !== false : true,
     version: r && Number.isInteger(r.version) ? r.version : 1, feedKey: r ? r.feed_key : null, secret: r ? r.secret : null,
     updatedAt: r ? r.updated_at : null, updatedBy: r ? r.updated_by : null,
@@ -51,11 +53,12 @@ async function saveMark(b, adminId) {
   if (b.withUrl !== undefined) next.withUrl = Boolean(b.withUrl);
   if (b.strength !== undefined) { const n = Number(b.strength); if (!Number.isInteger(n) || n < 10 || n > 70) throw new MarkError('Strength must be a whole number from 10 to 70.'); next.strength = n; }
   if (b.size !== undefined) next.size = pick(b.size, SIZES, 'size');
+  if (b.colour !== undefined) next.colour = pick(b.colour, COLOURS, 'colour');      // patch-mark-colour
   if (b.corner !== undefined) next.corner = pick(b.corner, CORNERS, 'corner');
   if (b.onLists !== undefined) next.onLists = Boolean(b.onLists);
   await db.query(
-    `UPDATE photo_mark SET style = $1, with_url = $2, strength = $3, size = $4, corner = $5, on_lists = $6, version = version + 1, updated_at = now(), updated_by = $7 WHERE id = 1`,
-    [next.style, next.withUrl, next.strength, next.size, next.corner, next.onLists, adminId || null]);
+    `UPDATE photo_mark SET style = $1, with_url = $2, strength = $3, size = $4, corner = $5, on_lists = $6, colour = $8, version = version + 1, updated_at = now(), updated_by = $7 WHERE id = 1`,
+    [next.style, next.withUrl, next.strength, next.size, next.corner, next.onLists, adminId || null, next.colour]);
   cache = { at: 0, value: null };
   return getMark({ fresh: true });
 }
@@ -115,9 +118,12 @@ const OVERLAYS = new Map();      // settings + photo size -> the layers (most ph
 
 /** The layers that draw the mark on a photo of W x H. small: a list photo (the corner logo is a bit bigger there). */
 async function overlaysFor(m, W, H, small) {
-  const key = `${m.version}|${m.style}|${m.withUrl}|${m.strength}|${m.size}|${m.corner}|${W}x${H}|${small}`;
+  const key = `${m.version}|${m.style}|${m.withUrl}|${m.strength}|${m.size}|${m.corner}|${m.colour}|${W}x${H}|${small}`;
   if (OVERLAYS.has(key)) return OVERLAYS.get(key);
-  const o = m.strength / 100; const side = Math.min(W, H); const L = logos(); const out = [];
+  const o = m.strength / 100; const side = Math.min(W, H); const all = logos(); const out = [];
+  // patch-mark-colour: the lettering and the address in the chosen colour; the shadow under them is lighter for gold and none for the dark edge
+  const L = { circle: all.circle, white: m.colour === 'gold' ? all.gold : m.colour === 'edge' ? all.goldEdge : all.white, url: m.colour === 'gold' ? all.urlGold : m.colour === 'edge' ? all.urlGoldEdge : all.url };
+  const shade = m.colour === 'gold' ? 0.6 : m.colour === 'edge' ? 0 : 1;
   if (m.style === 'corner') {
     const d = within(side * { s: 0.13, m: 0.17, l: 0.22 }[m.size] * (small ? 1.2 : 1), 16, side);
     const margin = within(side * 0.035, 2, side); const a = Math.min(1, o + 0.3);
@@ -130,7 +136,7 @@ async function overlaysFor(m, W, H, small) {
       const url = await rawOf(L.url, uw, uh); const gap = within(d * 0.1, 2, W);
       const ux = m.corner[1] === 'l' ? left + d + gap : left - gap - uw; const uy = top + Math.round((d - uh) / 2);
       if (ux >= 0 && ux + uw <= W) {
-        out.push({ ...(await blurred(faded(url, 0.55 * a, true), uh * 0.08)), left: ux, top: within(uy + 1, 0, H - uh) });
+        if (shade) out.push({ ...(await blurred(faded(url, 0.55 * a * shade, true), uh * 0.08)), left: ux, top: within(uy + 1, 0, H - uh) });
         out.push({ ...faded(url, a), left: ux, top: uy });
       }
     }
@@ -140,12 +146,12 @@ async function overlaysFor(m, W, H, small) {
     const logo = await rawOf(L.white, lw, lh);
     const urlH = m.withUrl ? within(lh * 0.16, 6, H) : 0; const total = lh + (urlH ? Math.round(urlH * 1.6) : 0);
     const left = Math.round((W - lw) / 2); const top = Math.round((H - total) / 2);
-    out.push({ ...(await blurred(faded(logo, 0.6 * o, true), lw * 0.006)), left: within(left + 1, 0, W - lw), top: within(top + 2, 0, H - lh) });
+    if (shade) out.push({ ...(await blurred(faded(logo, 0.6 * o * shade, true), lw * 0.006)), left: within(left + 1, 0, W - lw), top: within(top + 2, 0, H - lh) });
     out.push({ ...faded(logo, o), left, top });
     if (urlH) {
       const um = await sharp(L.url).metadata(); const uw = within(um.width * urlH / um.height, 10, W); const url = await rawOf(L.url, uw, urlH);
       const ux = Math.round((W - uw) / 2); const uy = top + lh + Math.round(urlH * 0.6);
-      out.push({ ...(await blurred(faded(url, 0.4 * o, true), urlH * 0.06)), left: ux, top: within(uy + 1, 0, H - urlH) });
+      if (shade) out.push({ ...(await blurred(faded(url, 0.4 * o * shade, true), urlH * 0.06)), left: ux, top: within(uy + 1, 0, H - urlH) });
       out.push({ ...faded(url, o), left: ux, top: uy });
     }
   } else if (m.style === 'tile') {
@@ -156,12 +162,12 @@ async function overlaysFor(m, W, H, small) {
       const { data, info } = await sharp(layer.input, { raw: layer.raw }).rotate(-24, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer({ resolveWithObject: true });
       return { input: data, raw: { width: info.width, height: info.height, channels: 4 }, w: info.width, h: info.height };
     };
-    const shade = await rot(await blurred(faded(logo, 0.45 * o * 0.75, true), lw * 0.008)); const mark = await rot(faded(logo, o * 0.75));
+    const shadeL = await rot(await blurred(faded(logo, 0.45 * o * 0.75 * (shade || 0.001), true), lw * 0.008)); const mark = await rot(faded(logo, o * 0.75));
     const cw = Math.round(mark.w * 1.35); const rh = Math.round(mark.h * 1.15);
     const cell = await sharp({ create: { width: cw, height: rh * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
       .composite([
-        { input: shade.input, raw: shade.raw, left: 1, top: 2 }, { input: mark.input, raw: mark.raw, left: 0, top: 0 },
-        { input: shade.input, raw: shade.raw, left: Math.round(cw / 2) - Math.round(mark.w / 2) + 1, top: rh + 2, blend: 'over' },
+        { input: shadeL.input, raw: shadeL.raw, left: 1, top: 2 }, { input: mark.input, raw: mark.raw, left: 0, top: 0 },
+        { input: shadeL.input, raw: shadeL.raw, left: Math.round(cw / 2) - Math.round(mark.w / 2) + 1, top: rh + 2, blend: 'over' },
         { input: mark.input, raw: mark.raw, left: Math.round(cw / 2) - Math.round(mark.w / 2), top: rh },
       ].filter((x) => x.left + x.raw.width <= cw && x.top + x.raw.height <= rh * 2 && x.left >= 0))
       .png().toBuffer();
@@ -251,14 +257,14 @@ const { requireAuth, requireRole, requirePageAccess } = require('../auth/middlew
 const admin = [requireAuth, requireRole('admin'), requirePageAccess('products')];
 const shown = (m, req) => {
   const site = (process.env.STOREFRONT_URL || 'https://beta.leapautoparts.com').replace(/\/+$/, '');
-  return { style: m.style, withUrl: m.withUrl, strength: m.strength, size: m.size, corner: m.corner, onLists: m.onLists, savedAt: m.updatedAt,
+  return { style: m.style, withUrl: m.withUrl, strength: m.strength, size: m.size, corner: m.corner, onLists: m.onLists, colour: m.colour, savedAt: m.updatedAt,
     feeds: { en: `${site}/feeds/google.xml?key=${m.feedKey}`, ar: `${site}/feeds/google-ar.xml?key=${m.feedKey}` } };
 };
 router.get('/admin', ...admin, async (req, res, next) => { try { res.json(shown(await getMark({ fresh: true }), req)); } catch (e) { next(e); } });
 router.patch('/admin', ...admin, async (req, res, next) => {
   try {
     const m = await saveMark(req.body || {}, req.user.sub);
-    try { await require('../audit/helpers').logAdminAction(req, 'photo_mark', 'settings', 'photo_mark', { style: m.style, withUrl: m.withUrl, strength: m.strength, size: m.size, corner: m.corner, onLists: m.onLists }); } catch { /* best-effort */ }
+    try { await require('../audit/helpers').logAdminAction(req, 'photo_mark', 'settings', 'photo_mark', { style: m.style, withUrl: m.withUrl, strength: m.strength, size: m.size, corner: m.corner, onLists: m.onLists, colour: m.colour }); } catch { /* best-effort */ }
     res.json(shown(m, req));
   } catch (e) { if (e instanceof MarkError) return res.status(400).json({ error: e.message }); next(e); }
 });
@@ -276,7 +282,7 @@ router.get('/admin/preview', ...admin, async (req, res, next) => {
     const now = await getMark();
     const q = req.query;
     const m = { ...now, version: `p${Date.now() % 100000}`, style: STYLES.includes(q.style) ? q.style : now.style, withUrl: q.withUrl === '1', size: SIZES.includes(q.size) ? q.size : now.size,
-      corner: CORNERS.includes(q.corner) ? q.corner : now.corner, strength: within(Number(q.strength) || now.strength, 10, 70) };
+      corner: CORNERS.includes(q.corner) ? q.corner : now.corner, strength: within(Number(q.strength) || now.strength, 10, 70), colour: COLOURS.includes(q.colour) ? q.colour : now.colour };
     let rel = relOf(q.photo);
     if (!rel) { const r = await db.query('SELECT url FROM product_images ORDER BY id DESC LIMIT 1'); rel = r.rows[0] ? relOf(r.rows[0].url) : null; }
     if (!rel || !PHOTO.test(rel) || rel.includes('..')) return res.status(404).json({ error: 'No product photo to show yet.' });

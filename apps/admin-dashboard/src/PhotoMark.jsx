@@ -12,7 +12,8 @@ async function call(method, path, data) {
   if (!r.ok) throw new Error(d.error || `Error ${r.status}`);
   return d;
 }
-const FIELDS = ["style", "withUrl", "strength", "size", "corner", "onLists"];
+const FIELDS = ["style", "withUrl", "strength", "size", "corner", "onLists", "colour"];      // patch-mark-colour: + colour
+const COLOUR_NAME = { white: "White", gold: "Golden yellow", edge: "Golden yellow, dark edge" };
 const STYLE_NAME = { corner: "Small, in a corner", centre: "Large, faint, in the middle", tile: "Repeated across", off: "Off" };
 const CORNER_NAME = { tl: "top left", tr: "top right", bl: "bottom left", br: "bottom right" };
 
@@ -46,7 +47,7 @@ export default function PhotoMark({ onSessionExpired }) {
       setSaved(d); setDraft(d);
     }).catch(fail);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const q = (extra) => (draft ? new URLSearchParams({ style: draft.style, withUrl: draft.withUrl ? "1" : "0", strength: String(draft.strength), size: draft.size, corner: draft.corner, onLists: draft.onLists ? "1" : "0", ...extra }).toString() : null);
+  const q = (extra) => (draft ? new URLSearchParams({ style: draft.style, withUrl: draft.withUrl ? "1" : "0", strength: String(draft.strength), size: draft.size, corner: draft.corner, onLists: draft.onLists ? "1" : "0", colour: draft.colour || "white", ...extra }).toString() : null);
   const big = usePreview(q({}));
   const list = usePreview(q({ list: "1" }));
   const plain = usePreview(draft ? "style=off" : null);      // what Google gets: the same photo, no mark
@@ -81,7 +82,7 @@ export default function PhotoMark({ onSessionExpired }) {
   );
   const on = draft.style !== "off";
   const words = [
-    !on ? "No mark: every photo is sent clean." : `${STYLE_NAME[draft.style]}${draft.style === "corner" ? ` (${CORNER_NAME[draft.corner]})` : ""}: your logo${draft.withUrl && draft.style !== "tile" ? " with leapautoparts.com" : ""}, ${draft.strength}% strong.`,
+    !on ? "No mark: every photo is sent clean." : `${STYLE_NAME[draft.style]}${draft.style === "corner" ? ` (${CORNER_NAME[draft.corner]})` : ""}: your logo${draft.withUrl && draft.style !== "tile" ? " with leapautoparts.com" : ""}${draft.style !== "corner" ? ` in ${COLOUR_NAME[draft.colour || "white"].toLowerCase()}` : ""}, ${draft.strength}% strong.`,
     on && `On product page photos and downloads${draft.onLists ? ", and on list photos" : "; list photos stay clean"}. WhatsApp previews always have it; tiny photos (cart) never.`,
     "Only product photos: category pictures, brand logos, backgrounds and review photos stay clean.",
     "Clean for admins and hub staff, on Photos to check, and for Google's feed.",
@@ -94,6 +95,11 @@ export default function PhotoMark({ onSessionExpired }) {
       </div>
       <div style={{ ...body, fontSize: 12, color: C.muted, margin: "2px 0 8px" }}>Added when a photo is sent: your photos on the server stay clean, and a change here changes every product photo at once.</div>
       {ctl("Mark", <>{chip("style", "corner", STYLE_NAME.corner)}{chip("style", "centre", STYLE_NAME.centre)}{chip("style", "tile", STYLE_NAME.tile)}{chip("style", "off", "Off")}</>)}
+      {on && draft.style !== "corner" && ctl("Colour", <>{["white", "gold", "edge"].map((c) => (
+        <button key={c} type="button" aria-pressed={draft.colour === c} onClick={() => set("colour", c)} style={{ ...body, fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "4px 10px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${draft.colour === c ? C.navy : C.line}`, background: draft.colour === c ? C.navy : "#fff", color: draft.colour === c ? "#fff" : C.ink }}>
+          <span aria-hidden="true" style={{ width: 13, height: 13, borderRadius: 4, display: "inline-block", background: c === "white" ? "#fff" : "#F5B014", border: c === "edge" ? "2px solid #0B2A3C" : "1px solid rgba(0,0,0,.25)" }} />{COLOUR_NAME[c]}
+        </button>
+      ))}{hint("the corner mark is always the round gold logo")}</>)}{/* patch-mark-colour */}
       {on && draft.style !== "tile" && ctl("Shows", <>{chip("withUrl", false, "Your logo")}{chip("withUrl", true, "Logo + leapautoparts.com")}</>)}{/* patch-mark-refresh: the repeated mark is the logo only */}
       {on && ctl("Strength", <><input type="range" aria-label="Strength" min={10} max={70} step={5} value={draft.strength} onChange={(e) => set("strength", Number(e.target.value))} style={{ width: 160 }} /><b>{draft.strength}%</b>{hint("how see-through it is (10 to 70)")}</>)}
       {on && ctl("Size", <>{chip("size", "s", "Small")}{chip("size", "m", "Medium")}{chip("size", "l", "Large")}</>)}

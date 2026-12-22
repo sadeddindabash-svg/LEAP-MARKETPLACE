@@ -5,7 +5,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import PhotoMark, { usePhotoPass, withPass } from "./PhotoMark";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
-const SAVED = { style: "off", withUrl: false, strength: 35, size: "m", corner: "br", onLists: true, savedAt: null,
+const SAVED = { style: "off", withUrl: false, strength: 35, size: "m", corner: "br", onLists: true, colour: "white", savedAt: null,
   feeds: { en: "https://beta.leapautoparts.com/feeds/google.xml?key=abc", ar: "https://beta.leapautoparts.com/feeds/google-ar.xml?key=abc" } };
 function server(over = {}) {
   const calls = [];
@@ -32,13 +32,14 @@ describe("Admin: Leap mark on photos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Repeated across" }));
     fireEvent.change(screen.getByLabelText("Strength"), { target: { value: "30" } });
     expect(screen.queryByRole("button", { name: "Logo + leapautoparts.com" })).toBeNull();      // patch-mark-refresh: the repeated mark is the logo only
-    expect(screen.getByText(/Repeated across: your logo, 30% strong/)).toBeTruthy();
-    await waitFor(() => expect(calls.some(([u]) => /preview\?.*style=tile.*strength=30/.test(u))).toBe(true), { timeout: 2000 });
+    fireEvent.click(screen.getByRole("button", { name: "Golden yellow, dark edge" }));      // patch-mark-colour
+    expect(screen.getByText(/Repeated across: your logo in golden yellow, dark edge, 30% strong/)).toBeTruthy();
+    await waitFor(() => expect(calls.some(([u]) => /preview\?.*style=tile.*strength=30.*colour=edge/.test(u))).toBe(true), { timeout: 2000 });
     expect(calls.some(([u]) => /preview\?.*list=1/.test(u))).toBe(true);
     expect(calls.some(([u]) => /preview\?style=off$/.test(u))).toBe(true);
     fireEvent.click(screen.getByTestId("photo-mark-save"));
     await waitFor(() => expect(calls.some(([, o]) => o.method === "PATCH")).toBe(true));
-    expect(JSON.parse(calls.find(([, o]) => o.method === "PATCH")[1].body)).toEqual({ style: "tile", withUrl: false, strength: 30, size: "m", corner: "br", onLists: true });
+    expect(JSON.parse(calls.find(([, o]) => o.method === "PATCH")[1].body)).toEqual({ style: "tile", withUrl: false, strength: 30, size: "m", corner: "br", onLists: true, colour: "edge" });
     expect(await screen.findByText(/Saved\. Buyers see the change within a day/)).toBeTruthy();
   });
   it("the corner choice only for the corner mark; the feed addresses with their key, and a warning while the mark is on", async () => {
@@ -49,6 +50,7 @@ describe("Admin: Leap mark on photos", () => {
     expect(screen.getByTestId("feed-ar").textContent).toBe(SAVED.feeds.ar);
     fireEvent.click(screen.getByRole("button", { name: "Small, in a corner" }));
     expect(screen.getByRole("button", { name: "Top left" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Golden yellow" })).toBeNull();      // patch-mark-colour: the corner logo is always the round gold logo
     expect(screen.getByRole("alert").textContent).toMatch(/Merchant Center before turning the mark on/);
     fireEvent.click(screen.getByRole("button", { name: "Large, faint, in the middle" }));
     expect(screen.queryByRole("button", { name: "Top left" })).toBeNull();
