@@ -231,7 +231,8 @@ export function ChangesList({ onSessionExpired, onCount }) {
 /** patch-moderation-classify: the review window's box: what is missing, the category and part chosen right here (with Leap's guess from the
  *  name: "Use this"), and "Ask the supplier" for the rest. Choosing the part saves both at once; then the box turns green. */
 export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
-  const missing = m.missing || [];
+  const [setNow, setSetNow] = useState(null);      // { category, part } once saved here: the box stays, green
+  const missing = (m.missing || []).filter((x) => !(setNow && (x === "category" || x === "part")));      // patch-moderation-guess: green at once, before the list reloads
   const needsClass = missing.includes("category") || missing.includes("part");
   const [cats, setCats] = useState([]);
   const [parts, setParts] = useState([]);
@@ -239,8 +240,8 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   const [guess, setGuess] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  const [setNow, setSetNow] = useState(null);      // { category, part } once saved here: the box stays, green
-  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [adding, setAdding] = useState(false);      // patch-moderation-guess: the "Add this part to Categories" form
+  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); setAdding(false); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!needsClass) return;
     fetchCategories().then((c) => setCats(Array.isArray(c) ? c : [])).catch(() => setErr("Could not load the categories."));
@@ -262,7 +263,9 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   const ok = !missing.length;
   const sel = { ...font, width: "100%", minHeight: 36, borderRadius: 9, border: `1px solid ${K.line}`, padding: "0 10px", fontSize: 13, background: "#fff" };
   const label = { ...font, display: "block", fontSize: 12, fontWeight: 700, color: K.muted, marginBottom: 4 };
-  const picks = guess && guess.state === "found" ? [{ category: guess.category, categoryName: guess.categoryName, part: guess.part }] : guess && guess.state === "many" ? guess.candidates || [] : [];
+  // patch-moderation-guess: "found" = one sure part; "close" = up to 3 parts of the list to check; and a part the list does not have can be added
+  const picks = guess && guess.state === "found" ? [{ category: guess.category, categoryName: guess.categoryName, part: guess.part }] : guess && (guess.state === "close" || guess.state === "many") ? guess.candidates || [] : [];
+  const close = guess && guess.state !== "found";
   return (
     <div data-testid="review-classify" style={{ ...font, marginTop: 12, borderRadius: 10, padding: "12px 14px", border: `1px solid ${ok ? "#B7E3CC" : "#F0C9C4"}`, background: ok ? "#F1FBF5" : "#FFF7F6" }}>
       <div style={{ fontSize: 13.5, fontWeight: 800, color: ok ? K.green : K.red, marginBottom: needsClass || rest.length ? 8 : 0 }}>
@@ -290,15 +293,19 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
           </div>
           {picks.length > 0 && (
             <div data-testid="review-guess" style={{ fontSize: 12, color: K.muted, marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <span>From the supplier's name, Leap suggests:</span>
+              <span>{close ? "Close match from your Categories, check it:" : "From the supplier's name, Leap suggests:"}</span>
               {picks.map((g) => (
                 <button key={`${g.category}|${g.part}`} type="button" disabled={busy} onClick={() => { setCat(g.category); save(g.category, g.part); }}
                   style={{ ...font, fontSize: 12, fontWeight: 800, borderRadius: 999, padding: "3px 10px", cursor: "pointer", border: `1px solid ${K.green}`, background: "#fff", color: K.green }}>
-                  {g.categoryName || g.category} › {g.part} · Use this
+                  {g.categoryName || g.category} › {g.part}{g.nameZh ? ` (${g.nameZh})` : ""} · Use this
                 </button>
               ))}
             </div>
           )}
+          {guess && guess.state === "none" && <div style={{ fontSize: 12, color: K.muted, marginTop: 8 }}>Nothing in your Categories is close to this name.</div>}
+          {!adding && <button type="button" data-testid="add-part-open" onClick={() => setAdding(true)} style={{ ...font, marginTop: 8, padding: 0, border: "none", background: "none", color: K.blue, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>＋ Not in the list? Add this part to Categories…</button>}
+          {adding && <NewPartForm m={m} cats={cats} startCat={cat} words={(guess && guess.words) || ""} onSessionExpired={onSessionExpired} onCancel={() => setAdding(false)}
+            onSaved={(d) => { setAdding(false); setSetNow({ category: d.category, part: d.part }); onChanged({ category: d.category, part: d.part, missing: d.missing || [] }); }} />}
         </>
       )}
       {rest.length > 0 && (
@@ -308,6 +315,63 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
         </div>
       )}
       {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
+
+/** patch-moderation-guess: a part Admin > Categories does not have yet, added from the review window with the same rules as Categories
+ *  (English and Arabic names, weight and package size for shipping) plus its Chinese name, so Leap's guess finds it from now on. */
+const SIDES = [["Universal", "No side"], ["Left; Right", "Left / Right"], ["Front; Rear", "Front / Rear"], ["Front-Left; Front-Right; Rear-Left; Rear-Right", "4 corners"]];
+export function NewPartForm({ m, cats, startCat, words, onSessionExpired, onCancel, onSaved }) {
+  const name = String(m.nameZh || m.name || "");
+  const side = /[左右]/.test(name) ? "Left; Right" : /[前后]/.test(name) ? "Front; Rear" : "Universal";
+  const [f, setF] = useState({ category: startCat || "", nameEn: "", nameAr: "", nameZh: words || "", positions: side, weightKg: "", lengthCm: "", widthCm: "", heightCm: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const num = (v) => Number(v) > 0;
+  const ready = f.category && f.nameEn.trim() && f.nameAr.trim() && f.nameZh.trim() && num(f.weightKg) && num(f.lengthCm) && num(f.widthCm) && num(f.heightCm);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { onSaved(await call("POST", `/catalog/products/${encodeURIComponent(m.id)}/moderation-new-part`, { ...f, weightKg: Number(f.weightKg), lengthCm: Number(f.lengthCm), widthCm: Number(f.widthCm), heightCm: Number(f.heightCm) }, onSessionExpired)); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const inp = { ...font, width: "100%", boxSizing: "border-box", minHeight: 34, borderRadius: 8, border: `1px solid ${K.line}`, padding: "0 9px", fontSize: 13, background: "#fff" };
+  const lab = { ...font, display: "block", fontSize: 11.5, fontWeight: 700, color: K.muted, marginBottom: 3 };
+  const field = (k, label, extra = {}) => (
+    <div style={{ minWidth: 0 }}><label style={lab} htmlFor={`np-${k}-${m.id}`}>{label}</label>
+      <input id={`np-${k}-${m.id}`} value={f[k]} onChange={(e) => set(k, e.target.value)} style={inp} {...extra} /></div>
+  );
+  return (
+    <div data-testid="new-part-form" style={{ ...font, marginTop: 10, padding: 12, borderRadius: 10, background: "#fff", border: `1px dashed ${K.blue}` }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: K.navy, marginBottom: 8 }}>Add a part to Categories</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 }}>
+        <div><label style={lab} htmlFor={`np-cat-${m.id}`}>Category</label>
+          <select id={`np-cat-${m.id}`} value={f.category} onChange={(e) => set("category", e.target.value)} style={inp}>
+            <option value="">Choose a category…</option>
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.nameEn || c.name || c.id}</option>)}
+          </select></div>
+        {field("nameEn", "English name", { maxLength: 80, placeholder: "e.g. Fog Light Cover" })}
+        {field("nameAr", "Arabic name", { maxLength: 80, dir: "rtl" })}
+        {field("nameZh", "Chinese name (Leap finds the part by it)", { maxLength: 40 })}
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 12, fontWeight: 700, color: K.muted }}>
+        Sides:
+        {SIDES.map(([v, l]) => (
+          <button key={v} type="button" aria-pressed={f.positions === v} onClick={() => set("positions", v)}
+            style={{ ...font, fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "3px 10px", cursor: "pointer", border: `1px solid ${f.positions === v ? K.ink : K.line}`, background: f.positions === v ? K.ink : "#fff", color: f.positions === v ? "#fff" : K.ink }}>{l}</button>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginTop: 8 }}>
+        {field("weightKg", "Weight (kg)", { inputMode: "decimal" })}{field("lengthCm", "Length (cm)", { inputMode: "decimal" })}
+        {field("widthCm", "Width (cm)", { inputMode: "decimal" })}{field("heightCm", "Height (cm)", { inputMode: "decimal" })}
+      </div>
+      <div style={{ fontSize: 11.5, color: K.muted, marginTop: 6 }}>The weight and package size set the shipping cost of every product with this part, as on the Categories page.</div>
+      {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
+        <button type="button" style={btn("ghost")} onClick={onCancel}>Cancel</button>
+        <button type="button" data-testid="add-part-save" style={btn("go")} disabled={!ready || busy} onClick={save}>{busy ? "Adding…" : "Add the part and use it"}</button>
+      </div>
     </div>
   );
 }

@@ -55,26 +55,64 @@ async function tellSupplier(supplierId, title, body) {
 const router = express.Router();
 const admin = [requireAuth, requireRole('admin'), requirePageAccess('moderation')];
 
-// patch-moderation-classify: Leap's guess of the category and part from the product's name (the same guess as the supplier's file import),
-// shown in the review window as "Use this". { state: found|many|none|set, category, categoryName, part, candidates: [{ category, categoryName, part }] }
+// patch-moderation-classify: Leap's guess of the category and part from the product's name, from Admin > Categories (each part's Chinese
+// and English name), the words Leap learned (from suppliers' files and from the admin's choices here) and Leap's built-in car-part words.
+// patch-moderation-guess: an honest guess. "found" = the name says exactly that part (or an admin chose it before for the same words);
+// "close" = part of the name matches nothing in the list (装饰罩, 镜片…): up to 3 parts of the list that share the most of the name, to check;
+// "none" = nothing close. { state, category, categoryName, part, candidates: [{ category, categoryName, part, nameZh }], words }
+const GENERIC = /(总成|总承|组件|原厂|原装|正品|适用|配件|全新|一个|一只|一对|单个|套装|左|右|前|后|上|下|侧|内|外)/g;
+const longestCommon = (a, b) => {      // the longest run of characters both names share
+  let best = 0;
+  for (let i = 0; i < a.length; i += 1) for (let j = 0; j < b.length; j += 1) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k += 1; if (k > best) best = k; }
+  return best;
+};
+async function guessFor(name) {
+  const { loadGuesser, coreWords } = require('../smartImport/categoryGuess');
+  const g = (await loadGuesser(db)).guess(name || '');
+  const core = coreWords(name || '');
+  const han = core.replace(/[^\u4e00-\u9fff]/g, '');
+  const { rows: parts } = await db.query('SELECT p.category_id, p.name_en, p.name_zh, c.name_en AS category_name FROM category_parts p JOIN product_categories c ON c.id = p.category_id');
+  const ranked = han.length < 2 ? [] : parts
+    .map((p) => { const zh = String(p.name_zh || '').replace(GENERIC, ''); const n = longestCommon(han, zh); return { p, n, fill: zh.length ? n / zh.length : 0 }; })
+    .filter((x) => x.n >= 2)
+    .sort((a, b) => b.n - a.n || b.fill - a.fill)
+    .slice(0, 3)
+    .map(({ p }) => ({ category: p.category_id, categoryName: p.category_name, part: p.name_en, nameZh: p.name_zh }));
+  const named = (c, part) => { const p = parts.find((x) => x.category_id === c && x.name_en === part); return p ? { category: c, categoryName: p.category_name, part, nameZh: p.name_zh } : null; };
+  if (g.state === 'found') {
+    const hit = named(g.category, g.part);
+    // what the name says beyond the words found (and beyond the part's own Chinese name): 雾灯装饰罩 -> 装饰罩 = another part, so only "close"
+    let left = han.replace(g.key || '', '').replace(GENERIC, '');
+    const own = String((hit && hit.nameZh) || '').replace(GENERIC, '');      // words of the part's own name are not "more"
+    for (let k = Math.min(left.length, own.length); k >= 2; k -= 1) for (let i = 0; i + k <= own.length; i += 1) left = left.split(own.slice(i, i + k)).join('');
+    if (g.source === 'learned' || left.length < 2) return { state: 'found', ...hit, candidates: [], words: core };
+    const candidates = [hit, ...ranked].filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.category === c.category && x.part === c.part) === i).slice(0, 3);
+    return { state: 'close', category: null, categoryName: null, part: null, candidates, words: core };
+  }
+  const many = (g.candidates || []).map((c) => named(c.category, c.part)).filter(Boolean);
+  const candidates = [...many, ...ranked].filter((c, i, a) => a.findIndex((x) => x.category === c.category && x.part === c.part) === i).slice(0, 3);
+  return { state: candidates.length ? 'close' : 'none', category: null, categoryName: null, part: null, candidates, words: core };
+}
+/** the admin's choice for these words: the next product with the same name is "found" (an admin's choice wins over a supplier's) */
+async function learn(name, category, part) {
+  const words = require('../smartImport/categoryGuess').coreWords(name || '');
+  if (!words || words.length < 2) return;
+  await db.query(
+    `INSERT INTO category_words (words, category_id, part_name, learned_by) VALUES ($1, $2, $3, 'admin')
+     ON CONFLICT (words) DO UPDATE SET category_id = EXCLUDED.category_id, part_name = EXCLUDED.part_name, supplier_id = NULL, learned_by = 'admin', updated_at = now()`,
+    [words, category, part]);
+}
 router.get('/products/:id/moderation-suggest', ...admin, async (req, res, next) => {
   try {
     const { rows: [p] } = await db.query('SELECT name_zh, name, category, part FROM products WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
     if (!p) return res.status(404).json({ error: 'Product not found.' });
     if (p.category && p.part) return res.json({ state: 'set', category: p.category, part: p.part, candidates: [] });
-    const g = (await require('../smartImport/categoryGuess').loadGuesser(db)).guess(p.name_zh || p.name || '');
-    const ids = [...new Set([g.category, ...(g.candidates || []).map((c) => c.category)].filter(Boolean))];
-    const { rows: cats } = ids.length ? await db.query('SELECT id, name_en FROM product_categories WHERE id = ANY($1::text[])', [ids]) : { rows: [] };
-    const nameOf = (id) => (cats.find((c) => c.id === id) || {}).name_en || id;
-    res.json({ state: g.state, category: g.category, categoryName: g.category ? nameOf(g.category) : null, part: g.part,
-      candidates: (g.candidates || []).map((c) => ({ ...c, categoryName: nameOf(c.category) })) });
+    res.json(await guessFor(p.name_zh || p.name || ''));
   } catch (err) { next(err); }
 });
 
-router.patch('/products/:id/moderation-classify', ...admin, async (req, res, next) => {
-  try {
-    const { category, part } = req.body || {};
-    if (!category || !part) return res.status(400).json({ error: 'Choose the category and the part.' });
+async function classify(req, res, category, part) {      // patch-moderation-guess: used by "Add this part to Categories" too
+
     const { tryMatchCategoryAndPart } = require('../supplier/productValidation');
     const m = await tryMatchCategoryAndPart(category, part, db);
     if (!m.category || !m.part) return res.status(400).json({ error: 'That part does not belong to that category.' });
@@ -84,7 +122,42 @@ router.patch('/products/:id/moderation-classify', ...admin, async (req, res, nex
     const { rows } = await db.query("UPDATE products SET category = $2, part = $3, position = COALESCE(position, $4) WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL RETURNING id", [req.params.id, m.category, m.part, position]);
     if (!rows.length) return res.status(404).json({ error: 'This product is not waiting for review.' });
     await logAdminAction(req, 'product_classified', 'product', req.params.id, { category: m.category, part: m.part });
+    try { await learn(was && (was.name_zh || was.name), m.category, m.part); } catch (e) { console.error('[moderation] could not learn the words (non-fatal):', e.message); }      // patch-moderation-guess
     res.json({ ok: true, category: m.category, part: m.part, missing: await missingFor(req.params.id) });
+}
+router.patch('/products/:id/moderation-classify', ...admin, async (req, res, next) => {
+  try {
+    const { category, part } = req.body || {};
+    if (!category || !part) return res.status(400).json({ error: 'Choose the category and the part.' });
+    await classify(req, res, category, part);
+  } catch (err) { next(err); }
+});
+
+// patch-moderation-guess: a part Admin > Categories does not have yet, added from the review window (the same rules as Categories: English and
+// Arabic names, the weight and package size for shipping), with its Chinese name so the guess finds it from now on; the product gets it.
+const POSITIONS = ['Universal', 'Left; Right', 'Front; Rear', 'Front-Left; Front-Right; Rear-Left; Rear-Right'];
+const SHIP = [['weightKg', 99999], ['lengthCm', 999999], ['widthCm', 999999], ['heightCm', 999999]];
+router.post('/products/:id/moderation-new-part', ...admin, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const t = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+    const nameEn = t(b.nameEn, 80); const nameAr = t(b.nameAr, 80); const nameZh = t(b.nameZh, 40);
+    if (!b.category || !nameEn || !nameAr || !nameZh) return res.status(400).json({ error: 'The category and the English, Arabic and Chinese names are needed.' });
+    if (!POSITIONS.includes(b.positions)) return res.status(400).json({ error: 'Choose the sides this part comes in.' });
+    const ship = {};
+    for (const [f, max] of SHIP) { const n = Number(b[f]); if (!Number.isFinite(n) || n <= 0 || n > max) return res.status(400).json({ error: 'The weight and the package size are needed (numbers above zero).' }); ship[f] = n; }
+    const { rows: [cat] } = await db.query('SELECT id FROM product_categories WHERE id = $1', [b.category]);
+    if (!cat) return res.status(400).json({ error: 'Category not found.' });
+    const { rows: dup } = await db.query('SELECT 1 FROM category_parts WHERE category_id = $1 AND lower(btrim(name_en)) = lower($2)', [b.category, nameEn]);
+    if (dup.length) return res.status(409).json({ error: `This category already has a part called "${nameEn}": choose it from the list.` });
+    const id = `part_${Date.now()}_${require('crypto').randomBytes(3).toString('hex')}`;
+    const { rows: [{ n }] } = await db.query('SELECT COALESCE(max(sort_order), 0) + 1 AS n FROM category_parts WHERE category_id = $1', [b.category]);
+    await db.query(
+      `INSERT INTO category_parts (id, category_id, name_en, name_ar, name_zh, sort_order, allowed_positions, weight_kg, length_cm, width_cm, height_cm)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, b.category, nameEn, nameAr, nameZh, n, b.positions, ship.weightKg, ship.lengthCm, ship.widthCm, ship.heightCm]);
+    await logAdminAction(req, 'part_created', 'part', id, { nameEn, categoryId: b.category, from: 'moderation' });
+    await classify(req, res, b.category, nameEn);
   } catch (err) { next(err); }
 });
 
