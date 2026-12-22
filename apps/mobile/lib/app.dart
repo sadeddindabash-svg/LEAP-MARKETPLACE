@@ -67,6 +67,7 @@ import 'features/auth/signup_screen.dart';
 import 'features/auth/forgot_password_screen.dart';
 import 'features/auth/reset_password_screen.dart';
 import 'features/quotations/quotations_screens.dart';
+import 'widgets/sign_in_gate.dart';      // patch-sign-in-gate
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
@@ -82,7 +83,7 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/account', builder: (context, state) => const AccountScreen()),
       ],
     ),
-    GoRoute(path: '/garage', builder: (context, state) => const GarageScreen()),
+    GoRoute(path: '/garage', builder: (context, state) => const SignInGate(titleEn: 'My Garage', titleAr: 'مركبتي', lineEn: 'Log in to see your cars', lineAr: 'سجّل الدخول لرؤية سياراتك', child: GarageScreen())),      // patch-sign-in-gate
     GoRoute(
       path: '/vehicle-parts',
       builder: (context, state) {
@@ -90,9 +91,9 @@ final GoRouter appRouter = GoRouter(
         return vehicle is Vehicle ? VehiclePartsScreen(vehicle: vehicle) : const GarageScreen();
       },
     ),
-    GoRoute(path: '/request-quote', builder: (context, state) => const RequestQuoteScreen()),
-    GoRoute(path: '/part-requests', builder: (context, state) => const MyRequestsScreen()),
-    GoRoute(path: '/part-requests/:id', builder: (context, state) => QuoteRequestDetailScreen(requestId: state.pathParameters['id']!)),
+    GoRoute(path: '/request-quote', builder: (context, state) => const SignInGate(titleEn: 'Request a quote', titleAr: 'طلب عرض سعر', lineEn: 'Log in to request a part', lineAr: 'سجّل الدخول لطلب قطعة', child: RequestQuoteScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/part-requests', builder: (context, state) => const SignInGate(titleEn: 'My Requests', titleAr: 'طلباتي', lineEn: 'Log in to see your part requests', lineAr: 'سجّل الدخول لرؤية طلبات القطع', child: MyRequestsScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/part-requests/:id', builder: (context, state) => SignInGate(titleEn: 'My Requests', titleAr: 'طلباتي', lineEn: 'Log in to see your part requests', lineAr: 'سجّل الدخول لرؤية طلبات القطع', child: QuoteRequestDetailScreen(requestId: state.pathParameters['id']!))),      // patch-sign-in-gate
     GoRoute(
       path: '/search',
       builder: (context, state) => SearchScreen(initialQuery: (state.extra as Map?)?['initialQuery'] as String?),
@@ -108,25 +109,25 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/page/:key', builder: (context, state) => SitePageScreen(pageKey: state.pathParameters['key'] ?? 'about')),
     GoRoute(path: '/contact-us', builder: (context, state) => const ContactUsScreen()),
     GoRoute(path: '/privacy', builder: (context, state) => const SitePageScreen(pageKey: 'privacy')),
-    GoRoute(path: '/addresses', builder: (context, state) => const AddressesScreen()),
-    GoRoute(path: '/wishlist', builder: (context, state) => const WishlistScreen()),
-    GoRoute(path: '/saved-searches', builder: (context, state) => const SavedSearchesScreen()),
-    GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
-    GoRoute(path: '/quotations', builder: (context, state) => const MyQuotationsScreen()),
-    GoRoute(path: '/quotations/new', builder: (context, state) => NewQuotationScreen(fromBasket: state.uri.queryParameters['from'] == 'basket')),
-    GoRoute(path: '/quotations/:id', builder: (context, state) => QuotationDetailScreen(quotationId: state.pathParameters['id']!)),
-    GoRoute(path: '/referrals', builder: (context, state) => const ReferralsScreen()),
-    GoRoute(path: '/addresses/add', builder: (context, state) => const AddressFormScreen()),
+    GoRoute(path: '/addresses', builder: (context, state) => const SignInGate(titleEn: 'Addresses', titleAr: 'العناوين', lineEn: 'Log in to see your addresses', lineAr: 'سجّل الدخول لرؤية عناوينك', child: AddressesScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/wishlist', builder: (context, state) => const SignInGate(titleEn: 'Wishlist', titleAr: 'المفضلة', lineEn: 'Log in to see the parts you saved', lineAr: 'سجّل الدخول لرؤية القطع التي حفظتها', child: WishlistScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/saved-searches', builder: (context, state) => const SignInGate(titleEn: 'Saved Searches', titleAr: 'عمليات البحث المحفوظة', lineEn: 'Log in to see your saved searches', lineAr: 'سجّل الدخول لرؤية عمليات البحث المحفوظة', child: SavedSearchesScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/notifications', builder: (context, state) => const SignInGate(titleEn: 'Notifications', titleAr: 'الإشعارات', lineEn: 'Log in to see your notifications', lineAr: 'سجّل الدخول لرؤية إشعاراتك', child: NotificationsScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/quotations', builder: (context, state) => const SignInGate(titleEn: 'My quotations', titleAr: 'عروض أسعاري', lineEn: 'Log in to see your quotations', lineAr: 'سجّل الدخول لرؤية عروض الأسعار', child: MyQuotationsScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/quotations/new', builder: (context, state) => SignInGate(titleEn: 'Get a quotation', titleAr: 'الحصول على عرض سعر', lineEn: 'Log in to get a quotation', lineAr: 'سجّل الدخول لطلب عرض سعر', child: NewQuotationScreen(fromBasket: state.uri.queryParameters['from'] == 'basket'))),      // patch-sign-in-gate
+    GoRoute(path: '/quotations/:id', builder: (context, state) => SignInGate(titleEn: 'My quotations', titleAr: 'عروض أسعاري', lineEn: 'Log in to see your quotations', lineAr: 'سجّل الدخول لرؤية عروض الأسعار', child: QuotationDetailScreen(quotationId: state.pathParameters['id']!))),      // patch-sign-in-gate
+    GoRoute(path: '/referrals', builder: (context, state) => const SignInGate(titleEn: 'Refer a friend', titleAr: 'ادعُ صديقًا', lineEn: 'Log in to invite friends and earn rewards', lineAr: 'سجّل الدخول لدعوة أصدقائك وكسب المكافآت', child: ReferralsScreen())),      // patch-sign-in-gate
+    GoRoute(path: '/addresses/add', builder: (context, state) => const SignInGate(titleEn: 'Addresses', titleAr: 'العناوين', lineEn: 'Log in to see your addresses', lineAr: 'سجّل الدخول لرؤية عناوينك', child: AddressFormScreen())),      // patch-sign-in-gate
     GoRoute(path: '/account/change-email', builder: (context, state) => const ChangeEmailScreen()),
     GoRoute(path: '/account/two-factor', builder: (context, state) => const TwoFactorSetupScreen()),
     GoRoute(path: '/account/delete', builder: (context, state) => const DeleteAccountScreen()),      // patch-account-delete-steps
     GoRoute(
       path: '/account/loyalty',
-      builder: (context, state) => LoyaltyDetailScreen(status: state.extra as Map<String, dynamic>),
+      builder: (context, state) => SignInGate(titleEn: 'My tier', titleAr: 'عضويتي', lineEn: 'Log in to see your points', lineAr: 'سجّل الدخول لرؤية نقاطك', child: LoyaltyDetailScreen(status: state.extra as Map<String, dynamic>)),      // patch-sign-in-gate
     ),
     GoRoute(
       path: '/addresses/edit',
-      builder: (context, state) => AddressFormScreen(existing: state.extra as Map<String, dynamic>?),
+      builder: (context, state) => SignInGate(titleEn: 'Addresses', titleAr: 'العناوين', lineEn: 'Log in to see your addresses', lineAr: 'سجّل الدخول لرؤية عناوينك', child: AddressFormScreen(existing: state.extra as Map<String, dynamic>?)),      // patch-sign-in-gate
     ),
     GoRoute(
       path: '/category-browse/:id',
@@ -184,9 +185,9 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/pay/:id', builder: (context, state) => CardPaymentScreen(orderId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'], autoStart: state.uri.queryParameters['start'] == '1')),
     GoRoute(path: '/orders/:id', builder: (context, state) => OrderDetailScreen(orderId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'])),
     GoRoute(path: '/orders/:id/tracking', builder: (context, state) => TrackingScreen(orderId: state.pathParameters['id']!)),
-    GoRoute(path: '/returns', builder: (context, state) => const ReturnsScreen()),
+    GoRoute(path: '/returns', builder: (context, state) => const SignInGate(titleEn: 'My returns', titleAr: 'مرتجعاتي', lineEn: 'Log in to see your returns', lineAr: 'سجّل الدخول لرؤية مرتجعاتك', child: ReturnsScreen())),      // patch-sign-in-gate
     GoRoute(path: '/returns/:id', builder: (context, state) => ReturnCaseDetailScreen(caseId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'])),
-    GoRoute(path: '/support', builder: (context, state) => const ChatScreen()),
+    GoRoute(path: '/support', builder: (context, state) => const SignInGate(titleEn: 'Leap Support', titleAr: 'دعم Leap', lineEn: 'Log in to see your support messages', lineAr: 'سجّل الدخول لرؤية رسائل الدعم', child: ChatScreen())),      // patch-sign-in-gate
     GoRoute(path: '/support/new', builder: (context, state) => const NewTicketScreen()),
     GoRoute(path: '/support/:id', builder: (context, state) => TicketDetailScreen(ticketId: state.pathParameters['id']!, guestEmail: state.uri.queryParameters['guestEmail'])),
     GoRoute(path: '/login', pageBuilder: (context, state) => LogoFlight.page(state, const LoginScreen())),      // patch-logo-flight: fades when the logo travels here
