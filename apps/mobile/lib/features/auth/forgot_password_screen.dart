@@ -114,11 +114,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               // honest fix -- the message above already covers both
               // real cases accurately.
             ],
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => context.push('/reset-password'),
-              child: Text(tr(context, 'have_reset_code')),
-            ),
+            // patch-reset-email-button: the "I have a reset code" link is gone: the email has only the button now (it opens the reset page).
           ],
         ),
       ),

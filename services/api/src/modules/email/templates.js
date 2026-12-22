@@ -105,7 +105,9 @@ const greeting = (l, name) => (l === 'ar' ? (name ? `مرحبًا ${name}،` : '
 const money = (amount, currencyCode) => `${amount.toFixed(2)} ${currencyCode}`;
 
 // The reset email: the BUTTON opens a reset page that works in any browser, and the CODE (the same secret) can be typed into the app instead.
-function passwordResetEmail({ recipientName, resetUrl, expiryMinutes, code, lang = 'en' }) {
+// patch-reset-email-button: the email shows ONLY the button (no code box, no link to paste, nothing under the button). The plain-text copy
+// (for email programs that cannot show the design) still carries the link, so the email can be used there and is not taken for spam.
+function passwordResetEmail({ recipientName, resetUrl, expiryMinutes, lang = 'en' }) {      // patch-reset-email-button: no code any more
   return composeEmail(lang, (l) => {
     const hi = greeting(l, recipientName);
     const ar = l === 'ar';
@@ -115,20 +117,12 @@ function passwordResetEmail({ recipientName, resetUrl, expiryMinutes, code, lang
     const expiry = ar
       ? `تنتهي صلاحية هذا الرابط خلال ${expiryMinutes} دقيقة. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة بأمان — لن يتم تغيير كلمة مرورك.`
       : `This link expires in ${expiryMinutes} minutes. If you didn't request this, you can safely ignore this email — your password will not be changed.`;
-    const codeLabel = ar ? 'أو أدخل هذا الرمز في تطبيق Leap:' : 'Or enter this code in the Leap app:';
-    const pasteLabel = ar ? 'أو الصق هذا الرابط في المتصفح:' : 'Or paste this link into your browser:';
-    const codeBlock = code ? `
-      <div style="font-size: 12.5px; color: ${BRAND.muted}; margin-top: 4px;">${codeLabel}</div>
-      <div dir="ltr" style="font-family: Consolas, 'Courier New', monospace; font-size: 13px; text-align: left; background-color: ${BRAND.chalk}; border: 1px dashed ${BRAND.line}; border-radius: 8px; padding: 10px 12px; margin-top: 6px; word-break: break-all;">${code}</div>` : '';
     return {
       heading: ar ? 'إعادة تعيين كلمة المرور' : 'Reset your password',
       bodyHtml: `${greeting(l, h(recipientName))}<br/><br/>${body}`,
       ctaUrl: resetUrl,
       ctaLabel: ar ? 'إعادة تعيين كلمة المرور' : 'Reset Password',
-      footerHtml: `${codeBlock}
-      <div style="font-size: 12.5px; color: ${BRAND.muted}; line-height: 1.6; margin-top: 14px;">${expiry}</div>
-      <div dir="ltr" style="font-size: 12px; color: ${BRAND.muted}; margin-top: 12px; word-break: break-all; text-align: ${ar ? 'right' : 'left'};">${pasteLabel} ${resetUrl}</div>`,
-      text: `${hi}\n\n${ar ? 'تلقينا طلبًا لإعادة تعيين كلمة مرور حسابك في Leap. افتح هذا الرابط لاختيار كلمة مرور جديدة:' : 'We received a request to reset your Leap password. Open this link to choose a new one:'}\n\n${resetUrl}\n\n${code ? `${codeLabel}\n${code}\n\n` : ''}${expiry}`,
+      text: `${hi}\n\n${ar ? 'تلقينا طلبًا لإعادة تعيين كلمة مرور حسابك في Leap. افتح هذا الرابط لاختيار كلمة مرور جديدة:' : 'We received a request to reset your Leap password. Open this link to choose a new one:'}\n\n${resetUrl}\n\n${expiry}`,
     };
   });
 }
