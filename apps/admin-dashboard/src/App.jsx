@@ -3147,13 +3147,52 @@ function RejectReasonPanel({ count = 1, busy = false, onCancel, onConfirm }) {
 // patch-moderation-media-zoom: in Moderation, every photo and the video as 96 px tiles. Pointing at one opens a big square preview beside it
 // (the video plays there, muted, looping); a click opens it full screen, with arrows (and the keys) through all of them. A line says whether
 // the photos and the video are all there; a missing mandatory video is a red tile.
-function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoRequired = true, maxSeconds = 8 }) {
+// patch-moderation-photo-menu: download a product photo as the ORIGINAL without the Leap mark (the portal pass + the admin's sign-in)
+async function downloadCleanPhoto(url, fileName) {
+  let fullUrl = /^https?:/.test(url) ? url : `${API_BASE_URL}${url}`;
+  const headers = { Authorization: `Bearer ${getStoredToken()}` };
+  if (/\/uploads\/(?!p\/)/.test(fullUrl)) {
+    try {
+      const p = await fetch(`${API_BASE_URL}/photo-mark/pass`, { headers }).then((r) => (r.ok ? r.json() : null));
+      if (p && p.pass) fullUrl = `${fullUrl}${fullUrl.includes("?") ? "&" : "?"}k=${encodeURIComponent(p.pass)}`;
+    } catch { /* without the pass */ }
+  }
+  const response = await fetch(fullUrl, /\/uploads\//.test(fullUrl) ? { headers } : undefined);
+  if (!response.ok) throw new Error(`Failed to download the photo (${response.status})`);
+  const blob = await response.blob();
+  const ext = (url.split(".").pop().split("?")[0] || "jpg").toLowerCase();
+  const o = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = o; a.download = `${fileName}.${ext}`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(o), 1000);
+}
+
+export function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoRequired = true, maxSeconds = 8, onReplace = null, fileName = "product" }) {      // patch-moderation-photo-menu: onReplace(index, file), fileName
   usePhotoPass();      // patch-moderation-classify: Moderation shows the photos without the Leap mark (the admin's pass)
   const full = (u) => withPass(/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
   const items = [...images.map((u, i) => ({ kind: "photo", src: full(u), label: `Photo ${i + 1}` })), ...(videoUrl ? [{ kind: "video", src: full(videoUrl), label: "Video" }] : [])];
   const [hover, setHover] = useState(null);      // { i, x, y }
   const [open, setOpen] = useState(null);      // index shown full screen
   const [dur, setDur] = useState(null);
+  const [menu, setMenu] = useState(null);      // patch-moderation-photo-menu: the photo whose "..." menu is open
+  const [busy, setBusy] = useState(null);      // "Replacing…" / "Downloading…" on that photo
+  const [mediaErr, setMediaErr] = useState(null);
+  useEffect(() => {
+    if (menu === null) return undefined;
+    const onDown = (e) => { if (!(e.target.closest && e.target.closest("[data-mod-photo-menu]"))) setMenu(null); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menu]);
+  const doDownload = async (i) => {
+    setMenu(null); setMediaErr(null); setBusy({ i, text: "Downloading…" });
+    try { await downloadCleanPhoto(images[i], `${fileName}-photo-${i + 1}`); } catch (e) { setMediaErr(e.message); } finally { setBusy(null); }
+  };
+  const doReplace = async (i, e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = "";
+    setMenu(null);
+    if (!file || !onReplace) return;
+    setMediaErr(null); setBusy({ i, text: "Replacing…" });
+    try { await onReplace(i, file); } catch (err) { setMediaErr(err.message); } finally { setBusy(null); }
+  };
   const ZW = 440;
   useEffect(() => {
     if (open === null) return undefined;
@@ -3182,7 +3221,8 @@ function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoReq
     <div data-testid="moderation-media" style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {items.map((it, i) => (
-          <button key={it.src} type="button" data-testid={it.kind === "video" ? "media-video" : "media-photo"} aria-label={`${it.label}: zoom`}
+          <div key={it.src} style={{ position: "relative", flex: "none" }}>      {/* patch-moderation-photo-menu */}
+          <button type="button" data-testid={it.kind === "video" ? "media-video" : "media-photo"} aria-label={`${it.label}: zoom`}
             onMouseEnter={(e) => enter(i, e)} onMouseLeave={() => setHover(null)} onClick={() => { setHover(null); setOpen(i); }}
             style={tile}>
             {it.kind === "photo"
@@ -3190,16 +3230,36 @@ function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoReq
               : <video src={it.src} muted playsInline preload="metadata" onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", background: "#000" }} />}
             <span style={{ ...body, position: "absolute", left: 5, top: 5, fontSize: 10, fontWeight: 800, color: "#fff", background: "rgba(7,32,47,0.7)", borderRadius: 6, padding: "0 5px" }}>{it.kind === "video" ? "▶" : i + 1}</span>
             {it.kind === "video" && <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}><span style={{ width: 34, height: 34, borderRadius: "50%", background: "rgba(249,179,23,0.95)", display: "grid", placeItems: "center", fontSize: 13, color: "#1a1200" }}>▶</span></span>}
+            {busy && busy.i === i && it.kind === "photo" && <span style={{ ...body, position: "absolute", inset: 0, display: "grid", placeItems: "center", background: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: 800, color: C.navy }}>{busy.text}</span>}
             {it.kind === "video" && dur != null && <span style={{ ...body, position: "absolute", right: 5, bottom: 5, fontSize: 10, fontWeight: 800, color: "#fff", background: "rgba(0,0,0,0.6)", borderRadius: 6, padding: "0 5px" }}>{dur.toFixed(1)} s</span>}
           </button>
+          {it.kind === "photo" && (      /* patch-moderation-photo-menu: Replace and Download, as on the product page */
+            <div data-mod-photo-menu="" style={{ position: "absolute", right: 5, bottom: 5 }}>
+              <button type="button" aria-label={`${it.label} options`} aria-haspopup="menu" aria-expanded={menu === i} onClick={() => { setHover(null); setMenu(menu === i ? null : i); }}
+                style={{ width: 26, height: 22, borderRadius: 7, border: "none", background: "rgba(7,32,47,0.82)", color: "#fff", fontSize: 14, fontWeight: 900, lineHeight: "18px", cursor: "pointer" }}>⋯</button>
+              {menu === i && (
+                <div role="menu" style={{ ...body, position: "absolute", top: 26, left: 0, zIndex: 20, minWidth: 150, background: "#fff", borderRadius: 10, boxShadow: "0 10px 30px rgba(7,32,47,0.25)", padding: 5 }}>
+                  {onReplace && (
+                    <label role="menuitem" style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 7, fontSize: 13, fontWeight: 700, color: C.ink, cursor: "pointer" }}>
+                      ↻ Replace
+                      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Replace ${it.label}`} onChange={(e) => doReplace(i, e)} style={{ display: "none" }} />
+                    </label>
+                  )}
+                  <button type="button" role="menuitem" onClick={() => doDownload(i)} style={{ ...body, display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 10px", borderRadius: 7, border: "none", background: "none", fontSize: 13, fontWeight: 700, color: C.ink, cursor: "pointer", textAlign: "left" }}>⤓ Download</button>
+                </div>
+              )}
+            </div>
+          )}
+          </div>
         ))}
         {!videoUrl && videoRequired && <div data-testid="media-no-video" style={{ ...body, width: 96, height: 96, borderRadius: 10, border: `1.5px dashed ${C.red}`, background: "#FFF5F4", display: "grid", placeItems: "center", textAlign: "center", fontSize: 11, fontWeight: 700, color: "#A82E25" }}>No video<br />(mandatory)</div>}
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
         {chip(okPhotos, `${images.length} photo${images.length === 1 ? "" : "s"} (${minPhotos} needed)`)}
         {videoUrl ? chip(!longVideo, dur != null ? `video ${dur.toFixed(1)} s (max ${maxSeconds} s)` : "video") : chip(!videoRequired, videoRequired ? "no video (mandatory)" : "no video")}
-        <span style={{ ...body, fontSize: 11.5, color: C.muted, fontWeight: 600 }}>Point to zoom · click for full screen</span>
+        <span style={{ ...body, fontSize: 11.5, color: C.muted, fontWeight: 600 }}>Point to zoom · click for full screen · ⋯ to replace or download</span>
       </div>
+      {mediaErr && <div role="alert" style={{ ...body, color: C.red, fontSize: 12.5, marginTop: 6 }}>{mediaErr}</div>}      {/* patch-moderation-photo-menu */}
       {h && createPortal(
         <div data-testid="media-zoom" style={{ position: "fixed", zIndex: 1000, left: hover.x, top: hover.y, width: ZW, height: ZW, borderRadius: 14, background: "#fff", boxShadow: "0 18px 50px rgba(7,32,47,0.35)", padding: 8, pointerEvents: "none", boxSizing: "border-box" }}>
           {h.kind === "photo"
@@ -3636,7 +3696,16 @@ function ModerationPage({ onSessionExpired }) {
               {isReviewing && (
                 <div style={{ padding: "0 16px 16px" }}>
                   <div style={{ background: C.canvas, borderRadius: 10, padding: 16 }}>
-                    <ModerationMedia images={m.images || []} videoUrl={m.videoUrl || null} minPhotos={mediaReq.minPhotos} videoRequired={mediaReq.videoRequired} maxSeconds={mediaReq.max} />      {/* patch-moderation-media-zoom */}
+                    <ModerationMedia images={m.images || []} videoUrl={m.videoUrl || null} minPhotos={mediaReq.minPhotos} videoRequired={mediaReq.videoRequired} maxSeconds={mediaReq.max}
+                      fileName={(nameEn || m.nameEn || "product").replace(/[\\/:*?"<>|]+/g, " ").trim() || "product"}      /* patch-moderation-photo-menu */
+                      onReplace={async (index, file) => {
+                        try {
+                          const up = await uploadImage(getStoredToken(), file);
+                          const next = (m.images || []).map((u, k) => (k === index ? up.url : u));
+                          await updateAdminProduct(getStoredToken(), m.id, { images: next });
+                          setQueue((q) => q.map((x) => (x.id === m.id ? { ...x, images: next } : x)));
+                        } catch (err) { if (err instanceof SessionExpiredError) { onSessionExpired(); return; } throw err; }
+                      }} />      {/* patch-moderation-media-zoom */}
                     {m.videoUrl && <div style={{ maxWidth: 460, marginBottom: 12, marginTop: -8 }}><VideoMutedTick on={mutedFor[m.id] ?? (m.videoMuted !== false)} onChange={(v) => setMutedFor((x) => ({ ...x, [m.id]: v }))} note="On by default. Saved with Approve. Untick only if the sound helps the buyer." /></div>}      {/* patch-buyer-video-muted */}
                     {m.descriptionZh && (
                       <div style={{ ...body, fontSize: 12, color: C.muted, marginBottom: 12 }}>
