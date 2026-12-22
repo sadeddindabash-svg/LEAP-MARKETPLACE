@@ -137,14 +137,16 @@ export default function PhotoMark({ onSessionExpired }) {
 const box = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px", margin: "0 0 12px 56px" };
 
 /** patch-photo-mark: a 24-hour pass so the admin's photo pages show photos without the mark. */
-let pass = null; let passAt = 0;
+let pass = null; let passAt = 0; let asking = null;      // patch-moderation-classify: asking = the request on its way
 export function usePhotoPass() {
   const [, redraw] = useState(0);
   useEffect(() => {
     if (pass && Date.now() - passAt < 12 * 3600 * 1000) return undefined;
     let alive = true;
-    fetch(`${API_BASE_URL}/photo-mark/admin/pass`, { headers: { Authorization: `Bearer ${getStoredToken()}` } })
-      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.pass) { pass = d.pass; passAt = Date.now(); if (alive) redraw((x) => x + 1); } }).catch(() => {});
+    // patch-moderation-classify: one request for all the cards of a page (they ask at the same moment)
+    if (!asking) asking = fetch(`${API_BASE_URL}/photo-mark/admin/pass`, { headers: { Authorization: `Bearer ${getStoredToken()}` } })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.pass) { pass = d.pass; passAt = Date.now(); } }).catch(() => {}).finally(() => { asking = null; });
+    asking.then(() => { if (alive && pass) redraw((x) => x + 1); });
     return () => { alive = false; };
   }, []);
   return pass;

@@ -140,7 +140,7 @@ function describe(p, version = null) {
   const colEn = d.colour ? ` in ${d.colour[0]}` : '';
   const colAr = d.colour ? ` ${d.colour[1]}` : '';
   if (d.colour) from.push({ text: `${d.colour[2]} → ${d.colour[0]}`, kind: 'name' });
-  if (pos.length) from.push({ text: `${p.position}`, kind: 'name' });
+  if (pos.length) from.push({ text: pos.join('-'), kind: 'name' });      // patch-moderation-classify: the side read from the name (was "null" when the product had none saved)
   const exEn = d.extras.map((x) => `, ${x[0]}`).join('');
   const exAr = d.extras.map((x) => `، ${x[1]}`).join('');
   d.extras.forEach((x) => from.push({ text: `${x[2]} → ${x[0]}`, kind: 'name' }));

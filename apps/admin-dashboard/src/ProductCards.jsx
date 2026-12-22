@@ -1,6 +1,7 @@
 import React from "react";
 import { PackageSearch, Pencil, RotateCcw, Trash2, AlertTriangle, Check, X } from "lucide-react";
 import { C, disp, body, mono } from "./theme";
+import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify
 import { CardMenu, cardStyle } from "./CatalogCards";
 
 // patch-product-cards: Products > All / Live / Hidden products and Moderation as cards (the same look as Categories and Vehicle data).
@@ -40,7 +41,8 @@ function Tick({ checked, onToggle, label }) {
 }
 
 function Photo({ url, apiBase, children }) {
-  const src = photoSrc(url, apiBase);
+  usePhotoPass();      // patch-moderation-classify: admin cards show the photos without the Leap mark (the admin's pass)
+  const src = withPass(photoSrc(url, apiBase));
   return (
     <div style={{ position: "relative", aspectRatio: "4 / 3", background: C.canvas, borderRadius: "14px 14px 0 0", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
       {src ? <img src={src} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <PackageSearch size={28} color={C.muted} />}

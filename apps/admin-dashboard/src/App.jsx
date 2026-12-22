@@ -9,7 +9,8 @@ import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-porta
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
-import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList } from "./ModerationExtras";      // patch-moderation-everything
+import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
+import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -3147,7 +3148,8 @@ function RejectReasonPanel({ count = 1, busy = false, onCancel, onConfirm }) {
 // (the video plays there, muted, looping); a click opens it full screen, with arrows (and the keys) through all of them. A line says whether
 // the photos and the video are all there; a missing mandatory video is a red tile.
 function ModerationMedia({ images = [], videoUrl = null, minPhotos = 4, videoRequired = true, maxSeconds = 8 }) {
-  const full = (u) => (/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+  usePhotoPass();      // patch-moderation-classify: Moderation shows the photos without the Leap mark (the admin's pass)
+  const full = (u) => withPass(/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
   const items = [...images.map((u, i) => ({ kind: "photo", src: full(u), label: `Photo ${i + 1}` })), ...(videoUrl ? [{ kind: "video", src: full(videoUrl), label: "Video" }] : [])];
   const [hover, setHover] = useState(null);      // { i, x, y }
   const [open, setOpen] = useState(null);      // index shown full screen
@@ -3607,7 +3609,7 @@ function ModerationPage({ onSessionExpired }) {
             <Card>
               <div ref={reviewPanelRef} style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 16px 12px", position: "sticky", top: 0, zIndex: 2, background: "#fff", borderBottom: `1px solid ${C.line}` }}>
                 {m.images && m.images.length > 0 ? (
-                  <img src={`${API_BASE_URL}${m.images[0]}`} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}` }} />
+                  <img src={withPass(`${API_BASE_URL}${m.images[0]}`)} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.line}` }} />
                 ) : (
                   <div style={{ width: 44, height: 44, borderRadius: 9, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}><PackageSearch size={19} color={C.ink} /></div>
                 )}
@@ -3689,6 +3691,8 @@ function ModerationPage({ onSessionExpired }) {
                         <span style={{ ...body, fontSize: 10.5, color: descriptionAr.length > 0 && (descriptionAr.length < 100 || descriptionAr.length > 250) ? C.red : C.muted }}>{descriptionAr.length}/250 (min 100)</span>
                       </div>
                     </div>
+                    <ReviewClassify m={m} onSessionExpired={onSessionExpired} onAsk={(x) => { closeWindow(); setAsking(x); }}      /* patch-moderation-classify: category and part set here */
+                      onChanged={(ch) => { setQueue((q) => q.map((x) => (x.id === m.id ? { ...x, ...ch } : x))); writeDescriptions(m.id, null, { fill: false }); }} />
                     {leapWrote && leapWrote.productId === m.id && (      /* patch-human-descriptions */
                       <div data-testid="leap-wrote" style={{ ...body, marginTop: 12, padding: "9px 12px", borderRadius: 10, background: "#fff", border: `1px solid ${C.line}`, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
                         {leapWrote.used && <b style={{ fontSize: 12 }}>Written by Leap from:</b>}
@@ -3716,12 +3720,6 @@ function ModerationPage({ onSessionExpired }) {
                       <div role={textNote.conflict ? "alert" : "status"} data-testid="moderation-text-note" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: textNote.conflict ? "#FBF0DC" : "#E3F4EC", color: textNote.conflict ? "#8A5A12" : "#13714B" }}>
                         <span>{textNote.text}</span>
                         {textNote.conflict && <button type="button" onClick={() => reloadText(m.id)} style={{ ...body, marginLeft: "auto", padding: "5px 12px", borderRadius: 7, border: "none", background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Reload them</button>}
-                      </div>
-                    )}
-                    {(m.missing || []).length > 0 && (      /* patch-moderation-everything */
-                      <div role="status" data-testid="review-missing" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: C.redBg, color: C.red }}>
-                        <span>It still needs {m.missing.map((x) => ({ price: "a price", category: "a category", part: "a part", photos: "the photos", video: "a video" }[x] || x)).join(", ")}: it cannot be approved yet.</span>
-                        <button type="button" onClick={() => { closeWindow(); setAsking(m); }} style={{ ...body, marginLeft: "auto", padding: "5px 12px", borderRadius: 7, border: "none", background: C.navy, color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Ask the supplier…</button>
                       </div>
                     )}
                     <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>

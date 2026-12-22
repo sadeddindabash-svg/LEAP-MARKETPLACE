@@ -55,6 +55,22 @@ async function tellSupplier(supplierId, title, body) {
 const router = express.Router();
 const admin = [requireAuth, requireRole('admin'), requirePageAccess('moderation')];
 
+// patch-moderation-classify: Leap's guess of the category and part from the product's name (the same guess as the supplier's file import),
+// shown in the review window as "Use this". { state: found|many|none|set, category, categoryName, part, candidates: [{ category, categoryName, part }] }
+router.get('/products/:id/moderation-suggest', ...admin, async (req, res, next) => {
+  try {
+    const { rows: [p] } = await db.query('SELECT name_zh, name, category, part FROM products WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+    if (!p) return res.status(404).json({ error: 'Product not found.' });
+    if (p.category && p.part) return res.json({ state: 'set', category: p.category, part: p.part, candidates: [] });
+    const g = (await require('../smartImport/categoryGuess').loadGuesser(db)).guess(p.name_zh || p.name || '');
+    const ids = [...new Set([g.category, ...(g.candidates || []).map((c) => c.category)].filter(Boolean))];
+    const { rows: cats } = ids.length ? await db.query('SELECT id, name_en FROM product_categories WHERE id = ANY($1::text[])', [ids]) : { rows: [] };
+    const nameOf = (id) => (cats.find((c) => c.id === id) || {}).name_en || id;
+    res.json({ state: g.state, category: g.category, categoryName: g.category ? nameOf(g.category) : null, part: g.part,
+      candidates: (g.candidates || []).map((c) => ({ ...c, categoryName: nameOf(c.category) })) });
+  } catch (err) { next(err); }
+});
+
 router.patch('/products/:id/moderation-classify', ...admin, async (req, res, next) => {
   try {
     const { category, part } = req.body || {};
@@ -62,7 +78,10 @@ router.patch('/products/:id/moderation-classify', ...admin, async (req, res, nex
     const { tryMatchCategoryAndPart } = require('../supplier/productValidation');
     const m = await tryMatchCategoryAndPart(category, part, db);
     if (!m.category || !m.part) return res.status(400).json({ error: 'That part does not belong to that category.' });
-    const { rows } = await db.query("UPDATE products SET category = $2, part = $3 WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL RETURNING id", [req.params.id, m.category, m.part]);
+    const { rows: [was] } = await db.query('SELECT name_zh, name, position FROM products WHERE id = $1', [req.params.id]);
+    let position = null;      // patch-moderation-classify: the side the name says (左 右 前 后), if none is saved and the part takes it
+    if (was && !was.position) { try { position = (await require('../smartImport/categoryGuess').loadGuesser(db)).position(was.name_zh || was.name || '', m.category, m.part); } catch { position = null; } }
+    const { rows } = await db.query("UPDATE products SET category = $2, part = $3, position = COALESCE(position, $4) WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL RETURNING id", [req.params.id, m.category, m.part, position]);
     if (!rows.length) return res.status(404).json({ error: 'This product is not waiting for review.' });
     await logAdminAction(req, 'product_classified', 'product', req.params.id, { category: m.category, part: m.part });
     res.json({ ok: true, category: m.category, part: m.part, missing: await missingFor(req.params.id) });

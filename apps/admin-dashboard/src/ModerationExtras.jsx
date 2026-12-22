@@ -227,3 +227,87 @@ export function ChangesList({ onSessionExpired, onCount }) {
     </div>
   );
 }
+
+/** patch-moderation-classify: the review window's box: what is missing, the category and part chosen right here (with Leap's guess from the
+ *  name: "Use this"), and "Ask the supplier" for the rest. Choosing the part saves both at once; then the box turns green. */
+export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
+  const missing = m.missing || [];
+  const needsClass = missing.includes("category") || missing.includes("part");
+  const [cats, setCats] = useState([]);
+  const [parts, setParts] = useState([]);
+  const [cat, setCat] = useState(m.category || "");
+  const [guess, setGuess] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [setNow, setSetNow] = useState(null);      // { category, part } once saved here: the box stays, green
+  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!needsClass) return;
+    fetchCategories().then((c) => setCats(Array.isArray(c) ? c : [])).catch(() => setErr("Could not load the categories."));
+    call("GET", `/catalog/products/${encodeURIComponent(m.id)}/moderation-suggest`, null, onSessionExpired).then(setGuess).catch(() => setGuess(null));
+  }, [m.id, needsClass]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setParts([]); if (needsClass && cat) fetchPartsForCategory(cat).then((p) => setParts(Array.isArray(p) ? p : [])).catch(() => setErr("Could not load the parts.")); }, [cat, needsClass]);
+  if (!missing.length && !setNow) return null;
+  const save = async (category, part) => {
+    if (!category || !part) return;
+    setBusy(true); setErr(null);
+    try {
+      const d = await call("PATCH", `/catalog/products/${encodeURIComponent(m.id)}/moderation-classify`, { category, part }, onSessionExpired);
+      setSetNow({ category: d.category, part: d.part });
+      onChanged({ category: d.category, part: d.part, missing: d.missing || [] });
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const catName = (id) => (cats.find((c) => c.id === id) || {}).nameEn || id;
+  const rest = missing.filter((x) => x !== "category" && x !== "part");
+  const ok = !missing.length;
+  const sel = { ...font, width: "100%", minHeight: 36, borderRadius: 9, border: `1px solid ${K.line}`, padding: "0 10px", fontSize: 13, background: "#fff" };
+  const label = { ...font, display: "block", fontSize: 12, fontWeight: 700, color: K.muted, marginBottom: 4 };
+  const picks = guess && guess.state === "found" ? [{ category: guess.category, categoryName: guess.categoryName, part: guess.part }] : guess && guess.state === "many" ? guess.candidates || [] : [];
+  return (
+    <div data-testid="review-classify" style={{ ...font, marginTop: 12, borderRadius: 10, padding: "12px 14px", border: `1px solid ${ok ? "#B7E3CC" : "#F0C9C4"}`, background: ok ? "#F1FBF5" : "#FFF7F6" }}>
+      <div style={{ fontSize: 13.5, fontWeight: 800, color: ok ? K.green : K.red, marginBottom: needsClass || rest.length ? 8 : 0 }}>
+        {ok ? `✓ ${setNow ? `${catName(setNow.category)} › ${setNow.part}: nothing is missing` : "Nothing is missing"}`
+          : `It still needs ${missing.map((x) => ({ price: "a price", category: "a category", part: "a part", photos: "the photos", video: "a video" }[x] || x)).join(", ")}`}
+      </div>
+      {needsClass && (
+        <>
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 190 }}>
+              <label style={label} htmlFor={`rc-cat-${m.id}`}>Category</label>
+              <select id={`rc-cat-${m.id}`} value={cat} disabled={busy} onChange={(e) => setCat(e.target.value)} style={sel}>
+                <option value="">Choose a category…</option>
+                {cats.map((c) => <option key={c.id} value={c.id}>{c.nameEn || c.name || c.id}</option>)}
+              </select>
+            </div>
+            <div style={{ flex: 1, minWidth: 190 }}>
+              <label style={label} htmlFor={`rc-part-${m.id}`}>Part</label>
+              <select id={`rc-part-${m.id}`} value="" disabled={!cat || busy} onChange={(e) => save(cat, e.target.value)} style={sel}>
+                <option value="">{busy ? "Saving…" : "Choose a part…"}</option>
+                {parts.map((p) => <option key={p.id} value={p.nameEn}>{p.nameEn}</option>)}
+              </select>
+            </div>
+            {!rest.length && <button type="button" data-testid="review-ask" style={btn("ghost")} onClick={() => onAsk(m)}>Ask the supplier…</button>}
+          </div>
+          {picks.length > 0 && (
+            <div data-testid="review-guess" style={{ fontSize: 12, color: K.muted, marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span>From the supplier's name, Leap suggests:</span>
+              {picks.map((g) => (
+                <button key={`${g.category}|${g.part}`} type="button" disabled={busy} onClick={() => { setCat(g.category); save(g.category, g.part); }}
+                  style={{ ...font, fontSize: 12, fontWeight: 800, borderRadius: 999, padding: "3px 10px", cursor: "pointer", border: `1px solid ${K.green}`, background: "#fff", color: K.green }}>
+                  {g.categoryName || g.category} › {g.part} · Use this
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {rest.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, fontSize: 12.5, color: K.ink }}>
+          <span>The supplier must send {rest.map((x) => ({ price: "the price", photos: "the photos", video: "the video" }[x] || x)).join(", ")}.</span>
+          <button type="button" data-testid="review-ask" style={{ ...btn("ink"), marginLeft: "auto" }} onClick={() => onAsk(m)}>Ask the supplier…</button>
+        </div>
+      )}
+      {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
