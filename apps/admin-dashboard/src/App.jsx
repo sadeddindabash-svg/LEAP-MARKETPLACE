@@ -4981,8 +4981,17 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const handleDownloadPhoto = async (url, index) => {
     setErrorMessage(null);
     try {
-      const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-      const response = await fetch(fullUrl);
+      let fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+      // patch-admin-photo-download-clean: the admin downloads the ORIGINAL photo without the Leap mark: the portal pass (so Cloudflare never
+      // gives the marked copy it keeps) and the admin's sign-in (so the server sends the full size, not the buyers' 1,000 px copy)
+      const headers = { Authorization: `Bearer ${getStoredToken()}` };
+      if (/\/uploads\/(?!p\/)/.test(fullUrl)) {
+        try {
+          const p = await fetch(`${API_BASE_URL}/photo-mark/pass`, { headers }).then((r) => (r.ok ? r.json() : null));
+          if (p && p.pass) fullUrl = `${fullUrl}${fullUrl.includes("?") ? "&" : "?"}k=${encodeURIComponent(p.pass)}`;
+        } catch { /* without the pass: as before */ }
+      }
+      const response = await fetch(fullUrl, /\/uploads\//.test(fullUrl) ? { headers } : undefined);
       if (!response.ok) throw new Error(`Failed to download photo (${response.status})`);
       const blob = await response.blob();
       const extension = url.split(".").pop().split("?")[0] || "jpg";
