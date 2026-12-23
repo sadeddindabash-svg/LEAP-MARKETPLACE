@@ -4835,7 +4835,7 @@ function AdminVideoBox({ url, onChange, required, maxSeconds, name, panel, secti
   );
 }
 
-function ProductEditPage({ productId, onBack, onSessionExpired }) {
+export function ProductEditPage({ productId, onBack, onSessionExpired }) {      // patch-part-size-follows: exported for its test
   const [product, setProduct] = useState(null);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState(null);
@@ -5170,7 +5170,16 @@ function ProductEditPage({ productId, onBack, onSessionExpired }) {
   const dims = [lengthCm, widthCm, heightCm].map((v) => (v === "" ? null : Number(v)));
   const volumeL = dims.every((v) => v !== null && Number.isFinite(v)) ? (dims[0] * dims[1] * dims[2]) / 1000 : null;
   const volWeight = volumeL !== null ? (volumeL * 1000) / 5000 : null;
-  const eff = product.effectiveShipping || {};
+  // patch-part-size-follows: the part's weight and size follow the category and part CHOSEN on the page (before and after saving), not the ones
+  // the page was opened with: the part's numbers come from the parts list of the chosen category. The shipping fee buyers pay is worked out the
+  // same way by the server (from the saved part), so after Save the prices follow too.
+  const savedEff = product.effectiveShipping || {};
+  const samePart = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  const chosenPart = part ? parts.find((x) => samePart(x.nameEn, part)) : null;
+  const chosenNums = chosenPart ? [chosenPart.weightKg, chosenPart.lengthCm, chosenPart.widthCm, chosenPart.heightCm] : null;
+  const eff = chosenNums && chosenNums.every((v) => v !== null && v !== undefined && v !== "")
+    ? { source: "part", weightKg: Number(chosenNums[0]), lengthCm: Number(chosenNums[1]), widthCm: Number(chosenNums[2]), heightCm: Number(chosenNums[3]) }
+    : category === product.category && samePart(part, product.part) && !(chosenPart && savedEff.source === "part") ? savedEff : { source: null };
   const usesPartSize = eff.source && eff.source !== "product";
   // patch-admin-product-weight: the fee weight = the greater of the actual weight and L x W x H / divisor (the divisor is the Delivery Rules setting).
   // While all four boxes are empty the product uses its part's numbers (as the API does); a half-filled set is shown as missing until it is complete.
