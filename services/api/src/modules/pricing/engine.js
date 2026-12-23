@@ -109,11 +109,14 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   if (localRule && localRule.exportTo) return priceForExport(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });      // patch-gulf-route
   if (localRule) return priceLocally(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });
 
+  // patch-simple-shipping: shipping is added after the fees. Two running totals: the part (supplier cost, flat fees, every % fee) and the
+  // shipping (the Delivery Rules price x the fee weight); a % fee counts the shipping too only when its "also on shipping" is on (the payment
+  // gateway fee by default). The buyer price is the part + the shipping. With every fee on shipping it is the same as before.
   const { rows: components } = await db.query(
-    'SELECT id, name, type, value FROM pricing_fee_components WHERE is_active = true ORDER BY sort_order ASC'
+    'SELECT id, name, type, value, on_shipping FROM pricing_fee_components WHERE is_active = true ORDER BY sort_order ASC'
   );
-
   let runningTotalCny = Number(supplierCostCny);
+  let shippingCny = 0;      // patch-simple-shipping: the shipping with the fees that count it
   const breakdown = [];
   if (supplierCurrency && supplierCurrency !== 'CNY') {
     const { toCny, MissingRateError } = require('../shared/supplierCurrency');
@@ -127,8 +130,15 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   for (const c of components) {
     let feeAmountCny;
     let shippingInfo = null;
+    let parts = null;      // patch-simple-shipping: what the % fee took on the part and on the shipping
     if (c.type === 'percentage') {
-      feeAmountCny = runningTotalCny * (Number(c.value) / 100);
+      const partCny = runningTotalCny * (Number(c.value) / 100);
+      const onShipCny = c.on_shipping ? shippingCny * (Number(c.value) / 100) : 0;
+      feeAmountCny = partCny + onShipCny;
+      parts = { partCny: Number(partCny.toFixed(4)), shippingCny: Number(onShipCny.toFixed(4)), onShipping: Boolean(c.on_shipping) };
+      runningTotalCny += partCny; shippingCny += onShipCny;
+      breakdown.push({ step: c.name, type: c.type, feeType: c.type, ...parts, amountCny: Number(feeAmountCny.toFixed(4)), runningTotalCny: Number((runningTotalCny + shippingCny).toFixed(4)) });
+      continue;
     } else if (c.type === 'flat') {
       feeAmountCny = Number(c.value);
     } else if (c.type === 'shipping_volumetric') {
@@ -152,11 +162,13 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
     } else {
       continue; // unknown type — skip rather than crash a live catalog request
     }
-    runningTotalCny += feeAmountCny;
+    const isShip = c.type === 'shipping_rules' || c.type === 'shipping_volumetric';      // patch-simple-shipping: shipping goes to its own total
+    if (isShip) shippingCny += feeAmountCny; else runningTotalCny += feeAmountCny;
     // a shipping line keeps the type 'shipping_volumetric' in the breakdown: orders, free-shipping promo codes and parcel costs count shipping by it
-    breakdown.push({ step: c.name, type: c.type === 'shipping_rules' ? 'shipping_volumetric' : c.type, feeType: c.type, ...(shippingInfo ? { shipping: shippingInfo } : {}), amountCny: Number(feeAmountCny.toFixed(4)), runningTotalCny: Number(runningTotalCny.toFixed(4)) });
+    breakdown.push({ step: c.name, type: c.type === 'shipping_rules' ? 'shipping_volumetric' : c.type, feeType: c.type, ...(shippingInfo ? { shipping: shippingInfo } : {}), amountCny: Number(feeAmountCny.toFixed(4)), runningTotalCny: Number((runningTotalCny + shippingCny).toFixed(4)) });
   }
 
+  runningTotalCny += shippingCny;      // patch-simple-shipping: the part + the shipping
   const { rate: fxRate, source: fxSource } = await getFxRate('CNY_USD');
   const buyerPriceUsd = runningTotalCny * fxRate;
 

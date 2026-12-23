@@ -12,13 +12,16 @@ const { getDeliverySettings } = require('./settings');
  * 'daily' = a summary at the chosen hour; 'failures' = at that hour, only when something is missing; 'each' = within the hour whenever the
  * number of problems goes up. Checked every 15 minutes; safe to run often.
  */
-function ruleFits(r, p, groupId) {
-  const vol = p.weight_kg != null && p.length_cm != null && p.width_cm != null && p.height_cm != null ? Number(p.length_cm) * Number(p.width_cm) * Number(p.height_cm) : null;
-  const w = p.weight_kg == null ? null : Number(p.weight_kg);
+// patch-simple-shipping: by the fee weight (the greater of the real weight and L x W x H / divisor); a rule goes to a group and/or chosen countries
+function ruleFits(r, p, groupId, groupIsos = [], divisor = 5000) {
+  const sized = p.weight_kg != null && p.length_cm != null && p.width_cm != null && p.height_cm != null;
+  const w = p.weight_kg == null ? null : sized ? Math.max(Number(p.weight_kg), (Number(p.length_cm) * Number(p.width_cm) * Number(p.height_cm)) / divisor) : Number(p.weight_kg);
   const inRange = (v, min, max) => (min == null || (v != null && v >= Number(min))) && (max == null || (v != null && v <= Number(max)));
-  return inRange(w, r.min_weight_kg, r.max_weight_kg) && inRange(vol, r.min_volume_cm3, r.max_volume_cm3)
+  const isos = r.destination_isos || [];
+  const anywhere = r.destination_group_id == null && isos.length === 0;
+  return inRange(w, r.min_weight_kg, r.max_weight_kg)
     && (r.warehouse_country == null || r.warehouse_country === p.warehouse_country)
-    && (r.destination_group_id == null || r.destination_group_id === groupId);
+    && (anywhere || r.destination_group_id === groupId || groupIsos.some((iso) => isos.includes(iso)));
 }
 
 async function findProblems() {
@@ -31,7 +34,10 @@ async function findProblems() {
   const { rows: groups } = await db.query('SELECT id, name FROM country_groups ORDER BY sort_order ASC');
   const noSize = products.filter((p) => !p.shipping_source);
   const sized = products.filter((p) => p.shipping_source);
-  const noRule = groups.length === 0 ? [] : sized.filter((p) => groups.some((g) => !rules.some((r) => ruleFits(r, p, g.id))));
+  const { rows: gm } = await db.query('SELECT group_id, iso_code FROM country_group_members');
+  const isosOf = (id) => gm.filter((m) => m.group_id === id).map((m) => m.iso_code);
+  const divisor = Number((await getDeliverySettings()).volumetricDivisor) || 5000;
+  const noRule = groups.length === 0 ? [] : sized.filter((p) => groups.some((g) => !rules.some((r) => ruleFits(r, p, g.id, isosOf(g.id), divisor))));
   const { rows: members } = await db.query('SELECT DISTINCT iso_code FROM country_group_members');
   const grouped = new Set(members.map((m) => m.iso_code));
   const { rows: addr } = await db.query('SELECT DISTINCT country FROM buyer_addresses WHERE country IS NOT NULL').catch(() => ({ rows: [] }));

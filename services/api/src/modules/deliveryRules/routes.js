@@ -35,6 +35,7 @@ function toRuleDto(row) {
     warehouseCountry: row.warehouse_country,
     destinationGroupId: row.destination_group_id,
     destinationGroupName: row.destination_group_name,
+    destinationIsos: row.destination_isos || [],      // patch-simple-shipping: chosen countries (as well as, or instead of, the group)
     deliveryDays: row.delivery_days,
     sortOrder: row.sort_order,
     // the default shipping price for all countries, RMB per chargeable kg (null = the general price) (patch-delivery-prices)
@@ -93,26 +94,38 @@ async function savePrices(ruleId, body) {
 // GET /delivery-rules/countries -- the curated real list, for the
 // admin's own "add country to group" picker.
 // For "Try it": every rule, in order, with why it fits or not (the same tests as deliveryEstimate/engine.js matchRule).
-async function whyEachRule({ weightKg, lengthCm, widthCm, heightCm, warehouseCountry, destinationIsoCode }) {
+// patch-simple-shipping: the chosen countries of a rule: ISO codes Leap knows, each once, at most 250. null = not sent.
+function cleanIsos(v) {
+  if (v === undefined) return undefined;
+  if (v === null) return [];
+  if (!Array.isArray(v)) throw new Error('destinationIsos must be a list of country codes');
+  const out = [...new Set(v.map((x) => String(x || '').trim().toUpperCase()))];
+  const bad = out.filter((iso) => !nameForIsoCode(iso));
+  if (bad.length) throw new Error(`Unknown country code: ${bad.slice(0, 3).join(', ')}`);
+  return out.slice(0, 250);
+}
+async function whyEachRule({ weightKg, lengthCm, widthCm, heightCm, warehouseCountry, destinationIsoCode }, divisorGiven) {
   const { rows: rules } = await db.query('SELECT dr.*, cg.name AS group_name FROM delivery_rules dr LEFT JOIN country_groups cg ON cg.id = dr.destination_group_id ORDER BY dr.sort_order ASC');
   const { rows: member } = await db.query('SELECT group_id FROM country_group_members WHERE iso_code = $1', [destinationIsoCode]);
   const inGroups = new Set(member.map((m) => m.group_id));
-  const volume = weightKg != null && lengthCm != null && widthCm != null && heightCm != null ? lengthCm * widthCm * heightCm : null;
+  // patch-simple-shipping: the weight band is checked against the fee weight; no size limits
+  const divisor = Number(divisorGiven) || Number((await deliverySettings.getDeliverySettings()).volumetricDivisor) || 5000;
+  const sized = weightKg != null && lengthCm != null && widthCm != null && heightCm != null;
+  const feeKg = weightKg == null ? null : sized ? Number(Math.max(weightKg, (lengthCm * widthCm * heightCm) / divisor).toFixed(2)) : weightKg;
   const country = nameForIsoCode(destinationIsoCode) || destinationIsoCode;
   const num = (v) => (v == null ? null : Number(v));
   let winner = -1;
   return rules.map((r, i) => {
     const reasons = [];
     if (r.warehouse_country && r.warehouse_country !== warehouseCountry) reasons.push(`ships from ${r.warehouse_country}, not ${warehouseCountry || 'unknown'}`);
-    if (r.destination_group_id && !inGroups.has(r.destination_group_id)) reasons.push(`${country} is not in ${r.group_name || 'that group'}`);
-    const [wMin, wMax, vMin, vMax] = [num(r.min_weight_kg), num(r.max_weight_kg), num(r.min_volume_cm3), num(r.max_volume_cm3)];
-    if (wMin != null || wMax != null) {
-      if (weightKg == null) reasons.push('needs a weight');
-      else { if (wMin != null && weightKg < wMin) reasons.push(`${weightKg} kg is under ${wMin} kg`); if (wMax != null && weightKg > wMax) reasons.push(`${weightKg} kg is over ${wMax} kg`); }
+    const isos = r.destination_isos || [];
+    if ((r.destination_group_id || isos.length) && !inGroups.has(r.destination_group_id) && !isos.includes(destinationIsoCode)) {
+      reasons.push(`${country} is not in ${[r.destination_group_id ? (r.group_name || 'that group') : null, isos.length ? 'its countries' : null].filter(Boolean).join(' or ')}`);
     }
-    if (vMin != null || vMax != null) {
-      if (volume == null) reasons.push(`needs a size (it has a volume limit: ${vMin ?? 0}–${vMax ?? '∞'} cm³)`);
-      else { if (vMin != null && volume < vMin) reasons.push(`${volume} cm³ is under ${vMin} cm³`); if (vMax != null && volume > vMax) reasons.push(`${volume} cm³ is over ${vMax} cm³`); }
+    const [wMin, wMax] = [num(r.min_weight_kg), num(r.max_weight_kg)];
+    if (wMin != null || wMax != null) {
+      if (feeKg == null) reasons.push('needs a weight');
+      else { if (wMin != null && feeKg < wMin) reasons.push(`fee weight ${feeKg} kg is under ${wMin} kg`); if (wMax != null && feeKg > wMax) reasons.push(`fee weight ${feeKg} kg is over ${wMax} kg`); }
     }
     const fits = reasons.length === 0;
     if (fits && winner < 0) winner = i;
@@ -139,7 +152,7 @@ router.post('/preview', requireAuth, requireRole('admin'), requirePageAccess('de
     const input = { weightKg: n(b.weightKg), lengthCm: n(b.lengthCm), widthCm: n(b.widthCm), heightCm: n(b.heightCm), warehouseCountry: b.warehouseCountry || null, destinationIsoCode };
     const est = await estimateDelivery(input, s);
     const shipping = await shippingQuote(input, s);      // the shipping in the price (patch-delivery-prices)
-    res.json({ ...est, shipping, destinationIsoCode, checks: await whyEachRule(input) });
+    res.json({ ...est, shipping, destinationIsoCode, checks: await whyEachRule(input, s.volumetricDivisor) });
   } catch (err) { next(err); }
 });
 
@@ -262,14 +275,15 @@ router.get('/', requireAuth, requireRole('admin'), requirePageAccess('deliveryRu
 // POST /delivery-rules  { minWeightKg?, maxWeightKg?, minVolumeCm3?, maxVolumeCm3?, warehouseCountry?, destinationGroupId?, deliveryDays }
 router.post('/', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
   try {
-    const { minWeightKg, maxWeightKg, minVolumeCm3, maxVolumeCm3, warehouseCountry, destinationGroupId, deliveryDays } = req.body || {};
+    const { minWeightKg, maxWeightKg, warehouseCountry, destinationGroupId, deliveryDays } = req.body || {};      // patch-simple-shipping: no size limits
     if (!deliveryDays || deliveryDays <= 0) return res.status(400).json({ error: 'deliveryDays must be a positive number' });
+    let isos; try { isos = cleanIsos(req.body && req.body.destinationIsos) || []; } catch (e) { return res.status(400).json({ error: e.message }); }
     const { rows: maxRows } = await db.query('SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM delivery_rules');
     const id = `dr_${Date.now()}`;
     await db.query(
-      `INSERT INTO delivery_rules (id, min_weight_kg, max_weight_kg, min_volume_cm3, max_volume_cm3, warehouse_country, destination_group_id, delivery_days, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [id, minWeightKg ?? null, maxWeightKg ?? null, minVolumeCm3 ?? null, maxVolumeCm3 ?? null, warehouseCountry?.trim() || null, destinationGroupId || null, deliveryDays, maxRows[0].max_order + 1]
+      `INSERT INTO delivery_rules (id, min_weight_kg, max_weight_kg, min_volume_cm3, max_volume_cm3, warehouse_country, destination_group_id, delivery_days, sort_order, destination_isos)
+       VALUES ($1, $2, $3, NULL, NULL, $4, $5, $6, $7, $8)`,
+      [id, minWeightKg ?? null, maxWeightKg ?? null, warehouseCountry?.trim() || null, destinationGroupId || null, deliveryDays, maxRows[0].max_order + 1, isos]
     );
     await logAdminAction(req, 'delivery_rule_created', 'delivery_rule', id, { deliveryDays });
     const priceProblem = await savePrices(id, req.body || {});
@@ -288,7 +302,8 @@ router.post('/', requireAuth, requireRole('admin'), requirePageAccess('deliveryR
 // PATCH /delivery-rules/:id
 router.patch('/:id', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
   try {
-    const { minWeightKg, maxWeightKg, minVolumeCm3, maxVolumeCm3, warehouseCountry, destinationGroupId, deliveryDays } = req.body || {};
+    const { minWeightKg, maxWeightKg, warehouseCountry, destinationGroupId, deliveryDays } = req.body || {};      // patch-simple-shipping: no size limits
+    let isos; try { isos = cleanIsos(req.body && req.body.destinationIsos); } catch (e) { return res.status(400).json({ error: e.message }); }
     const { rows: existingRows } = await db.query('SELECT * FROM delivery_rules WHERE id = $1', [req.params.id]);
     if (existingRows.length === 0) return res.status(404).json({ error: 'Rule not found' });
     const existing = existingRows[0];
@@ -297,14 +312,14 @@ router.patch('/:id', requireAuth, requireRole('admin'), requirePageAccess('deliv
 
     await db.query(
       `UPDATE delivery_rules SET
-         min_weight_kg = $1, max_weight_kg = $2, min_volume_cm3 = $3, max_volume_cm3 = $4,
-         warehouse_country = $5, destination_group_id = $6, delivery_days = $7
-       WHERE id = $8`,
+         min_weight_kg = $1, max_weight_kg = $2, min_volume_cm3 = NULL, max_volume_cm3 = NULL,
+         warehouse_country = $5, destination_group_id = $6, delivery_days = $7, destination_isos = COALESCE($3, destination_isos)
+       WHERE id = $8 AND $4::int IS NULL`,
       [
         minWeightKg !== undefined ? minWeightKg : existing.min_weight_kg,
         maxWeightKg !== undefined ? maxWeightKg : existing.max_weight_kg,
-        minVolumeCm3 !== undefined ? minVolumeCm3 : existing.min_volume_cm3,
-        maxVolumeCm3 !== undefined ? maxVolumeCm3 : existing.max_volume_cm3,
+        isos === undefined ? null : isos,
+        null,
         warehouseCountry !== undefined ? (warehouseCountry?.trim() || null) : existing.warehouse_country,
         destinationGroupId !== undefined ? (destinationGroupId || null) : existing.destination_group_id,
         deliveryDays !== undefined ? deliveryDays : existing.delivery_days,

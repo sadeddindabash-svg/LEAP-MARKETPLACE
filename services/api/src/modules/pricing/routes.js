@@ -24,6 +24,7 @@ function toFeeComponentDto(row) {
     value: Number(row.value),
     sortOrder: row.sort_order,
     isActive: row.is_active,
+    onShipping: Boolean(row.on_shipping),      // patch-simple-shipping: a % fee: also on the shipping
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -68,23 +69,25 @@ router.post('/fee-components', requireAuth, requireRole('admin'), requirePageAcc
 
 router.patch('/fee-components/:id', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
   try {
-    const { name, type, value, sortOrder, isActive } = req.body || {};
+    const { name, type, value, sortOrder, isActive, onShipping } = req.body || {};
     if (type !== undefined && !ALLOWED_TYPES.includes(type)) {
       return res.status(400).json({ error: `type must be one of: ${ALLOWED_TYPES.join(', ')}` });
     }
+    if (onShipping !== undefined && typeof onShipping !== 'boolean') return res.status(400).json({ error: 'onShipping must be true or false' });      // patch-simple-shipping
     const { rows } = await db.query(
       `UPDATE pricing_fee_components SET
          name = COALESCE($1, name), type = COALESCE($2, type), value = COALESCE($3, value),
-         sort_order = COALESCE($4, sort_order), is_active = COALESCE($5, is_active), updated_at = now()
+         sort_order = COALESCE($4, sort_order), is_active = COALESCE($5, is_active),
+         on_shipping = CASE WHEN COALESCE($2, type) = 'percentage' THEN COALESCE($7, on_shipping) ELSE false END, updated_at = now()
        WHERE id = $6 RETURNING *`,
-      [name ?? null, type ?? null, value ?? null, sortOrder ?? null, isActive ?? null, req.params.id]
+      [name ?? null, type ?? null, value ?? null, sortOrder ?? null, isActive ?? null, req.params.id, onShipping ?? null]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Fee component not found' });
     // Real audit coverage (new) -- a real, genuinely consequential
     // change: fee components directly determine the platform's real
     // commission on every real sale, arguably more consequential than
     // the FX rate changes already logged here.
-    await logAdminAction(req, 'fee_component_updated', 'fee_component', req.params.id, { name, type, value, isActive });
+    await logAdminAction(req, 'fee_component_updated', 'fee_component', req.params.id, { name, type, value, isActive, onShipping });
     res.json(toFeeComponentDto(rows[0]));
   } catch (err) {
     next(err);

@@ -3886,7 +3886,7 @@ function DeliveryFlowCard({ rules, groups, countries, warehouseCountries, onSess
     </div>
   );
   const countryName = (iso) => (countries.find((c) => c.isoCode === iso) || {}).name || iso;
-  const sizeText = (r) => (r.minVolumeCm3 != null && r.maxVolumeCm3 != null ? `${r.minVolumeCm3}–${r.maxVolumeCm3} cm³` : r.maxVolumeCm3 != null ? `up to ${r.maxVolumeCm3} cm³` : r.minVolumeCm3 != null ? `over ${r.minVolumeCm3} cm³` : "any");
+  const toText = (r) => [r.destinationGroupName, ...(r.destinationIsos || []).map(countryName)].filter(Boolean).join(", ") || "Any";      // patch-simple-shipping: a group and/or chosen countries
   const checkOf = (i) => (preview && !preview.error && Array.isArray(preview.checks) ? preview.checks[i] : null);
   const weightText = (r) => (r.minWeightKg != null && r.maxWeightKg != null ? `${r.minWeightKg}–${r.maxWeightKg} kg` : r.maxWeightKg != null ? `up to ${r.maxWeightKg} kg` : r.minWeightKg != null ? `over ${r.minWeightKg} kg` : "any");
   const fmt = (days) => { if (days == null) return null; const d = new Date(Date.now() + days * 86400000); return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
@@ -3895,7 +3895,7 @@ function DeliveryFlowCard({ rules, groups, countries, warehouseCountries, onSess
     <>A part with no weight or size is <b>hidden</b> from buyers (its shipping cannot be priced).</>,
     <>Your <b>{rules.length} rule{rules.length === 1 ? "" : "s"}</b> are checked top to bottom; the first that fits gives the days.</>,
     draft.noRuleAction === "days" ? <>If none fits: <b>{draft.fallbackDays} days</b>.</> : <>If none fits: <b>no date is shown</b>.</>,
-    <>Shipping in the price: the rule's price (or the buyer country's own) × the chargeable weight (÷ <b>{draft.volumetricDivisor}</b>), at least <b>¥{draft.minShippingCny}</b>; {draft.fallbackPriceCnyPerKg != null ? <>with no rule or no price: <b>¥{draft.fallbackPriceCnyPerKg}/kg</b>.</> : <>with no rule or no price: the product is <b>hidden</b>.</>}</>,
+    <>Shipping in the price: the rule's price (or the buyer country's own) × the fee weight (the greater of the real weight and L × W × H ÷ <b>{draft.volumetricDivisor}</b>), added after the fees (only the fees set "also on shipping" in Pricing count it), at least <b>¥{draft.minShippingCny}</b>; {draft.fallbackPriceCnyPerKg != null ? <>with no rule or no price: <b>¥{draft.fallbackPriceCnyPerKg}/kg</b>.</> : <>with no rule or no price: the product is <b>hidden</b>.</>}</>,
     <>Then <b>+{draft.prepDays}</b> day(s) to prepare and <b>+{draft.inspectionDays}</b> for inspection{draft.offDays.length ? <>, skipping <b>{draft.offDays.map((d) => WEEKDAYS[d]).join(", ")}</b></> : ""}.</>,
     draft.showMode === "date" ? <>The buyer sees <b>one date</b>.</> : <>The buyer sees a <b>range of ±{draft.rangeDays} day(s)</b>.</>,
     draft.notifyMode === "each" ? <>You are told as soon as more things are missing (at most once an hour).</> : draft.notifyMode === "daily" ? <>You get a summary every day at <b>{String(draft.summaryHour).padStart(2, "0")}:00</b>.</> : <>You are told at <b>{String(draft.summaryHour).padStart(2, "0")}:00</b> only when something is missing.</>,
@@ -3939,18 +3939,17 @@ function DeliveryFlowCard({ rules, groups, countries, warehouseCountries, onSess
             {branch("g", "✓ Weight and size known", <>Go on to the rules.<br />{tagGo("Go to step 3 ↓")}</>)}
             {branch("r", "✕ No weight or size at all", <>The product is hidden from buyers: its shipping cannot be priced. It is listed in your summary (step 7) so it can be fixed.</>)}
           </div>)}
-        {step(3, "Match your rules, top to bottom", "The first rule that fits (warehouse country, destination group, weight, size) gives the days and the shipping price; a country with its own price and days uses those.", <>
+        {step(3, "Match your rules, top to bottom", "The first rule that fits (warehouse country, where it goes, fee weight: the greater of the real weight and L × W × H ÷ " + draft.volumetricDivisor + ") gives the days and the shipping price; a country with its own price and days uses those.", <>
           <table style={{ width: "100%", borderCollapse: "collapse", ...body, fontSize: 12 }}>
-            <thead><tr>{["#", "From", "To", "Weight", "Size", "Days", "¥/kg", "Try it"].map((h) => <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: C.muted, fontWeight: 600, fontSize: 11 }}>{h}</th>)}</tr></thead>
+            <thead><tr>{["#", "From", "To", "Fee weight", "Days", "¥/kg", "Try it"].map((h) => <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: C.muted, fontWeight: 600, fontSize: 11 }}>{h}</th>)}</tr></thead>
             <tbody>
-              {rules.length === 0 && <tr><td colSpan={8} style={{ padding: "8px", color: C.muted }}>No rules yet: every product gets the step 4 result.</td></tr>}
+              {rules.length === 0 && <tr><td colSpan={7} style={{ padding: "8px", color: C.muted }}>No rules yet: every product gets the step 4 result.</td></tr>}
               {rules.map((r, i) => (
                 <tr key={r.id} style={{ background: i === winner ? "#fff4e0" : "transparent", fontWeight: i === winner ? 700 : 400 }}>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{i + 1}</td>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{r.warehouseCountry || "Any"}</td>
-                  <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{r.destinationGroupName || "Any"}</td>
+                  <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{toText(r)}</td>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{weightText(r)}</td>
-                  <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{sizeText(r)}</td>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{r.deliveryDays}</td>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}` }}>{r.priceCnyPerKg != null ? `¥${r.priceCnyPerKg}` : "general"}{(r.countryPrices || []).length ? <span style={{ color: C.muted }}> · {r.countryPrices.length} countr{r.countryPrices.length === 1 ? "y" : "ies"}</span> : null}</td>
                   <td style={{ padding: "5px 8px", borderTop: `1px solid ${C.line}`, fontWeight: 600, color: !checkOf(i) ? C.muted : checkOf(i).fits ? C.gauge : C.red }}>
@@ -4056,6 +4055,44 @@ function CountryPricesCell({ rule, countries, onSave }) {
         <option value="">+ Country price</option>
         {countries.filter((c) => !list.some((x) => x.isoCode === c.isoCode)).map((c) => <option key={c.isoCode} value={c.isoCode}>{c.name}</option>)}
       </select>
+    </div>
+  );
+}
+
+// patch-simple-shipping: rules of the same route (from, to) whose fee-weight bands overlap (the higher rule in the list wins) or leave a gap
+// (that weight gets the general price). Worked out on the page; nothing is blocked.
+export function deliveryRuleChecks(rules, groupName = () => null, countryName = (x) => x) {
+  const out = [];
+  const routes = new Map();
+  rules.forEach((r, i) => {
+    const to = [r.destinationGroupId || "", ...[...(r.destinationIsos || [])].sort()].join("|");
+    const key = `${r.warehouseCountry || ""}#${to}`;
+    if (!routes.has(key)) routes.set(key, { from: r.warehouseCountry || "Any warehouse", to: [groupName(r.destinationGroupId), ...(r.destinationIsos || []).map(countryName)].filter(Boolean).join(", ") || "any country", list: [] });
+    routes.get(key).list.push({ min: r.minWeightKg ?? 0, max: r.maxWeightKg ?? Infinity, n: i + 1 });
+  });
+  for (const { from, to, list } of routes.values()) {
+    const sorted = [...list].sort((a, b) => a.min - b.min || a.max - b.max);
+    const kg = (v) => (v === Infinity ? "∞" : String(v));
+    for (let k = 1; k < sorted.length; k += 1) {
+      const a = sorted[k - 1]; const b = sorted[k];
+      if (b.min < a.max) out.push({ tone: "r", text: `${from} → ${to}: rules ${a.n} (${kg(a.min)}–${kg(a.max)} kg) and ${b.n} (${kg(b.min)}–${kg(b.max)} kg) overlap; for ${kg(b.min)}–${kg(Math.min(a.max, b.max))} kg rule ${Math.min(a.n, b.n)} wins.` });
+      else if (b.min > a.max) out.push({ tone: "y", text: `${from} → ${to}: no rule for ${kg(a.max)}–${kg(b.min)} kg (the general price is used).` });
+    }
+    const top = sorted.reduce((m, x) => Math.max(m, x.max), 0);
+    if (top !== Infinity) out.push({ tone: "y", text: `${from} → ${to}: above ${kg(top)} kg has no rule (the general price is used).` });
+    if (sorted[0].min > 0) out.push({ tone: "y", text: `${from} → ${to}: under ${kg(sorted[0].min)} kg has no rule (the general price is used).` });
+  }
+  return out;
+}
+function DeliveryRuleChecks({ rules, groups, countries }) {
+  if (!rules.length) return null;
+  const list = deliveryRuleChecks(rules, (id) => (groups.find((g) => String(g.id) === String(id)) || {}).name || null, (iso) => (countries.find((c) => c.isoCode === iso) || {}).name || iso);
+  const tone = { r: [C.redBg, C.red], y: [C.amberBg, C.amberInk || C.amber], g: [C.gaugeBg, C.gaugeInk || C.gauge] };
+  return (
+    <div data-testid="rule-checks" style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+      {(list.length ? list : [{ tone: "g", text: "✓ No overlapping weights and no gaps." }]).map((x) => (
+        <div key={x.text} style={{ ...body, fontSize: 12.5, fontWeight: 600, borderRadius: 9, padding: "7px 11px", background: tone[x.tone][0], color: tone[x.tone][1] }}>{x.text}</div>
+      ))}
     </div>
   );
 }
@@ -4278,15 +4315,15 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
             </div>
             <button onClick={() => onGoTo && onGoTo("flow")} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Try a product in “How it works” →</button>
           </div>
+          <DeliveryRuleChecks rules={rules} groups={groups} countries={countries} />      {/* patch-simple-shipping: overlaps and gaps */}
           {rules.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff", marginBottom: 14 }}>No rules yet: every product gets the “no rule fits” result (How it works, step 4).</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {rules.map((rule, i) => {
               const range = (a, b, unit) => (a != null && b != null ? `${a}–${b} ${unit}` : b != null ? `up to ${b} ${unit}` : a != null ? `over ${a} ${unit}` : null);
               const groupName = (groups.find((g) => String(g.id) === String(rule.destinationGroupId)) || {}).name;
               const sentence = [
-                <b key="f">{rule.warehouseCountry || "Any warehouse"}</b>, " → ", <b key="t">{groupName || "any country"}</b>,
-                range(rule.minWeightKg, rule.maxWeightKg, "kg") ? ` · ${range(rule.minWeightKg, rule.maxWeightKg, "kg")}` : " · any weight",
-                range(rule.minVolumeCm3, rule.maxVolumeCm3, "cm³") ? ` · ${range(rule.minVolumeCm3, rule.maxVolumeCm3, "cm³")}` : "",
+                <b key="f">{rule.warehouseCountry || "Any warehouse"}</b>, " → ", <b key="t">{[groupName, ...(rule.destinationIsos || []).map((iso) => (countries.find((c) => c.isoCode === iso) || {}).name || iso)].filter(Boolean).join(", ") || "any country"}</b>,
+                range(rule.minWeightKg, rule.maxWeightKg, "kg") ? ` · fee weight ${range(rule.minWeightKg, rule.maxWeightKg, "kg")}` : " · any weight",      /* patch-simple-shipping */
               ];
               const label = (t) => <span style={{ ...body, display: "block", fontSize: 11, fontWeight: 800, color: C.muted, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>{t}</span>;
               const box = { ...body, height: 36, boxSizing: "border-box", fontSize: 13, border: `1px solid ${C.lineStrong}`, borderRadius: 9, padding: "0 10px", background: "#fff", color: C.ink };
@@ -4320,24 +4357,30 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
                         {warehouseCountries.map((c) => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </label>
-                    <label style={{ display: "block" }}>{label("Goes to")}
-                      <select value={rule.destinationGroupId || ""} onChange={(e) => handleUpdateRule(rule.id, { destinationGroupId: e.target.value || null })} style={{ ...box, width: "100%" }}>
-                        <option value="">Any country</option>
+                    <div style={{ display: "block" }}>{label("Goes to")}      {/* patch-simple-shipping: a group and/or chosen countries */}
+                      <select aria-label={`Rule ${i + 1} goes to group`} value={rule.destinationGroupId || ""} onChange={(e) => handleUpdateRule(rule.id, { destinationGroupId: e.target.value || null })} style={{ ...box, width: "100%" }}>
+                        <option value="">{(rule.destinationIsos || []).length ? "No group" : "Any country"}</option>
                         {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                       </select>
-                    </label>
-                    <div>{label("Weight (kg)")}
+                      <div data-testid="rule-countries" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+                        {(rule.destinationIsos || []).map((iso) => (
+                          <span key={iso} style={{ ...body, fontSize: 11.5, fontWeight: 700, color: C.ink, background: C.surfaceHigh, border: `1px solid ${C.line}`, borderRadius: 999, padding: "2px 4px 2px 9px", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            {(countries.find((c) => c.isoCode === iso) || {}).name || iso}
+                            <button type="button" aria-label={`Remove ${iso} from rule ${i + 1}`} onClick={() => handleUpdateRule(rule.id, { destinationIsos: rule.destinationIsos.filter((x) => x !== iso) })} style={{ border: "none", background: "none", cursor: "pointer", color: C.muted, fontSize: 13, lineHeight: 1, padding: "0 2px" }}>×</button>
+                          </span>
+                        ))}
+                        <select value="" aria-label={`Rule ${i + 1} add a country`} onChange={(e) => { if (e.target.value) handleUpdateRule(rule.id, { destinationIsos: [...(rule.destinationIsos || []), e.target.value] }); }}
+                          style={{ ...body, fontSize: 11.5, fontWeight: 700, border: `1px dashed ${C.lineStrong}`, borderRadius: 999, padding: "2px 6px", background: "#fff", color: C.ink }}>
+                          <option value="">{groups.length ? "+ or a country" : "+ a country"}</option>
+                          {countries.filter((c) => !(rule.destinationIsos || []).includes(c.isoCode)).map((c) => <option key={c.isoCode} value={c.isoCode}>{c.name}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <div>{label("Fee weight (kg)")}      {/* patch-simple-shipping: the greater of the real weight and L × W × H ÷ divisor; no size (cm) limits */}
                       <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <input type="number" aria-label={`Rule ${i + 1} weight from`} defaultValue={rule.minWeightKg ?? ""} placeholder="any" style={numBox} onBlur={(e) => handleUpdateRule(rule.id, { minWeightKg: e.target.value === "" ? null : Number(e.target.value) })} />
                         <span style={{ color: C.muted }}>to</span>
                         <input type="number" aria-label={`Rule ${i + 1} weight to`} defaultValue={rule.maxWeightKg ?? ""} placeholder="any" style={numBox} onBlur={(e) => handleUpdateRule(rule.id, { maxWeightKg: e.target.value === "" ? null : Number(e.target.value) })} />
-                      </span>
-                    </div>
-                    <div>{label("Size (cm³)")}
-                      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <input type="number" aria-label={`Rule ${i + 1} size from`} defaultValue={rule.minVolumeCm3 ?? ""} placeholder="any" style={numBox} onBlur={(e) => handleUpdateRule(rule.id, { minVolumeCm3: e.target.value === "" ? null : Number(e.target.value) })} />
-                        <span style={{ color: C.muted }}>to</span>
-                        <input type="number" aria-label={`Rule ${i + 1} size to`} defaultValue={rule.maxVolumeCm3 ?? ""} placeholder="any" style={numBox} onBlur={(e) => handleUpdateRule(rule.id, { maxVolumeCm3: e.target.value === "" ? null : Number(e.target.value) })} />
                       </span>
                     </div>
                     <div>{label("Delivery days")}
@@ -7389,6 +7432,16 @@ function PricingPage({ onSessionExpired }) {
     }
   };
 
+  const handleOnShipping = async (fee) => {      // patch-simple-shipping: a % fee also on the shipping, or on the part only
+    try {
+      await updateFeeComponent(getStoredToken(), fee.id, { onShipping: !fee.onShipping });
+      load();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+      setErrorMessage(err.message);
+    }
+  };
+
   const handleValueChange = async (fee, newVal) => {
     try {
       await updateFeeComponent(getStoredToken(), fee.id, { value: parseFloat(newVal) });
@@ -7566,6 +7619,12 @@ function PricingPage({ onSessionExpired }) {
                 />
                 )}
                 <span style={{ ...body, fontSize: 11.5, color: C.muted, width: 110 }}>{typeLabel[f.type]}</span>
+                {f.type === "percentage" ? (      /* patch-simple-shipping */
+                  <button type="button" data-testid="fee-on-shipping" aria-pressed={Boolean(f.onShipping)} onClick={() => handleOnShipping(f)} title={f.onShipping ? "This fee is also taken on the shipping" : "This fee is taken on the part only, not on the shipping"}
+                    style={{ ...body, padding: "6px 10px", borderRadius: 7, border: `1px solid ${f.onShipping ? C.navy : C.line}`, background: f.onShipping ? C.navy : "#fff", color: f.onShipping ? "#fff" : C.muted, fontSize: 11.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                    {f.onShipping ? "✓ Also on shipping" : "Part only"}
+                  </button>
+                ) : <span style={{ width: 118 }} />}
                 <button onClick={() => handleToggleActive(f)} style={{ ...body, padding: "6px 12px", borderRadius: 7, border: `1px solid ${C.line}`, background: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer", color: f.isActive ? C.gauge : C.muted }}>
                   {f.isActive ? "Active" : "Inactive"}
                 </button>
