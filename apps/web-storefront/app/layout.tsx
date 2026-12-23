@@ -30,6 +30,15 @@ import LastPage from "@/components/LastPage";      // patch-quote-fixes: signing
     return null;      // outside a visitor's request (building the site): no country
   }
 };
+// patch-best-match: the buyer's car of "Shopping for" (the leap_my_car cookie, set by GarageProvider): "Best match" brings its parts up
+(globalThis as unknown as { __leapServerCar?: () => Promise<string | null> }).__leapServerCar = async () => {
+  try {
+    const value = (await cookies()).get("leap_my_car")?.value;
+    return value && /^[\w.:~\-]{1,260}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
 
 // Outfit for English and IBM Plex Sans Arabic for Arabic (the theme is "Navy Workshop": see components/SiteHeader.tsx). JetBrains Mono stays for part numbers and the
 // plate-chip fitment badge.

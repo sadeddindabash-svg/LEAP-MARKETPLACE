@@ -147,6 +147,26 @@ async function serverCountry(): Promise<string | null> {
   if (!provider) return null;
   try { return await provider(); } catch { return null; }
 }
+// patch-best-match: the buyer's car ("generationId~modelId~year", any part may be empty) for "Best match": it does not filter, it brings that car's parts up
+async function serverCar(): Promise<{ generationId?: string; modelId?: string; year?: string } | null> {
+  if (typeof window !== "undefined") return null;
+  const provider = (globalThis as unknown as { __leapServerCar?: () => Promise<string | null> }).__leapServerCar;
+  if (!provider) return null;
+  try {
+    const v = await provider();
+    if (!v) return null;
+    const [generationId, modelId, year] = v.split("~");
+    return { generationId: generationId || undefined, modelId: modelId || undefined, year: /^\d{4}$/.test(year || "") ? year : undefined };
+  } catch { return null; }
+}
+async function addServerCar(query: URLSearchParams, sort?: string): Promise<void> {
+  if (sort) return;      // only "Best match" uses it
+  const car = await serverCar();
+  if (!car) return;
+  if (car.generationId) query.set("myGenerationId", car.generationId);
+  if (car.modelId) query.set("myModelId", car.modelId);
+  if (car.year) query.set("myYear", car.year);
+}
 async function withCountry(path: string): Promise<string> {
   const country = await serverCountry();
   return country ? `${path}${path.includes("?") ? "&" : "?"}country=${country}` : path;
@@ -275,6 +295,7 @@ export async function fetchProductsPaginated(params: {
   if (params.more) query.set("more", "1");
   query.set("page", String(params.page || 1));
   query.set("limit", String(params.limit || 24));
+  await addServerCar(query, params.sort);      // patch-best-match
   const version = await catalogVersion();      // patch-live-catalog
   if (version) query.set("v", version);
   const country = await serverCountry();      // patch-price-country

@@ -70,6 +70,17 @@ export function GarageProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId, loaded, refresh]);
 
+  // patch-best-match: the car of "Shopping for" goes to the website's server in a cookie, so "Best match" brings its parts up (it does not filter)
+  const mine = value.defaultVehicle;
+  const carCookie = mine ? [mine.generationId ?? "", mine.modelId ?? "", mine.year ?? ""].join("~") : "";
+  useEffect(() => {
+    if (typeof document === "undefined" || value.loading) return;
+    const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = carCookie
+      ? `leap_my_car=${encodeURIComponent(carCookie)}; Path=/; Max-Age=${60 * 60 * 24 * 180}; SameSite=Lax${secure}`
+      : `leap_my_car=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  }, [carCookie, value.loading]);
+
   return <GarageContext.Provider value={value}>{children}</GarageContext.Provider>;
 }
 

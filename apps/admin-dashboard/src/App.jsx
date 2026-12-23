@@ -8,6 +8,7 @@ import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
+import { SortRulesCard } from "./SortRules";      // patch-best-match: Products > Sorting
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
 import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
@@ -4425,6 +4426,7 @@ const PRODUCT_VIEWS = {
   requirements: ["Product requirements", "What every product must have before a supplier can send it"],
   photos: ["Photos to check", "Improved product photos Leap was not sure about: approve them, keep the original, or ask the supplier"],      // patch-product-photos
   words: ["Category words", "The words Leap uses to set a product's category from its name in \"Add from a file\""],      // patch-category-from-name
+  sorting: ["Sorting", "How \"Best match\" sorts the products buyers see: every product gets points, the highest first"],      // patch-best-match
 };
 function AllProductsPage({ onSessionExpired, view = "all" }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -4433,7 +4435,7 @@ function AllProductsPage({ onSessionExpired, view = "all" }) {
   return (
     <div>
       <TopBar title={title} subtitle={subtitle} />
-      {view === "words" ? <CategoryWords onSessionExpired={onSessionExpired} /> : view === "photos" ? <PhotosToCheck onSessionExpired={onSessionExpired} /> : view === "requirements"      /* patch-product-photos */ /* patch-category-from-name: + words */
+      {view === "sorting" ? <div style={{ padding: 24 }}><SortRulesCard onSessionExpired={onSessionExpired} /></div> : view === "words" ? <CategoryWords onSessionExpired={onSessionExpired} /> : view === "photos" ? <PhotosToCheck onSessionExpired={onSessionExpired} /> : view === "requirements"      /* patch-product-photos */ /* patch-category-from-name: + words */
         ? <div style={{ padding: 24 }}><ProductRequirementsSettings onSessionExpired={onSessionExpired} /></div>
         : <ProductListPage view={view} onSelect={setSelectedId} onSessionExpired={onSessionExpired} />}
     </div>
@@ -13189,7 +13191,7 @@ function AdminDashboardShell({ currentUser, onLogout, preview = false, initialPa
     const list = [];
     if (canAll) list.push({ id: "allProducts", label: "All products" });
     if (hasAccess("moderation")) list.push({ id: "moderation", label: "Moderation" });
-    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" }, { id: "allProducts:photos", label: "Photos to check" }, { id: "allProducts:words", label: "Category words" });      // patch-product-photos: + Photos to check      // patch-category-from-name: + Category words
+    if (canAll) list.push({ id: "allProducts:live", label: "Live products" }, { id: "allProducts:hidden", label: "Hidden products" }, { id: "allProducts:requirements", label: "Product requirements" }, { id: "allProducts:photos", label: "Photos to check" }, { id: "allProducts:words", label: "Category words" }, { id: "allProducts:sorting", label: "⚙ Sorting" });      // patch-best-match: + Sorting      // patch-product-photos: + Photos to check      // patch-category-from-name: + Category words
     pageTabs = { label: tabGroup.label, tabs: list, activeId: page === "allProducts" && productsView !== "all" ? `allProducts:${productsView}` : page,
       onSelect: (id) => { const [p, v] = id.split(":"); setPage(p); if (p === "allProducts") setProductsView(v || "all"); setMessageSupplier(null); } };
   } else if (!detailOpen && tabGroup) {

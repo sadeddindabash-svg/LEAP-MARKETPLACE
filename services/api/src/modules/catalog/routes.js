@@ -510,6 +510,9 @@ async function interleaveNewestByBrand(dtos) {
 router.get('/products', async (req, res, next) => {
   try {
     const { category, part, vehicleId, search, sort, lang, generationId, year, versionId, brandId, modelId, minPrice, maxPrice, maxDeliveryDays, page, limit, more } = req.query;
+    // patch-best-match: the buyer's own car ("Shopping for"): it does not filter the list, it brings that car's parts up in "Best match"
+    const idOk = (v) => (typeof v === 'string' && /^[\w.:\-]{1,120}$/.test(v) ? v : null);
+    const myCar = { generationId: idOk(req.query.myGenerationId), modelId: idOk(req.query.myModelId), year: /^\d{4}$/.test(String(req.query.myYear || '')) ? Number(req.query.myYear) : null };
     // ?more=1 means "this CONTINUES a list the buyer is already scrolling through" (the website's lazy loading): it does not count as a new search, and it may use the
     // short-lived cache of the computed list (see listCache.js). Every other request is exactly as before: computed fresh, and logged.
     const isContinuation = more === '1';
@@ -568,12 +571,13 @@ router.get('/products', async (req, res, next) => {
       // the home page's "Newest products" (no search, category or car chosen): one product per brand at a time
       if (sort === 'newest' && !category && !part && !search && !vehicleId && !generationId) dtos = await interleaveNewestByBrand(dtos);
       // patch-supplier-gaps-2: the first supplier bonus: the winner's parts for its model come first (the default order only)
-      if (!sort && (search || modelId || generationId || brandId || vehicleId || category || part)) dtos = await require('../supplierGaps/bonus').featureFirst(dtos);
+      // patch-best-match: "Best match" (no sort chosen) sorts by points (Products > Sorting); the first supplier bonus is part of it
+      if (!sort) dtos = await require('./sortRules').rankBestMatch(dtos, { search, car: myCar });
       return dtos;
     });
 
     // The answer depends on everything that shaped it, INCLUDING the destination (delivery estimates differ by country): all of it is in the key.
-    const listKey = JSON.stringify({ category, part, vehicleId, search, sort, lang, generationId, year, versionId, brandId, modelId, minPrice, maxPrice, maxDeliveryDays, destinationIsoCode });
+    const listKey = JSON.stringify({ category, part, vehicleId, search, sort, lang, generationId, year, versionId, brandId, modelId, minPrice, maxPrice, maxDeliveryDays, destinationIsoCode, myCar });      // patch-best-match: + the buyer's car
     let entries = await listOrderCache.get(listKey, computeList, isContinuation ? undefined : FIRST_PAGE_MAX_AGE_MS);
     // step 2: the rest, only for the products shown
     const finish = (list) => withQueryMemo(() => mapInGroups(list, 48, async ({ dto: first, row: r }) => {
@@ -883,6 +887,7 @@ router.get('/products/:id/reviews', async (req, res, next) => {
 // ---------------- Catalog moderation (ADM-002, admin-only) ----------------
 // patch-moderation-everything: filling in category/part, asking the supplier, and the suppliers' changes to live products
 router.use(require('./moderationMore').router);
+router.use(require('./sortRules').router);      // patch-best-match: Products > Sorting (GET/PUT /sort-rules, POST /sort-rules/preview)
 // Kept in this file rather than a separate module since it operates
 // entirely on the products table this module already owns.
 
