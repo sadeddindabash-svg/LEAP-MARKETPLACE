@@ -25,6 +25,7 @@ function toFeeComponentDto(row) {
     sortOrder: row.sort_order,
     isActive: row.is_active,
     onShipping: Boolean(row.on_shipping),      // patch-simple-shipping: a % fee: also on the shipping
+    byCountry: row.by_country || {},      // patch-fee-by-country: { 'SA': 40 }: the value for that supplier country's suppliers
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -70,6 +71,24 @@ router.post('/fee-components', requireAuth, requireRole('admin'), requirePageAcc
 router.patch('/fee-components/:id', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
   try {
     const { name, type, value, sortOrder, isActive, onShipping } = req.body || {};
+    // patch-fee-by-country: byCountry = { 'SA': 40, ... } (a supplier country's 2-letter code -> its value); {} = the same for everyone
+    let byCountry = null;
+    if (req.body && req.body.byCountry !== undefined) {
+      const b = req.body.byCountry;
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return res.status(400).json({ error: 'byCountry must be an object' });
+      const { nameForIsoCode } = require('../shared/countries');
+      const { rows: cur } = await db.query('SELECT type FROM pricing_fee_components WHERE id = $1', [req.params.id]);
+      const t = type || (cur[0] && cur[0].type);
+      if (Object.keys(b).length && !['percentage', 'flat'].includes(t)) return res.status(400).json({ error: 'Only a percentage or flat fee can have a value per supplier country' });
+      byCountry = {};
+      for (const [k, v] of Object.entries(b)) {
+        const iso = String(k).trim().toUpperCase();
+        if (!nameForIsoCode(iso)) return res.status(400).json({ error: `Unknown country code ${k}` });
+        const n = Number(v);
+        if (v === null || v === '' || !Number.isFinite(n) || n < 0 || (t === 'percentage' && n > 100)) return res.status(400).json({ error: `${nameForIsoCode(iso)}: the value must be ${t === 'percentage' ? 'between 0 and 100' : '0 or more'}` });
+        byCountry[iso] = Math.round(n * 10000) / 10000;
+      }
+    }
     if (type !== undefined && !ALLOWED_TYPES.includes(type)) {
       return res.status(400).json({ error: `type must be one of: ${ALLOWED_TYPES.join(', ')}` });
     }
@@ -78,16 +97,17 @@ router.patch('/fee-components/:id', requireAuth, requireRole('admin'), requirePa
       `UPDATE pricing_fee_components SET
          name = COALESCE($1, name), type = COALESCE($2, type), value = COALESCE($3, value),
          sort_order = COALESCE($4, sort_order), is_active = COALESCE($5, is_active),
-         on_shipping = CASE WHEN COALESCE($2, type) = 'percentage' THEN COALESCE($7, on_shipping) ELSE false END, updated_at = now()
+         on_shipping = CASE WHEN COALESCE($2, type) = 'percentage' THEN COALESCE($7, on_shipping) ELSE false END,
+         by_country = COALESCE($8::jsonb, by_country), updated_at = now()
        WHERE id = $6 RETURNING *`,
-      [name ?? null, type ?? null, value ?? null, sortOrder ?? null, isActive ?? null, req.params.id, onShipping ?? null]
+      [name ?? null, type ?? null, value ?? null, sortOrder ?? null, isActive ?? null, req.params.id, onShipping ?? null, byCountry ? JSON.stringify(byCountry) : null]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Fee component not found' });
     // Real audit coverage (new) -- a real, genuinely consequential
     // change: fee components directly determine the platform's real
     // commission on every real sale, arguably more consequential than
     // the FX rate changes already logged here.
-    await logAdminAction(req, 'fee_component_updated', 'fee_component', req.params.id, { name, type, value, isActive, onShipping });
+    await logAdminAction(req, 'fee_component_updated', 'fee_component', req.params.id, { name, type, value, isActive, onShipping, ...(byCountry ? { byCountry } : {}) });      // patch-fee-by-country
     res.json(toFeeComponentDto(rows[0]));
   } catch (err) {
     next(err);
@@ -279,13 +299,28 @@ router.patch('/fx-rate-mode', requireAuth, requireRole('admin'), requirePageAcce
 // Lets an admin test the equation against a hypothetical product without
 // needing a real one — the full breakdown, same shape the real catalog
 // calculation produces internally.
+// patch-fee-by-country: the countries suppliers are in (for "＋ Different for a supplier country" and the Preview calculator), with their money
+router.get('/supplier-countries', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
+  try {
+    const { isoCodeForName, nameForIsoCode } = require('../shared/countries');
+    const { currencyForCountry } = require('../shared/supplierCurrency');
+    const { rows } = await db.query('SELECT DISTINCT country FROM suppliers WHERE country IS NOT NULL');
+    const seen = new Map();
+    for (const r of rows) { const iso = isoCodeForName(r.country); if (iso && !seen.has(iso)) seen.set(iso, { isoCode: iso, name: nameForIsoCode(iso), currency: currencyForCountry(nameForIsoCode(iso)) }); }
+    if (!seen.has('CN')) seen.set('CN', { isoCode: 'CN', name: nameForIsoCode('CN') || 'China', currency: 'CNY' });
+    res.json([...seen.values()].sort((a, b) => a.name.localeCompare(b.name)));
+  } catch (err) { next(err); }
+});
+
 router.post('/preview', requireAuth, requireRole('admin'), requirePageAccess('pricing'), async (req, res, next) => {
   try {
-    const { supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry } = req.body || {};
-    const result = await calculateBuyerPriceUsd({ supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode: destinationIsoCode || undefined, warehouseCountry: warehouseCountry || undefined });
+    const { supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry, supplierCurrency } = req.body || {};
+    const cur = ['CNY', 'SAR', 'TRY'].includes(supplierCurrency) ? supplierCurrency : undefined;      // patch-fee-by-country: the supplier's own money
+    const result = await calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency: cur, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode: destinationIsoCode || undefined, warehouseCountry: warehouseCountry || undefined });
     res.json(result);
   } catch (err) {
-    if (err.message && (err.message.includes('must be a positive number') || err.message.includes('missing weight') || err.message.includes('no delivery rule fits') || err.message.includes('No FX rate'))) {
+    if (err.code === 'not_sold_here') return res.status(400).json({ error: `Not sold there: ${err.message} (Delivery Rules > Where suppliers sell)` });      // patch-fee-by-country
+    if (err.message && (err.message.includes('must be a positive number') || err.message.includes('missing weight') || err.message.includes('no delivery rule fits') || err.message.includes('No FX rate') || err.message.includes('No exchange rate'))) {
       return res.status(400).json({ error: err.message });
     }
     next(err);

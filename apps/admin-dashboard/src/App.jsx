@@ -10,6 +10,7 @@ import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdm
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
 import { SortRulesCard } from "./SortRules";      // patch-best-match: Products > Sorting
 import { SellRulesCard } from "./SellRules";      // patch-sell-rules: Delivery Rules > Where suppliers sell
+import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a fee's value per supplier country
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
 import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
@@ -7226,8 +7227,8 @@ function HubsPage({ onSessionExpired }) {
 // retroactively in already-placed orders — see the Preview calculator's
 // note below on why).
 const PRICING_SECTIONS = [
-  // patch-one-price-formula: one formula for every supplier: Preview calculator, Local sales and Saudi → Gulf are gone (their settings stay saved)
-  { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" },
+  // patch-one-price-formula: one formula for every supplier: Local sales and Saudi → Gulf are gone (their settings stay saved)
+  { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },      // patch-fee-by-country: the Preview calculator is back
   { id: "discounts", label: "Discount rules" }, { id: "loyalty", label: "Loyalty tiers" },
 ];
 // patch-supplier-currency (migration 167): the suppliers' currencies (CNY, SAR, TRY) -> USD, how many suppliers use each, and the safety
@@ -7391,6 +7392,10 @@ function PricingPage({ onSessionExpired }) {
   const [previewHeight, setPreviewHeight] = useState("");
   const [previewCountry, setPreviewCountry] = useState("");      // the buyer's country for Shipping from Delivery Rules (patch-delivery-prices)
   const [previewFrom, setPreviewFrom] = useState("China");
+  const [supplierCountries, setSupplierCountries] = useState([]);      // patch-fee-by-country: [{ isoCode, name, currency }]
+  useEffect(() => { adminApi("GET", "/pricing/supplier-countries").then((l) => setSupplierCountries(Array.isArray(l) ? l : [])).catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const previewCurrency = (supplierCountries.find((c) => c.name === previewFrom) || {}).currency || "CNY";
+  const MONEY = { CNY: "RMB", SAR: "SAR", TRY: "TRY" };
   const [previewResult, setPreviewResult] = useState(null);
   const [previewError, setPreviewError] = useState(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -7444,6 +7449,11 @@ function PricingPage({ onSessionExpired }) {
       if (err instanceof SessionExpiredError) return onSessionExpired();
       setErrorMessage(err.message);
     }
+  };
+
+  const handleByCountry = async (fee, byCountry) => {      // patch-fee-by-country: errors are shown under the fee
+    try { await updateFeeComponent(getStoredToken(), fee.id, { byCountry }); load(); }
+    catch (err) { if (err instanceof SessionExpiredError) return onSessionExpired(); throw err; }
   };
 
   const handleValueChange = async (fee, newVal) => {
@@ -7516,7 +7526,7 @@ function PricingPage({ onSessionExpired }) {
     setPreviewError(null);
     setPreviewResult(null);
     if (!previewCost) {
-      setPreviewError("Enter a supplier cost (RMB) to preview.");
+      setPreviewError(`Enter a supplier cost (${MONEY[previewCurrency] || previewCurrency}) to preview.`);
       return;
     }
     setIsPreviewing(true);
@@ -7529,6 +7539,7 @@ function PricingPage({ onSessionExpired }) {
         heightCm: previewHeight ? parseFloat(previewHeight) : undefined,
         destinationIsoCode: previewCountry.trim() ? previewCountry.trim().toUpperCase() : undefined,
         warehouseCountry: previewFrom.trim() || undefined,
+        supplierCurrency: previewCurrency,      // patch-fee-by-country: the price as that country's suppliers type it
       });
       setPreviewResult(result);
     } catch (err) {
@@ -7553,7 +7564,7 @@ function PricingPage({ onSessionExpired }) {
               ["+ Fees", `${fees.filter((f) => f.isActive).length} active, in order · every supplier`, "fees", null],
               ["× Exchange rate", `1 CNY = ${fxRate.rate} USD · ${fxRateMode === "automatic" ? "automatic" : "set by hand"}`, "fx", null],
               ["− Discounts", "rules, loyalty tiers", "discounts", null],
-              ["= Buyer pays", "in US dollars", null, "gold"],      // patch-one-price-formula: no Preview calculator
+              ["= Buyer pays", "in US dollars", "preview", "gold"],      // patch-fee-by-country: opens the Preview calculator
             ].map(([title, sub, target, tone], i, all) => (
               <button key={title} type="button" onClick={() => target && setSection(target)} style={{ ...body, flex: "1 1 160px", textAlign: "left", border: "none", borderLeft: i ? "1px solid rgba(255,255,255,0.1)" : "none", background: tone === "gold" ? "rgba(249,179,23,0.16)" : section === target ? "rgba(255,255,255,0.08)" : "transparent", padding: "12px 16px", cursor: target ? "pointer" : "default", boxShadow: section === target ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
                 <div style={{ ...disp, fontSize: 14, fontWeight: 800, color: tone === "gold" ? C.signal : "#fff" }}>{title}</div>
@@ -7589,7 +7600,7 @@ function PricingPage({ onSessionExpired }) {
             {loadState === "loading" && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>Loading…</div>}
             {loadState === "ready" && fees.length === 0 && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: 12 }}>No fee components yet.</div>}
             {loadState === "ready" && fees.map((f, i) => (
-              <div key={f.id} data-testid="fee-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", marginBottom: 8, border: `1px solid ${f.isActive ? C.line : C.lineStrong}`, borderLeft: `4px solid ${f.isActive ? C.signal : C.lineStrong}`, borderRadius: 12, background: f.isActive ? "#fff" : C.surfaceHigh, opacity: f.isActive ? 1 : 0.6 }}>
+              <div key={f.id} data-testid="fee-row" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "10px 12px", marginBottom: 8, border: `1px solid ${f.isActive ? C.line : C.lineStrong}`, borderLeft: `4px solid ${f.isActive ? C.signal : C.lineStrong}`, borderRadius: 12, background: f.isActive ? "#fff" : C.surfaceHigh, opacity: f.isActive ? 1 : 0.6 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                   <button
                     onClick={() => handleMoveFee(f.id, "up")}
@@ -7633,6 +7644,7 @@ function PricingPage({ onSessionExpired }) {
                   {f.isActive ? "Active" : "Inactive"}
                 </button>
                 <button onClick={() => handleDeleteFee(f.id)} style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}><X size={15} color={C.red} /></button>
+                <FeeByCountry fee={f} countries={supplierCountries} onSave={(by) => handleByCountry(f, by)} />{/* patch-fee-by-country */}
               </div>
             ))}
           </div>
@@ -7644,13 +7656,15 @@ function PricingPage({ onSessionExpired }) {
               Test the equation against a hypothetical product without needing a real one.
             </div>
             <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-              <input type="number" step="0.01" value={previewCost} onChange={(e) => setPreviewCost(e.target.value)} placeholder="Supplier cost (RMB)" style={{ ...body, flex: 1, minWidth: 140, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
+              <input type="number" step="0.01" value={previewCost} onChange={(e) => setPreviewCost(e.target.value)} placeholder={`Supplier cost (${MONEY[previewCurrency] || previewCurrency})`} style={{ ...body, flex: 1, minWidth: 140, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <input type="number" step="0.01" value={previewWeight} onChange={(e) => setPreviewWeight(e.target.value)} placeholder="Weight (kg)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <input type="number" step="0.1" value={previewLength} onChange={(e) => setPreviewLength(e.target.value)} placeholder="Length (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <input type="number" step="0.1" value={previewWidth} onChange={(e) => setPreviewWidth(e.target.value)} placeholder="Width (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <input type="number" step="0.1" value={previewHeight} onChange={(e) => setPreviewHeight(e.target.value)} placeholder="Height (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
               <input value={previewCountry} maxLength={2} onChange={(e) => setPreviewCountry(e.target.value)} placeholder="Buyer country (JO, SA…)" title="Two-letter country code; empty = the fallback country" style={{ ...body, flex: 1, minWidth: 120, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input value={previewFrom} onChange={(e) => setPreviewFrom(e.target.value)} placeholder="Ships from" title="The supplier's warehouse country, as in the delivery rules" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
+              <select aria-label="Supplier in" value={previewFrom} onChange={(e) => setPreviewFrom(e.target.value)} title="The supplier's country: its money, its own fee values and its Delivery Rules" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }}>{/* patch-fee-by-country */}
+                {(supplierCountries.length ? supplierCountries : [{ isoCode: "CN", name: "China" }]).map((c) => <option key={c.isoCode} value={c.name}>Supplier in {c.name}</option>)}
+              </select>
               <button disabled={isPreviewing} onClick={handlePreview} style={{ ...body, padding: "8px 16px", borderRadius: 8, border: "none", background: isPreviewing ? "#D1D5DB" : C.torque, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: isPreviewing ? "default" : "pointer" }}>
                 {isPreviewing ? "Calculating…" : "Calculate"}
               </button>
@@ -7660,7 +7674,7 @@ function PricingPage({ onSessionExpired }) {
               <div data-testid="pricing-receipt" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", maxWidth: 640 }}>
                 {previewResult.breakdown.map((step, i) => (
                   <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: i < previewResult.breakdown.length - 1 ? `1px solid ${C.line}` : "none", ...body, fontSize: 12.5 }}>
-                    <span style={{ color: i === 0 ? C.ink : C.muted, fontWeight: i === 0 ? 700 : 400 }}>{step.step}{step.shipping ? ` — ¥${step.shipping.rateCnyPerKg}/kg × ${step.shipping.chargeableKg} kg to ${step.shipping.destinationIsoCode}${step.shipping.countryPrice ? " (country price)" : step.shipping.matched ? ` (rule #${step.shipping.ruleIndex + 1})` : " (general price)"}${step.shipping.minimumApplied ? ", minimum" : ""}` : ""}</span>
+                    <span style={{ color: i === 0 ? C.ink : C.muted, fontWeight: i === 0 ? 700 : 400 }}>{step.step}{step.forSupplierCountry ? ` — ${previewFrom} suppliers: ${step.value}${step.type === "percentage" ? "%" : " ¥"} (others ${step.defaultValue}${step.type === "percentage" ? "%" : " ¥"})` : ""}{step.shipping ? ` — ¥${step.shipping.rateCnyPerKg}/kg × ${step.shipping.chargeableKg} kg to ${step.shipping.destinationIsoCode}${step.shipping.countryPrice ? " (country price)" : step.shipping.matched ? ` (rule #${step.shipping.ruleIndex + 1})` : " (general price)"}${step.shipping.minimumApplied ? ", minimum" : ""}` : ""}</span>
                     <span style={{ color: C.ink }}>¥{step.runningTotalCny.toFixed(2)}</span>
                   </div>
                 ))}
