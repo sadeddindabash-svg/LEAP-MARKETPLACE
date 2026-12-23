@@ -7226,9 +7226,8 @@ function HubsPage({ onSessionExpired }) {
 // retroactively in already-placed orders — see the Preview calculator's
 // note below on why).
 const PRICING_SECTIONS = [
-  { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" }, { id: "preview", label: "Preview calculator" },
-  { id: "local", label: "Local sales" },      // patch-local-sales: supplier and buyer in the same country
-  { id: "gulf", label: "Saudi → Gulf" },      // patch-gulf-route: Saudi suppliers to buyers in Kuwait, UAE, Bahrain, Qatar, Oman
+  // patch-one-price-formula: one formula for every supplier: Preview calculator, Local sales and Saudi → Gulf are gone (their settings stay saved)
+  { id: "fx", label: "Exchange rates" }, { id: "fees", label: "Fee components (applied in order, top to bottom)" },
   { id: "discounts", label: "Discount rules" }, { id: "loyalty", label: "Loyalty tiers" },
 ];
 // patch-supplier-currency (migration 167): the suppliers' currencies (CNY, SAR, TRY) -> USD, how many suppliers use each, and the safety
@@ -7550,11 +7549,11 @@ function PricingPage({ onSessionExpired }) {
         {loadState === "ready" && fxRate && (
           <div data-testid="pricing-equation" style={{ display: "flex", alignItems: "stretch", gap: 0, flexWrap: "wrap", background: `linear-gradient(135deg, ${C.navyDeep}, ${C.navy} 55%, ${C.navySoft})`, borderRadius: 14, boxShadow: "0 6px 16px rgba(7,32,47,0.18)", overflow: "hidden" }}>      {/* patch-financial-navy */}
             {[
-              ["Supplier's price", "¥ in RMB", null, null],
-              ["+ Fees", `${fees.filter((f) => f.isActive).length} active, in order`, "fees", null],
+              ["Supplier's price", "any country · its money → ¥ RMB", null, null],      // patch-one-price-formula
+              ["+ Fees", `${fees.filter((f) => f.isActive).length} active, in order · every supplier`, "fees", null],
               ["× Exchange rate", `1 CNY = ${fxRate.rate} USD · ${fxRateMode === "automatic" ? "automatic" : "set by hand"}`, "fx", null],
               ["− Discounts", "rules, loyalty tiers", "discounts", null],
-              ["= Buyer pays", "in US dollars", "preview", "gold"],
+              ["= Buyer pays", "in US dollars", null, "gold"],      // patch-one-price-formula: no Preview calculator
             ].map(([title, sub, target, tone], i, all) => (
               <button key={title} type="button" onClick={() => target && setSection(target)} style={{ ...body, flex: "1 1 160px", textAlign: "left", border: "none", borderLeft: i ? "1px solid rgba(255,255,255,0.1)" : "none", background: tone === "gold" ? "rgba(249,179,23,0.16)" : section === target ? "rgba(255,255,255,0.08)" : "transparent", padding: "12px 16px", cursor: target ? "pointer" : "default", boxShadow: section === target ? `inset 0 -3px 0 ${C.signal}` : "none" }}>
                 <div style={{ ...disp, fontSize: 14, fontWeight: 800, color: tone === "gold" ? C.signal : "#fff" }}>{title}</div>

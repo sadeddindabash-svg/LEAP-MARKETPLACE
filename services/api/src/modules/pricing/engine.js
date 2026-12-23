@@ -105,10 +105,8 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
     throw new Error('supplierCostCny must be a positive number');
   }
   await checkSellRule({ supplierId, warehouseCountry, destinationIsoCode });      // patch-sell-rules: where suppliers sell
-  // patch-local-sales: a supplier in a country with Local sales ON is priced with that country's numbers, in its money (never the China fees)
-  const localRule = await localRouteFor({ supplierId, warehouseCountry, destinationIsoCode });
-  if (localRule && localRule.exportTo) return priceForExport(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });      // patch-gulf-route
-  if (localRule) return priceLocally(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });
+  // patch-one-price-formula: every supplier, in every country, is priced the same way: its price in RMB, the fees in order, shipping from
+  // Delivery Rules (by the supplier's country, the fee weight and the buyer's country). Local sales and Saudi -> Gulf are no longer used.
 
   // patch-simple-shipping: shipping is added after the fees. Two running totals: the part (supplier cost, flat fees, every % fee) and the
   // shipping (the Delivery Rules price x the fee weight); a % fee counts the shipping too only when its "also on shipping" is on (the payment
