@@ -7,6 +7,7 @@ import ProductTitle from "@/components/ProductTitle";
 import CartMergeNotice from "@/components/CartMergeNotice";
 import Link from "@/components/LocLink";
 import { useCart } from "@/components/CartProvider";
+import NotDeliveredItems from "@/components/NotDeliveredItems";      // patch-sell-rules
 import { useT } from "@/components/LangProvider";
 import { useCurrency } from "@/components/CurrencyProvider";
 import { Price } from "@/components/Price";
@@ -120,6 +121,17 @@ export default function CartPage() {
       </div>
     );
   }
+  const notDelivered = cart?.notDelivered ?? [];      // patch-sell-rules: parts not delivered to the buyer's country, shown greyed
+  if (cart && cart.items.length === 0 && notDelivered.length > 0) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8">
+        <h1 className="mb-3 text-2xl font-bold tracking-tight text-navy sm:text-3xl">{t("cart_title")}</h1>
+        <CartMergeNotice />
+        <NotDeliveredItems items={notDelivered} onRemove={removeItem} />
+        <Link href="/search" className="mt-5 inline-flex min-h-12 items-center rounded-[10px] bg-signal px-6 font-bold text-on-signal hover:bg-signal-dark">{t("browse_products")}</Link>
+      </div>
+    );
+  }
   if (!cart || cart.items.length === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-8">
@@ -145,6 +157,7 @@ export default function CartPage() {
       </div>
       <CartMergeNotice />
       {error && <p role="alert" className="mb-4 text-sm font-semibold text-[#a12a21]">{error}</p>}
+      {notDelivered.length > 0 && <div className="mb-2 md:w-[calc((100%-0.5rem)*1.6/2.6)]"><NotDeliveredItems items={notDelivered} onRemove={removeItem} /></div>}{/* patch-sell-rules */}
       <div className="grid items-start gap-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">          {/* tablet and PC: the summary beside the parts */}
         {/* on every screen: a box per quotation (its header and its parts, gold edge) and a box for the other parts, 8 px apart */}
         <section className="grid gap-2" aria-label={t("cart_title")}>

@@ -12,6 +12,10 @@ async function calculateBuyerPriceUsd(input) {
   try {
     return await engineBuyerPriceUsd(input);
   } catch (err) {
+    if (err instanceof MissingShippingDataError && err.code === 'not_sold_here') {      // patch-sell-rules
+      const { nameForIsoCode } = require('../shared/countries');
+      throw Object.assign(new Error(`One of the parts is not delivered to ${nameForIsoCode(err.country) || 'this country'}. Remove it from the basket or choose another address.`), { status: 400, apiCode: 'not_delivered_here' });
+    }
     if (err instanceof MissingShippingDataError) {
       throw Object.assign(new Error('One of the parts cannot be ordered right now (its shipping size is not set yet). Remove it from the cart and try again.'), { status: 400, apiCode: 'product_unpriceable' });
     }

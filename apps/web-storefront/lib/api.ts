@@ -362,6 +362,19 @@ export async function fetchProductById(id: string, lang?: Lang): Promise<Product
   return apiGet<ProductDetail>(`/catalog/products/${id}${lang === "ar" ? "?lang=ar" : ""}`);
 }
 
+/** patch-sell-rules: when the product page has no product, whether it is because the part is not delivered to the buyer's country (else null: not found). */
+export async function fetchNotDelivered(id: string): Promise<NotDeliveredProduct | null> {
+  try {
+    const res = await netFetch(`${API_BASE_URL}${await withCountry(await versioned(`/catalog/products/${id}`))}`, { next: { revalidate: REVALIDATE_SECONDS } });
+    if (res.status !== 404) return null;
+    const b = (await res.json().catch(() => null)) as (NotDeliveredProduct & { code?: string }) | null;
+    if (!b || b.code !== "not_sold_here" || typeof b.name !== "string") return null;
+    return { name: b.name, nameAr: b.nameAr ?? null, country: b.country ?? null, countryName: b.countryName ?? null, soldTo: Array.isArray(b.soldTo) ? b.soldTo : [] };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchProductReviews(id: string): Promise<ReviewsSummary> {
   const data = await apiGet<ReviewsSummary>(`/catalog/products/${id}/reviews`);
   return data ?? { averageRating: null, reviewCount: 0, reviews: [] };
@@ -431,9 +444,25 @@ export interface CartMerge {
   dropped: { productId: string; name: string }[];
 }
 
+/** patch-sell-rules: a part in the basket that is not delivered to the buyer's country (Delivery Rules > Where suppliers sell): shown greyed, with where it is sold. */
+export interface NotDeliveredItem {
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  quantity: number;
+  country: string | null;
+  countryName: string | null;
+  soldTo: { isoCode: string; name: string }[];
+}
+
+/** patch-sell-rules: why a product page has no product for this buyer: it is not delivered to their country. */
+export interface NotDeliveredProduct { name: string; nameAr: string | null; country: string | null; countryName: string | null; soldTo: { isoCode: string; name: string }[] }
+
 export interface Cart {
   cartId: string;
   items: CartItem[];
+  /** patch-sell-rules: parts not delivered to the buyer's country (absent from an older server). */
+  notDelivered?: NotDeliveredItem[];
   /** Only in the one answer that combined carts. */
   merge?: CartMerge;
   /** The promo code on the cart, and what it is (null when none, or when it stopped being valid). */

@@ -22,6 +22,7 @@ import {
   fetchCategories,
   fetchOemAlternatives,
   fetchProductById,
+  fetchNotDelivered,
   fetchProductReviews,
   resolveImageUrl,
 } from "@/lib/api";
@@ -89,7 +90,24 @@ export default async function ProductPage({ params }: PageProps) {
     fetchOemAlternatives(id, lang),
   ]);
 
-  if (!product) notFound();
+  if (!product) {
+    // patch-sell-rules: a part not delivered to the buyer's country says so, and where it is sold, instead of "not found"
+    const nd = await fetchNotDelivered(id);
+    if (!nd) notFound();
+    const region = (iso: string | null, fallback: string | null) => {
+      try { const n = iso ? new Intl.DisplayNames([lang], { type: "region" }).of(iso) : null; if (n && n !== iso) return n; } catch { /* the server's name */ }
+      return fallback || iso || "";
+    };
+    const country = region(nd.country, nd.countryName) || t(lang, "your_country");
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-8" data-testid="product-not-delivered">
+        <h1 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">{pickName(lang, nd.name, nd.nameAr)}</h1>
+        <p className="mt-4 text-lg font-bold text-[#a12a21]">{t(lang, "not_delivered_page", { country })}</p>
+        {nd.soldTo.length > 0 && <p className="mt-2 text-muted">{t(lang, "not_delivered_sold_to", { list: nd.soldTo.map((c) => region(c.isoCode, c.name)).join(lang === "ar" ? "، " : ", ") })}</p>}
+        <a href={localizePath(lang, "/search")} className="mt-6 inline-flex min-h-12 items-center rounded-[10px] bg-signal px-6 font-bold text-on-signal hover:bg-signal-dark">{t(lang, "browse_products")}</a>
+      </div>
+    );
+  }
 
   const found = categories.find((c) => c.id === product.category);
   const categoryName = found ? pickName(lang, found.nameEn, found.nameAr) : undefined;

@@ -639,6 +639,11 @@ router.get('/products/:id', async (req, res, next) => {
       dto = await attachBuyerPrice(dto, rows[0]);
     } catch (err) {
       // cannot be priced, so cannot be sold: the same answer as a product that does not exist (and the log names it)
+      if (err instanceof MissingShippingDataError && err.code === 'not_sold_here') {      // patch-sell-rules: the page says where it is sold
+        const { nameForIsoCode } = require('../shared/countries');
+        return res.status(404).json({ error: 'Not delivered to your country', code: 'not_sold_here', name: rows[0].name, nameAr: rows[0].name_ar || null,
+          country: err.country || null, countryName: err.country ? nameForIsoCode(err.country) : null, soldTo: (err.soldTo || []).map((iso) => ({ isoCode: iso, name: nameForIsoCode(iso) || iso })) });
+      }
       if (err instanceof MissingShippingDataError) { warnUnpriceable(rows[0], err); return res.status(404).json({ error: 'Product not found' }); }
       throw err;
     }

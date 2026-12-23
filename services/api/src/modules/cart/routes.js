@@ -152,11 +152,20 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
   // the real, DISPLAYED/CHARGED price is the real locked_price
   // snapshot instead, frozen at whatever it was the moment checkout
   // genuinely began.
+  const notDelivered = [];      // patch-sell-rules: parts not sold to the buyer's country: shown greyed (never dropped without a word)
   const items = (await Promise.all(rows.map(async (r) => {
     let live;
     try {
       live = await computeLivePrice(r);
     } catch (err) {      // no weight and size: the line is left out of the cart shown (still saved), instead of the whole cart failing
+      if (err instanceof MissingShippingDataError && err.code === 'not_sold_here') {
+        const { rows: img } = await db.query('SELECT url FROM product_images WHERE product_id = $1 ORDER BY sort_order LIMIT 1', [r.product_id]);
+        const { nameForIsoCode } = require('../shared/countries');
+        notDelivered.push({ productId: r.product_id, name: buyerName(r, lang), imageUrl: img[0]?.url || null, quantity: r.quantity,
+          country: err.country || null, countryName: err.country ? nameForIsoCode(err.country) : null,
+          soldTo: (err.soldTo || []).map((iso) => ({ isoCode: iso, name: nameForIsoCode(iso) || iso })) });
+        return null;
+      }
       if (err instanceof MissingShippingDataError) { console.error(`[cart] product ${r.product_id} is left out of the cart: ${err.message}`); return null; }
       throw err;
     }
@@ -278,7 +287,7 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
   const shipping = computeShipping({ settings: await readFreeShipping(), itemsUsd: subtotal, discountUsd: appliedDiscountUsd, freeShippingPromo: appliedPromoDetails ? appliedPromoDetails.type === 'free_shipping' : false, hasItems: items.length > 0 });
 
   return {
-    cartId, items, appliedPromoCode, appliedPromoDetails,
+    cartId, items, notDelivered, appliedPromoCode, appliedPromoDetails,      // patch-sell-rules: + notDelivered
     promoDiscountUsd, loyaltyDiscountPercentage, loyaltyDiscountUsd,
     appliedDiscountSource, appliedDiscountUsd,
     lockActive, lockExpiresAt,

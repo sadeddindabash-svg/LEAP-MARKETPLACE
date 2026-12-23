@@ -21,6 +21,7 @@ import { hasMultipleSuppliers, loyaltyBeatsPromo, newIdempotencyKey, overStockIt
 import { countryName } from "@/lib/countries";
 import type { DictKey } from "@/lib/i18n";
 import InfoDot from "@/components/InfoDot";      // patch-info-dots
+import NotDeliveredItems, { countryLabel } from "@/components/NotDeliveredItems";      // patch-sell-rules
 
 const card = "rounded-[14px] border border-line bg-white p-6";
 const input = "min-h-12 w-full rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white px-3 text-[15px] text-ink";
@@ -32,7 +33,7 @@ const PROBLEM_TEXT: Record<string, DictKey> = { fill_every_field: "fill_every_fi
 export default function CheckoutPage() {
   const { user, isLoading: authLoading } = useAuth();
   // Only the lines ticked in the basket are ordered (with their own discount and shipping fee); the others stay in the basket.
-  const { selected: cart, cart: wholeCart, isLoading, selectedSummary: summary, lockPrices, applyPromo, clearAfterOrder, setPriceCountry } = useCart();
+  const { selected: cart, cart: wholeCart, isLoading, selectedSummary: summary, lockPrices, applyPromo, clearAfterOrder, setPriceCountry, removeItem } = useCart();      // patch-sell-rules: + removeItem
   const lang = useLang();
   const t = useT();
   const { format, code: currencyCode } = useCurrency();
@@ -181,7 +182,9 @@ export default function CheckoutPage() {
   const cardChosen = Boolean(methods?.find((m) => m.id === payment)?.card);      // patch-card-payment-screens: paid now on Amazon's page
 
   if (isLoading || authLoading) return <div className="mx-auto max-w-3xl px-4 py-12 sm:px-8 text-muted" aria-busy="true">{t("search_loading")}</div>;
-  if (!cart || cart.items.length === 0) {
+  // patch-sell-rules: parts not delivered to the chosen address's country keep the page (to choose another address), but the order waits
+  const notDelivered = cart?.notDelivered ?? [];
+  if (!cart || (cart.items.length === 0 && notDelivered.length === 0)) {
     const noneTicked = (wholeCart?.items.length ?? 0) > 0;          // the basket has parts, but none is ticked
     return (
       <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-8">
@@ -216,7 +219,7 @@ export default function CheckoutPage() {
       const problem = addressProblem(fields, { needLabel: false });
       if (problem) return setError(t(PROBLEM_TEXT[problem]));
     }
-    if (overStock.length > 0) return;
+    if (overStock.length > 0 || notDelivered.length > 0) return;      // patch-sell-rules
 
     const items = cart.items.map((i) => ({ productId: i.productId, quantity: i.quantity, ...(i.quotation?.id ? { quotationId: i.quotation.id } : {}) }));
     const payload = showForm ? addressPayload(fields) : null;
@@ -445,11 +448,17 @@ export default function CheckoutPage() {
             {promoError && <p role="alert" className="mt-2 text-sm font-semibold text-[#a12a21]">{promoError}</p>}
           </div>
 
+          {notDelivered.length > 0 && (      /* patch-sell-rules */
+            <div className="mt-4 grid gap-2">
+              <NotDeliveredItems items={notDelivered} onRemove={removeItem} />
+              <p role="alert" data-testid="not-delivered-block" className="text-sm font-semibold text-[#a12a21]">{t("not_delivered_block", { country: countryLabel(lang, notDelivered[0].country, notDelivered[0].countryName) || t("your_country") })}</p>
+            </div>
+          )}
           {overStock.length > 0 && (
             <p role="alert" className="mt-4 text-sm font-semibold text-[#a12a21]">{t(overStock.length === 1 ? "stock_changed_one" : "stock_changed_many", { items: overStock.map((i) => i.name).join(", ") })}</p>
           )}
           {error && <p role="alert" className="mt-4 text-sm font-semibold text-[#a12a21]">{error}</p>}
-          <button type="submit" disabled={placing || overStock.length > 0} className="mt-5 min-h-13 w-full rounded-[10px] bg-signal text-base font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="submit" disabled={placing || overStock.length > 0 || notDelivered.length > 0} className="mt-5 min-h-13 w-full rounded-[10px] bg-signal text-base font-bold text-on-signal hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50">
             {placing ? t("placing_order") : cardChosen ? t("place_order_and_pay") : t("place_order")}
           </button>
           <Link href="/cart" data-testid="back-to-cart-bottom" className="mt-3 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-navy text-[15px] font-bold text-navy hover:bg-chalk"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>{t("back_to_cart")}</Link>

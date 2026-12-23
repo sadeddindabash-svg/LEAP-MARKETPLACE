@@ -104,6 +104,7 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
   if (supplierCostCny == null || supplierCostCny <= 0) {
     throw new Error('supplierCostCny must be a positive number');
   }
+  await checkSellRule({ supplierId, warehouseCountry, destinationIsoCode });      // patch-sell-rules: where suppliers sell
   // patch-local-sales: a supplier in a country with Local sales ON is priced with that country's numbers, in its money (never the China fees)
   const localRule = await localRouteFor({ supplierId, warehouseCountry, destinationIsoCode });
   if (localRule && localRule.exportTo) return priceForExport(localRule, { supplierCostCny, supplierCurrency, weightKg, lengthCm, widthCm, heightCm });      // patch-gulf-route
@@ -184,6 +185,22 @@ async function calculateBuyerPriceUsd({ supplierCostCny, supplierCurrency, weigh
 // patch-local-sales (Financial > Pricing > Local sales): the supplier's country has Local sales ON. Its products are sold only to buyers in that
 // country: another country gets NotSoldHereError (the product is hidden from them, like a product that cannot be priced). With no buyer at all
 // (a background check), it is priced for a buyer in the supplier's own country, the only buyers who can order it.
+// patch-sell-rules: Delivery Rules > Where suppliers sell. A buyer country not chosen for the supplier's country: not sold there (the same
+// error as Local sales: lists leave the product out, its page says "Not delivered to ...", the basket shows it greyed). No buyer country
+// (a background check) or no rule for that supplier country: as before.
+async function checkSellRule({ supplierId, warehouseCountry, destinationIsoCode }) {
+  let dest = destinationIsoCode ? String(destinationIsoCode).toUpperCase() : null;
+  if (!dest) {
+    const { currentDestinationIsoCode } = require('../shared/requestContext');
+    dest = await currentDestinationIsoCode().catch(() => null);
+  }
+  if (!dest) return;
+  const from = warehouseCountry || (await warehouseCountryOf(supplierId));
+  const to = await require('../deliveryRules/sellRules').sellsTo(from);
+  if (!to || to.includes(dest)) return;
+  throw Object.assign(new NotSoldHereError(`Not sold to ${dest} (Where suppliers sell: ${from})`), { country: dest, soldTo: to });
+}
+
 async function localRouteFor({ supplierId, warehouseCountry, destinationIsoCode }) {
   const { enabledRuleFor } = require('../localSales/rules');
   const from = warehouseCountry || (await warehouseCountryOf(supplierId));
@@ -198,7 +215,7 @@ async function localRouteFor({ supplierId, warehouseCountry, destinationIsoCode 
     // patch-gulf-route: a buyer in a country this supplier country sells to (Financial > Pricing > Saudi → Gulf) gets the export price
     const exp = await require('../localSales/exportRoutes').enabledExportFor(rule.isoCode, dest);
     if (exp) return { ...rule, exportTo: exp };
-    throw new NotSoldHereError(`Sold only to buyers in ${rule.countryName} (Local sales)`);
+    throw Object.assign(new NotSoldHereError(`Sold only to buyers in ${rule.countryName} (Local sales)`), { country: dest, soldTo: [rule.isoCode] });      // patch-sell-rules: where it is sold
   }
   return rule;
 }

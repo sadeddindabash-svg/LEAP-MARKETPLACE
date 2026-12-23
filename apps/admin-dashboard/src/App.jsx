@@ -9,6 +9,7 @@ import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-porta
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
 import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
 import { SortRulesCard } from "./SortRules";      // patch-best-match: Products > Sorting
+import { SellRulesCard } from "./SellRules";      // patch-sell-rules: Delivery Rules > Where suppliers sell
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
 import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
@@ -3838,6 +3839,7 @@ const DELIVERY_TABS = [
   { id: "flow", label: "⚙ How it works", subtitle: "How the delivery date shown to buyers is worked out" },
   { id: "rules", label: "Delivery rules", subtitle: "How long a parcel takes from each warehouse country to each group of destination countries" },
   { id: "groups", label: "Destination country groups", subtitle: "The groups of destination countries the delivery rules are written for" },
+  { id: "sell", label: "Where suppliers sell", subtitle: "Each supplier country and the buyer countries its products are sold to" },      // patch-sell-rules
 ];
 // Delivery Rules > "⚙ How it works": how the delivery date a buyer sees is worked out, step by step, with the settings inside each step
 // (confirmed with the person via mockup). Rules and country groups stay in their own tabs; step 3 shows the list and which rule wins.
@@ -4232,6 +4234,7 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
       )}
 
       {section === "flow" && <DeliveryFlowCard rules={rules} groups={groups} countries={countries} warehouseCountries={warehouseCountries} onSessionExpired={onSessionExpired} onGoTo={onGoTo} />}
+      {section === "sell" && <SellRulesCard countries={countries} warehouseCountries={warehouseCountries} onSessionExpired={onSessionExpired} />}      {/* patch-sell-rules */}
       {section === "groups" && (
         <div data-testid="delivery-groups">
           {/* patch-delivery-rules-redesign: the add form in a gold card, a warning card for the countries in no group, then one card per group:

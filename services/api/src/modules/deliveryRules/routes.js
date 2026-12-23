@@ -167,6 +167,19 @@ router.get('/countries', requireAuth, requireRole('admin'), requirePageAccess('d
 // since matching is exact. Deliberately NOT reusing GET /supplier
 // (gated by the separate 'suppliers' page permission) -- an admin
 // granted only 'deliveryRules' access should still fully work here.
+// patch-sell-rules: Where suppliers sell (GET the rules, PUT them all at once)
+router.get('/sell-rules', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
+  try { res.json({ rules: await require('./sellRules').loadSellRules({ fresh: true }) }); } catch (err) { next(err); }
+});
+router.put('/sell-rules', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
+  const sr = require('./sellRules');
+  try {
+    const rules = await sr.saveSellRules(req.body, req.user.sub);
+    await logAdminAction(req, 'sell_rules_saved', 'settings', 'supplier_sell_rules', { rules: rules.map((r) => `${r.fromCountry} -> ${r.toIsos.join(',')}`) });
+    res.json({ rules });
+  } catch (err) { if (err instanceof sr.SellRulesError) return res.status(400).json({ error: err.message }); next(err); }
+});
+
 router.get('/warehouse-countries', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT DISTINCT country FROM suppliers WHERE country IS NOT NULL ORDER BY country ASC');
