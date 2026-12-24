@@ -101,7 +101,7 @@ export default function ProductSideBoxes({ productId }: { productId: string }) {
   return (
     <>
       {recent.length > 0 && (
-        <aside className="absolute inset-y-0 end-full me-4 w-[150px]" data-testid="rail-left">
+        <aside className="absolute bottom-0 top-3 end-full me-4 w-[150px] sm:top-4" data-testid="rail-left">{/* patch-rails-bigger: level with the page (below its top padding) */}
           <div className="sticky top-[calc(var(--header-h,0px)+1rem)] max-h-[calc(100vh-var(--header-h,0px)-2rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin]">
             <Box testid="rail-recent" title={t("rails_recent")} items={recent} add={false}
               footer={<button type="button" onClick={() => { clearRecent(); setRecent([]); }} className="underline-offset-4 hover:underline">{t("rails_clear")}</button>} />
@@ -109,7 +109,7 @@ export default function ProductSideBoxes({ productId }: { productId: string }) {
         </aside>
       )}
       {forCar && forCar.items.length > 0 && (
-        <aside className="absolute inset-y-0 start-full ms-4 w-[150px]" data-testid="rail-right">
+        <aside className="absolute bottom-0 top-3 start-full ms-4 w-[150px] sm:top-4" data-testid="rail-right">
           <div className="sticky top-[calc(var(--header-h,0px)+1rem)] max-h-[calc(100vh-var(--header-h,0px)-2rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin]">
             <Box testid="rail-for-car" title={forCar.mine ? t("rails_for_your", { car }) : t("rails_for_car", { car })} items={forCar.items} add
               footer={forCar.generationId ? <Link href={`/search?generationId=${encodeURIComponent(forCar.generationId)}`} className="underline-offset-4 hover:underline">{t("rails_see_all")}</Link> : null} />

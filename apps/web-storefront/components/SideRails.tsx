@@ -40,12 +40,12 @@ export function hoverRail(side: RailSide, on: boolean) {
 
 function Icon({ item, round }: { item: RailItem; round: boolean }) {
   return round ? (
-    <span className="relative grid size-11 place-items-center overflow-hidden rounded-full bg-chalk text-[#8696a2]">
+    <span className="relative grid size-[70px] place-items-center overflow-hidden rounded-full bg-chalk text-[#8696a2]">
       {item.photo
-        ? <SafeImage src={resolveImageUrl(item.photo)} alt="" fill sizes="44px" className="object-cover mix-blend-multiply" unoptimized />
-        : <span className="text-[11px] font-black uppercase">{item.name.slice(0, 3)}</span>}
+        ? <SafeImage src={resolveImageUrl(item.photo)} alt="" fill sizes="70px" className="object-cover mix-blend-multiply" unoptimized />
+        : <span className="text-[17px] font-black uppercase">{item.name.slice(0, 3)}</span>}
     </span>
-  ) : <PhotoBox src={item.photo} className="size-11" sizes="44px" />;
+  ) : <PhotoBox src={item.photo} className="size-[70px]" sizes="70px" />;
 }
 
 function Column({ side, items, title, moreLabel, closeLabel, start, top }: { side: RailSide; items: RailItem[]; title: string; moreLabel: string; closeLabel: string; start: boolean; top: number | null }) {
@@ -79,13 +79,13 @@ function Column({ side, items, title, moreLabel, closeLabel, start, top }: { sid
       style={{ transitionDuration: RAIL_SPEED, // patch-more-panel: not drawn until its place is measured, so it does not jump up and back down on loading or a language change
                // at the top of the page the column starts level with the three boxes of the first row (numbers, photos, Find parts) and moves with them
                top: s.scrolled || top === null ? "calc(var(--header-h, 0px) + 16px)" : `${top}px`,
-               [start ? "insetInlineStart" : "insetInlineEnd"]: "max(12px, calc((100vw - 80rem) / 4 - 34px))" }}
+               [start ? "insetInlineStart" : "insetInlineEnd"]: "max(4px, calc((100vw - 80rem) / 4 - 54px))" }}      // patch-rails-bigger: centred in the side space, 108 px wide
       className={`fixed z-30 hidden transition-[translate,opacity] ease-in-out min-[1440px]:block ${top === null && !s.scrolled ? "invisible" : ""} ${shown ? "" : `pointer-events-none opacity-0 ${start ? "-translate-x-[160%] rtl:translate-x-[160%]" : "translate-x-[160%] rtl:-translate-x-[160%]"}`}`}
     >
-      <ul className="grid w-[68px] gap-1.5 rounded-2xl border border-line bg-white p-2 shadow-[0_10px_26px_-14px_rgba(7,32,47,0.45)]">
+      <ul className="grid w-[108px] gap-2.5 rounded-3xl border border-line bg-white p-3 shadow-[0_10px_26px_-14px_rgba(7,32,47,0.45)]">{/* patch-rails-bigger: 1.6 times the size (68 -> 108 px, icons 44 -> 70 px) */}
         {items.slice(0, RAIL_ICONS).map((item) => (
           <li key={item.id}>
-            <Link href={item.href} aria-label={item.name} className="group relative grid place-items-center rounded-xl p-[3px] hover:bg-chalk">
+            <Link href={item.href} aria-label={item.name} className="group relative grid place-items-center rounded-2xl p-[5px] hover:bg-chalk">
               <Icon item={item} round={round} />
               <span aria-hidden="true" className={`pointer-events-none absolute top-1/2 ${tip} -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100`}>{item.name}</span>
             </Link>
@@ -93,7 +93,7 @@ function Column({ side, items, title, moreLabel, closeLabel, start, top }: { sid
         ))}
         {items.length > RAIL_ICONS && (
           <li>
-            <button type="button" aria-label={moreLabel} aria-haspopup="dialog" aria-expanded={all} onClick={() => setAll(true)} className="group relative grid h-11 w-full place-items-center rounded-xl border border-dashed border-line text-lg font-bold text-muted hover:bg-chalk">
+            <button type="button" aria-label={moreLabel} aria-haspopup="dialog" aria-expanded={all} onClick={() => setAll(true)} className="group relative grid h-[70px] w-full place-items-center rounded-2xl border border-dashed border-line text-2xl font-bold text-muted hover:bg-chalk">
               ⋯
               <span aria-hidden="true" className={`pointer-events-none absolute top-1/2 ${tip} -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-semibold text-white opacity-0 transition-opacity ${all ? "" : "group-hover:opacity-100"}`}>{moreLabel}</span>
             </button>
