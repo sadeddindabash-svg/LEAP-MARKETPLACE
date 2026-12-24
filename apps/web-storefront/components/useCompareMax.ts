@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { COMPARE_MAX, COMPARE_MAX_PHONE, PHONE_MAX_WIDTH } from "@/lib/compare";
 
 /**
- * How many parts can be picked for a comparison on THIS screen: 2 on a phone (under 768 px wide, held either way), 4 on a tablet or a computer. It starts at 4 (what the server draws) and changes after the page is shown,
+ * How many parts can be picked for a comparison on THIS screen: 2 on a phone or a tablet held upright (under 1024 px wide; patch-tablet-tidy), 4 on a wider tablet or a computer. It starts at 4 (what the server draws) and changes after the page is shown,
  * and follows the screen if it is turned or resized.
  */
 export default function useCompareMax(): number {

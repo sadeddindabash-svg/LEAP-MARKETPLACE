@@ -57,14 +57,14 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       ) : (
         <>
         <CompareTopActions />
-        {found.length > COMPARE_MAX_PHONE && <p data-testid="compare-phone-note" className="mb-3 text-sm text-muted md:hidden">{t(lang, "compare_phone_note", { total: found.length })}</p>}
+        {found.length > COMPARE_MAX_PHONE && <p data-testid="compare-phone-note" className="mb-3 text-sm text-muted lg:hidden">{t(lang, "compare_phone_note", { total: found.length })}</p>}
         <div className="overflow-x-auto rounded-[16px] border border-line bg-white">
           <table className="w-full table-fixed border-collapse text-start">
             <thead>
               <tr>
                 <td className="w-28 bg-[#f7f9fb] md:w-40" />
                 {found.map((p, i) => (
-                  <th key={p.id} scope="col" className={`border-s border-line p-3 text-center align-top md:p-4 ${i >= COMPARE_MAX_PHONE ? "max-md:hidden" : ""}`}>
+                  <th key={p.id} scope="col" className={`border-s border-line p-3 text-center align-top md:p-4 ${i >= COMPARE_MAX_PHONE ? "max-lg:hidden" : ""}`}>{/* patch-tablet-tidy: 2 columns below 1024 px */}
                     <Link href={`/products/${p.id}`} className="block">
                       <span className="relative mx-auto mb-3 block aspect-square w-full max-w-36 overflow-hidden rounded-lg border border-line bg-white">
                         {p.images[0] && <SafeImage src={resolveImageUrl(p.images[0])} alt="" fill sizes="144px" className="object-contain p-1.5" unoptimized />}
@@ -83,7 +83,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
               {rows(lang, found).map(([label, cell, best, tag]) => (
                 <tr key={label} className="border-t border-line">
                   <th scope="row" className="bg-[#f7f9fb] p-3 text-start text-[11.5px] font-extrabold uppercase tracking-[.12em] text-[#8a6100] rtl:tracking-normal md:p-4">{label}</th>
-                  {found.map((p, i) => <td key={p.id} className={`border-s border-line p-3 text-[15px] md:p-4 ${best?.has(p.id) ? "bg-[#fffaeb]" : ""} ${i >= COMPARE_MAX_PHONE ? "max-md:hidden" : ""}`}>{cell(p)}{best?.has(p.id) && <span data-testid="compare-best" className="ms-2 inline-block rounded-full bg-signal px-2 py-0.5 align-middle text-[10.5px] font-extrabold text-navy">{tag}</span>}</td>)}
+                  {found.map((p, i) => <td key={p.id} className={`border-s border-line p-3 text-[15px] md:p-4 ${best?.has(p.id) ? "bg-[#fffaeb]" : ""} ${i >= COMPARE_MAX_PHONE ? "max-lg:hidden" : ""}`}>{cell(p)}{best?.has(p.id) && <span data-testid="compare-best" className="ms-2 inline-block rounded-full bg-signal px-2 py-0.5 align-middle text-[10.5px] font-extrabold text-navy">{tag}</span>}</td>)}
                 </tr>
               ))}
             </tbody>

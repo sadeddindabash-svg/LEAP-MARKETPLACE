@@ -264,10 +264,10 @@ export default function CheckoutPage() {
   };
 
   return (
-    <form onSubmit={place} noValidate className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+    <form onSubmit={place} noValidate className="mx-auto max-w-6xl px-4 py-10 sm:px-8 md:max-lg:pt-2">{/* patch-tablet-tidy: on a tablet held upright, the top as tight as the basket */}
       {/* Back to the basket (to change what is in it, or what is ticked): above the title, and again under Place order. */}
-      <Link href="/cart" data-testid="back-to-cart-top" className="mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#e6edf2] pe-3 ps-1.5 text-sm font-bold text-navy hover:bg-[#d8e3ea]"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>{t("back_to_cart")}</Link>
-      <h1 className="mb-6 text-3xl font-bold tracking-tight text-navy">{t("checkout")}</h1>
+      <Link href="/cart" data-testid="back-to-cart-top" className="mb-3 md:max-lg:hidden inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#e6edf2] pe-3 ps-1.5 text-sm font-bold text-navy hover:bg-[#d8e3ea]"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>{t("back_to_cart")}</Link>
+      <h1 className="mb-6 text-3xl font-bold tracking-tight text-navy md:max-lg:mb-2">{t("checkout")}</h1>{/* patch-tablet-tidy: no top "Back to cart" on a tablet held upright (it is under Place order) */}
       <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-8">{/* patch-checkout-ipad-mini: two columns from 768 px (iPad mini), as on a normal iPad */}
         <div className="grid gap-6">
           <section className={card} aria-labelledby={user ? "co-contact" : undefined}>

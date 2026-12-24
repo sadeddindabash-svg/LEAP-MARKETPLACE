@@ -414,8 +414,8 @@ const EN = {
   compare_mode: "Compare",
   compare_selected: "Compare ({n})",
   compare_pick_hint: "Pick 2 to 4 parts to compare.",
-  compare_pick_hint_phone: "Pick 2 parts to compare. On a phone, 2 at a time.",
-  compare_phone_note: "Showing 2 of {total} parts. Open this page on a tablet or a computer to compare them all.",
+  compare_pick_hint_phone: "Pick 2 parts to compare. On a phone or an upright tablet, 2 at a time.",      // patch-tablet-tidy
+  compare_phone_note: "Showing 2 of {total} parts. Turn your tablet sideways or open this page on a computer to compare them all.",
   compare_need_two: "Pick at least 2 parts to compare.",
   compare_cancel: "Cancel",
   acct_desc_compare: "Up to 4 parts side by side. The best in each row is marked in gold.",
@@ -1552,8 +1552,8 @@ const AR: Record<DictKey, string> = {
   compare_mode: "مقارنة",
   compare_selected: "قارن ({n})",
   compare_pick_hint: "اختر من 2 إلى 4 قطع للمقارنة.",
-  compare_pick_hint_phone: "اختر قطعتين للمقارنة. على الهاتف تُقارَن قطعتان في المرة الواحدة.",
-  compare_phone_note: "تُعرض قطعتان من أصل {total} قطع. افتح هذه الصفحة على جهاز لوحي أو حاسوب لمقارنة جميع القطع.",
+  compare_pick_hint_phone: "اختر قطعتين للمقارنة. على الهاتف أو الجهاز اللوحي العمودي تُقارَن قطعتان في المرة الواحدة.",      // patch-tablet-tidy
+  compare_phone_note: "تُعرض قطعتان من أصل {total} قطع. أدِر جهازك اللوحي أفقياً أو افتح هذه الصفحة على حاسوب لمقارنة جميع القطع.",
   compare_need_two: "اختر قطعتين على الأقل للمقارنة.",
   compare_cancel: "إلغاء",
   acct_desc_compare: "حتى 4 قطع جنبًا إلى جنب. الأفضل في كل صف مميّز باللون الذهبي.",
