@@ -11,6 +11,7 @@ import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-pro
 import { SortRulesCard } from "./SortRules";      // patch-best-match: Products > Sorting
 import { SellRulesCard } from "./SellRules";      // patch-sell-rules: Delivery Rules > Where suppliers sell
 import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a fee's value per supplier country
+import { PricingPreview } from "./PricingPreview";      // patch-preview-restyle: Pricing > Preview calculator
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
 import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
@@ -7650,44 +7651,8 @@ function PricingPage({ onSessionExpired }) {
           </div>
         </Card>)}
 
-        {section === "preview" && (<Card title="Preview calculator">
-          <div style={{ padding: 18 }}>
-            <div style={{ ...body, fontSize: 11.5, color: C.muted, marginBottom: 14 }}>
-              Test the equation against a hypothetical product without needing a real one.
-            </div>
-            <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-              <input type="number" step="0.01" value={previewCost} onChange={(e) => setPreviewCost(e.target.value)} placeholder={`Supplier cost (${MONEY[previewCurrency] || previewCurrency})`} style={{ ...body, flex: 1, minWidth: 140, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input type="number" step="0.01" value={previewWeight} onChange={(e) => setPreviewWeight(e.target.value)} placeholder="Weight (kg)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input type="number" step="0.1" value={previewLength} onChange={(e) => setPreviewLength(e.target.value)} placeholder="Length (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input type="number" step="0.1" value={previewWidth} onChange={(e) => setPreviewWidth(e.target.value)} placeholder="Width (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input type="number" step="0.1" value={previewHeight} onChange={(e) => setPreviewHeight(e.target.value)} placeholder="Height (cm)" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <input value={previewCountry} maxLength={2} onChange={(e) => setPreviewCountry(e.target.value)} placeholder="Buyer country (JO, SA…)" title="Two-letter country code; empty = the fallback country" style={{ ...body, flex: 1, minWidth: 120, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }} />
-              <select aria-label="Supplier in" value={previewFrom} onChange={(e) => setPreviewFrom(e.target.value)} title="The supplier's country: its money, its own fee values and its Delivery Rules" style={{ ...body, flex: 1, minWidth: 100, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 11px", fontSize: 13 }}>{/* patch-fee-by-country */}
-                {(supplierCountries.length ? supplierCountries : [{ isoCode: "CN", name: "China" }]).map((c) => <option key={c.isoCode} value={c.name}>Supplier in {c.name}</option>)}
-              </select>
-              <button disabled={isPreviewing} onClick={handlePreview} style={{ ...body, padding: "8px 16px", borderRadius: 8, border: "none", background: isPreviewing ? "#D1D5DB" : C.torque, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: isPreviewing ? "default" : "pointer" }}>
-                {isPreviewing ? "Calculating…" : "Calculate"}
-              </button>
-            </div>
-            {previewError && <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10, marginBottom: 12 }}>{previewError}</div>}
-            {previewResult && (
-              <div data-testid="pricing-receipt" style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, boxShadow: "0 1px 2px rgba(11,49,70,0.05)", maxWidth: 640 }}>
-                {previewResult.breakdown.map((step, i) => (
-                  <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: i < previewResult.breakdown.length - 1 ? `1px solid ${C.line}` : "none", ...body, fontSize: 12.5 }}>
-                    <span style={{ color: i === 0 ? C.ink : C.muted, fontWeight: i === 0 ? 700 : 400 }}>{step.step}{step.forSupplierCountry ? ` — ${previewFrom} suppliers: ${step.value}${step.type === "percentage" ? "%" : " ¥"} (others ${step.defaultValue}${step.type === "percentage" ? "%" : " ¥"})` : ""}{step.shipping ? ` — ¥${step.shipping.rateCnyPerKg}/kg × ${step.shipping.chargeableKg} kg to ${step.shipping.destinationIsoCode}${step.shipping.countryPrice ? " (country price)" : step.shipping.matched ? ` (rule #${step.shipping.ruleIndex + 1})` : " (general price)"}${step.shipping.minimumApplied ? ", minimum" : ""}` : ""}</span>
-                    <span style={{ color: C.ink }}>¥{step.runningTotalCny.toFixed(2)}</span>
-                  </div>
-                ))}
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, paddingTop: 12, borderTop: `2px solid ${C.ink}` }}>
-                  <span style={{ ...disp, fontSize: 16, fontWeight: 700 }}>Buyer pays</span>
-                  <span style={{ ...disp, fontSize: 18, fontWeight: 800 }}>${previewResult.buyerPriceUsd.toFixed(2)} USD</span>
-                </div>
-                <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 6 }}>
-                  at {previewResult.fxRate} CNY→USD ({previewResult.fxSource})
-                </div>
-              </div>
-            )}
-          </div>
+        {section === "preview" && (<Card title="Preview calculator">{/* patch-preview-restyle: the mockup style */}
+          <PricingPreview supplierCountries={supplierCountries} onSessionExpired={onSessionExpired} />
         </Card>)}
       </div>
       {section === "discounts" && <div style={{ padding: "0 24px 24px", marginTop: -24 }}><DiscountsWithRules onSessionExpired={onSessionExpired} /></div>}

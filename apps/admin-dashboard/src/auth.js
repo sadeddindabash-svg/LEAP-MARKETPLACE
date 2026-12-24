@@ -536,11 +536,12 @@ export async function fetchFxRateMode(token) {
 
 export const updateFxRateMode = (token, mode) => fitmentMutate("PATCH", "/pricing/fx-rate-mode", token, { mode });
 
-export async function previewPricing(token, { supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry }) {
+// patch-preview-restyle: + supplierCurrency (the supplier's price in its own money: CNY, SAR or TRY)
+export async function previewPricing(token, { supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry, supplierCurrency }) {
   const response = await fetch(`${API_BASE_URL}/pricing/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry }),
+    body: JSON.stringify({ supplierCostCny, weightKg, lengthCm, widthCm, heightCm, destinationIsoCode, warehouseCountry, supplierCurrency }),
   });
   if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
   const data = await response.json();
