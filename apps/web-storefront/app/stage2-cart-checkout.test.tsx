@@ -93,12 +93,19 @@ describe("cart page", () => {
     expect(screen.getByText("Price updated since you added this.")).toBeInTheDocument();
   });
 
-  it("CRITICAL: removing a part removes it (it flies into the trash can; here, without motion, at once), and no message with Undo is shown any more", async () => {
+  it("CRITICAL: the bin asks first (patch-cart-line-c): Keep it keeps the part; Remove removes it, then 'Bring it back' adds it again", async () => {
     show(<CartPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const bin = screen.getAllByRole("button").find((b) => (b.getAttribute("aria-label") ?? "").startsWith("Remove: "))!;
+    fireEvent.click(bin);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Are you sure you want to delete this item?");
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(ctx().removeItem).not.toHaveBeenCalled();
+    fireEvent.click(bin);
+    fireEvent.click(screen.getByTestId("remove-confirm-yes"));
     await waitFor(() => expect(ctx().removeItem).toHaveBeenCalledWith("p1"));
-    expect(screen.queryByText(/removed from cart/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Bring it back" }));
+    await waitFor(() => expect(ctx().addItem).toHaveBeenCalledWith("p1", 2));      // the same quantity again
   });
 
   it("CRITICAL: the summary shows the ONE discount the server applied (loyalty with its percentage), what was saved, the weight when known, and the total", () => {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/LocLink";
 import { fetchProductById, type ProductDetail } from "@/lib/api";
-import { vehicleLabel } from "@/lib/garage";
+import { vehicleLabel, vehicleName } from "@/lib/garage";
 import { fitVerdict } from "@/lib/fitVerdict";
 import { pickName } from "@/lib/i18n";
 import { useGarage } from "./GarageProvider";
@@ -22,8 +22,8 @@ function loadFit(productId: string): Promise<Fit | null> {
 
 /** What a basket line says about the buyer's car (the default car of My Garage). */
 export type CartFitResult =
-  | { kind: "fit"; car: string }
-  | { kind: "not_fit"; forText: string; car: string; findHref: string }
+  | { kind: "fit"; car: string; short?: string }      // patch-cart-line-c: short = the car's brand and model only
+  | { kind: "not_fit"; forText: string; car: string; findHref: string; short?: string }
   | { kind: "need_version"; car: string; versions: string }
   | { kind: "unconfirmed"; car: string }
   | { kind: "model_only"; car: string }
@@ -47,6 +47,7 @@ export function useCartFit(productId: string): CartFitResult {
   const f = fit?.id === productId ? fit.fit : null;
   if (!defaultVehicle || !f) return null;
   const car = vehicleLabel(lang, defaultVehicle);
+  const short = vehicleName(lang, defaultVehicle) || car;      // patch-cart-line-c
   const verdict = fitVerdict(defaultVehicle, f, lang);
   const findHref = (() => {
     const q = new URLSearchParams();
@@ -62,17 +63,37 @@ export function useCartFit(productId: string): CartFitResult {
     }
     return `/search?${q.toString()}`;
   })();
-  if (verdict.kind === "fits" || verdict.kind === "fits_versions") return { kind: "fit", car };
+  if (verdict.kind === "fits" || verdict.kind === "fits_versions") return { kind: "fit", car, short };
   if (verdict.kind === "need_version") return { kind: "need_version", car, versions: verdict.versions.join(", ") };
   if (verdict.kind === "unconfirmed") return { kind: "unconfirmed", car };      // patch-exact-fit: no ribbon, ask to check the OE number
   if (verdict.kind === "model_only") return { kind: "model_only", car };      // patch-garage-optional-year: no ribbon, suggest adding the year
-  if (verdict.kind === "wrong_version") return { kind: "not_fit", forText: verdict.versions.join(", "), car, findHref };
+  if (verdict.kind === "wrong_version") return { kind: "not_fit", forText: verdict.versions.join(", "), car, findHref, short };
   const cars = f.fitCars ?? [];
   const total = f.fitCarCount ?? cars.length;
   if (total === 0 || cars.length === 0) return null;                    // fits any car: nothing to say
   const list = cars.map((c) => `${pickName(lang, c.brand ?? "", c.brandAr)} ${pickName(lang, c.model ?? "", c.modelAr)}${c.year ? ` · ${c.year}` : ""}`.trim()).join(", ");
   const more = total > cars.length ? ` (+${total - cars.length})` : "";
-  return { kind: "not_fit", forText: `${list}${more}`, car, findHref };
+  return { kind: "not_fit", forText: `${list}${more}`, car, findHref, short };
+}
+
+/**
+ * patch-cart-line-c (design C, confirmed with the person via mockup): the short fit line under a basket line's name. "✓ Fits your Changan
+ * UNI-K" in green; "(!) Doesn't fit your Changan UNI-K. Find it for my car" in red; the other cases as before (CartFitLine).
+ */
+export function CartFitShort({ fit }: { fit: CartFitResult }) {
+  const t = useT();
+  if (!fit) return null;
+  if (fit.kind === "fit") return <p role="status" data-testid="cart-fit" className="mt-1.5 text-[12.5px] font-bold text-[#0f6b49] lg:mt-2 lg:text-[13px]"><bdi>{t("cart_fit_ok_short", { car: fit.short ?? fit.car })}</bdi></p>;
+  if (fit.kind === "not_fit") {
+    return (
+      <p role="status" data-testid="cart-not-fit" className="mt-1.5 flex items-start gap-2 text-[12.5px] leading-snug lg:mt-2 lg:text-[13px]">
+        <span aria-hidden="true" className="grid size-5 flex-none place-items-center rounded-full bg-[#c4372c] text-[11px] font-extrabold text-white">!</span>
+        <span><b className="text-[#a12a21]"><bdi>{t("cart_fit_not_short", { car: fit.short ?? fit.car })}</bdi></b>{" "}
+          <Link href={fit.findHref} className="font-extrabold text-navy underline underline-offset-4">{t("cart_fit_find")}</Link></span>
+      </p>
+    );
+  }
+  return <CartFitLine fit={fit} />;
 }
 
 /** The ribbon across the corner of the line's photo: green "✓ FIT" / red "✕ NOT FIT" (it moves to the other corner in Arabic). Draws nothing otherwise. */

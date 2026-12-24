@@ -761,6 +761,15 @@ const EN = {
   cart_fit_ok: "✓ Compatible with your {car}",
   cart_fit_for: "For {for} — your car is {car}",
   cart_fit_find: "Find it for my car",
+  cart_fit_ok_short: "✓ Fits your {car}",      // patch-cart-line-c
+  cart_fit_not_short: "Doesn't fit your {car}.",
+  cart_all_cars: "All cars",
+  cart_remove_q: "Are you sure you want to delete this item?",
+  cart_remove_note: "It will be removed from your basket.",
+  cart_keep_it: "Keep it",
+  cart_remove_yes: "Remove",
+  cart_removed_toast: "{name} removed.",
+  cart_bring_back: "Bring it back",
   fit_unconfirmed_cart: "Years not given by the seller — check the OE number fits your {car}",      // patch-exact-fit
   fit_unconfirmed_title: "Made for {car} · years not given by the seller",
   fit_unconfirmed_check_oe: "Please check that the OE number {oe} matches your car.",
@@ -1883,6 +1892,15 @@ const AR: Record<DictKey, string> = {
   cart_fit_ok: "✓ متوافقة مع سيارتك {car}",
   cart_fit_for: "مخصصة لـ {for} — سيارتك {car}",
   cart_fit_find: "ابحث عنها لسيارتي",
+  cart_fit_ok_short: "✓ تناسب سيارتك {car}",      // patch-cart-line-c
+  cart_fit_not_short: "لا تناسب سيارتك {car}.",
+  cart_all_cars: "جميع السيارات",
+  cart_remove_q: "هل أنت متأكد أنك تريد حذف هذه القطعة؟",
+  cart_remove_note: "ستُحذف من سلتك.",
+  cart_keep_it: "إبقاؤها",
+  cart_remove_yes: "حذف",
+  cart_removed_toast: "حُذفت {name}.",
+  cart_bring_back: "إرجاعها",
   fit_unconfirmed_cart: "لم يحدد البائع سنوات الصنع — تأكد أن رقم OE يناسب سيارتك {car}",      // patch-exact-fit
   fit_unconfirmed_title: "مخصصة لـ {car} · لم يحدد البائع سنوات الصنع",
   fit_unconfirmed_check_oe: "يرجى التأكد من أن رقم OE ‏{oe} يطابق سيارتك.",

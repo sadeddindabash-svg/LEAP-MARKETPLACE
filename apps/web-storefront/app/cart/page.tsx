@@ -1,9 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SafeImage from "@/components/SafeImage";
-import { CartFitLine, FitRibbon, useCartFit } from "@/components/CartFit";
-import ProductTitle from "@/components/ProductTitle";
+import { CartFitShort, useCartFit } from "@/components/CartFit";      // patch-cart-line-c: the short fit line (no ribbon)
 import CartMergeNotice from "@/components/CartMergeNotice";
 import Link from "@/components/LocLink";
 import { useCart } from "@/components/CartProvider";
@@ -16,6 +15,7 @@ import { PartsDiscountRows, SavedDetail } from "@/components/SavingsSummary";
 import { resolveImageUrl, type CartItem } from "@/lib/api";
 import { estimatedWeightKg, isOnSale, lineTotal, loyaltyBeatsPromo, stockHint, supplierLabel, atStockLimit } from "@/lib/cart";
 import { flyToTrash, foldAway } from "@/lib/flyToTrash";
+import { lineCarText } from "@/lib/cartLine";      // patch-cart-line-c
 
 const NO_SELECTION: ReadonlySet<string> = new Set();
 const TRASH = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
@@ -33,54 +33,95 @@ function Tick({ checked, mixed = false, label, onChange }: { checked: boolean; m
 
 const stepper = "grid size-8 place-items-center text-base font-bold text-navy hover:bg-chalk lg:size-11 lg:text-lg disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent";
 
+// patch-cart-line-c (design C, confirmed with the person via mockup): each basket line in two parts. On top: the photo, the name, a grey line
+// with the car (years as one range) and the part number, the short fit line, and the price. Below a dashed line: the supplier, the stock note,
+// the quantity and the bin. The bin asks "Are you sure?" first (RemoveConfirm, in the page).
 function Line({ item, onChange, onRemove, busy, selected, onToggle }: { item: CartItem; onChange: (q: number) => void; onRemove: (photo: HTMLElement | null, row: HTMLElement | null) => void; busy: boolean; selected: boolean; onToggle: () => void }) {
   const t = useT();
   const hint = stockHint(item);
   const photo = useRef<HTMLAnchorElement>(null);
-  const fit = useCartFit(item.productId);          // does it fit the buyer's car: the ribbon on the photo and the line under the name
+  const fit = useCartFit(item.productId);          // does it fit the buyer's car: the short line under the name
   const row = useRef<HTMLLIElement>(null);
+  const carText = lineCarText(item.fitTitle, t("cart_all_cars"));
+  const pn = item.fitTitle?.partNumber;
   return (
-    <li ref={row} data-selected={selected} className={`grid grid-cols-[20px_64px_minmax(0,1fr)] items-start gap-2.5 border-b border-line py-2 transition-opacity last:border-b-0 lg:grid-cols-[24px_104px_minmax(0,1fr)_auto] lg:gap-4 lg:py-5 ${selected ? "" : "opacity-55"}`}>
-      <span className="self-center max-lg:col-start-1 max-lg:row-start-1"><Tick checked={selected} label={`${t("cart_select_item")}: ${item.name}`} onChange={onToggle} /></span>
-      <Link ref={photo} href={`/products/${item.productId}`} className="relative block h-16 overflow-hidden max-lg:col-start-2 max-lg:row-start-1 rounded-[10px] bg-[#e6edf2] lg:h-24 lg:rounded-xl">
-        {item.imageUrl && <SafeImage src={resolveImageUrl(item.imageUrl)} alt="" fill sizes="104px" className="object-cover" unoptimized />}
-        <FitRibbon fit={fit} />
-      </Link>
-      {/* On a phone and a tablet (the summary is beside the parts there): everything small, and the quantity, the bin and the price on one line (the price is drawn over the end of that line, see below). */}
-      <div className="flex min-w-0 flex-col max-lg:col-start-3 max-lg:row-start-1">
-        <Link href={`/products/${item.productId}`} className="block text-[13.5px] font-bold leading-tight hover:underline lg:text-[17px] lg:leading-snug"><ProductTitle title={item.fitTitle} name={item.name} /></Link>
-        {item.supplierName && <p className="truncate text-[11.5px] text-muted lg:mt-0.5 lg:text-sm">{supplierLabel(item.supplierName, t("supplier_word"))}</p>}
-        <div className="max-lg:[&_*]:text-[11.5px] max-lg:[&>*]:mt-0 max-lg:[&>p]:truncate"><CartFitLine fit={fit} /></div>
-        {item.priceChanged && <p role="status" className="text-[11.5px] font-semibold text-[#7a4e00] lg:mt-2 lg:text-sm">{t("price_updated_since_added")}</p>}
-        {/* during a checkout hold: the held units and the units added later can be two lines at two prices (Pricing > Discount rules > Rules) */}
-        {((item.lines?.length ?? 0) > 1 || item.lines?.some((l) => l.lowered)) && (
-          <ul data-testid="cart-price-lines" className="mt-1 space-y-0.5 text-[11.5px] lg:mt-2 lg:text-sm">
-            {item.lines!.map((l, k) => (
-              <li key={k} className="flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold">{l.quantity} × <Price usd={l.price} /></span>
-                {l.originalPrice ? <span className="text-muted line-through"><Price usd={l.originalPrice} /></span> : null}
-                <span className={`rounded px-1.5 text-[10.5px] font-extrabold ${l.isNew ? "bg-[#e8eef7] text-[#1d3f73]" : "bg-[#fff4d6] text-[#8a5a00]"}`}>{t(l.isNew ? "cart_line_new" : "cart_line_held")}</span>
-                {l.lowered && <span className="rounded bg-[#e3f6ea] px-1.5 text-[10.5px] font-extrabold text-[#17663a]">{t("cart_line_lowered")}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-1 flex items-center gap-1.5 max-lg:order-last lg:mt-3 lg:flex-wrap lg:gap-4">
-          <div role="group" aria-label={String(item.quantity)} className="inline-flex items-center rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white">
+    <li ref={row} data-selected={selected} data-testid="cart-line" className={`border-b border-line py-3 transition-opacity last:border-b-0 lg:py-5 ${selected ? "" : "opacity-55"}`}>
+      <div className="grid grid-cols-[20px_64px_minmax(0,1fr)_auto] items-start gap-2.5 lg:grid-cols-[24px_96px_minmax(0,1fr)_auto] lg:gap-4">
+        <span className="self-center"><Tick checked={selected} label={`${t("cart_select_item")}: ${item.name}`} onChange={onToggle} /></span>
+        <Link ref={photo} href={`/products/${item.productId}`} className="relative block h-16 overflow-hidden rounded-[10px] bg-[#e6edf2] lg:h-24 lg:rounded-xl">
+          {item.imageUrl && <SafeImage src={resolveImageUrl(item.imageUrl)} alt="" fill sizes="96px" className="object-cover" unoptimized />}
+        </Link>
+        <div className="min-w-0">
+          <Link href={`/products/${item.productId}`} className="block text-[14px] font-extrabold leading-snug hover:underline lg:text-[16px]">{item.fitTitle?.name || item.name}</Link>
+          {(carText || pn) && (
+            <p data-testid="cart-line-car" className="mt-0.5 text-[12px] text-muted lg:text-[13px]">
+              {carText && <bdi>{carText}</bdi>}{carText && pn ? " · " : ""}
+              {pn && <span className="whitespace-nowrap rounded-md bg-[#f3eee3] px-1.5 py-0.5 font-mono text-[11px] text-[#6b5a33]" dir="ltr">{pn}</span>}
+            </p>
+          )}
+          <CartFitShort fit={fit} />
+          {item.priceChanged && <p role="status" className="mt-1 text-[11.5px] font-semibold text-[#7a4e00] lg:text-sm">{t("price_updated_since_added")}</p>}
+          {/* during a checkout hold: the held units and the units added later can be two lines at two prices (Pricing > Discount rules > Rules) */}
+          {((item.lines?.length ?? 0) > 1 || item.lines?.some((l) => l.lowered)) && (
+            <ul data-testid="cart-price-lines" className="mt-1 space-y-0.5 text-[11.5px] lg:mt-2 lg:text-sm">
+              {item.lines!.map((l, k) => (
+                <li key={k} className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold">{l.quantity} × <Price usd={l.price} /></span>
+                  {l.originalPrice ? <span className="text-muted line-through"><Price usd={l.originalPrice} /></span> : null}
+                  <span className={`rounded px-1.5 text-[10.5px] font-extrabold ${l.isNew ? "bg-[#e8eef7] text-[#1d3f73]" : "bg-[#fff4d6] text-[#8a5a00]"}`}>{t(l.isNew ? "cart_line_new" : "cart_line_held")}</span>
+                  {l.lowered && <span className="rounded bg-[#e3f6ea] px-1.5 text-[10.5px] font-extrabold text-[#17663a]">{t("cart_line_lowered")}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="text-end leading-tight">
+          <Price usd={lineTotal(item)} className="text-[15.5px] font-extrabold text-navy lg:text-xl" />
+          {isOnSale(item) && <p className="text-[11px] text-muted line-through lg:text-sm"><Price usd={(item.originalPrice as number) * item.quantity} /></p>}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-line pt-3 lg:ms-10">
+        <span className="min-w-0 truncate text-[11.5px] text-muted lg:text-[12.5px]">{item.supplierName ? supplierLabel(item.supplierName, t("supplier_word")) : ""}</span>
+        <span className="flex flex-wrap items-center justify-end gap-2 lg:gap-3">
+          {hint && <span className="text-[11.5px] font-bold text-[#7a4e00] lg:text-[12px]">{hint.kind === "limit" ? t("cart_at_stock_limit") : t("cart_only_left", { n: hint.left })}</span>}
+          <span role="group" aria-label={String(item.quantity)} className="inline-flex items-center rounded-[10px] border-[1.5px] border-[#c5d0d8] bg-white">
             <button type="button" className={stepper} disabled={busy || item.quantity <= 1} onClick={() => onChange(item.quantity - 1)} aria-label={t("decrease_quantity")}>−</button>
             <span className="min-w-6 text-center text-sm font-bold lg:min-w-9 lg:text-base" aria-live="polite">{item.quantity}</span>
             <button type="button" className={stepper} disabled={busy || atStockLimit(item)} onClick={() => onChange(item.quantity + 1)} aria-label={t("increase_quantity")}>+</button>
-          </div>
-          <button type="button" onClick={() => onRemove(photo.current, row.current)} disabled={busy} aria-label={t("remove")} title={t("remove")} className="grid size-8 place-items-center rounded-lg text-[#a12a21] hover:bg-[#fbeceb] disabled:opacity-50 lg:size-11">{TRASH}</button>
-        </div>
-        {hint && <p className="text-[11.5px] font-semibold text-[#7a4e00] lg:mt-2 lg:text-sm">{hint.kind === "limit" ? t("cart_at_stock_limit") : t("cart_only_left", { n: hint.left })}</p>}
-      </div>
-      {/* phone: at the bottom end of the part, on the line of the quantity (the old price small above it); tablet and PC: its own column, as before */}
-      <div className="text-end max-lg:col-start-3 max-lg:row-start-1 max-lg:flex max-lg:flex-col-reverse max-lg:self-end max-lg:justify-self-end max-lg:pb-1 max-lg:leading-tight lg:col-span-1">
-        <Price usd={lineTotal(item)} className="text-[15.5px] font-extrabold text-navy lg:text-xl" />
-        {isOnSale(item) && <p className="text-[11px] text-muted line-through lg:text-sm"><Price usd={(item.originalPrice as number) * item.quantity} /></p>}
+          </span>
+          <button type="button" onClick={() => onRemove(photo.current, row.current)} disabled={busy} aria-label={`${t("remove")}: ${item.name}`} title={t("remove")} className="grid size-8 place-items-center rounded-lg text-[#a12a21] hover:bg-[#fbeceb] disabled:opacity-50 lg:size-10">{TRASH}</button>
+        </span>
       </div>
     </li>
+  );
+}
+
+/** patch-cart-line-c: "Are you sure you want to delete this item?" with the item's photo, name and price; Keep it (also Esc, or a tap outside) / Remove. */
+function RemoveConfirm({ item, onKeep, onRemove }: { item: CartItem; onKeep: () => void; onRemove: () => void }) {
+  const t = useT();
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    keep.current?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onKeep(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onKeep]);
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-[rgba(7,20,30,0.45)] p-4" onClick={(e) => { if (e.target === e.currentTarget) onKeep(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="rm-q" aria-describedby="rm-note" data-testid="remove-confirm" className="w-full max-w-[420px] rounded-[18px] bg-white p-5 shadow-[0_20px_50px_rgba(0,0,0,0.25)] sm:p-6">
+        <span aria-hidden="true" className="mb-3 grid size-11 place-items-center rounded-full bg-[#fdeeec] text-[#a12a21]">{TRASH}</span>
+        <h2 id="rm-q" className="text-lg font-extrabold">{t("cart_remove_q")}</h2>
+        <p id="rm-note" className="mt-1 text-sm text-muted">{t("cart_remove_note")}</p>
+        <div className="my-4 flex items-center gap-3 rounded-xl bg-chalk p-2.5">
+          <span className="relative block size-12 flex-none overflow-hidden rounded-[9px] bg-[#e6edf2]">{item.imageUrl && <SafeImage src={resolveImageUrl(item.imageUrl)} alt="" fill sizes="48px" className="object-cover" unoptimized />}</span>
+          <span className="min-w-0"><b className="block truncate text-sm">{item.fitTitle?.name || item.name}</b><span className="text-[12.5px] text-muted"><Price usd={lineTotal(item)} /> · × {item.quantity}</span></span>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button ref={keep} type="button" onClick={onKeep} className="min-h-12 rounded-[11px] border-[1.5px] border-navy bg-white font-extrabold text-navy">{t("cart_keep_it")}</button>
+          <button type="button" onClick={onRemove} data-testid="remove-confirm-yes" className="min-h-12 rounded-[11px] bg-[#c4372c] font-extrabold text-white">{t("cart_remove_yes")}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -99,6 +140,10 @@ export default function CartPage() {
   const { format } = useCurrency();
   const [busy, setBusy] = useState(false);
   const weight = chosen ? estimatedWeightKg(chosen) : null;
+  // patch-cart-line-c: the bin asks first; after Remove, "… removed. Bring it back" for a few seconds (not for a part from a quotation)
+  const [asking, setAsking] = useState<{ item: CartItem; photo: HTMLElement | null; row: HTMLElement | null } | null>(null);
+  const [removed, setRemoved] = useState<CartItem | null>(null);
+  useEffect(() => { if (!removed) return undefined; const timer = setTimeout(() => setRemoved(null), 6000); return () => clearTimeout(timer); }, [removed]);
   const remove = async (item: CartItem, photo: HTMLElement | null, row: HTMLElement | null) => {
     setBusy(true);
     try {
@@ -107,10 +152,22 @@ export default function CartPage() {
       await fold.done;
       await removeItem(item.productId);
       setTimeout(fold.undo, 0);           // still there (the removal failed): it unfolds; gone: nothing to undo
+      if (!item.quotation?.id) setRemoved(item);
     } finally { setBusy(false); }
   };
 
   const guard = async (action: () => Promise<void>) => { setBusy(true); try { await action(); } finally { setBusy(false); } };
+  const overlays = (      // patch-cart-line-c: the "Are you sure?" question and the "Bring it back" note
+    <>
+      {asking && <RemoveConfirm item={asking.item} onKeep={() => setAsking(null)} onRemove={() => { const a = asking; setAsking(null); void remove(a.item, a.photo, a.row); }} />}
+      {removed && (
+        <div role="status" data-testid="removed-toast" className="fixed inset-x-3 bottom-4 z-[70] mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
+          <span className="min-w-0 truncate">{t("cart_removed_toast", { name: removed.fitTitle?.name || removed.name })}</span>
+          <button type="button" className="flex-none font-extrabold text-signal" onClick={() => { const r = removed; setRemoved(null); void guard(() => ctx.addItem(r.productId, r.quantity)); }}>{t("cart_bring_back")}</button>
+        </div>
+      )}
+    </>
+  );
 
   if (isLoading) return <div className="mx-auto max-w-6xl px-4 py-12 sm:px-8 text-muted" aria-busy="true">{t("search_loading")}</div>;
   if (error && !cart) {
@@ -139,6 +196,7 @@ export default function CartPage() {
         <CartMergeNotice />
         <p className="mb-6 mt-3 text-lg text-muted">{t("cart_empty")}</p>
         <Link href="/search" className="inline-flex min-h-12 items-center rounded-[10px] bg-signal px-6 font-bold text-on-signal hover:bg-signal-dark">{t("browse_products")}</Link>
+        {overlays}{/* patch-cart-line-c: the last part removed: "Bring it back" still shows */}
       </div>
     );
   }
@@ -165,7 +223,7 @@ export default function CartPage() {
             const line = (item: CartItem) => (
               <Line key={item.productId} item={item} busy={busy} selected={!unselected.has(item.productId)} onToggle={() => ctx.toggleSelected?.(item.productId)}
                 onChange={(q) => guard(() => updateQuantity(item.productId, q))}
-                onRemove={(photo, row) => remove(item, photo, row)} />
+                onRemove={(photo, row) => setAsking({ item, photo, row })} />
             );
             // Parts from a quotation first, together under its navy header (tap it to open the quotation); then the other parts, from the catalogue.
             const groups = new Map<string, CartItem[]>();
@@ -233,6 +291,7 @@ export default function CartPage() {
           <Link href="/search" className="mt-3 block text-center text-sm font-semibold text-navy underline underline-offset-4">{t("continue_shopping")}</Link>
         </aside>
       </div>
+      {overlays}
     </div>
   );
 }
