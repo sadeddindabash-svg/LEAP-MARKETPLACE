@@ -13,7 +13,8 @@ describe("checkout summary, design A", () => {
     show(base);
     expect(screen.getByTestId("summary-items")).toHaveTextContent("Items (2)");
     expect(screen.getByTestId("summary-items")).toHaveTextContent("292");
-    expect(screen.getByTestId("shipping-fee")).toHaveTextContent("21");
+    expect(screen.getByTestId("shipping-fee-struck")).toHaveTextContent("21");      // patch-free-ship-tag: struck, with the gold Free tag
+    expect(screen.getByTestId("free-ship-tag")).toHaveTextContent("Free");
     const box = screen.getByTestId("you-save-box");
     expect(box).toHaveTextContent("You save");
     expect(box).toHaveTextContent("91");

@@ -70,6 +70,22 @@ function useCelebration(done: boolean): number {
 
 export const isFree = (s: CartShipping | null | undefined): boolean => Boolean(s && s.enabled && s.chargedUsd === 0 && (s.qualifies || s.waivedByPromo));
 
+/**
+ * patch-free-ship-tag (design D1, confirmed with the person via mockup): free shipping = the fee struck through, then a solid golden-yellow
+ * "✓ Free" tag (navy text). The same on the basket and the checkout.
+ */
+export function FreeShipTag({ feeUsd }: { feeUsd: number }) {
+  const t = useT();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <del data-testid="shipping-fee-struck" className="font-normal text-muted decoration-[#c4372c] decoration-2"><Price usd={feeUsd} /></del>
+      <span data-testid="free-ship-tag" className="inline-flex items-center gap-1 rounded-s-md rounded-e-full bg-gradient-to-br from-[#ffd567] to-[#f5b21b] py-0.5 pe-2.5 ps-2 text-[12px] font-extrabold text-navy shadow-[0_1px_0_rgba(0,0,0,0.06)]">
+        <span aria-hidden="true">✓</span><span>{t("shipping_free")}</span>
+      </span>
+    </span>
+  );
+}
+
 export function ShippingRow({ shipping }: { shipping?: CartShipping | null }) {
   const t = useT();
   if (!shipping || !shipping.enabled) return null;
@@ -78,7 +94,7 @@ export function ShippingRow({ shipping }: { shipping?: CartShipping | null }) {
     <div data-testid="shipping-row" className="flex justify-between py-2">
       <span>{t("shipping_fees")}</span>
       {free ? (
-        <span className="font-bold text-[#0f6b49]"><del data-testid="shipping-fee-struck" className="me-2 font-normal text-muted"><Price usd={shipping.feeUsd} /></del>{t("shipping_free")}</span>
+        <FreeShipTag feeUsd={shipping.feeUsd} />
       ) : (
         <span data-testid="shipping-fee">+<Price usd={shipping.chargedUsd} /></span>
       )}

@@ -4,6 +4,7 @@ import { useT } from "@/components/LangProvider";
 import { useCurrency } from "@/components/CurrencyProvider";
 import { Price } from "@/components/Price";
 import type { CartShipping } from "@/lib/api";      // patch-checkout-summary-a
+import { FreeShipTag } from "@/components/FreeShipping";      // patch-free-ship-tag
 
 /**
  * Every saving in the order summary (confirmed with the person via mockup): the parts' own discount (a discount rule, or a price held at
@@ -91,7 +92,11 @@ export function CheckoutSummaryA({ summary, shipping, itemCount }: { summary: Su
   return (
     <div data-testid="checkout-summary-a">
       <div data-testid="summary-items" className="flex justify-between border-t border-line py-2"><span>{t("summary_items", { n: itemCount })}</span><Price usd={items} /></div>
-      {shipOn && <div data-testid="shipping-row" className="flex justify-between py-2"><span>{t("shipping_fees")}</span><span data-testid="shipping-fee"><Price usd={shipShown} /></span></div>}
+      {shipOn && (
+        <div data-testid="shipping-row" className="flex items-center justify-between py-2"><span>{t("shipping_fees")}</span>
+          {summary.shippingSaved > 0.004 && shipping!.chargedUsd === 0 ? <FreeShipTag feeUsd={shipShown} /> : <span data-testid="shipping-fee"><Price usd={shipShown} /></span>}{/* patch-free-ship-tag */}
+        </div>
+      )}
       {lines.length > 0 && (
         <div data-testid="you-save-box" className="mt-2 rounded-[12px] border border-[#cbebda] bg-[#e9f7f0] px-3.5 py-3 text-[#0f6b49]">
           <div className="flex items-center justify-between gap-3 font-extrabold">
