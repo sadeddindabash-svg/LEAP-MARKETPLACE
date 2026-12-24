@@ -614,6 +614,9 @@ const EN = {
   items_before_discounts: "Items before discounts",
   parts_discount: "Discount on parts",
   you_save: "You save",
+  summary_items: "Items ({n})",      // patch-checkout-summary-a
+  summary_free_shipping: "Free shipping",
+  summary_promo_line: "Promo code {code}",
   saved_part_parts: "{amount} parts discount",
   saved_part_loyalty: "{amount} loyalty",
   saved_part_promo: "{amount} promo code",
@@ -1733,6 +1736,9 @@ const AR: Record<DictKey, string> = {
   items_before_discounts: "السعر قبل الخصومات",
   parts_discount: "خصم القطع",
   you_save: "وفّرت",
+  summary_items: "القطع ({n})",      // patch-checkout-summary-a
+  summary_free_shipping: "شحن مجاني",
+  summary_promo_line: "رمز الخصم {code}",
   saved_part_parts: "{amount} خصم القطع",
   saved_part_loyalty: "{amount} الولاء",
   saved_part_promo: "{amount} رمز الخصم",

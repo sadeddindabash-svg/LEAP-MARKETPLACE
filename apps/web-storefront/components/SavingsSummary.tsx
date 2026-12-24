@@ -3,6 +3,7 @@
 import { useT } from "@/components/LangProvider";
 import { useCurrency } from "@/components/CurrencyProvider";
 import { Price } from "@/components/Price";
+import type { CartShipping } from "@/lib/api";      // patch-checkout-summary-a
 
 /**
  * Every saving in the order summary (confirmed with the person via mockup): the parts' own discount (a discount rule, or a price held at
@@ -69,3 +70,40 @@ export function YouSaveBox({ summary }: { summary: Savings }) {
 
 // the light sweep (left to right, right to left in Arabic); none when the buyer's device asks for reduced motion
 const SWEEP_CSS = "@keyframes leapSweep{0%{inset-inline-start:-60%}60%,100%{inset-inline-start:130%}}.leap-sweep{inset-inline-start:-60%;animation:leapSweep 2.6s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.leap-sweep{display:none}}";
+
+/**
+ * patch-checkout-summary-a (design A, confirmed with the person via mockup): the checkout summary. Items at their normal price and the
+ * shipping, then ONE soft green "You save" card listing every saving once (parts discount, loyalty or promo, free shipping), then the Total.
+ * Items − savings + shipping = the Total. The yellow "Place order" button stays the only bright thing.
+ */
+type SummaryA = Savings & { subtotal: number; total: number; loyaltyPercent?: number; promoCode?: string | null };
+export function CheckoutSummaryA({ summary, shipping, itemCount }: { summary: SummaryA; shipping?: CartShipping | null; itemCount: number }) {
+  const t = useT();
+  const parts = (summary.partsSaved ?? 0) > 0.004 ? summary.partsSaved ?? 0 : 0;
+  const items = parts ? summary.itemsBefore ?? summary.subtotal + parts : summary.subtotal;
+  const shipOn = Boolean(shipping && shipping.enabled);
+  const shipShown = shipOn ? (summary.shippingSaved > 0.004 ? shipping!.feeUsd : shipping!.chargedUsd) : 0;
+  const lines: { key: string; label: string; usd: number }[] = [];
+  if (parts) lines.push({ key: "parts", label: t("parts_discount"), usd: parts });
+  if (summary.discount > 0.004) lines.push({ key: "discount", label: summary.source === "loyalty" ? t("loyalty_discount_line", { n: Math.round(summary.loyaltyPercent ?? 0) }) : summary.promoCode ? t("summary_promo_line", { code: summary.promoCode }) : t("discount"), usd: summary.discount });
+  if (summary.shippingSaved > 0.004) lines.push({ key: "shipping", label: t("summary_free_shipping"), usd: summary.shippingSaved });
+  const saved = lines.reduce((n, l) => n + l.usd, 0);
+  return (
+    <div data-testid="checkout-summary-a">
+      <div data-testid="summary-items" className="flex justify-between border-t border-line py-2"><span>{t("summary_items", { n: itemCount })}</span><Price usd={items} /></div>
+      {shipOn && <div data-testid="shipping-row" className="flex justify-between py-2"><span>{t("shipping_fees")}</span><span data-testid="shipping-fee"><Price usd={shipShown} /></span></div>}
+      {lines.length > 0 && (
+        <div data-testid="you-save-box" className="mt-2 rounded-[12px] border border-[#cbebda] bg-[#e9f7f0] px-3.5 py-3 text-[#0f6b49]">
+          <div className="flex items-center justify-between gap-3 font-extrabold">
+            <span className="flex items-center gap-2 text-[15px]"><span aria-hidden="true" className="grid h-[22px] w-[22px] place-items-center rounded-full bg-[#0f6b49] text-[12px] text-white">✓</span>{t("you_save")}</span>
+            <span className="text-[18px]" dir="ltr">−<Price usd={saved} /></span>
+          </div>
+          <ul className="mt-2 grid gap-1 text-[13px] text-[#2f6e55]">
+            {lines.map((l) => <li key={l.key} data-testid={`saving-${l.key}`} className="flex justify-between gap-3"><span>{l.label}</span><span dir="ltr">−<Price usd={l.usd} /></span></li>)}
+          </ul>
+        </div>
+      )}
+      <div className="mt-2 flex justify-between border-t-2 border-line pt-3 text-[22px] font-extrabold"><span>{t("total")}</span><Price usd={summary.total} /></div>
+    </div>
+  );
+}

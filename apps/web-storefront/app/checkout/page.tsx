@@ -9,8 +9,8 @@ import { useCart } from "@/components/CartProvider";
 import { useCurrency } from "@/components/CurrencyProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { Price } from "@/components/Price";
-import { ShippingRow } from "@/components/FreeShipping";
-import { PartsDiscountRows, YouSaveBox } from "@/components/SavingsSummary";
+// patch-checkout-summary-a: the shipping line is inside CheckoutSummaryA
+import { CheckoutSummaryA } from "@/components/SavingsSummary";      // patch-checkout-summary-a
 import { useLocRouter } from "@/components/useLocRouter";
 import { track } from "@/lib/analytics";      // patch-seo-launch
 import {
@@ -418,17 +418,8 @@ export default function CheckoutPage() {
               <li key={i.productId} data-testid="checkout-summary-line" className="flex items-start justify-between gap-3 leading-snug"><span className="min-w-0 [overflow-wrap:anywhere]">{i.name}<span className="block text-xs text-muted" dir="ltr">× {i.quantity}</span>{/* patch-checkout-summary-fit: the whole name, on as many lines as it needs */}{i.quotation?.id && <span className="block text-[11px] font-extrabold text-signal-dark" dir="ltr">📄 {i.quotation.id}</span>}{(i.lines?.length ?? 0) > 1 && <span data-testid="checkout-price-lines" className="block text-[11px] text-muted">{i.lines!.map((l, k) => <span key={k} className="me-2 inline-block">{l.quantity} × <Price usd={l.price} /> · {t(l.isNew ? "cart_line_new" : "cart_line_held")}</span>)}</span>}</span>{/* no struck-through price here: the savings lines below show it */}<Price usd={i.price * i.quantity} className="shrink-0 whitespace-nowrap font-semibold" /></li>
             ))}
           </ul>
-          <PartsDiscountRows summary={summary} />
-          <div className="flex justify-between border-t border-line py-2"><span>{t("subtotal")}</span><Price usd={summary.subtotal} /></div>
-          {summary.discount > 0 && (
-            <div className="flex justify-between py-2 font-semibold text-[#0f6b49]">
-              <span>{summary.source === "loyalty" ? t("loyalty_discount_line", { n: Math.round(summary.loyaltyPercent) }) : `${t("discount")}${summary.promoCode ? ` (${summary.promoCode})` : ""}`}</span>
-              <span>−<Price usd={summary.discount} /></span>
-            </div>
-          )}
-          <ShippingRow shipping={cart.shipping} />
-          <div className="mt-1 flex justify-between border-t-2 border-line pt-3 text-[22px] font-extrabold"><span>{t("total")}</span><Price usd={summary.total} /></div>
-          <YouSaveBox summary={summary} />
+          {/* patch-checkout-summary-a: items and shipping, ONE soft green "You save" card, then the Total (design A) */}
+          <CheckoutSummaryA summary={summary} shipping={cart.shipping} itemCount={cart.items.reduce((n, i) => n + i.quantity, 0)} />
           {loyaltyBeatsPromo(cart) && <p className="mt-2 text-sm text-muted">{t("loyalty_beats_promo", { amount: format(summary.discount) })}</p>}
           {cart.lockActive && <p className="mt-2 text-xs text-muted">{t("price_locked_note")}</p>}
 
