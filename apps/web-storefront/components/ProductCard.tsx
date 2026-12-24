@@ -24,7 +24,10 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
   const percent = cardDiscount(p.price, p.originalPrice);
   const delivery = inStock ? deliveryLine(p.estimatedDeliveryDays, lang, undefined, p.estimatedDeliveryRange) : null;
   return (
-    <li className="group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-[#0B3146] transition-[border-color,transform,box-shadow] duration-300 [contain-intrinsic-size:auto_440px] [content-visibility:auto] hover:-translate-y-[3px] hover:border-[#F9B317] hover:shadow-[0_16px_28px_-18px_rgba(7,32,47,0.8)] motion-reduce:hover:translate-y-0">          {/* a long list: the browser draws a card only when it is near the screen */}
+    // patch-card-no-shake: the list item never moves, so the pointer at the card's lower edge stays over it; only the card inside lifts
+    // (it lifted itself out from under the pointer, dropped back, lifted again: the card shook until the pointer left)
+    <li className="group relative flex flex-col [contain-intrinsic-size:auto_440px] [content-visibility:auto]">
+     <div className="relative flex flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-[#0B3146] transition-[border-color,transform,box-shadow] duration-300 group-hover:-translate-y-[3px] group-hover:border-[#F9B317] group-hover:shadow-[0_16px_28px_-18px_rgba(7,32,47,0.8)] motion-reduce:group-hover:translate-y-0">          {/* a long list: the browser draws a card only when it is near the screen */}
       <Link href={`/products/${p.id}`} className="flex flex-1 flex-col">
         {/* A true SQUARE. A real photo is drawn WHOLE (object-contain) inside a small margin, so a long part (a wiper blade) is never cut off; no photo shows the icon on grey. */}
         <div data-fly-photo="" className={`relative aspect-square overflow-hidden ${p.images[0] ? "bg-[#eef1f4]" : "bg-[#e6edf2]"}`}>      {/* patch-card-midnight: no white margin, the photo fills the square */}
@@ -62,6 +65,7 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
       </Link>
       <div className="absolute bottom-4 end-4 [&_button:disabled]:bg-[#1F5574] [&_button:disabled]:text-[#6f8aa0] max-md:bottom-[5px] max-md:end-2 max-md:[&_button]:size-8 max-md:[&_button]:rounded-[9px] max-md:[&_svg]:size-4"><CardAddToCart productId={p.id} name={p.name} inStock={inStock} /></div>
       <WishlistHeart productId={p.id} name={p.name} variant="card" />
+     </div>{/* patch-card-no-shake */}
     </li>
   );
 }

@@ -95,11 +95,11 @@ export default function HomeBanner({ slides, rtl = false }: { slides: ViewSlide[
       </div>
       {count > 1 && (
         <>
-          <button type="button" onClick={prev} aria-label={t("banner_prev")} className="absolute start-2 top-1/2 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-lg font-bold text-ink opacity-0 shadow transition-opacity focus:opacity-100 group-hover:opacity-100 sm:grid">
-            <span aria-hidden="true" className="rtl:rotate-180">‹</span>
+          <button type="button" onClick={prev} aria-label={t("banner_prev")} className="absolute start-3 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full border border-white/80 bg-white/70 text-navy opacity-0 shadow-[0_6px_18px_rgba(11,49,70,0.18)] backdrop-blur-md transition-[opacity,transform,background-color] hover:scale-105 hover:bg-white focus:opacity-100 group-hover:opacity-100 sm:grid">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>{/* patch-card-no-shake (banner arrows A): a drawn chevron, always centred */}
           </button>
-          <button type="button" onClick={() => next()} aria-label={t("banner_next")} className="absolute end-2 top-1/2 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-lg font-bold text-ink opacity-0 shadow transition-opacity focus:opacity-100 group-hover:opacity-100 sm:grid">
-            <span aria-hidden="true" className="rtl:rotate-180">›</span>
+          <button type="button" onClick={() => next()} aria-label={t("banner_next")} className="absolute end-3 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full border border-white/80 bg-white/70 text-navy opacity-0 shadow-[0_6px_18px_rgba(11,49,70,0.18)] backdrop-blur-md transition-[opacity,transform,background-color] hover:scale-105 hover:bg-white focus:opacity-100 group-hover:opacity-100 sm:grid">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="rtl:rotate-180"><path d="M9 6l6 6-6 6" /></svg>{/* patch-card-no-shake (banner arrows A): a drawn chevron, always centred */}
           </button>
           <div className="absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
             {slides.map((s, i) => (
