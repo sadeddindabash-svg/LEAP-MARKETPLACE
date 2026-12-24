@@ -251,6 +251,11 @@ const EN = {
   see_all_sections: "See all sections",
   // product cards and pages
   add_to_cart: "Add to cart",
+  rails_recent: "Recently viewed",      // patch-product-side-boxes
+  rails_for_your: "Other parts for your {car}",
+  rails_for_car: "Other parts for {car}",
+  rails_see_all: "See all →",
+  rails_clear: "Clear",
   banner_label: "Advertisements",
   banner_prev: "Previous photo",
   banner_next: "Next photo",
@@ -1386,6 +1391,11 @@ const AR: Record<DictKey, string> = {
   see_all_parts: "عرض كل القطع",
   see_all_sections: "عرض كل الأقسام",
   add_to_cart: "أضف إلى السلة",
+  rails_recent: "شاهدتها مؤخراً",      // patch-product-side-boxes
+  rails_for_your: "قطع أخرى لسيارتك {car}",
+  rails_for_car: "قطع أخرى لـ {car}",
+  rails_see_all: "عرض الكل ←",
+  rails_clear: "مسح",
   banner_label: "إعلانات",
   banner_prev: "الصورة السابقة",
   banner_next: "الصورة التالية",

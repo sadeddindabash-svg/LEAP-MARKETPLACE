@@ -621,6 +621,90 @@ router.get('/products', async (req, res, next) => {
   }
 });
 
+// patch-product-side-boxes: the two navy boxes in the side spaces of a product page (wide screens only).
+// GET /products/by-ids?ids=a,b,c -- "Recently viewed": up to 12 live products, in the order asked (the list is kept in the buyer's browser).
+router.get('/products/by-ids', async (req, res, next) => {
+  try {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^[\w.:\-]{1,120}$/.test(x)))].slice(0, 12);
+    if (!ids.length) return res.json([]);
+    const { lang } = req.query;
+    const { rows } = await db.query(`SELECT p.* FROM products p WHERE p.id = ANY($1::text[]) AND p.status = 'active'`, [ids]);
+    const destinationIsoCode = await resolveDestinationIsoCode(req);
+    const dtos = await buildBuyerList(rows, async (row) => {
+      let dto = toBuyerProductDto(row, lang);
+      dto = await attachBuyerImages(dto, row.id);
+      dto = await attachPrimaryFitment(dto, row.id, lang);
+      dto = await attachPartTranslation(dto, row, lang);
+      dto = await attachBuyerPrice(dto, row);
+      dto = await attachDeliveryEstimate(dto, destinationIsoCode);
+      return dto;
+    });
+    const at = new Map(ids.map((id, i) => [id, i]));
+    res.json(dtos.sort((x, y) => at.get(x.id) - at.get(y.id)));
+  } catch (err) { next(err); }
+});
+
+/** Left <-> Right in a position or a name ("Front-Left" -> "Front-Right"); null when there is no side. */
+function otherSide(text) {
+  if (!text || !/\b(left|right)\b/i.test(text)) return null;
+  return text.replace(/\b(left|right)\b/gi, (w) => { const o = /^left$/i.test(w) ? 'right' : 'left'; return w[0] === w[0].toUpperCase() ? o[0].toUpperCase() + o.slice(1) : o; });
+}
+
+// GET /products/:id/for-car?myGenerationId=&myYear=&exclude=a,b -- "Other parts for this car": the buyer's car when this part fits it, else
+// this part's own car. In stock, live, sold to the buyer's country, never this part or the parts in the basket (exclude). The other side of the
+// same part first, then parts from the same section, then the rest of the car's parts in the Best match order; 6 at most.
+router.get('/products/:id/for-car', async (req, res, next) => {
+  try {
+    const { lang } = req.query;
+    const idOk = (v) => (typeof v === 'string' && /^[\w.:\-]{1,120}$/.test(v) ? v : null);
+    const { rows: cur } = await db.query('SELECT id, name, category, part, position FROM products WHERE id = $1', [req.params.id]);
+    if (!cur.length) return res.status(404).json({ error: 'Product not found' });
+    const { rows: gens } = await db.query(
+      `SELECT generation_id, array_agg(DISTINCT year) AS years, count(*) AS n FROM product_fitment_entries WHERE product_id = $1 GROUP BY generation_id ORDER BY n DESC, generation_id`,
+      [req.params.id]);
+    if (!gens.length) return res.json({ car: null, generationId: null, mine: false, items: [] });
+    const myGen = idOk(req.query.myGenerationId), myYear = /^\d{4}$/.test(String(req.query.myYear || '')) ? Number(req.query.myYear) : null;
+    const mineRow = myGen ? gens.find((g) => g.generation_id === myGen && (!myYear || g.years.map(Number).includes(myYear))) : null;
+    const gen = mineRow ? myGen : gens[0].generation_id, year = mineRow ? myYear : null;
+    const exclude = String(req.query.exclude || '').split(',').map((x) => x.trim()).filter((x) => idOk(x)).slice(0, 50);
+    const c = cur[0];
+    const { rows } = await db.query(
+      `SELECT p.*, CASE
+          WHEN ($4::text IS NOT NULL AND p.part IS NOT DISTINCT FROM $3 AND p.category IS NOT DISTINCT FROM $2 AND lower(coalesce(p.position, '')) = lower($4))
+            OR ($5::text IS NOT NULL AND lower(p.name) = lower($5)) THEN 3
+          WHEN $2::text IS NOT NULL AND p.category = $2 THEN 2 ELSE 1 END AS side_rail_rank
+         FROM products p
+        WHERE p.status = 'active' AND p.stock_quantity > 0 AND p.id <> $1 AND NOT (p.id = ANY($8::text[]))
+          AND EXISTS (SELECT 1 FROM product_fitment_entries e WHERE e.product_id = p.id AND e.generation_id = $6 AND ($7::int IS NULL OR e.year = $7))
+        ORDER BY side_rail_rank DESC, p.rating DESC NULLS LAST, p.id
+        LIMIT 36`,
+      [c.id, c.category, c.part, otherSide(c.position), otherSide(c.name), gen, year, exclude]);
+    const destinationIsoCode = await resolveDestinationIsoCode(req);
+    const dtos = await buildBuyerList(rows, async (row) => {
+      let dto = toBuyerProductDto(row, lang);
+      dto = await attachBuyerImages(dto, row.id);
+      dto = await attachPrimaryFitment(dto, row.id, lang);
+      dto = await attachPartTranslation(dto, row, lang);
+      dto = await attachBuyerPrice(dto, row);
+      dto = await attachDeliveryEstimate(dto, destinationIsoCode);
+      return { ...dto, sideRailRank: row.side_rail_rank };
+    });
+    // within each step the Best match order (Products > Sorting); the steps stay in their order
+    const { rankBestMatch } = require('./sortRules');
+    const car = { generationId: gen, year };
+    let items = [];
+    for (const step of [3, 2, 1]) items = items.concat(await rankBestMatch(dtos.filter((d) => d.sideRailRank === step), { car }));
+    items = items.slice(0, 6).map(({ sideRailRank, ...d }) => d);
+    const { rows: names } = await db.query(
+      `SELECT vb.name AS brand, vb.name_ar AS brand_ar, vm.name AS model, vm.name_ar AS model_ar FROM vehicle_generations vg JOIN vehicle_models vm ON vm.id = vg.model_id
+         JOIN vehicle_brands vb ON vb.id = vm.brand_id WHERE vg.id = $1`, [gen]);
+    const n = names[0];
+    const ar = lang === 'ar';
+    const carName = n ? `${ar && n.brand_ar ? n.brand_ar : n.brand} ${ar && n.model_ar ? n.model_ar : n.model}` : null;
+    res.json({ car: carName, generationId: gen, mine: Boolean(mineRow), items });
+  } catch (err) { next(err); }
+});
+
 router.get('/products/:id', async (req, res, next) => {
   try {
     const { lang } = req.query;

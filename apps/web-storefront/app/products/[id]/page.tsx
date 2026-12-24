@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ProductSideBoxes from "@/components/ProductSideBoxes";      // patch-product-side-boxes
 import { notFound } from "next/navigation";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import LazyProductRow from "@/components/LazyProductRow";
@@ -116,7 +117,8 @@ export default async function ProductPage({ params }: PageProps) {
   const productUrl = absoluteUrl(localizePath(lang, productPath(product.id, english?.name ?? null)));
 
   return (
-    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6">
+    <div className="relative mx-auto max-w-6xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6">{/* patch-product-side-boxes: relative, for the boxes in the side spaces */}
+      <ProductSideBoxes productId={product.id} />
       {/* Every space between the blocks: 12 px phone, 16 px tablet and computer, like the space between product cards (confirmed with the person via mockup). */}
       {/* Structured data: the price and stock a search result can show, the REAL review rating (only if real reviews exist), and the breadcrumb trail. */}
       <JsonLd data={productJsonLd(product, reviews, { url: productUrl, imageUrls: product.images.map(resolveImageUrl), categoryName })} />
