@@ -1,6 +1,6 @@
 "use client";
 // patch-product-side-boxes (design 3, navy photo tiles, confirmed with the person via mockup): in the empty side spaces of a product page, on wide
-// screens only (nothing on smaller screens). Left: "Recently viewed" (kept in this browser). Right: "Other parts for your NETA U" (or for this
+// screens only (nothing on smaller screens; patch-side-boxes-1280: from 1280 px, one column of tiles, 150 px wide, scrolls inside when taller than the screen). Left: "Recently viewed" (kept in this browser). Right: "Other parts for your NETA U" (or for this
 // part's own car). 3 rows of 2 tiles at most; a box with nothing to show is not drawn. Both stay in view while the page scrolls.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -52,16 +52,16 @@ function Box({ title, items, add, footer, testid }: { title: string; items: Prod
   return (
     <section data-testid={testid} aria-label={title} className="rounded-2xl bg-[#0B3146] p-3 text-white shadow-[0_14px_30px_-18px_rgba(7,32,47,0.8)]">
       <h2 className="mb-2 text-[14px] font-extrabold leading-snug"><bdi>{title}</bdi></h2>
-      <ul className="grid grid-cols-2 gap-2">
+      <ul className="grid grid-cols-1 gap-2">{/* patch-side-boxes-1280: one column */}
         {items.map((p) => {
           const name = p.fitTitle?.name || p.name;
           return (
             <li key={p.id} className="relative">
               <Link href={`/products/${p.id}`} className="block rounded-[11px] border border-white/10 bg-white/[0.06] p-1.5 transition-colors hover:border-[#F9B317]">
-                <span className="relative mb-1 block aspect-square overflow-hidden rounded-lg bg-[#16425b]">
+                <span className="relative mb-1 block aspect-[4/3] overflow-hidden rounded-lg bg-[#16425b]">
                   {p.images[0] && <SafeImage src={resolveImageUrl(p.images[0])} alt="" fill sizes="100px" className="object-cover" unoptimized />}
                 </span>
-                <span className="line-clamp-2 min-h-[28px] text-[11px] font-bold leading-[14px]">{name}</span>
+                <span className="line-clamp-2 min-h-[28px] text-[11.5px] font-bold leading-[14px]">{name}</span>
                 <Price usd={p.price} className="text-[13px] font-black text-[#F9B317]" />
               </Link>
               {add && <AddTile p={p} />}
@@ -101,16 +101,16 @@ export default function ProductSideBoxes({ productId }: { productId: string }) {
   return (
     <>
       {recent.length > 0 && (
-        <aside className="absolute inset-y-0 end-full me-5 w-[220px]" data-testid="rail-left">
-          <div className="sticky top-[calc(var(--header-h,0px)+1rem)]">
+        <aside className="absolute inset-y-0 end-full me-4 w-[150px]" data-testid="rail-left">
+          <div className="sticky top-[calc(var(--header-h,0px)+1rem)] max-h-[calc(100vh-var(--header-h,0px)-2rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin]">
             <Box testid="rail-recent" title={t("rails_recent")} items={recent} add={false}
               footer={<button type="button" onClick={() => { clearRecent(); setRecent([]); }} className="underline-offset-4 hover:underline">{t("rails_clear")}</button>} />
           </div>
         </aside>
       )}
       {forCar && forCar.items.length > 0 && (
-        <aside className="absolute inset-y-0 start-full ms-5 w-[220px]" data-testid="rail-right">
-          <div className="sticky top-[calc(var(--header-h,0px)+1rem)]">
+        <aside className="absolute inset-y-0 start-full ms-4 w-[150px]" data-testid="rail-right">
+          <div className="sticky top-[calc(var(--header-h,0px)+1rem)] max-h-[calc(100vh-var(--header-h,0px)-2rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin]">
             <Box testid="rail-for-car" title={forCar.mine ? t("rails_for_your", { car }) : t("rails_for_car", { car })} items={forCar.items} add
               footer={forCar.generationId ? <Link href={`/search?generationId=${encodeURIComponent(forCar.generationId)}`} className="underline-offset-4 hover:underline">{t("rails_see_all")}</Link> : null} />
           </div>

@@ -5,8 +5,9 @@ import type { ProductSummary } from "@/lib/api";
 
 const KEY = "leap_recent_v1";
 const KEEP = 20;
-/** The side spaces are there from this width (the page is 1152 px; two 220 px boxes and their gaps need about 1680 px). */
-export const SIDE_RAILS_MEDIA = "(min-width: 1680px)";
+/** The boxes show from this width (patch-side-boxes-1280: was 1680). Between 1280 and about 1510 px the page is made a little narrower for them
+ * (app/products/[id]/page.tsx); wider, the page is its full 1152 px and the boxes sit in the free space. */
+export const SIDE_RAILS_MEDIA = "(min-width: 1280px)";
 
 function read(): string[] {
   try {

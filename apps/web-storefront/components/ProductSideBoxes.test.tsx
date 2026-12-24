@@ -37,6 +37,15 @@ describe("product side boxes", () => {
     await waitFor(() => expect(m.add).toHaveBeenCalledWith("o1", 1));
     expect(JSON.parse(localStorage.getItem("leap_recent_v1")!)[0]).toBe("p0");      // this page is remembered, first
   });
+  it("from 1280 px wide, one column of tiles (patch-side-boxes-1280)", async () => {
+    const asked: string[] = [];
+    window.matchMedia = ((q: string) => { asked.push(q); return { matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} }; }) as unknown as typeof window.matchMedia;
+    show();
+    const right = await screen.findByTestId("rail-for-car");
+    expect(asked).toContain("(min-width: 1280px)");
+    expect(right.querySelector("ul")!.className).toContain("grid-cols-1");
+    expect(screen.getByTestId("rail-right").className).toContain("w-[150px]");
+  });
   it("CRITICAL: a smaller screen: nothing is drawn and nothing is asked for (the page is still remembered)", async () => {
     wide = false;
     const { container } = show();

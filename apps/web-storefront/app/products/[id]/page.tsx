@@ -117,7 +117,7 @@ export default async function ProductPage({ params }: PageProps) {
   const productUrl = absoluteUrl(localizePath(lang, productPath(product.id, english?.name ?? null)));
 
   return (
-    <div className="relative mx-auto max-w-6xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6">{/* patch-product-side-boxes: relative, for the boxes in the side spaces */}
+    <div className="relative mx-auto max-w-6xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6 min-[1280px]:max-w-[min(72rem,calc(100vw-356px))]">{/* patch-product-side-boxes: relative, for the boxes in the side spaces; patch-side-boxes-1280: from 1280 px the page leaves 178 px each side for them */}
       <ProductSideBoxes productId={product.id} />
       {/* Every space between the blocks: 12 px phone, 16 px tablet and computer, like the space between product cards (confirmed with the person via mockup). */}
       {/* Structured data: the price and stock a search result can show, the REAL review rating (only if real reviews exist), and the breadcrumb trail. */}
