@@ -58,7 +58,7 @@ function Box({ title, items, add, footer, testid }: { title: string; items: Prod
           return (
             <li key={p.id} className="relative">
               <Link href={`/products/${p.id}`} className="block rounded-[11px] border border-white/10 bg-white/[0.06] p-1.5 transition-colors hover:border-[#F9B317]">
-                <span className="relative mb-1 block aspect-[4/3] overflow-hidden rounded-lg bg-[#16425b]">
+                <span className="relative mb-1 block aspect-square overflow-hidden rounded-lg bg-[#16425b]">{/* patch-side-boxes-square: a square photo */}
                   {p.images[0] && <SafeImage src={resolveImageUrl(p.images[0])} alt="" fill sizes="100px" className="object-cover" unoptimized />}
                 </span>
                 <span className="line-clamp-2 min-h-[28px] text-[11.5px] font-bold leading-[14px]">{name}</span>
