@@ -4973,11 +4973,22 @@ export function ProductEditPage({ productId, onBack, onSessionExpired }) {      
     })();
   }, [productId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // patch-size-resets-on-class: a new category or part class empties this product's own weight and size, so the new part class's numbers
+  // are used; "Undo" puts the typed numbers back (for a change that only fixes the classification). Nothing is saved until Save.
+  const [sizeUndo, setSizeUndo] = useState(null);
+  const resetOwnSize = () => {
+    if ([weightKg, lengthCm, widthCm, heightCm].some((v) => v !== "" && v !== null && v !== undefined)) {
+      setSizeUndo((u) => u || { weightKg, lengthCm, widthCm, heightCm });
+      setWeightKg(""); setLengthCm(""); setWidthCm(""); setHeightCm("");
+    }
+  };
   const handleCategoryChange = async (newCategory) => {
     setCategory(newCategory);
     setPart("");
+    resetOwnSize();
     setParts(newCategory ? await fetchPartsForCategory(newCategory) : []);
   };
+  const handlePartChange = (newPart) => { setPart(newPart); if (newPart !== part) resetOwnSize(); };
 
   // patch-admin-fitment-versions: Brand, Model, Year, Version -- the same order as the website's car picker.
   const yearVersionTicket = useRef(0);
@@ -5539,7 +5550,7 @@ export function ProductEditPage({ productId, onBack, onSessionExpired }) {      
                 <option value="">Select…</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.nameEn}</option>)}
               </select>)}
-              {field("Part Class.", <select style={inputStyle} value={part} onChange={(e) => setPart(e.target.value)} disabled={!category}>
+              {field("Part Class.", <select style={inputStyle} value={part} onChange={(e) => handlePartChange(e.target.value)} disabled={!category}>
                 <option value="">Select…</option>
                 {part && !parts.some((p) => p.nameEn === part) && (
                   <option value={part}>{part} (no longer in this category)</option>
@@ -5566,6 +5577,13 @@ export function ProductEditPage({ productId, onBack, onSessionExpired }) {      
               feeSource === "product" ? "This product's size" : feeSource === "part" ? "Using the part's size" : "Size missing",
               feeSource === "product" ? C.gauge : feeSource === "part" ? C.amber : C.red,
               feeSource === "product" ? C.gaugeBg : feeSource === "part" ? C.amberBg : C.redBg))}
+            {sizeUndo && ![weightKg, lengthCm, widthCm, heightCm].some((v) => v !== "") && (
+              <div data-testid="size-reset-note" role="status" style={{ ...body, fontSize: 12, color: C.ink, background: C.amberBg, border: `1px solid ${C.amber}`, borderRadius: 9, padding: "8px 11px", marginBottom: 10, lineHeight: 1.45 }}>
+                The size now follows the new part class. Your numbers ({sizeUndo.weightKg || "—"} kg, {sizeUndo.lengthCm || "—"} × {sizeUndo.widthCm || "—"} × {sizeUndo.heightCm || "—"} cm) were taken off.{" "}
+                <button type="button" onClick={() => { setWeightKg(sizeUndo.weightKg); setLengthCm(sizeUndo.lengthCm); setWidthCm(sizeUndo.widthCm); setHeightCm(sizeUndo.heightCm); setSizeUndo(null); }}
+                  style={{ ...body, fontSize: 12, fontWeight: 800, color: C.torque, background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}>Undo</button>
+              </div>
+            )}
             {field("Actual weight", (
               <div style={{ position: "relative" }}>
                 <input type="number" min="0" step="0.01" aria-label="Weight (kg)" style={{ ...inputStyle, ...mono, fontSize: 15, fontWeight: 700, paddingRight: 40 }} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder={eff.source === "part" ? String(eff.weightKg ?? "") : ""} />
