@@ -3092,7 +3092,7 @@ function LeapAskedBox({ d }) {
 
 // Real list of a supplier's own bulk-imported drafts still needing
 // completion (new) -- see GET /me/products/drafts.
-function DraftsPanel({ onCancel }) {
+export function DraftsPanel({ onCancel }) {      // patch-not-published-cards: exported for its test
   const { lang } = useLang();
   const font = useBodyFont();
   const cascadeLabel = (zh, en) => tx(lang, zh, en);
@@ -3125,61 +3125,91 @@ function DraftsPanel({ onCancel }) {
   // patch-smart-import: + price
   const draftMissingText = (m) => ({ price: cascadeLabel('价格', 'price'), category: cascadeLabel('分类', 'category'), part: cascadeLabel('部件类型', 'classification'), position: cascadeLabel('位置', 'position'), photos: cascadeLabel('照片', 'photos'), video: cascadeLabel('视频', 'video') }[m] || m);
 
+  // patch-not-published-cards (design B, confirmed with the person via mockup): wider cards (about 3 a row), the state as a chip on the photo
+  // (Rejected / Leap asks you to fix / Needs completing), the reason and what to fix, the price with its money said once, the button inside.
+  const kind = (d) => (d.rejected ? 'rejected' : d.askedAt ? 'asked' : 'incomplete');
+  const counts = { all: shown.length, asked: shown.filter((d) => kind(d) !== 'rejected').length, rejected: shown.filter((d) => kind(d) === 'rejected').length };
+  const listed = shown.filter((d) => filter === 'all' || (filter === 'rejected' ? kind(d) === 'rejected' : kind(d) !== 'rejected'));
+  const money = (d) => { const n = Number(d.price).toFixed(2); const c = d.currencyCode || ''; return c === 'CNY' ? `¥${n}` : c === 'TRY' ? `₺${n}` : `${c} ${n}`.trim(); };
+  const chipStyle = (k) => ({ rejected: { background: '#FDEEEC', color: '#A12A21' }, asked: { background: '#FFF4D6', color: '#8A5A00' }, incomplete: { background: '#E8EEF7', color: '#1D3F73' } })[k];
+  const chipText = (k) => ({ rejected: cascadeLabel('✕ 已拒绝', '✕ Rejected'), asked: cascadeLabel('! Leap 需要您修改', '! Leap asks you to fix'), incomplete: cascadeLabel('待完善', 'Needs completing') })[k];
+  const dateOf = (d) => { const v = d.rejected ? d.rejectedAt : d.askedAt || d.createdAt; return v ? new Date(v).toLocaleDateString(uiLocale()) : ''; };
+  const filterBtn = (id, label) => (
+    <button key={id} type="button" data-testid={`np-filter-${id}`} onClick={() => setFilter(id)} aria-pressed={filter === id}
+      style={{ ...font, border: `1px solid ${filter === id ? C.navy || '#0B3146' : C.line}`, background: filter === id ? (C.navy || '#0B3146') : '#fff', color: filter === id ? '#fff' : C.ink, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      {label} <span style={{ display: 'inline-grid', placeItems: 'center', minWidth: 18, height: 18, borderRadius: 999, background: filter === id ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.07)', fontSize: 11, padding: '0 4px', marginInlineStart: 3 }}>{counts[id]}</span>
+    </button>
+  );
+
   return (
-    <Card title={cascadeLabel('Leap 需要您处理（未发布）', 'Leap asked you (Not published)')} action={<span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0 }}>{loadState === 'ready' && drafts.length > 0 && <span data-testid="drafts-search" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 12px', width: 300, maxWidth: '100%', background: '#fff' }}>
-              <Search size={14} color={C.muted} />
-              <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', background: 'none', fontSize: 12.5, width: '100%', color: C.ink }} />
-            </span>}<button onClick={onCancel} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button></span>}>      {/* patch-products-tidy */}
+    <Card title={cascadeLabel('未发布', 'Not published')} action={<span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      {loadState === 'ready' && drafts.length > 0 && <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[filterBtn('all', cascadeLabel('全部', 'All')), filterBtn('asked', cascadeLabel('需要修改', 'Leap asks you to fix')), filterBtn('rejected', cascadeLabel('已拒绝', 'Rejected'))]}</span>}
+      {loadState === 'ready' && drafts.length > 3 && <span data-testid="drafts-search" style={{ display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${C.line}`, borderRadius: 9, padding: '5px 9px', background: '#fff' }}>
+        <Search size={14} color={C.muted} />
+        <input value={draftQuery} onChange={(e) => setDraftQuery(e.target.value)} placeholder={cascadeLabel('按名称或 OEM 编号搜索…', 'Search by name or OEM number…')} aria-label={cascadeLabel('搜索草稿', 'Search drafts')} style={{ ...font, border: 'none', outline: 'none', fontSize: 12.5, width: 190, background: 'transparent' }} />
+      </span>}
+      <button onClick={onCancel} aria-label={cascadeLabel('关闭', 'Close')} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={17} color={C.muted} /></button></span>}>
       <div style={{ padding: 6 }}>
-        {/* patch-products-tidy: no All / Rejected / Needs completion buttons; the search is in the title row */}
         {loadState === 'loading' && <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('加载中…', 'Loading…')}</div>}
+        {loadState === 'error' && <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.red }}>{cascadeLabel('无法加载，请稍后再试。', 'Could not load. Please try again.')}</div>}
         {loadState === 'ready' && drafts.length === 0 && (
-          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('Leap 目前没有需要您补充的商品。', 'Leap is not asking you for anything right now.')}</div>
-        )}
-        {loadState === 'ready' && drafts.length > 0 && shown.length === 0 && (
-          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有符合条件的草稿。', 'No draft matches.')}</div>
-        )}
-        {/* patch-supplier-draft-cards: the drafts as cards (photo, name, what it still needs or why it was rejected, Complete / Fix and resubmit) */}
-        {loadState === 'ready' && shown.length > 0 && (
-          <div data-testid="drafts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14, padding: '0 8px 8px' }}>
-            {shown.map((d) => {
-              const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
-              const img = d.images && d.images[0];
-              const catRow = draftCats[d.category];
-              const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || (lang === "tr" && catRow.nameTr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' / ');
-              return (
-                <div key={d.id} data-testid="draft-card" style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${d.rejected ? '#F3C9C5' : C.line}`, borderRadius: 14, boxShadow: '0 1px 2px rgba(11,49,70,0.05)' }}>
-                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, borderRadius: '14px 14px 0 0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                      : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                    <CornerRibbon testId="draft-badge" color="#C8372D" corner={lang === "ar" ? "right" : "left"} text={d.rejected ? cascadeLabel('草稿 · 已拒绝', 'Draft · rejected') : d.askedAt ? cascadeLabel('Leap 需要', 'Leap asked') : cascadeLabel('草稿', 'Draft')} />{/* patch-supplier-badges-angled */}
-                  </div>
-                  <div style={{ ...font, padding: '10px 12px', flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
-                    {cat && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cat}</div>}
-                    <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4 }}>
-                      {d.oemNumber}{d.rejected
-                        ? <> · {cascadeLabel('拒绝于 ', 'Rejected on ')}{d.rejectedAt ? new Date(d.rejectedAt).toLocaleDateString(uiLocale()) : ''}</>
-                        : needs.length > 0 && <> · {cascadeLabel('缺少：', 'Needs: ')}{needs.map(draftMissingText).join(cascadeLabel('、', ', '))}</>}
-                    </div>
-                    {d.askedAt && !d.rejected && <LeapAskedBox d={d} />}{/* patch-moderation-everything */}
-                    {d.rejected && (
-                      <div style={{ fontSize: 12, color: C.ink, marginTop: 6, background: C.redBg, borderRadius: 8, padding: '6px 8px' }}>
-                        <b style={{ color: C.redInk }}>{cascadeLabel('拒绝原因：', 'Why: ')}</b>{rejectionReasonsText(d.rejectionReasons, lang)}
-                        {d.rejectionNote && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>{cascadeLabel('说明：', 'Note: ')}{d.rejectionNote}</div>}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, borderRadius: '0 0 14px 14px' }}>
-                    {Number(d.price) > 0 && <span style={{ ...font, fontSize: 14, fontWeight: 800, color: C.ink, whiteSpace: 'nowrap' }}>{({ CNY: '¥', SAR: 'SAR ', TRY: '₺' })[d.currencyCode] || '$'}{Number(d.price).toFixed(2)} <span style={{ fontSize: 10.5, color: C.muted }}>{d.currencyCode === 'CNY' ? 'RMB' : d.currencyCode}</span></span>}
-                    <button onClick={() => setEditingId(d.id)} style={{ ...font, marginInlineStart: 'auto', padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.signalDark}`, background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                      {d.rejected ? cascadeLabel('修改并重新提交', 'Fix and resubmit') : cascadeLabel('完善', 'Complete')}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div data-testid="np-empty" style={{ padding: '32px 24px', textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>
+            <div style={{ fontSize: 15.5, fontWeight: 800, color: C.ink, marginBottom: 4 }}>{cascadeLabel('✓ 没有需要处理的商品', '✓ Nothing to fix')}</div>
+            {cascadeLabel('Leap 需要您修改或拒绝的商品会显示在这里。', 'Products Leap asks you to fix, or rejects, will appear here.')}
           </div>
+        )}
+        {loadState === 'ready' && drafts.length > 0 && listed.length === 0 && (
+          <div style={{ padding: 24, textAlign: 'center', ...font, fontSize: 13, color: C.muted }}>{cascadeLabel('没有符合条件的商品。', 'Nothing matches.')}</div>
+        )}
+        {loadState === 'ready' && listed.length > 0 && (
+          <>
+            <div style={{ ...font, fontSize: 12.5, color: C.muted, padding: '4px 10px 12px' }}>{cascadeLabel('修改后重新提交，Leap 会在上架前再次检查。', 'Fix these and send them back. Leap checks them again before they go live.')}</div>
+            <div data-testid="drafts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14, padding: '0 8px 8px' }}>
+              {listed.map((d) => {
+                const k = kind(d);
+                const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
+                const img = d.images && d.images[0];
+                const catRow = draftCats[d.category];
+                const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || (lang === "tr" && catRow.nameTr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' › ');
+                return (
+                  <div key={d.id} data-testid="draft-card" data-kind={k} style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 2px rgba(11,49,70,0.05)', minWidth: 0 }}>
+                    <div style={{ position: 'relative', aspectRatio: '3 / 2', background: C.canvas, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                        : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
+                      <span data-testid="draft-badge" style={{ ...font, ...chipStyle(k), position: 'absolute', top: 10, insetInlineStart: 10, borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 800, boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>{chipText(k)}</span>
+                    </div>
+                    <div style={{ ...font, padding: '12px', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
+                      <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>
+                        {cat && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cat}</div>}
+                        <div>{d.oemNumber ? `OEM ${d.oemNumber}` : ''}{d.oemNumber && dateOf(d) ? ' · ' : ''}{dateOf(d)}</div>
+                      </div>
+                      {k === 'rejected' && (
+                        <div data-testid="np-why" style={{ fontSize: 12.5, color: '#5B1A14', background: '#FDEEEC', borderRadius: 10, padding: '8px 10px', lineHeight: 1.45 }}>
+                          <b style={{ display: 'block', fontSize: 10.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#A12A21' }}>{cascadeLabel('拒绝原因', 'Why')}</b>
+                          {rejectionReasonsText(d.rejectionReasons, lang)}
+                          {d.rejectionNote && <div style={{ fontSize: 12, marginTop: 3 }}>{d.rejectionNote}</div>}
+                        </div>
+                      )}
+                      {k === 'asked' && <LeapAskedBox d={d} />}
+                      {k !== 'rejected' && needs.length > 0 && (
+                        <div data-testid="np-needs" style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 12 }}>
+                          <span style={{ color: C.muted, fontWeight: 700 }}>{cascadeLabel('缺少：', 'Still needs:')}</span>
+                          {needs.map(draftMissingText).map((txt) => <span key={txt} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 7, padding: '1px 8px', fontWeight: 700 }}>{txt}</span>)}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
+                      <span data-testid="np-price" style={{ ...font, fontSize: 16, fontWeight: 900, color: C.ink, whiteSpace: 'nowrap' }}>{Number(d.price) > 0 ? money(d) : ''}</span>
+                      <button onClick={() => setEditingId(d.id)} style={{ ...font, flexShrink: 0, padding: '9px 14px', borderRadius: 10, border: 'none', background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                        {k === 'incomplete' ? cascadeLabel('完善', 'Complete') : cascadeLabel('修改并重新提交', 'Fix and resubmit')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
     </Card>
@@ -3445,7 +3475,7 @@ function ProductsPage({ openProductId = null, addFor = null } = {}) {
     { id: "fromFile", label: sayTab("从文件添加", "Add from a file", "Dosyadan ekle", "من ملف") },      // patch-smart-import
     { id: "lowStock", label: ready ? t.products.filterLowStock(lowStockProducts.length) : t.products.filterLowStock("…") },      // patch-supplier-tabs-order: after the two Add tabs
     { id: "drafts", label: sayTab("未发布", "Not published", "Yayınlanmadı", "غير منشورة") },
-    { id: "export", label: t.products.export },      // patch-products-select-tabs: the ticked products are shared by Export and Bulk edit
+    // patch-not-published-cards: the Export tab is hidden for now (the person may ask for it back; its code below stays)
     // patch-products-tabs-merge: "Bulk edit" is now part of "All" (tick products there); "Price & stock file" and "Photos to improve" are removed
   ];
   const header = <TopBar title={t.products.title} subtitle={ready ? t.products.subtitle(products.length) : "…"} tabs={{ label: t.products.title, tabs: productTabs, activeId: tab, onSelect: setTab, maxVisible: productTabs.length }}      // patch-remove-bulk-tab: every tab shown, no "More"
