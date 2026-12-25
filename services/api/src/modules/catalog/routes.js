@@ -1713,6 +1713,12 @@ router.patch('/admin/products/:id', requireAuth, requireRole('admin'), requirePa
       ]
     );
     if (rows.length > 0 && (videoUrl === '' || videoUrl === null)) await client.query('UPDATE products SET video_url = NULL WHERE id = $1', [req.params.id]);
+    // patch-size-clear-saves: all four sizes sent empty (null) = this product has no size of its own any more, it uses its part class's size.
+    // The COALESCE above keeps the old value for an empty field (meant for a field that was not sent), so "Empty all four" never reached the database.
+    const sentEmpty = (k) => Object.prototype.hasOwnProperty.call(req.body || {}, k) && req.body[k] === null;
+    if (rows.length > 0 && ['weightKg', 'lengthCm', 'widthCm', 'heightCm'].every(sentEmpty)) {
+      await client.query('UPDATE products SET weight_kg = NULL, length_cm = NULL, width_cm = NULL, height_cm = NULL WHERE id = $1', [req.params.id]);
+    }
     if (rows.length > 0 && typeof videoMuted === 'boolean') await client.query('UPDATE products SET video_muted = $1 WHERE id = $2', [videoMuted, req.params.id]);      // patch-buyer-video-muted      // patch-admin-product-video
     if (rows.length === 0) {
       await client.query('ROLLBACK');
