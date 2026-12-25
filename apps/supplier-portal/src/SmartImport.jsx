@@ -10,11 +10,84 @@ import { useLang } from "./langContext";
 import { API_BASE_URL, getStoredToken, readImportFile, sendMissingCars, bulkImportProducts, learnCategoryWords, SessionExpiredError } from "./auth";
 
 const PAGE = 100;
+
+// patch-import-example: the example file, made in the browser when asked (the same columns and rows as the example on the page)
+const loadExcelJS = () => import("exceljs").then((m) => m.default || m);
+export async function downloadExampleFile(t) {
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet(t.legendMust === "必须有" ? "商品" : "Products");
+  const head = [t.minOe, t.minName, t.minCar, t.optYears, t.optPrice, t.optStock];
+  sheet.addRow(head);
+  t.exRows.forEach((r) => sheet.addRow(r));
+  sheet.columns = [{ width: 20 }, { width: 28 }, { width: 24 }, { width: 12 }, { width: 10 }, { width: 10 }];
+  const top = sheet.getRow(1);
+  top.font = { bold: true };
+  top.eachCell((cell, i) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: i <= 3 ? "FFFFE9A8" : "FFE8ECF0" } }; });
+  const blob = new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = t.exampleName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** patch-import-example (design A, confirmed with the person via mockup): a small example sheet: the 3 must-have columns in gold. */
+function ExampleSheet({ t }) {
+  const zh = { fontFamily: "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" };
+  const cell = { border: "1px solid #E3E7EB", padding: "6px 8px", whiteSpace: "nowrap", textAlign: "left" };
+  const must = { ...cell, background: "#FFFBEF", fontWeight: 700 };
+  const th = { ...cell, background: "#F3F5F7", fontSize: 11.5, color: "#3B4652" };
+  const thMust = { ...th, background: "#FFF4D6", color: "#6B4500" };
+  const hasHan = (v) => /[\u4e00-\u9fff]/.test(String(v));
+  const [busy, setBusy] = useState(false);
+  return (
+    <div data-testid="import-example" style={{ maxWidth: 900, margin: "18px auto 0" }}>
+      <div style={{ border: "1px solid #CFD6DC", borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+        <div style={{ background: "#1D6F42", color: "#fff", fontWeight: 800, fontSize: 12, padding: "6px 10px", display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ background: "#fff", color: "#1D6F42", borderRadius: 3, padding: "0 4px", fontSize: 11 }}>X</span>{t.exampleFile}
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead><tr>
+              <th style={{ ...th, width: 28 }} />
+              <th style={thMust}>{t.minOe}</th><th style={thMust}>{t.minName}</th><th style={thMust}>{t.minCar}</th>
+              <th style={th}>{t.optYears}</th><th style={th}>{t.optPrice}</th><th style={th}>{t.optStock}</th><th style={th}>{t.optPhoto}</th>
+            </tr></thead>
+            <tbody>
+              {t.exRows.map((r, i) => (
+                <tr key={i}>
+                  <td style={{ ...th, textAlign: "center", color: "#8A939C", fontSize: 11 }}>{i + 1}</td>
+                  {r.slice(0, 3).map((v, k) => <td key={k} style={{ ...must, ...(hasHan(v) ? zh : {}) }}>{v}</td>)}
+                  {r.slice(3).map((v, k) => <td key={k} style={cell}>{v}</td>)}
+                  <td style={cell}>{i < 2 ? <span aria-hidden="true" style={{ display: "inline-block", width: 26, height: 26, borderRadius: 5, verticalAlign: "middle", background: "#DDE2E7 radial-gradient(ellipse at 50% 55%, #9AA3AD 0 28%, transparent 29%)" }} /> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.muted, marginTop: 8, flexWrap: "wrap" }}>
+        <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: "#FFF4D6", border: "1px solid #E9C66B", marginInlineEnd: 5, verticalAlign: -1 }} />{t.legendMust}</span>
+        <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: "#F3F5F7", border: "1px solid #DFE3E7", marginInlineEnd: 5, verticalAlign: -1 }} />{t.legendOpt}</span>
+      </div>
+      <button type="button" data-testid="import-example-download" disabled={busy}
+        onClick={async () => { setBusy(true); try { await downloadExampleFile(t); } finally { setBusy(false); } }}
+        style={{ marginTop: 10, background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13, fontWeight: 800, color: C.navy, textDecoration: "underline", textUnderlineOffset: 3 }}>
+        ⬇ {t.downloadExample}
+      </button>
+    </div>
+  );
+}
 const BATCH = 400;
 const T = {
   zh: {
     title: "从文件添加商品", drop: "把您的商品目录拖到这里，或选择文件", dropSub: "可一次选择多个文件。用您自己的格式，不需要模板。", choose: "选择文件",
     formats: "Excel（.xlsx / .xls）· CSV · PDF", min: "每个商品至少需要：", minOe: "OE 编号", minName: "配件名称", minCar: "车型",
+    // patch-import-example: the example sheet under the drop box
+    alsoUsed: "有的话也会使用：", optPrice: "价格", optStock: "库存", optYears: "年款", optPhoto: "照片", exampleFile: "我的商品目录.xlsx · 示例",
+    legendMust: "必须有", legendOpt: "有的话会使用（没有价格的商品保存为草稿）", downloadExample: "下载示例文件（.xlsx）", exampleName: "Leap-示例商品目录.xlsx",
+    exRows: [["7105412CRVM200", "后保险杠包角（右侧）", "广汽 GS3 影速", "2023-2026", 225, 10], ["S30-4433010", "左后尾灯", "长安 CS35 Plus", "2019-2022", 580, 4], ["23423432", "空调滤清器壳", "比亚迪 宋 Plus", "", "", ""]],
     also: "文件中有的也会使用：照片、价格、库存、品牌、年款、中英文名称、位置（左/右/前…）。", reading: "正在读取", read: "已读取", failed: "无法读取",
     products: "个商品", photos: "有照片", prices: "有价格", cars: "车型", scanned: "这是扫描版 PDF（图片，没有文字），无法读取。", noTable: "没有找到含 OE 编号和名称的表格。",
     review: "检查商品", all: "全部", needPrice: "需要价格", carMissing: "车型不在 Leap 车型库", inShop: "店铺中已有", dup: "文件中重复",
@@ -37,6 +110,10 @@ const T = {
   en: {
     title: "Add products from a file", drop: "Drop your catalogue here, or choose files", dropSub: "Several files at once are fine. Your own format: no template needed.", choose: "Choose files",
     formats: "Excel (.xlsx / .xls) · CSV · PDF", min: "Needed for each product:", minOe: "OE number", minName: "Part name", minCar: "Car model",
+    // patch-import-example: the example sheet under the drop box
+    alsoUsed: "Also used if you have them:", optPrice: "Price", optStock: "Stock", optYears: "Years", optPhoto: "Photo", exampleFile: "my-catalogue.xlsx · example",
+    legendMust: "Must have", legendOpt: "Used if you have it (a row without a price is kept as a draft)", downloadExample: "Download example file (.xlsx)", exampleName: "Leap-example-catalogue.xlsx",
+    exRows: [["7105412CRVM200", "后保险杠包角（右侧）", "GAC GS3 Emzoom", "2023-2026", 225, 10], ["S30-4433010", "Rear taillight, Left", "Changan CS35 Plus", "2019-2022", 580, 4], ["23423432", "空调滤清器壳", "BYD Song Plus", "", "", ""]],
     also: "Also used when the file has them: photos, price, stock, brand, years, English and Chinese names, position (left / right / front…).", reading: "Reading", read: "Read", failed: "Could not read",
     products: "products", photos: "with a photo", prices: "with a price", cars: "Cars", scanned: "This is a scanned PDF (pictures, no text): it can't be read.", noTable: "No table with OE numbers and names was found.",
     review: "Review the products", all: "All", needPrice: "Needs a price", carMissing: "Car not in Leap's list", inShop: "Already in your shop", dup: "Twice in the files",
@@ -299,7 +376,9 @@ export default function SmartImport({ onSaved, onSessionExpired, forCar = null }
             <button type="button" style={btn(true)} disabled={reading || Boolean(saving)} onClick={() => inputRef.current && inputRef.current.click()}>{rows.length ? t.again : t.choose}</button>
             <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 12, fontSize: 12.5 }}>
               <span style={{ color: C.muted }}>{t.min}</span>{[t.minOe, t.minName, t.minCar].map((x) => <span key={x} style={pill(C.navy, '#fff')}>{x}</span>)}
+              <span style={{ color: C.muted, marginInlineStart: 8 }}>{t.alsoUsed}</span>{[t.optPrice, t.optStock, t.optYears, t.optPhoto].map((x) => <span key={x} style={pill('#E8ECF0', '#3B4652')}>{x}</span>)}
             </div>
+            {!rows.length && !files.length && <ExampleSheet t={t} />}{/* patch-import-example: until a file is added */}
             {/* patch-products-tidy: no "Also used when the file has them…" line */}
             </>}
           </div>
