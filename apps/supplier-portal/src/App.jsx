@@ -3164,7 +3164,7 @@ export function DraftsPanel({ onCancel }) {      // patch-not-published-cards: e
         {loadState === 'ready' && listed.length > 0 && (
           <>
             <div style={{ ...font, fontSize: 12.5, color: C.muted, padding: '4px 10px 12px' }}>{cascadeLabel('修改后重新提交，Leap 会在上架前再次检查。', 'Fix these and send them back. Leap checks them again before they go live.')}</div>
-            <div data-testid="drafts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14, padding: '0 8px 8px' }}>
+            <div data-testid="drafts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(165px, calc((100% - 60px) / 6)), 1fr))', gap: 12, padding: '0 8px 8px' }}>{/* patch-np-six: smaller cards, 6 a row at most (fewer on a narrow screen) */}
               {listed.map((d) => {
                 const k = kind(d);
                 const needs = d.missing.filter((m) => m !== 'dimensions' && m !== 'position');
@@ -3173,19 +3173,19 @@ export function DraftsPanel({ onCancel }) {      // patch-not-published-cards: e
                 const cat = [d.category && (catRow ? (lang === "zh" ? catRow.nameZh || catRow.nameEn : (lang === "ar" && catRow.nameAr) || (lang === "tr" && catRow.nameTr) || catRow.nameEn) : d.category), d.part].filter(Boolean).join(' › ');
                 return (
                   <div key={d.id} data-testid="draft-card" data-kind={k} style={{ display: 'flex', flexDirection: 'column', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 2px rgba(11,49,70,0.05)', minWidth: 0 }}>
-                    <div style={{ position: 'relative', aspectRatio: '3 / 2', background: C.canvas, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ position: 'relative', aspectRatio: '4 / 3', background: C.canvas, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {img ? <img src={img.startsWith('http') ? img : `${API_BASE_URL}${img}`} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                         : <span style={{ ...font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11.5, color: C.muted }}><ImagePlus size={24} color={C.muted} />{cascadeLabel('还没有照片', 'No photo yet')}</span>}
-                      <span data-testid="draft-badge" style={{ ...font, ...chipStyle(k), position: 'absolute', top: 10, insetInlineStart: 10, borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 800, boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>{chipText(k)}</span>
+                      <span data-testid="draft-badge" style={{ ...font, ...chipStyle(k), position: 'absolute', top: 8, insetInlineStart: 8, borderRadius: 999, padding: '2px 8px', fontSize: 10.5, fontWeight: 800, maxWidth: 'calc(100% - 16px)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>{chipText(k)}</span>
                     </div>
-                    <div style={{ ...font, padding: '12px', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
-                      <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>
+                    <div style={{ ...font, padding: '10px', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: C.ink, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.name}</div>
+                      <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.45, minWidth: 0 }}>
                         {cat && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cat}</div>}
                         <div>{d.oemNumber ? `OEM ${d.oemNumber}` : ''}{d.oemNumber && dateOf(d) ? ' · ' : ''}{dateOf(d)}</div>
                       </div>
                       {k === 'rejected' && (
-                        <div data-testid="np-why" style={{ fontSize: 12.5, color: '#5B1A14', background: '#FDEEEC', borderRadius: 10, padding: '8px 10px', lineHeight: 1.45 }}>
+                        <div data-testid="np-why" style={{ fontSize: 11.5, color: '#5B1A14', background: '#FDEEEC', borderRadius: 9, padding: '6px 8px', lineHeight: 1.4 }}>
                           <b style={{ display: 'block', fontSize: 10.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#A12A21' }}>{cascadeLabel('拒绝原因', 'Why')}</b>
                           {rejectionReasonsText(d.rejectionReasons, lang)}
                           {d.rejectionNote && <div style={{ fontSize: 12, marginTop: 3 }}>{d.rejectionNote}</div>}
@@ -3193,15 +3193,15 @@ export function DraftsPanel({ onCancel }) {      // patch-not-published-cards: e
                       )}
                       {k === 'asked' && <LeapAskedBox d={d} />}
                       {k !== 'rejected' && needs.length > 0 && (
-                        <div data-testid="np-needs" style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', fontSize: 12 }}>
+                        <div data-testid="np-needs" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', fontSize: 11 }}>
                           <span style={{ color: C.muted, fontWeight: 700 }}>{cascadeLabel('缺少：', 'Still needs:')}</span>
                           {needs.map(draftMissingText).map((txt) => <span key={txt} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 7, padding: '1px 8px', fontWeight: 700 }}>{txt}</span>)}
                         </div>
                       )}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
-                      <span data-testid="np-price" style={{ ...font, fontSize: 16, fontWeight: 900, color: C.ink, whiteSpace: 'nowrap' }}>{Number(d.price) > 0 ? money(d) : ''}</span>
-                      <button onClick={() => setEditingId(d.id)} style={{ ...font, flexShrink: 0, padding: '9px 14px', borderRadius: 10, border: 'none', background: C.signal, color: C.onSignal, fontSize: 13, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: '8px 10px 10px', borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>{/* patch-np-six: the price, then the button across the card */}
+                      {Number(d.price) > 0 && <span data-testid="np-price" style={{ ...font, fontSize: 14, fontWeight: 900, color: C.ink, whiteSpace: 'nowrap' }}>{money(d)}</span>}
+                      <button onClick={() => setEditingId(d.id)} style={{ ...font, width: '100%', padding: '7px 8px', borderRadius: 9, border: 'none', background: C.signal, color: C.onSignal, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {k === 'incomplete' ? cascadeLabel('完善', 'Complete') : cascadeLabel('修改并重新提交', 'Fix and resubmit')}
                       </button>
                     </div>
