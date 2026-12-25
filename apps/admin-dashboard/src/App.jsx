@@ -5291,7 +5291,14 @@ export function ProductEditPage({ productId, onBack, onSessionExpired }) {      
           </div>
           <div style={{ flex: "1 1 360px", minWidth: 0 }}>
             <div style={{ ...disp, fontSize: 22, fontWeight: 800, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.25 }}>{nameEn || product.name || "Untitled product"}</div>
-            {nameAr && <div dir="rtl" style={{ ...body, fontSize: 13.5, color: C.onNavyMuted, marginTop: 3, textAlign: "left" }}>{nameAr}</div>}
+            {/* patch-admin-name-zh (design B): the Arabic and the Chinese name on one line, "· " between them */}
+            {(nameAr || product.nameZh) && (
+              <div data-testid="product-other-names" style={{ ...body, fontSize: 13.5, color: C.onNavyMuted, marginTop: 3 }}>
+                {nameAr && <span dir="rtl">{nameAr}</span>}
+                {nameAr && product.nameZh && <span style={{ opacity: 0.6, margin: "0 7px" }}>·</span>}
+                {product.nameZh && <span lang="zh" style={{ fontFamily: "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" }}>{product.nameZh}</span>}
+              </div>
+            )}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
               {pill(statusMeta.label, statusMeta.color, statusMeta.bg)}
               {oemNumber && <span style={{ ...mono, fontSize: 12, fontWeight: 700, color: "#fff", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 6, padding: "2px 8px" }}>OEM {oemNumber}</span>}
