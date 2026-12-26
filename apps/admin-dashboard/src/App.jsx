@@ -13355,7 +13355,9 @@ function AdminDashboardShell({ currentUser, onLogout, preview = false, initialPa
         )}
       </nav>
       <main style={{ flex: 1, minWidth: 0, display: "flex", background: PANEL.bg }}>
-        <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: PANEL.inset }}>
+        {/* patch-sticky-page: the window scrolls the page, so this box must not be a scroll box ("auto" made one that never scrolls, and nothing
+            inside could stay in place while scrolling). It only clips what sticks out sideways. */}
+        <div style={{ flex: 1, minWidth: 0, overflowX: "clip", padding: PANEL.inset }}>
           <div ref={pageBoxRef} data-leap-page="" style={{ minHeight: "100%", boxSizing: "border-box", background: C.canvas, border: `1px solid ${C.line}`, borderRadius: PANEL.boxRadius, overflow: "hidden", borderWidth: PANEL.inset ? 1 : 0 }}>
             {/* patch-sticky-rail: the page box clips its round corners with "clip", not "hidden": "hidden" made it a scroll box, so nothing inside
                 could stay in place while scrolling (the supplier verification ring, the order preview). Older browsers keep "hidden". */}
