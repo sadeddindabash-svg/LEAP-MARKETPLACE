@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Check, ExternalLink, ShieldCheck } from "lucide-react";
 import { C, body, disp, mono } from "./theme";
 import { EnlargeablePhoto } from "./components/ui";
+import TileMap from "./components/TileMap";      // patch-tile-map
 import { API_BASE_URL, SessionExpiredError, getStoredToken, fetchSupplierVerification, setSupplierVerificationCheck, saveSupplierVerificationNotes } from "./auth";
 
 // patch-supplier-verification: Suppliers > a supplier > "Verification & trust". What the supplier sent (license, credit code, premises photos,
@@ -334,7 +335,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
       <section id="sv-location" style={{ ...panel, scrollMarginTop: 12 }}>
         {navyHead("5", "Location")}
         {docHead("Address and map position", "location", waitNote.location ? "a new address waits" : null)}
-        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: "1fr" /* patch-pin-card */, gap: 14, padding: "14px 16px", alignItems: "start" }}>
+        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: hasPin ? "minmax(0, 1fr) minmax(0, 1.2fr)" : "1fr" /* patch-tile-map. patch-pin-card */, gap: 14, padding: "14px 16px", alignItems: "start" }}>
           <div>
             {row("Address", v.addressText, null, 90)}
             {row("Position", hasPin ? <span style={mono}>{Number(lat).toFixed(6)}, {Number(lng).toFixed(6)}</span> : null, null, 90)}
@@ -347,7 +348,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
             )}
             {hasPin && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.45 }}>Compare the street view or satellite picture with the outside photos. In China, Amap's map is shifted a little from GPS: a pin a few hundred metres off there is normal.</div>}
           </div>
-          {/* patch-pin-card: no OpenStreetMap window here (it needs WebGL now); the links above open the position in a map */}
+          {hasPin && <TileMap lat={Number(lat)} lng={Number(lng)} height={210} />}{/* patch-tile-map: a small map drawn in the page (no WebGL). patch-pin-card */}
         </div>
       </section>
 
