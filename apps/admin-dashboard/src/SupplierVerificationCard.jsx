@@ -334,7 +334,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
       <section id="sv-location" style={{ ...panel, scrollMarginTop: 12 }}>
         {navyHead("5", "Location")}
         {docHead("Address and map position", "location", waitNote.location ? "a new address waits" : null)}
-        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: hasPin ? "minmax(0, 1fr) minmax(0, 1.2fr)" : "1fr", gap: 14, padding: "14px 16px", alignItems: "start" }}>
+        <div className="sv-two" style={{ display: "grid", gridTemplateColumns: "1fr" /* patch-pin-card */, gap: 14, padding: "14px 16px", alignItems: "start" }}>
           <div>
             {row("Address", v.addressText, null, 90)}
             {row("Position", hasPin ? <span style={mono}>{Number(lat).toFixed(6)}, {Number(lng).toFixed(6)}</span> : null, null, 90)}
@@ -347,7 +347,7 @@ export default function SupplierVerificationCard({ supplierId, onSessionExpired,
             )}
             {hasPin && <div style={{ ...body, fontSize: 11, color: C.muted, marginTop: 6, lineHeight: 1.45 }}>Compare the street view or satellite picture with the outside photos. In China, Amap's map is shifted a little from GPS: a pin a few hundred metres off there is normal.</div>}
           </div>
-          {hasPin && <iframe title="Supplier location" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`} style={{ width: "100%", height: 210, border: `1px solid ${C.line}`, borderRadius: 12 }} />}
+          {/* patch-pin-card: no OpenStreetMap window here (it needs WebGL now); the links above open the position in a map */}
         </div>
       </section>
 

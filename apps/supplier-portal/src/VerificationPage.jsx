@@ -513,9 +513,19 @@ export default function VerificationPage() {
               </label>
             </div>
             {linkNote && <div style={{ ...font, fontSize: 12, fontWeight: 700, color: linkNote === t.pinSet ? C.gaugeInk : C.amberInk, marginTop: 8 }}>{linkNote}</div>}
-            {hasPin && (
-              <iframe title="map" src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.006},${lat - 0.004},${lng + 0.006},${lat + 0.004}&layer=mapnik&marker=${lat},${lng}`}
-                style={{ width: "100%", flex: "1 1 220px", minHeight: 220, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 12 }} />      /* patch-verify-swap-boxes: fills the rest of the box */
+            {hasPin && (      /* patch-pin-card: no outside map on the page (OpenStreetMap's needs WebGL and is slow in China): the pin, and buttons that open it in a map app */
+              <div data-testid="pin-card" style={{ ...font, flex: "1 1 220px", minHeight: 220, marginTop: 12, borderRadius: 12, border: `1px solid ${C.line}`, background: `linear-gradient(160deg, ${C.canvas}, #fff)`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 18, gap: 10 }}>
+                <span style={{ width: 52, height: 52, borderRadius: "50%", background: C.navy, display: "grid", placeItems: "center" }}><MapPin size={26} color={C.signal} /></span>
+                <div style={{ fontSize: 13, fontWeight: 800, color: C.ink }}>{lang === "tr" ? "Konumunuz ayarlandı" : lang === "ar" ? "تم تحديد موقعك" : tx(lang, "已设置您的位置", "Your position is set")}</div>
+                <div data-testid="pin-coords" style={{ ...mono, fontSize: 14, fontWeight: 700, color: C.navy }}>{lat.toFixed(6)}, {lng.toFixed(6)}</div>
+                {form.addressText && <div style={{ fontSize: 12, color: C.muted, maxWidth: 420, lineHeight: 1.45 }}>{form.addressText}</div>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginTop: 4 }}>
+                  {[["高德 Amap", `https://uri.amap.com/marker?position=${lng},${lat}&coordinate=wgs84&callnative=0`], ["百度 Baidu", `https://api.map.baidu.com/marker?location=${lat},${lng}&title=Leap&content=Leap&coord_type=wgs84&output=html&src=leap`], ["Google", `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`]].map(([name, href]) => (
+                    <a key={name} data-testid="pin-open" href={href} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", height: 34, padding: "0 13px", borderRadius: 9, border: `1px solid ${C.line}`, background: "#fff", color: C.navy, fontSize: 12.5, fontWeight: 800, textDecoration: "none" }}>{name} ↗</a>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11.5, color: C.muted }}>{lang === "tr" ? "İğneyi kontrol etmek için bir harita açın (yeni sekmede)." : lang === "ar" ? "افتح خريطة للتحقق من الدبوس (في تبويب جديد)." : tx(lang, "打开地图核对位置（在新标签页中打开）。", "Open a map to check the pin (opens in a new tab).")}</div>
+              </div>
             )}
             {!hasPin && (
               <div data-testid="map-empty" style={{ ...font, flex: "1 1 220px", minHeight: 220, marginTop: 12, borderRadius: 12, border: `1.5px dashed ${C.lineStrong}`, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 16, fontSize: 12.5, fontWeight: 600, color: C.muted }}>
