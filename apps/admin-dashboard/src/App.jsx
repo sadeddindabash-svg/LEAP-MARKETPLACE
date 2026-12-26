@@ -13357,6 +13357,9 @@ function AdminDashboardShell({ currentUser, onLogout, preview = false, initialPa
       <main style={{ flex: 1, minWidth: 0, display: "flex", background: PANEL.bg }}>
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: PANEL.inset }}>
           <div ref={pageBoxRef} data-leap-page="" style={{ minHeight: "100%", boxSizing: "border-box", background: C.canvas, border: `1px solid ${C.line}`, borderRadius: PANEL.boxRadius, overflow: "hidden", borderWidth: PANEL.inset ? 1 : 0 }}>
+            {/* patch-sticky-rail: the page box clips its round corners with "clip", not "hidden": "hidden" made it a scroll box, so nothing inside
+                could stay in place while scrolling (the supplier verification ring, the order preview). Older browsers keep "hidden". */}
+            <style>{"[data-leap-page]{overflow:clip!important}"}</style>
             {/* the group's tabs go to the page's header, which shows them UNDER the title (the common page design) */}
             {viewOnly && (
               <div data-testid="view-only-bar" style={{ ...body, display: "flex", alignItems: "center", gap: 8, padding: "8px 18px", background: "#E0EFFF", color: "#1D4F91", fontSize: 12.5, fontWeight: 800, borderBottom: "1px solid #C9DDF5" }}>
