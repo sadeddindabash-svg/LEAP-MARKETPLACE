@@ -219,6 +219,10 @@ export function updateSubOrder(token, subOrderId, updates) {
   return authedMutate("PATCH", `/supplier/me/orders/${subOrderId}`, token, updates);
 }
 // A NEW order is answered: accepted (the same steps as before) or refused with a reason (out_of_stock | price_changed | discontinued | cannot_ship_in_time | other, which needs a note).
+// patch-part-offers: Leap's offers of a part the supplier doesn't list yet (accept with price, stock and days to ship, or decline)
+export function fetchPartOffers(token) { return authedGet("/supplier/me/orders/offers", token); }
+export function acceptPartOffer(token, offerId, body) { return authedMutate("POST", `/supplier/me/orders/offers/${offerId}/accept`, token, body); }
+export function declinePartOffer(token, offerId) { return authedMutate("POST", `/supplier/me/orders/offers/${offerId}/decline`, token, {}); }
 export function acceptSubOrder(token, subOrderId) {
   return authedMutate("POST", `/supplier/me/orders/${subOrderId}/accept`, token, {});
 }

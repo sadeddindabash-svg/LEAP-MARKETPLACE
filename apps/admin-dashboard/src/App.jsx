@@ -35,6 +35,7 @@ import CardPaymentMode from "./CardPaymentMode";      // patch-card-payment-test
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
+import PartOfferPanel from "./PartOfferPanel";      // patch-part-offers
 import RefundsPanel from "./RefundsPanel";
 import StaffChip from "./StaffChip";      // patch-flags-simple: the hub person (photo, name, email)
 import { FlagDecisionCard, FlagRulesCard, supplierSaid } from "./FlagsSimple";
@@ -1036,7 +1037,7 @@ function NoAnswerRulesCard({ onSessionExpired }) {
   const loadWaiting = () => fetchWaitingOrders(getStoredToken()).then(setWaitingNow).catch(() => setWaitingNow([]));
   useEffect(() => { fetchNoAnswerRules(getStoredToken()).then((r) => { setRules(r); setDraft(r); }).catch((err) => { if (err instanceof SessionExpiredError) return onSessionExpired(); setState(err.message); }); loadWaiting(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!draft) return state ? <div role="alert" style={{ ...body, fontSize: 12.5, color: C.red, marginBottom: 8 }}>{state}</div> : <Card><div style={{ padding: 24, ...body, fontSize: 13, color: C.muted }}>Loading the rules…</div></Card>;
-  const keys = ["waitHours", "remindEveryHours", "onRefuse", "maxResends", "pickBy", "maxPriceIncreasePct", "ifTooDear", "newSupplierMode", "refundMode", "notifyMode", "summaryHour", "onLonger", "onShorter", "shorterMinHours", "tellSupplierDeadline"];
+  const keys = ["waitHours", "remindEveryHours", "onRefuse", "maxResends", "pickBy", "maxPriceIncreasePct", "ifTooDear", "newSupplierMode", "refundMode", "notifyMode", "summaryHour", "onLonger", "onShorter", "shorterMinHours", "tellSupplierDeadline", "ifNobody", "pickWaitHours"];      // patch-part-offers: ifNobody / pickWaitHours
   const changed = keys.some((k) => String(draft[k]) !== String(rules[k]));
   const set = (k, v) => { setDraft((d) => ({ ...d, [k]: v })); setState(null); };
   const chip = (k, v, label, red) => (
@@ -1096,6 +1097,7 @@ function NoAnswerRulesCard({ onSessionExpired }) {
     Number(draft.maxResends) ? <>No answer: sent back to the same supplier <b>{draft.maxResends}×</b> ({w} h each).</> : <>No answer: <b>not</b> sent back; straight to step 4.</>,
     <>Then moved to the {draft.pickBy === "price" ? <b>cheapest</b> : <>supplier with <b>most stock</b></>} with the same OEM number, if at most <b>{draft.maxPriceIncreasePct}%</b> dearer{draft.ifTooDear === "move_anyway" ? "; if all are dearer, to the cheapest anyway" : "; if all are dearer, cancelled"}.</>,
     draft.newSupplierMode === "same" ? <>The new supplier gets the same {w} h and steps.</> : <>The new supplier gets one try of {w} h, then step 5.</>,
+    ...(draft.ifNobody === "ask" ? [<>Nobody has it: you are asked to offer it to a supplier who doesn't list it (same country), within <b>{draft.pickWaitHours} h</b>.</>] : []),      // patch-part-offers
     <>Nobody can take it: cancelled and {draft.refundMode === "auto" ? <b>refunded automatically</b> : <b>you refund by hand</b>}.</>,
     draft.notifyMode === "each" ? <>You are told at every step.</> : draft.notifyMode === "daily" ? <>You get one summary a day at <b>{String(draft.summaryHour).padStart(2, "0")}:00</b>; failures at once.</> : <>You are told only when something fails.</>,
   ];
@@ -1107,6 +1109,7 @@ function NoAnswerRulesCard({ onSessionExpired }) {
       payload.summaryTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Riyadh";
       payload.shorterMinHours = Number(draft.shorterMinHours);
       payload.tellSupplierDeadline = draft.tellSupplierDeadline !== false;
+      payload.pickWaitHours = Number(draft.pickWaitHours ?? 24); payload.ifNobody = draft.ifNobody || "cancel";      // patch-part-offers
       const r = await saveNoAnswerRules(getStoredToken(), payload); setRules(r); setDraft(r);
       setState(r.ordersChanged ? `Saved. ${r.ordersChanged} waiting order${r.ordersChanged === 1 ? "" : "s"} got a new deadline.` : "Saved.");
       loadWaiting();
@@ -1164,12 +1167,13 @@ function NoAnswerRulesCard({ onSessionExpired }) {
         </>)}
         {step(3, "No answer: send back to the same supplier", "Each time with the same answer time and reminders. Shown in Refused → ↻ Working on it.",
           ctl("Send back", <>{[0, 1, 2, 3].map((n) => chip("maxResends", n, String(n)))} {hint("time(s), then step 4")}</>))}
-        {step(4, "Move to another supplier", "Same OEM number and enough stock; never back to a supplier that left or refused this order. The buyer keeps the price.", <>
+        {step(4, "Move to another supplier", "Same OEM number and enough stock; only suppliers in the same country as the first supplier; never back to a supplier that left or refused this order. The buyer keeps the price.", <>{/* patch-part-offers: same country */}
           {ctl("Choose the new supplier by", [chip("pickBy", "price", "Lowest price"), chip("pickBy", "stock", "Most stock")])}
           {ctl("Only if it is at most", <>{num("maxPriceIncreasePct", 1, 15, 0.5)} % dearer than the first supplier {hint("(1 to 15)")}</>)}
           {ctl("If they all cost more than that", [chip("ifTooDear", "cancel", "Cancel and refund"), chip("ifTooDear", "move_anyway", "Move anyway to the cheapest")])}
           {ctl("The new supplier gets", [chip("newSupplierMode", "same", "the same answer time and steps"), chip("newSupplierMode", "once", "one try only, then step 5")])}
-          {ctl("If nobody has the part", <span style={{ ...body, fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "5px 11px", color: "#fff", background: C.red }}>Cancel and refund (step 5)</span>)}
+          {ctl("If nobody has the part", [chip("ifNobody", "cancel", "Cancel and refund (step 5)", true), chip("ifNobody", "ask", "Ask me to pick a supplier")])}{/* patch-part-offers */}
+          {draft.ifNobody === "ask" && ctl("If I don't pick one within", <>{num("pickWaitHours", 1, 72)} hours {hint("(1 to 72) · then step 5: cancel and refund")}</>)}
         </>)}
         {step(5, "Cancel and refund", "The part is cancelled, its stock goes back on the shelf; the whole order is cancelled when it was the only part.",
           ctl("Refund", <>{chip("refundMode", "auto", "Automatically, to the card / PayPal used")}{chip("refundMode", "manual", "I do it by hand")} {hint("a failed refund always comes to you")}</>))}
@@ -1343,7 +1347,7 @@ function AdminAnswerBig({ subOrder }) {
 
 const ordinal = (n) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 /* renamed: timeLeft is already the discount rules' helper */ const answerTimeLeft = (iso) => { const ms = new Date(iso).getTime() - Date.now(); if (!(ms > 0)) return "time is up"; const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000); return `${h} h ${m} min left`; };
-const HISTORY_TEXT = { request_confirmed: "Request confirmed", request_declined: "Request refused", sent_to_staff: "Given to staff", moved: "Moved by the admin", sent: "Sent", no_answer: "No answer", resent: "Sent again", moved_auto: "Moved automatically", moved_admin: "Moved by the admin", asked_admin: "Needs attention", cancelled_refund: "Cancelled", refunded: "Refunded", refund_failed: "Refund failed" };
+const HISTORY_TEXT = { offered: "Offered to a supplier", offer_accepted: "Offer accepted", offer_declined: "Offer declined", offer_expired: "Offer not answered", offer_withdrawn: "Offer withdrawn", offer_price_check: "Price check", /* patch-part-offers */ request_confirmed: "Request confirmed", request_declined: "Request refused", sent_to_staff: "Given to staff", moved: "Moved by the admin", sent: "Sent", no_answer: "No answer", resent: "Sent again", moved_auto: "Moved automatically", moved_admin: "Moved by the admin", asked_admin: "Needs attention", cancelled_refund: "Cancelled", refunded: "Refunded", refund_failed: "Refund failed" };
 
 function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
   const [filter, setFilter] = useState("open");
@@ -1400,6 +1404,7 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
                 <PlateChip small>{r.orderId}</PlateChip>
                 {r.kind === "request" ? <Badge label={r.request && r.request.status === "staff" ? `👤 With ${r.request.staffName || "staff"}` : "Asks Leap"} color="#7A5300" bg="#FFF6E0" /> : r.kind === "refused" ? <Badge label="Refused" color={C.red} bg={C.redBg} /> : r.kind === "refund" ? (r.refundStatus === "failed" ? <Badge label="Refund failed → needs you" color={C.red} bg={C.redBg} /> : <Badge label={r.refundIssuedAt ? (r.handledAutomatically ? "Cancelled · refunded automatically" : "Cancelled · refunded") : "Cancelled · refund needed"} color="#8a5a00" bg="#fff4e0" />) : r.waiting && r.resendCount > 0 ? <Badge label={`↻ Sent again · ${ordinal(r.resendCount + 1)} time`} color="#8a5a00" bg="#fff4e0" /> : r.handledAutomatically ? <Badge label="Moved automatically" color={C.gauge} bg="#e3f6ea" /> : <Badge label="No answer" color={C.torque} bg={C.torqueBg} />}
                 <span style={{ ...body, fontSize: 12.5, fontWeight: 600 }}>{r.supplierName}</span>
+                {!r.handledAt && r.offer && ["open", "price_check"].includes(r.offer.status) && <Badge label={r.offer.status === "open" ? `Offered to ${r.offer.supplierName}` : "Price check"} color={r.offer.status === "open" ? "#7A5300" : C.red} bg={r.offer.status === "open" ? "#FFF6E0" : C.redBg} />}{/* patch-part-offers */}
                 <span style={{ ...body, fontSize: 12.5, color: C.muted, flex: 1 }}>{r.kind === "request" ? `${r.reasonText}${requestText(r) ? ` · ${requestText(r)}` : ""}` : r.kind === "refused" ? `${r.reasonText}${r.note ? `: ${r.note}` : ""}${r.request && r.request.status === "staff" ? ` · 👤 with ${r.request.staffName || "staff"}` : ""}` : r.kind === "refund" ? `No supplier could take it. $${Number(r.refundAmountUsd).toFixed(2)} for ${r.buyerContact || "the buyer"}${r.refundReference ? ` · ref ${r.refundReference}` : ""}${r.refundStatus === "failed" && r.refundError ? ` · ${r.refundError}` : ""}` : r.waiting ? `Waiting for the supplier's answer · ${answerTimeLeft(r.respondBy)}` : r.handledAutomatically ? (r.handledNote || "Moved to another supplier") : `Not accepted or refused since ${when(r.respondBy)}. NOT cancelled.`}</span>
                 <span style={{ ...body, fontSize: 11.5, color: C.muted }}>{r.handledAt ? (r.reassignedToSubOrderId ? "Reassigned" : "Handled") : when(r.refusedAt || r.escalatedAt)}</span>
               </div>
@@ -1443,6 +1448,7 @@ function RefusedOrdersSection({ onSessionExpired, counts, onChanged }) {
                       <button data-testid={`refunded-${r.subOrderId}`} disabled={busy || note.trim().length < 3} onClick={() => act(() => markResponseRefunded(getStoredToken(), r.subOrderId, note), "Marked as refunded: the buyer has been told.")} style={{ ...body, padding: "8px 14px", borderRadius: 8, border: "none", background: C.signal, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Mark refunded</button>
                     </div>
                   )}
+                  {!r.handledAt && ["refused", "request", "no_answer"].includes(r.kind) && <PartOfferPanel row={r} onSessionExpired={onSessionExpired} onDone={(t) => { setMessage(t); setOpenId(null); load(); if (onChanged) onChanged(); }} />}{/* patch-part-offers */}
                   {(r.kind === "request" || (r.kind === "refused" && !r.handledAt)) && <RefusalDecision row={r} only={r.kind === "refused" ? ["staff", "cancel"] : null} onSessionExpired={onSessionExpired} onDone={(d) => { setMessage({ confirm: "Confirmed: the supplier has been told.", refuse: "Request refused: the supplier has been told.", move: "Given to the other supplier: they have been asked, and the buyer was told.", staff: "Given to the staff member: they have been told.", cancel: "Cancelled: the refund is in Financial › Refunds." }[d] || "Saved."); setOpenId(null); load(); if (onChanged) onChanged(); }} />}
                   {!r.handledAt && r.kind !== "refund" && r.kind !== "request" && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>

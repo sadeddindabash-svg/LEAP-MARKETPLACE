@@ -33,6 +33,7 @@ async function checkPendingResponses(now = new Date()) {
         if (outcome === 'moved') { done.moved++; continue; }
         if (outcome === 'resent') { done.resent++; continue; }
         if (outcome === 'cancelled') { done.cancelled++; continue; }
+        if (outcome === 'asked_pick') { done.escalated++; continue; }      // patch-part-offers: Leap was asked to offer it to a supplier
         await recordEvent(db, { subOrderId: r.id, orderId: r.order_id, kind: 'asked_admin', detail: outcome.asked });
         await notifyAdmins(words.adminAsked(r.order_id, r.supplier_name, outcome.asked), r.order_id);
         await notifySupplierUsers(r.supplier_id, messages.supplierEscalated(r.order_id), r.order_id);
@@ -42,6 +43,7 @@ async function checkPendingResponses(now = new Date()) {
       console.error('[order-response] reminder step failed (non-fatal, will retry next time):', err.message);
     }
   }
+  try { const o = await require('./offers').checkOffers(now); if (o.expired || o.cancelled) done.offers = o; } catch (err) { console.error('[part-offers] check failed (non-fatal):', err.message); }      // patch-part-offers
   try { if (await sendDailySummary(now)) done.summary = true; } catch (err) { console.error('[order-response] daily summary failed (non-fatal):', err.message); }
   try { if (await require('../payment/refundList').dailyReminder(now)) done.refundReminder = true; } catch (err) { console.error('[refunds] reminder failed (non-fatal):', err.message); }      // patch-refusal-requests
   try { const f = await require('../faultCases/decide').runFlagRules(now); if (f.decided) done.flagRules = f.decided; } catch (err) { console.error('[flags] rules failed (non-fatal):', err.message); }      // patch-flags-simple

@@ -170,6 +170,11 @@ export function saveNoAnswerRules(token, rules) { return authedMutate("PUT", "/s
 export function fetchWaitingOrders(token) { return authedGet("/supplier-responses/waiting-orders", token); }
 export function fetchResponseHistory(token, subOrderId) { return authedGet(`/supplier-responses/${subOrderId}/history`, token); }
 export function fetchResponseCandidates(token, subOrderId) { return authedGet(`/supplier-responses/${subOrderId}/candidates`, token); }
+// patch-part-offers: offer a part to a supplier who doesn't list it (same country only)
+export function fetchOfferSuppliers(token, subOrderId) { return authedGet(`/supplier-responses/${subOrderId}/offer-suppliers`, token); }
+export function createPartOffer(token, subOrderId, supplierId) { return authedMutate("POST", `/supplier-responses/${subOrderId}/offers`, token, { supplierId }); }
+export function withdrawPartOffer(token, offerId) { return authedMutate("POST", `/supplier-responses/offers/${offerId}/withdraw`, token, {}); }
+export function decidePartOfferPrice(token, offerId, accept) { return authedMutate("POST", `/supplier-responses/offers/${offerId}/price-check`, token, { accept }); }
 export function resendSupplierResponse(token, subOrderId) { return authedMutate("POST", `/supplier-responses/${subOrderId}/resend`, token, {}); }
 export function moveSupplierResponse(token, subOrderId, items) { return authedMutate("POST", `/supplier-responses/${subOrderId}/move`, token, { items }); }
 export function markResponseRefunded(token, subOrderId, reference) { return authedMutate("POST", `/supplier-responses/${subOrderId}/refunded`, token, { reference }); }

@@ -16,6 +16,7 @@ import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from "recharts";
 import { LangContext, useLang } from "./langContext";
+import PartOffers from "./PartOffers";      // patch-part-offers
 import { useAutoRefresh, setIfChanged, sameData } from "./autoRefresh";
 import { SupplierContext, useSupplier } from "./supplierContext";
 import LoginPage from "./LoginPage";
@@ -4480,6 +4481,7 @@ function OrdersPage({ onOpen }) {
           tabs: t.orders.filters.map((f, i) => ({ id: i, label: f, count: loadState === "ready" ? (i === 0 ? orders.length : orders.filter((o) => o.status === keys[i]).length) : undefined, tone: ORDER_FILTER_TONES[keys[i]] || "ink", countTestId: `orders-tab-count-${keys[i]}` })) }} />
       {/* patch-orders-zh-navy: Export is in the navy bar of the list below */}
       <div style={{ padding: 24 }}>
+        <PartOffers onSessionExpired={onSessionExpired} />{/* patch-part-offers: Leap's offers of a part you don't list yet */}
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.muted }}>{tx(lang, "加载中…", "Loading…")}</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", fontSize: 13, color: C.red }}>{errorMessage}</div></Card>}
         {loadState === "ready" && (

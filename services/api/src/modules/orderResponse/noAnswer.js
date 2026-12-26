@@ -2,6 +2,7 @@ const db = require('../../../db/pool');
 const { createNotification } = require('../notifications/helpers');
 const { supplierUnitPriceCny } = require('../shared/supplierMoney');
 const { toCny, MissingRateError } = require('../shared/supplierCurrency');      // patch-lang-currency-fixes: suppliers are compared in one currency
+const { sameCountry, countryOfSupplier, assertSameCountry } = require('./sameCountry');      // patch-part-offers
 
 /**
  * A supplier did not answer a new order in time (confirmed with the person via mockups: admin > Orders > Rules). The rules, in the order they are followed:
@@ -18,14 +19,14 @@ const { toCny, MissingRateError } = require('../shared/supplierCurrency');      
  * step 4 by itself), new_supplier_mode ('same' | 'once': the new supplier gets one try, then cancel and refund), summary_hour / summary_tz.
  * The buyer always keeps the price they paid when the part moves. Every step is written to sub_order_events.
  */
-const DEFAULT_RULES = { waitHours: 24, remindEveryHours: 4, onRefuse: 'move', maxResends: 1, pickBy: 'price', maxPriceIncreasePct: 10, ifTooDear: 'cancel', newSupplierMode: 'same', refundMode: 'auto', notifyMode: 'daily', summaryHour: 9, summaryTz: 'Asia/Riyadh', onLonger: 'all', onShorter: 'new', shorterMinHours: 2, tellSupplierDeadline: true };
+const DEFAULT_RULES = { waitHours: 24, remindEveryHours: 4, onRefuse: 'move', maxResends: 1, pickBy: 'price', maxPriceIncreasePct: 10, ifTooDear: 'cancel', newSupplierMode: 'same', refundMode: 'auto', notifyMode: 'daily', summaryHour: 9, summaryTz: 'Asia/Riyadh', onLonger: 'all', onShorter: 'new', shorterMinHours: 2, tellSupplierDeadline: true, ifNobody: 'cancel', pickWaitHours: 24 };      // patch-part-offers: ifNobody / pickWaitHours
 const { refundPart } = require('../payment/refunds');
 
 class NoAnswerError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
 function rulesFromRow(r) {
   if (!r) return { ...DEFAULT_RULES };
-  return { waitHours: Number(r.wait_hours ?? 24), maxResends: Number(r.max_resends), pickBy: r.pick_by, maxPriceIncreasePct: Number(r.max_price_increase_pct), ifTooDear: r.if_too_dear || 'cancel', refundMode: r.refund_mode || 'auto', notifyMode: r.notify_mode || 'daily', lastSummaryAt: r.last_summary_at || null, remindEveryHours: Number(r.remind_every_hours ?? 4), onRefuse: r.on_refuse || 'move', newSupplierMode: r.new_supplier_mode || 'same', summaryHour: Number(r.summary_hour ?? 9), summaryTz: r.summary_tz || 'Asia/Riyadh', onLonger: r.on_longer || 'all', onShorter: r.on_shorter || 'new', shorterMinHours: Number(r.shorter_min_hours ?? 2), tellSupplierDeadline: r.tell_supplier_deadline !== false, updatedAt: r.updated_at };
+  return { waitHours: Number(r.wait_hours ?? 24), maxResends: Number(r.max_resends), pickBy: r.pick_by, maxPriceIncreasePct: Number(r.max_price_increase_pct), ifTooDear: r.if_too_dear || 'cancel', refundMode: r.refund_mode || 'auto', notifyMode: r.notify_mode || 'daily', lastSummaryAt: r.last_summary_at || null, remindEveryHours: Number(r.remind_every_hours ?? 4), onRefuse: r.on_refuse || 'move', newSupplierMode: r.new_supplier_mode || 'same', summaryHour: Number(r.summary_hour ?? 9), summaryTz: r.summary_tz || 'Asia/Riyadh', onLonger: r.on_longer || 'all', onShorter: r.on_shorter || 'new', shorterMinHours: Number(r.shorter_min_hours ?? 2), tellSupplierDeadline: r.tell_supplier_deadline !== false, ifNobody: r.if_nobody || 'cancel', pickWaitHours: Number(r.pick_wait_hours ?? 24), updatedAt: r.updated_at };      // patch-part-offers
 }
 async function getRules(client = db) {
   const { rows } = await client.query('SELECT * FROM order_no_answer_rules WHERE id = 1');
@@ -51,17 +52,20 @@ async function saveRules(input, adminId) {
   const minLeft = Number(r.shorterMinHours);
   if (!Number.isInteger(minLeft) || minLeft < 1 || minLeft > 12) throw new NoAnswerError('shorterMinHours must be a whole number from 1 to 12');
   const tellDeadline = r.tellSupplierDeadline !== false;
+  const pickWait = Number(r.pickWaitHours);      // patch-part-offers: step 4 "If nobody has the part"
+  if (!['cancel', 'ask'].includes(r.ifNobody)) throw new NoAnswerError("ifNobody must be 'cancel' or 'ask'");
+  if (!Number.isInteger(pickWait) || pickWait < 1 || pickWait > 72) throw new NoAnswerError('pickWaitHours must be a whole number of hours from 1 to 72');
   let tz = typeof r.summaryTz === 'string' && r.summaryTz ? r.summaryTz : 'Asia/Riyadh';
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'Asia/Riyadh'; }
   const before = await getRules();
   const { rows } = await db.query(
-    `INSERT INTO order_no_answer_rules (id, wait_hours, max_resends, pick_by, max_price_increase_pct, if_too_dear, refund_mode, notify_mode, remind_every_hours, on_refuse, new_supplier_mode, summary_hour, summary_tz, on_longer, on_shorter, shorter_min_hours, tell_supplier_deadline, updated_at, updated_by)
-     VALUES (1, $1, $2, $3, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now(), $5)
+    `INSERT INTO order_no_answer_rules (id, wait_hours, max_resends, pick_by, max_price_increase_pct, if_too_dear, refund_mode, notify_mode, remind_every_hours, on_refuse, new_supplier_mode, summary_hour, summary_tz, on_longer, on_shorter, shorter_min_hours, tell_supplier_deadline, if_nobody, pick_wait_hours, updated_at, updated_by)
+     VALUES (1, $1, $2, $3, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now(), $5)
      ON CONFLICT (id) DO UPDATE SET wait_hours = $1, max_resends = $2, pick_by = $3, max_price_increase_pct = $4, if_too_dear = $6, refund_mode = $7, notify_mode = $8,
        remind_every_hours = $9, on_refuse = $10, new_supplier_mode = $11, summary_hour = $12, summary_tz = $13,
-       on_longer = $14, on_shorter = $15, shorter_min_hours = $16, tell_supplier_deadline = $17, updated_at = now(), updated_by = $5
+       on_longer = $14, on_shorter = $15, shorter_min_hours = $16, tell_supplier_deadline = $17, if_nobody = $18, pick_wait_hours = $19, updated_at = now(), updated_by = $5
      RETURNING *`,
-    [wait, resends, r.pickBy, pct, adminId || null, r.ifTooDear, r.refundMode, r.notifyMode, every, r.onRefuse, r.newSupplierMode, hour, tz, r.onLonger, r.onShorter, minLeft, tellDeadline]
+    [wait, resends, r.pickBy, pct, adminId || null, r.ifTooDear, r.refundMode, r.notifyMode, every, r.onRefuse, r.newSupplierMode, hour, tz, r.onLonger, r.onShorter, minLeft, tellDeadline, r.ifNobody, pickWait]
   );
   // A new answer time and the orders already waiting (Orders > Rules > step 1): longer -> they get the extra time too (or not, by the rule);
   // shorter -> they keep their deadline, or get less time but never less than shorterMinHours from now (never made overdue by the change).
@@ -155,6 +159,7 @@ async function candidatesFor(subOrderId, rules, client = db) {
   if (so.length === 0) throw new NoAnswerError('Sub-order not found', 404);
   const { rows: lines } = await client.query('SELECT oli.*, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1 ORDER BY oli.id', [subOrderId]);
   if (lines.length === 0 || lines.some((l) => !l.oem_number || String(l.oem_number).trim() === '')) return [];
+  const fromCountry = await countryOfSupplier(so[0].supplier_id, client);      // patch-part-offers
   const bySupplier = new Map();
   for (const line of lines) {
     let lineOld = line.supplier_unit_price_cny == null ? null : Number(line.supplier_unit_price_cny);      // what the first supplier asked, in yuan too
@@ -162,12 +167,13 @@ async function candidatesFor(subOrderId, rules, client = db) {
       try { lineOld = await toCny(lineOld, line.supplier_currency); } catch (err) { if (err instanceof MissingRateError) lineOld = null; else throw err; }
     }
     const { rows } = await client.query(
-      `SELECT p.*, s.name AS supplier_name FROM products p JOIN suppliers s ON s.id = p.supplier_id
+      `SELECT p.*, s.name AS supplier_name, s.country AS supplier_country FROM products p JOIN suppliers s ON s.id = p.supplier_id
        WHERE p.oem_number = $1 AND p.supplier_id <> $2 AND p.status = 'active' AND p.stock_quantity >= $3
          AND p.supplier_id NOT IN (SELECT x.supplier_id FROM supplier_sub_orders x WHERE x.order_id = $4 AND (x.no_answer_closed_at IS NOT NULL OR x.refused_at IS NOT NULL))`,      // never back to a supplier that already left or refused this order
       [line.oem_number, so[0].supplier_id, line.quantity, so[0].order_id]
     );
     for (const p of rows) {
+      if (!sameCountry(p.supplier_country, fromCountry)) continue;      // patch-part-offers: only a supplier in the same country as the first one
       let cost = supplierUnitPriceCny(p);      // in the supplier's own currency…
       if (cost != null && p.currency_code !== 'CNY') {      // …turned into yuan so a SAR, TRY and CNY supplier can be compared (patch-lang-currency-fixes)
         try { cost = await toCny(cost, p.currency_code); } catch (err) { if (err instanceof MissingRateError) continue; throw err; }      // no rate: not offered, never guessed
@@ -233,6 +239,7 @@ async function moveSubOrder(client, { subOrderId, mapping, byAdmin = null, autom
     const { rows: alt } = await client.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [m.alternativeProductId]);
     if (alt.length === 0 || alt[0].status !== 'active') throw new NoAnswerError('That part is not available.');
     if (alt[0].supplier_id === old.supplier_id) throw new NoAnswerError('The new part must come from a different supplier.');
+    await assertSameCountry(client, old.supplier_id, alt[0].supplier_id, NoAnswerError);      // patch-part-offers
     if (!orig[0].oem_number || alt[0].oem_number !== orig[0].oem_number) throw new NoAnswerError('The new part must have the same OEM number.');
     if (alt[0].stock_quantity < line.quantity) throw new NoAnswerError(`Not enough stock of ${alt[0].name}.`, 409);
     if (newSupplier && newSupplier !== alt[0].supplier_id) throw new NoAnswerError('Choose parts from ONE supplier (one new order).');
@@ -378,6 +385,10 @@ async function applyRules(row, rules) {
     await announceMove(result, true);
     return 'moved';
   }
+  if (rules.ifNobody === 'ask') {      // patch-part-offers: step 4 "If nobody has the part" = "Ask me": Leap offers it to a supplier who doesn't list it
+    await require('./offers').askToPick(row.id, row.order_id, rules);
+    return 'asked_pick';
+  }
   const result = await inTransaction((c) => cancelForRefund(c, { subOrderId: row.id }));
   await announceCancel(result, { tellBuyer: false });      // the buyer hears once, after the refund (refunded / not charged / refund on its way)
   await refundAfterCancel(result);
@@ -407,6 +418,10 @@ async function afterRefusal(result, announceRefusal, reassignRefused, announceRe
       await announceReassignment(moved);
       await tellAdmins('info', words.adminMovedRefused(orderId, best.supplierName), orderId);
       return 'moved';
+    }
+    if (rules.ifNobody === 'ask') {      // patch-part-offers: "Ask me": Leap has pick_wait_hours to offer it to a supplier who doesn't list it
+      await require('./offers').askToPick(subOrderId, orderId, rules);
+      return 'asked';
     }
     // nobody (or all too dear with "cancel"): the refused part is refunded
     const { rows: lines } = await db.query('SELECT oli.quantity, oli.unit_price, p.name FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [subOrderId]);

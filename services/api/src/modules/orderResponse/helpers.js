@@ -3,6 +3,7 @@ const { createNotification } = require('../notifications/helpers');
 const { describeControls } = require('../supplier/orderRules');
 const { supplierUnitPriceCny } = require('../shared/supplierMoney');
 const { toCny } = require('../shared/supplierCurrency');      // patch-lang-currency-fixes
+const { sameCountry, countryOfSupplier, assertSameCountry } = require('./sameCountry');      // patch-part-offers
 
 /**
  * A supplier answers a NEW order (a sub-order that is still "pending"): ACCEPT (the same steps as before: preparing, then ship to the hub) or REFUSE with a reason.
@@ -188,6 +189,11 @@ async function listForAdmin({ filter = 'open', orderId = null } = {}) {
     const { rows: allItems } = await db.query('SELECT oli.sub_order_id, oli.product_id, oli.quantity, oli.unit_price, oli.supplier_unit_price_cny, p.name, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = ANY($1::int[])', [rows.map((r) => Number(r.id))]);
     for (const i of allItems) { const k = String(i.sub_order_id); if (!itemsOf.has(k)) itemsOf.set(k, []); itemsOf.get(k).push(i); }
   }
+  const offerOf = new Map();      // patch-part-offers: the latest offer of each part to a supplier who doesn't list it
+  if (rows.length) {
+    const { rows: offers } = await db.query('SELECT DISTINCT ON (o.sub_order_id) o.*, s.name AS supplier_name FROM supplier_part_offers o JOIN suppliers s ON s.id = o.supplier_id WHERE o.sub_order_id = ANY($1) ORDER BY o.sub_order_id, o.id DESC', [rows.map((r) => r.id)]);
+    for (const o of offers) offerOf.set(String(o.sub_order_id), { id: o.id, supplierId: o.supplier_id, supplierName: o.supplier_name, status: o.status, respondBy: o.respond_by, prices: o.prices, shipDays: o.ship_days, increasePct: o.increase_pct == null ? null : Number(o.increase_pct), answeredAt: o.answered_at });
+  }
   for (const r of rows) {
     const items = itemsOf.get(String(r.id)) || [];
     out.push({
@@ -198,6 +204,7 @@ async function listForAdmin({ filter = 'open', orderId = null } = {}) {
       refundAmountUsd: r.refund_needed_amount == null ? null : Number(r.refund_needed_amount), refundIssuedAt: r.refund_issued_at, refundReference: r.refund_reference, refundStatus: r.refund_status, refundError: r.refund_error, resendCount: r.resend_count || 0, waiting: r.status === 'pending' && !r.escalated_at, handledAutomatically: r.refusal_handled_by === 'automatic', status: r.status, orderStatus: r.order_status, placedAt: r.placed_at,
       supplierId: r.supplier_id, supplierName: r.supplier_name, buyerId: r.buyer_id, buyerContact: r.buyer_email || r.guest_email || null,
       reason: r.refusal_reason, reasonText: r.refusal_reason ? REASON_TEXT[r.refusal_reason].en : null, note: r.refusal_note, refusedAt: r.refused_at, respondBy: r.respond_by, escalatedAt: r.escalated_at,
+      offer: offerOf.get(String(r.id)) || null, pickBy: r.pick_by || null,      // patch-part-offers
       handledAt: r.refusal_handled_at, handledBy: r.refusal_handled_by, handledNote: r.refusal_handled_note, reassignedToSubOrderId: r.reassigned_to_sub_order_id,
       items: items.map((i) => ({ productId: i.product_id, name: i.name, oemNumber: i.oem_number, quantity: i.quantity, buyerUnitPriceUsd: Number(i.unit_price), supplierUnitPriceCny: i.supplier_unit_price_cny == null ? null : Number(i.supplier_unit_price_cny) })),
     });
@@ -210,18 +217,19 @@ async function alternativesFor(subOrderId) {
   const { rows: so } = await db.query('SELECT supplier_id FROM supplier_sub_orders WHERE id = $1', [subOrderId]);
   if (so.length === 0) throw new ResponseError('Sub-order not found', 404);
   const { rows: items } = await db.query('SELECT oli.product_id, oli.quantity, p.name, p.oem_number FROM order_line_items oli JOIN products p ON p.id = oli.product_id WHERE oli.sub_order_id = $1', [subOrderId]);
+  const fromCountry = await countryOfSupplier(so[0].supplier_id);      // patch-part-offers
   const result = [];
   for (const it of items) {
     let alternatives = [];
     if (it.oem_number && String(it.oem_number).trim() !== '') {
       const { rows } = await db.query(
-        `SELECT p.id, p.name, p.supplier_id, s.name AS supplier_name, p.stock_quantity, p.price, p.currency_code
+        `SELECT p.id, p.name, p.supplier_id, s.name AS supplier_name, s.country AS supplier_country, p.stock_quantity, p.price, p.currency_code
          FROM products p JOIN suppliers s ON s.id = p.supplier_id
          WHERE p.oem_number = $1 AND p.id <> $2 AND p.supplier_id <> $3 AND p.status = 'active' AND p.stock_quantity >= $4 ORDER BY p.price ASC LIMIT 30`,
         [it.oem_number, it.product_id, so[0].supplier_id, it.quantity]
       );
       alternatives = [];
-      for (const r of rows) {      // patch-lang-currency-fixes: the price in the supplier's own currency, plus its yuan value so suppliers in different currencies sort fairly
+      for (const r of rows.filter((x) => sameCountry(x.supplier_country, fromCountry))) {      // patch-part-offers: same country only. patch-lang-currency-fixes: the price in the supplier's own currency, plus its yuan value so suppliers in different currencies sort fairly
         const own = supplierUnitPriceCny({ currency_code: r.currency_code, price: r.price });
         let inCny = own;
         if (own != null && r.currency_code !== 'CNY') { try { inCny = await toCny(own, r.currency_code); } catch { inCny = null; } }
@@ -265,6 +273,7 @@ async function reassignRefused(client, { subOrderId, adminId, mapping }) {
     const { rows: alt } = await client.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [m.alternativeProductId]);
     if (alt.length === 0 || alt[0].status !== 'active') throw new ResponseError('That alternative is not available.');
     if (alt[0].supplier_id === old.supplier_id) throw new ResponseError('The alternative must come from a different supplier.');
+    await assertSameCountry(client, old.supplier_id, alt[0].supplier_id, ResponseError);      // patch-part-offers
     if (!orig[0].oem_number || alt[0].oem_number !== orig[0].oem_number) throw new ResponseError('The alternative must have the same OEM number.');
     if (alt[0].stock_quantity < line.quantity) throw new ResponseError(`Not enough stock of ${alt[0].name}.`, 409);
     if (newSupplier && newSupplier !== alt[0].supplier_id) throw new ResponseError('Choose alternatives from ONE supplier (one new order).');

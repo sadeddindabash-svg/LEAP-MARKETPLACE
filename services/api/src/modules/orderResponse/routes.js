@@ -44,6 +44,26 @@ supplierRouter.post('/:subOrderId/refuse', requireAuth, requireRole('supplier'),
   } catch (err) { fail(res, err, next); }
 });
 
+// patch-part-offers: Leap's offers of a part the supplier doesn't list (Orders > Offers from Leap). The supplier sees the part, never a price.
+const offers = require('./offers');
+supplierRouter.get('/offers', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try { res.json(await offers.offersForSupplier(req.user.supplierId)); } catch (err) { fail(res, err, next); }
+});
+supplierRouter.post('/offers/:offerId/accept', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const r = await inTransaction((client) => offers.acceptOffer(client, { offerId: Number(req.params.offerId) || 0, supplierId: req.user.supplierId, items: req.body?.items, shipDays: req.body?.shipDays }));
+    res.json({ status: r.status, ...(r.newSubOrderId ? { subOrderId: r.newSubOrderId } : {}) });
+    offers.announce(r.status, r);
+  } catch (err) { fail(res, err, next); }
+});
+supplierRouter.post('/offers/:offerId/decline', requireAuth, requireRole('supplier'), async (req, res, next) => {
+  try {
+    const r = await inTransaction((client) => offers.declineOffer(client, { offerId: Number(req.params.offerId) || 0, supplierId: req.user.supplierId }));
+    res.json({ status: 'declined' });
+    offers.announce('declined', r);
+  } catch (err) { fail(res, err, next); }
+});
+
 // ---------------- the admin's side: mounted at /supplier-responses
 const adminRouter = express.Router();
 const admin = [requireAuth, requireRole('admin'), requirePageAccess('orders')];
@@ -130,6 +150,38 @@ adminRouter.post('/:subOrderId/reassign', ...admin, require('../auth/middleware'
     await logAdminAction(req, 'supplier_refusal_reassigned', 'sub_order', req.params.subOrderId, { newSubOrderId: result.newSubOrderId, newSupplierId: result.newSupplierId });
     res.status(201).json({ subOrderId: Number(req.params.subOrderId), reassignedTo: { subOrderId: result.newSubOrderId, supplierId: result.newSupplierId } });
     announceReassignment(result);
+  } catch (err) { fail(res, err, next); }
+});
+
+// patch-part-offers: offer the part to a supplier who doesn't list it (same country only)
+const refusalFn = require('../auth/middleware').requireFunction(['orders', 'refusal']);
+adminRouter.get('/:subOrderId/offer-suppliers', ...admin, async (req, res, next) => {
+  try { res.json(await offers.offerSuppliers(Number(req.params.subOrderId) || 0)); } catch (err) { fail(res, err, next); }
+});
+adminRouter.post('/:subOrderId/offers', ...admin, refusalFn, async (req, res, next) => {
+  try {
+    const r = await inTransaction((client) => offers.createOffer(client, { subOrderId: Number(req.params.subOrderId) || 0, supplierId: req.body?.supplierId, adminId: req.user.sub }));
+    await logAdminAction(req, 'part_offer_created', 'sub_order', req.params.subOrderId, { offerId: r.offer.id, supplierId: r.offer.supplier_id });
+    res.status(201).json(offers.publicOffer(r.offer));
+    offers.announce('created', r);
+  } catch (err) { fail(res, err, next); }
+});
+adminRouter.post('/offers/:offerId/withdraw', ...admin, refusalFn, async (req, res, next) => {
+  try {
+    const o = await inTransaction((client) => offers.withdrawOffer(client, { offerId: Number(req.params.offerId) || 0, adminId: req.user.sub }));
+    await logAdminAction(req, 'part_offer_withdrawn', 'sub_order', String(o.sub_order_id), { offerId: o.id });
+    res.json(offers.publicOffer(o));
+    offers.announce('withdrawn', { offer: o });
+  } catch (err) { fail(res, err, next); }
+});
+adminRouter.post('/offers/:offerId/price-check', ...admin, refusalFn, async (req, res, next) => {
+  try {
+    const accept = req.body?.accept === true;
+    const r = await inTransaction((client) => offers.decidePriceCheck(client, { offerId: Number(req.params.offerId) || 0, adminId: req.user.sub, accept }));
+    await logAdminAction(req, accept ? 'part_offer_price_accepted' : 'part_offer_price_declined', 'sub_order', String(r.offer.sub_order_id), { offerId: r.offer.id });
+    res.json({ status: r.status, ...(r.newSubOrderId ? { subOrderId: r.newSubOrderId } : {}) });
+    const { rows } = await db.query('SELECT name FROM suppliers WHERE id = $1', [r.offer.supplier_id]);
+    offers.announce(accept ? 'accepted' : 'price_declined', { ...r, offer: { ...r.offer, supplier_name: rows[0]?.name } });
   } catch (err) { fail(res, err, next); }
 });
 
