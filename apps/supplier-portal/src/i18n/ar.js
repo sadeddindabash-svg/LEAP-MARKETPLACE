@@ -749,7 +749,7 @@ export default {
   "e.g. BMW / 1 Series (F20) / 2015–2019": "مثلًا BMW / الفئة 1 (F20) / 2015–2019",
   "e.g. Brakes, Filters": "مثلًا الفرامل، الفلاتر",
   "e.g. RIDEX Front Brake Disc, Vented 300mm": "مثلًا قرص فرامل أمامي RIDEX مهوّى 300 مم",
-  "e.g. Toyota, Nissan, Hyundai": "مثلًا تويوتا، نيسان، هيونداي",
+  "e.g. Changan, Geely, BYD": "مثلًا شانجان، جيلي، بي واي دي",      // patch-payout-window
   "e.g. We have stock / Needs to be produced…": "مثلًا لدينا مخزون / يحتاج إلى تصنيع…",
   "e.g. enter 10 for a 10% increase, -10 for a 10% decrease": "مثلًا أدخل 10 لزيادة 10%، و‎-10 لخفض 10%",
   "e.g. enter 5 to add ¥5 per item, -5 to subtract ¥5 per item": "مثلًا أدخل 5 لإضافة 5 لكل قطعة، و‎-5 لخصم 5 لكل قطعة",

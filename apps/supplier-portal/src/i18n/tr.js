@@ -746,7 +746,7 @@ export default {
   "e.g. BMW / 1 Series (F20) / 2015–2019": "ör. BMW / 1 Serisi (F20) / 2015–2019",
   "e.g. Brakes, Filters": "ör. Fren, Filtre",
   "e.g. RIDEX Front Brake Disc, Vented 300mm": "ör. RIDEX Ön Fren Diski, Havalandırmalı 300mm",
-  "e.g. Toyota, Nissan, Hyundai": "ör. Toyota, Nissan, Hyundai",
+  "e.g. Changan, Geely, BYD": "ör. Changan, Geely, BYD",      // patch-payout-window
   "e.g. We have stock / Needs to be produced…": "ör. Stoğumuz var / Üretilmesi gerekiyor…",
   "e.g. enter 10 for a 10% increase, -10 for a 10% decrease": "ör. %10 artış için 10, %10 azalış için -10 girin",
   "e.g. enter 5 to add ¥5 per item, -5 to subtract ¥5 per item": "ör. ürün başına 5 eklemek için 5, 5 düşmek için -5 girin",

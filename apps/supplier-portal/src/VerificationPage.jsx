@@ -22,7 +22,7 @@ const T = withLangs({
     locationTitle: "地址和定位", address: "详细地址", addressPh: "省、市、区、街道、门牌号", useMine: "使用我当前的位置", locating: "定位中…", locFail: "无法获取位置，请手动填写或粘贴地图链接。",
     lat: "纬度", lng: "经度", mapLink: "或粘贴地图链接（高德、百度、谷歌）", mapLinkPh: "粘贴链接后自动读取坐标", linkBad: "链接中没有找到坐标", pinSet: "已设定地图位置",
     contactTitle: "联系人", contactName: "姓名", contactRole: "职位", contactPhone: "手机号码", phoneHint: "Leap 可能会打电话核实。",
-    businessTitle: "企业信息", yearFounded: "成立年份", staffCount: "员工人数", size: "场所面积（平方米）", brands: "主营品牌", categories: "主营类目", brandsPh: "例如：丰田、日产、现代", catsPh: "例如：刹车系统、滤清器",
+    businessTitle: "企业信息", yearFounded: "成立年份", staffCount: "员工人数", size: "场所面积（平方米）", brands: "主营品牌", categories: "主营类目", brandsPh: "例如：长安、吉利、比亚迪" /* patch-payout-window: Leap's own brands as the example */, catsPh: "例如：刹车系统、滤清器",
     // patch-main-brands: chosen from Leap's vehicle brands, at most 10
     brandsSearch: "搜索品牌", brandsFull: "已选 10 个品牌", brandsHint: "最多选择 10 个您供应配件的汽车品牌。列表来自 Leap 的车辆品牌。", brandsFullHint: "您已选择 10 个品牌（上限）。删除一个才能添加其他品牌。",
     brandsNone: "没有找到该品牌", brandsTooMany: "主营品牌最多 10 个：请删除多余的品牌。", brandsRemove: "删除",
@@ -52,7 +52,7 @@ const T = withLangs({
     locationTitle: "Address and location", address: "Full address", addressPh: "Province, city, district, street, number", useMine: "Use my current location", locating: "Finding you…", locFail: "Could not get your location: type it in, or paste a map link.",
     lat: "Latitude", lng: "Longitude", mapLink: "Or paste a map link (Amap, Baidu, Google)", mapLinkPh: "Paste a link and the position is read from it", linkBad: "No position found in this link", pinSet: "Map position set",
     contactTitle: "Contact person", contactName: "Name", contactRole: "Role", contactPhone: "Mobile number", phoneHint: "Leap may call to confirm.",
-    businessTitle: "Business details", yearFounded: "Year founded", staffCount: "Number of staff", size: "Size of the premises (m²)", brands: "Main brands", categories: "Main categories", brandsPh: "e.g. Toyota, Nissan, Hyundai", catsPh: "e.g. Brakes, Filters",
+    businessTitle: "Business details", yearFounded: "Year founded", staffCount: "Number of staff", size: "Size of the premises (m²)", brands: "Main brands", categories: "Main categories", brandsPh: "e.g. Changan, Geely, BYD", catsPh: "e.g. Brakes, Filters",
     // patch-main-brands: chosen from Leap's vehicle brands, at most 10
     brandsSearch: "Search brands", brandsFull: "10 brands picked", brandsHint: "Pick up to 10 car brands you sell parts for. The list is Leap's vehicle brands.", brandsFullHint: "You've picked 10 brands, the most allowed. Remove one to add another.",
     brandsNone: "No brand found", brandsTooMany: "Main brands: at most 10. Remove the extra ones.", brandsRemove: "Remove",

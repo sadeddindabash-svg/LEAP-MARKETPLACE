@@ -60,14 +60,20 @@ function goToFinance() {
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); });
 
+// patch-payout-window: the form is a window now (labels, Save account)
 describe('Supplier Finance page — real payout method (mocked fetch, real component tree)', () => {
-  it('CRITICAL: with no real payout method on file, goes straight to the real editable form, not a fake placeholder card', async () => {
+  it('CRITICAL: with no real payout method on file, says so with "Add payout account", which opens the real form in a window (patch-payout-window)', async () => {
     globalThis.fetch = mockFetchRouter({ existingPayoutMethod: null });
     render(<LeapSupplierPortalApp />);
     await loginAsSupplier();
     goToFinance();
 
-    await waitFor(() => expect(screen.getByPlaceholderText('银行名称')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('payout-empty')).toBeInTheDocument());
+    expect(screen.queryByTestId('payout-edit-window')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('payout-add'));
+    await waitFor(() => expect(screen.getByTestId('payout-bank-name')).toBeInTheDocument());
+    expect(screen.getByTestId('payout-edit-window')).toBeInTheDocument();
+    expect(screen.getByText('银行名称')).toBeInTheDocument();      // every field has a label
     // The old, entirely fake hardcoded bank details must be gone.
     expect(screen.queryByText(/China Construction Bank/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/8842/)).not.toBeInTheDocument();
@@ -78,15 +84,17 @@ describe('Supplier Finance page — real payout method (mocked fetch, real compo
     render(<LeapSupplierPortalApp />);
     await loginAsSupplier();
     goToFinance();
-    await waitFor(() => screen.getByPlaceholderText('银行名称'));
+    await waitFor(() => screen.getByTestId('payout-add'));
+    fireEvent.click(screen.getByTestId('payout-add'));
+    await waitFor(() => screen.getByTestId('payout-bank-name'));
 
-    fireEvent.click(screen.getByText('保存'));
+    fireEvent.click(screen.getByTestId('payout-save'));
     await waitFor(() => expect(screen.getByText('请填写所有字段')).toBeInTheDocument());
 
-    fireEvent.change(screen.getByPlaceholderText('银行名称'), { target: { value: 'Bank of China' } });
-    fireEvent.change(screen.getByPlaceholderText('账号'), { target: { value: '999888777' } });
-    fireEvent.change(screen.getByPlaceholderText('账户持有人姓名'), { target: { value: 'Guangzhou AutoParts Co.' } });
-    fireEvent.click(screen.getByText('保存'));
+    fireEvent.change(screen.getByTestId('payout-bank-name'), { target: { value: 'Bank of China' } });
+    fireEvent.change(screen.getByTestId('payout-account-number'), { target: { value: '999888777' } });
+    fireEvent.change(screen.getByTestId('payout-holder'), { target: { value: 'Guangzhou AutoParts Co.' } });
+    fireEvent.click(screen.getByTestId('payout-save'));
 
     await waitFor(() => expect(screen.getByText(/Bank of China — 999888777/)).toBeInTheDocument());
     expect(screen.getByText(/户名：Guangzhou AutoParts Co\./)).toBeInTheDocument();
@@ -101,13 +109,13 @@ describe('Supplier Finance page — real payout method (mocked fetch, real compo
     goToFinance();
 
     await waitFor(() => expect(screen.getByText(/ICBC — 111222333/)).toBeInTheDocument());
-    expect(screen.queryByPlaceholderText('银行名称')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('payout-bank-name')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('编辑'));
-    await waitFor(() => expect(screen.getByPlaceholderText('银行名称')).toBeInTheDocument());
-    expect(screen.getByPlaceholderText('银行名称').value).toBe('ICBC');
+    await waitFor(() => expect(screen.getByTestId('payout-bank-name')).toBeInTheDocument());
+    expect(screen.getByTestId('payout-bank-name').value).toBe('ICBC');
 
-    fireEvent.click(screen.getByText('取消'));
+    fireEvent.click(screen.getByTestId('payout-cancel'));
     await waitFor(() => expect(screen.getByText(/ICBC — 111222333/)).toBeInTheDocument());
   });
 });

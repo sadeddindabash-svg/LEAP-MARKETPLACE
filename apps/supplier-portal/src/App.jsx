@@ -10,7 +10,8 @@ import {
   Search, Bell, ChevronRight, ChevronLeft, TrendingUp, Plus, Upload, Download, Check, X,
   Star, MoreHorizontal, FileSpreadsheet, ImagePlus, Truck, Send, AlertTriangle, Store,
   BadgeCheck, Building2, CreditCard, Disc, BatteryMedium, Video, Trash2,
-  Lightbulb, Wrench, Fan, Cog, Languages, FileQuestion, LogOut
+  Lightbulb, Wrench, Fan, Cog, Languages, FileQuestion, LogOut,
+  Landmark,      // patch-payout-window
 } from "lucide-react";
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
@@ -70,6 +71,7 @@ import InfoTip from "./components/InfoTip";      // patch-supplier-info-tips
 import { useSoundSetting, useNotifySound, SoundSwitchRow } from "./notifySound";      // patch-notify-sound
 import PhoneNav from "./PhoneNav";      // patch-supplier-responsive
 import SupplierHolidays from "./SupplierHolidays";      // patch-supplier-holidays
+import PayoutAccountWindow from "./PayoutAccountWindow";      // patch-payout-window
 import { ChinaFields, ChinaSummary, PayoutReceipts, isChinaSupplier, pickCn, cnMissing } from "./ChinaPayoutFields";      // patch-china-payouts: bank + Alipay
 import { Target } from "lucide-react";
 import { Users as InvestorsIcon } from "lucide-react";      // patch-investors
@@ -5716,7 +5718,7 @@ function FinancePage({ focusPayout = false } = {}) {
           setAccountHolderName(result.accountHolderName);
           setCn(pickCn(result));      // patch-china-payouts
         } else {
-          setIsEditing(true); // no real payout method yet -- go straight to the real form
+          // patch-payout-window: no account yet: the box says so, with "+ Add payout account" (the form opens in a window)
         }
       })
       .catch((err) => {
@@ -5804,36 +5806,19 @@ function FinancePage({ focusPayout = false } = {}) {
           )}
         </div>
       )}
-      {payoutMethod !== undefined && isEditing && (
-        <PayoutEditShell windowed={Boolean(payoutMethod)} onClose={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setCn(pickCn(payoutMethod)); setErrorMessage(null); }}>      {/* patch-supplier-more-fixes: editing a saved account opens its own window */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: "100%" }}>
-          <div style={{ fontSize: 11.5, color: C.muted }}>
-            {tx(lang, "请输入用于接收付款的银行账户信息。", "Enter the bank account details payouts should be sent to.")}
-            {payoutMethod && <span style={{ display: "block", marginTop: 4, color: C.amberInk, fontWeight: 700 }}>🔒 {bsay("更改账户需要 Leap 审核；在此之前结算款仍打入当前账户，我们也会发邮件通知您。", "A new account is checked by Leap first: until then payouts go to the current account, and we email you about it.", "Yeni hesap önce Leap tarafından kontrol edilir: o zamana kadar ödemeler mevcut hesaba gider ve size e-posta göndeririz.", "يُراجع الحساب الجديد من Leap أولاً: حتى ذلك الحين تُحوَّل المدفوعات إلى الحساب الحالي، وسنرسل لك بريداً بذلك.")}</span>}      {/* patch-supplier-lock */}
-          </div>
-          <input placeholder={tx(lang, "银行名称", "Bank name")} value={bankName} onChange={(e) => setBankName(e.target.value)}
-            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-          <input placeholder={tx(lang, "账号", "Account number")} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)}
-            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-          <input placeholder={tx(lang, "账户持有人姓名", "Account holder name")} value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)}
-            style={{ padding: "8px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 13 }} />
-          {isChinaSupplier() && <ChinaFields value={cn} onChange={setCn} />}      {/* patch-china-payouts */}
-          {errorMessage && <div style={{ fontSize: 12, color: C.red }}>{errorMessage}</div>}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              disabled={isSaving}
-              onClick={handleSave}
-              style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: isSaving ? "#D1D5DB" : C.signal, color: C.onSignal, fontSize: 12.5, fontWeight: 700, cursor: isSaving ? "default" : "pointer" }}
-            >{isSaving ? "…" : (tx(lang, "保存", "Save"))}</button>
-            {payoutMethod && (
-              <button
-                onClick={() => { setIsEditing(false); setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setCn(pickCn(payoutMethod)); setErrorMessage(null); }}
-                style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${C.line}`, background: "none", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
-              >{tx(lang, "取消", "Cancel")}</button>
-            )}
-          </div>
+      {payoutMethod === null && !isEditing && (      /* patch-payout-window: no account yet */
+        <div data-testid="payout-empty" style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+          <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 10, background: "#FFF4D6", display: "grid", placeItems: "center" }}><Landmark size={18} color={C.amberInk} /></span>
+          <div style={{ ...font, fontSize: 12.5, color: C.muted }}>{bsay("还没有收款账户：添加后 Leap 才能付款给您。", "No account yet: Leap can't pay you until you add one.", "Henüz hesap yok: siz ekleyene kadar Leap size ödeme yapamaz.", "لا يوجد حساب بعد: لا يستطيع Leap الدفع لك حتى تضيف حسابًا.")}</div>
+          <button type="button" data-testid="payout-add" onClick={() => setIsEditing(true)} style={{ ...font, alignSelf: "flex-start", background: C.signal, color: C.onSignal, border: "none", borderRadius: 10, padding: "9px 14px", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>+ {bsay("添加收款账户", "Add payout account", "Ödeme hesabı ekle", "إضافة حساب الدفع")}</button>
         </div>
-        </PayoutEditShell>
+      )}
+      {payoutMethod !== undefined && isEditing && (      /* patch-payout-window: the form in a window over the page (design B: two tabs for suppliers paid in yuan) */
+        <PayoutAccountWindow isNew={!payoutMethod} china={isChinaSupplier()} locked={Boolean(payoutMethod)}
+          bankName={bankName} setBankName={setBankName} accountNumber={accountNumber} setAccountNumber={setAccountNumber}
+          accountHolderName={accountHolderName} setAccountHolderName={setAccountHolderName} cn={cn} setCn={setCn}
+          errorMessage={errorMessage} isSaving={isSaving} onSave={handleSave}
+          onClose={() => { setIsEditing(false); setErrorMessage(null); if (payoutMethod) { setBankName(payoutMethod.bankName); setAccountNumber(payoutMethod.accountNumber); setAccountHolderName(payoutMethod.accountHolderName); setCn(pickCn(payoutMethod)); } }} />
       )}
     </div>
     </div>
