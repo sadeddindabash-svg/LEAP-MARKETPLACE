@@ -45,7 +45,8 @@ export function FastStockStrip({ productId, offer, estimatedDeliveryDays, estima
   const sooner = Math.max(0, estimatedDeliveryDays - offer.days);
   const date = deliveryLine(on ? offer.days : estimatedDeliveryDays, lang, undefined, on ? offer.range ?? null : estimatedDeliveryRange);
   return (
-    <div data-testid="fast-strip" data-on={on} className="mt-2 w-full max-w-[560px] overflow-hidden rounded-[14px] border border-line bg-white">
+    // patch-fast-strip-shrink: shrink-0 -- on a computer the product column is a scrolling flex column that squeezed the strip, hiding the switch row
+    <div data-testid="fast-strip" data-on={on} className="mt-2 w-full max-w-[560px] shrink-0 overflow-hidden rounded-[14px] border border-line bg-white">
       <p data-stock="in" className={`flex items-center gap-2 px-3.5 py-2 text-sm font-bold text-white transition-colors ${on ? "bg-navy" : "bg-[#0f6b49]"}`}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></svg>
         <span data-testid="fast-strip-date">{[t(lang, "in_stock"), date].filter(Boolean).join(" · ")}</span>
@@ -62,7 +63,7 @@ export function FastPriceBlock({ productId, offer, price, originalPrice, lang }:
   return (
     <>
       <PriceBlock price={price + extra} originalPrice={originalPrice != null ? originalPrice + extra : originalPrice} lang={lang} />
-      {extra > 0 && <p data-testid="fast-incl" className="text-[12.5px] font-semibold text-muted">{t(lang, "fast_incl")}</p>}
+      {extra > 0 && <p data-testid="fast-incl" className="shrink-0 text-[12.5px] font-semibold text-muted">{t(lang, "fast_incl")}</p>}
     </>
   );
 }
