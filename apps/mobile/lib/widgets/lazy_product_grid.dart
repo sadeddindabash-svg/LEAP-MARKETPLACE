@@ -131,6 +131,7 @@ class _LazyProductGridState extends State<LazyProductGrid> {
               final cardHeight = productCardHeightFor(cardWidth);
               return GridView.builder(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,      // patch-tight-sections: without it the list adds the phone's status-bar height above (and the nav-bar height below) itself
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: shown,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

@@ -42,6 +42,7 @@ class ProductPhotosSection extends StatelessWidget {
           // a real product's own photo count, which is always small).
           ListView.separated(
             shrinkWrap: true,
+            padding: EdgeInsets.zero,      // patch-tight-sections: without it the list adds the phone's status-bar height above (and the nav-bar height below) itself
             physics: const NeverScrollableScrollPhysics(),
             itemCount: images.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
