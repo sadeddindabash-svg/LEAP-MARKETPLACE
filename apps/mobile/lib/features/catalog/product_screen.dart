@@ -34,6 +34,7 @@ import '../../widgets/oem_comparison_section.dart';
 import '../../widgets/product_photos_section.dart';
 import '../../widgets/same_brand_section.dart';
 import '../../widgets/newest_products_section.dart';
+import '../../widgets/fast_delivery.dart';      // patch-fast-delivery-screens
 
 /// BUY-022: product detail with fitment confirmation, stock, and delivery
 /// estimate. BUY-030: adds to a cart that is later split by supplier at
@@ -63,6 +64,7 @@ class _ProductScreenState extends State<ProductScreen> {
   Future<Product>? _productFuture;
   int _qty = 1;
   bool _isAdding = false;
+  bool _fast = false;      // patch-fast-delivery-screens: "⚡ Faster delivery" switched on
   String? _loadedForLanguage;
   // Real fitment confirmation (new) -- closes a real gap: the
   // product's own real fitsVehicleIds data was never shown anywhere on
@@ -143,7 +145,7 @@ class _ProductScreenState extends State<ProductScreen> {
     FlyToCart.fly(context, source: _photoKey, imageUrl: product.images.isNotEmpty ? ApiClient.resolveMediaUrl(product.images.first) : null, itemCountBefore: cart.itemCount);
     setState(() => _isAdding = true);
     try {
-      await cart.addItem(product.id, _qty);
+      await cart.addItem(product.id, _qty, fastDelivery: product.fastDelivery != null ? _fast : null);      // patch-fast-delivery-screens
       // No "Added to cart" message: the photo flying to the cart, and its number going up, already say so. A failure is still said (below).
     } on ApiException catch (e) {
       if (mounted) {
@@ -208,6 +210,8 @@ class _ProductScreenState extends State<ProductScreen> {
             defaultVehicle: _defaultVehicle,
             onQtyChanged: (q) => setState(() => _qty = q),
             onAddToCart: () => _addToCart(product),
+            fastOn: _fast,
+            onFastChanged: (v) => setState(() => _fast = v),      // patch-fast-delivery-screens
             photoKey: _photoKey,
             onShare: _shareProduct,
           );
@@ -227,6 +231,9 @@ class _ProductDetailBody extends StatelessWidget {
   final VoidCallback onAddToCart;
   final GlobalKey photoKey;
   final VoidCallback onShare;
+  // patch-fast-delivery-screens
+  final bool fastOn;
+  final ValueChanged<bool> onFastChanged;
 
   const _ProductDetailBody({
     required this.product,
@@ -238,6 +245,8 @@ class _ProductDetailBody extends StatelessWidget {
     required this.onAddToCart,
     required this.photoKey,
     required this.onShare,
+    this.fastOn = false,
+    required this.onFastChanged,
   });
 
   bool get _isAr => language == 'ar';
@@ -277,6 +286,11 @@ class _ProductDetailBody extends StatelessWidget {
     // ProductCard): a genuine discount only exists when originalPrice
     // is set AND actually greater than the real current price.
     final hasDiscount = product.originalPrice != null && product.originalPrice! > product.price;
+    // patch-fast-delivery-screens: a heavy part that can go faster (Delivery Rules > Faster delivery): the switch, its date and its price
+    final FastDeliveryOffer? fast = product.fastDelivery != null && product.stockQuantity > 0 && !product.deliveryHidden ? product.fastDelivery : null;
+    final fastActive = fast != null && fastOn;
+    final shownPrice = product.price + (fastActive ? fast!.extraUsd : 0);
+    String shownDate(bool isAr) => fastActive ? Product.dateLabelFor(fast!.days, fast.range, isAr) : product.deliveryDateLabel(isAr);
     final discountPercent = hasDiscount ? (((product.originalPrice! - product.price) / product.originalPrice!) * 100).round() : 0;
     // Real fitment confirmation check (new) -- only ever true when a
     // real default vehicle exists AND this real product's own real
@@ -339,14 +353,32 @@ class _ProductDetailBody extends StatelessWidget {
                               // stockQuantity field already present, not
                               // a fabricated urgency number.
                               : product.stockQuantity <= 5
-                                  ? (_isAr ? 'متبقٍ ${product.stockQuantity} فقط · التسليم: ${product.deliveryDateLabel(true)}' : 'Only ${product.stockQuantity} left · Delivery: ${product.deliveryDateLabel(false)}')
-                                  : (_isAr ? 'متوفر · التسليم: ${product.deliveryDateLabel(true)}' : 'In stock · Delivery: ${product.deliveryDateLabel(false)}'),
+                                  ? (_isAr ? 'متبقٍ ${product.stockQuantity} فقط · التسليم: ${shownDate(true)}' : 'Only ${product.stockQuantity} left · Delivery: ${shownDate(false)}')
+                                  : (_isAr ? 'متوفر · التسليم: ${shownDate(true)}' : 'In stock · Delivery: ${shownDate(false)}'),
                           style: TextStyle(color: product.stockQuantity > 0 && product.stockQuantity <= 5 ? palette.torque : palette.gauge, fontWeight: product.stockQuantity > 0 && product.stockQuantity <= 5 ? FontWeight.w700 : FontWeight.w400),
                         ),
                       ),
                     ],
                   ),
                 ),
+                // patch-fast-delivery-screens: the switch under the stock box (design C); the whole row can be tapped
+                if (fast != null)
+                  Container(
+                    key: const Key('fast-strip'),
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      color: palette.card,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: fastActive ? const Color(0xFFF8B11B) : palette.line),
+                    ),
+                    child: FastSwitchRow(
+                      on: fastActive,
+                      onChanged: onFastChanged,
+                      extraUsd: fast.extraUsd,
+                      sooner: product.estimatedDeliveryDays - fast.days,
+                      isAr: _isAr,
+                    ),
+                  ),
                 // Real, anonymous supplier signals (#73, #74) -- never
                 // the supplier's own name or identity.
                 if (product.isVerifiedSeller || product.shipsFromCountry != null) ...[
@@ -390,7 +422,8 @@ class _ProductDetailBody extends StatelessWidget {
               spacing: 10,
               runSpacing: 4,
               children: [
-                Text(formatPrice(context, product.price), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26, color: palette.signal)),
+                Text(formatPrice(context, shownPrice), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26, color: palette.signal)),      // patch-fast-delivery-screens: + the extra when on
+                if (fastActive) Text(_isAr ? 'شامل التوصيل الأسرع' : 'incl. faster delivery', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.muted)),
                 if (hasDiscount) ...[
                   Text(
                     formatPrice(context, product.originalPrice!),
@@ -520,7 +553,7 @@ class _ProductDetailBody extends StatelessWidget {
                             onPressed: isAdding ? null : onAddToCart,
                             child: isAdding
                                 ? SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: palette.onSignal))
-                                : Text('${_isAr ? "أضف إلى السلة" : "Add to cart"} · ${formatPrice(context, product.price * qty)}'),
+                                : Text('${_isAr ? "أضف إلى السلة" : "Add to cart"} · ${formatPrice(context, shownPrice * qty)}'),
                           )
                         // Real "notify when back in stock" entry
                         // point (#46) -- reuses the existing real
@@ -662,7 +695,7 @@ class _ProductSliverBar extends StatelessWidget {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
-                                        Text(formatPrice(context, product.price), maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF2CA50))),
+                                        Text(formatPrice(context, shownPrice), maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF2CA50))),
                                       ],
                                     ),
                                   ),

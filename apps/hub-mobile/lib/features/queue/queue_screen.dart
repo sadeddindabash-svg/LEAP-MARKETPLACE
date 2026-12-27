@@ -9,6 +9,7 @@ import '../../models/shipment.dart';
 import '../../services/api_client.dart';
 import '../../widgets/leap_logo_animation.dart';
 import '../../widgets/status_badge.dart';
+import '../../widgets/ship_method_tag.dart';      // patch-fast-delivery-screens
 import '../shipment/shipment_detail_screen.dart';
 import 'scan_screen.dart';
 
@@ -240,8 +241,11 @@ class _QueueScreenState extends State<QueueScreen> {
         child: Center(child: Text(t.queue.empty, style: const TextStyle(color: HubColors.muted, fontSize: 13))),
       );
     }
+    // patch-fast-delivery-screens: faster parcels still to ship go first
+    final ordered = [...filtered]..sort((a, b) => (fastWaiting(b.fast, b.status) ? 1 : 0) - (fastWaiting(a.fast, a.status) ? 1 : 0));
+    final chinese = context.watch<LanguageState>().isChinese;
     return Column(
-      children: filtered
+      children: ordered
           .map((s) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: InkWell(
@@ -278,6 +282,7 @@ class _QueueScreenState extends State<QueueScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(s.supplierName, style: const TextStyle(fontSize: 12, color: HubColors.muted)),
+                            ShipMethodTag(fast: s.fast, method: s.shipMethod, methodZh: s.shipMethodZh, chinese: chinese),      // patch-fast-delivery-screens
                           ],
                         ),
                         StatusBadge(status: s.displayStatus),

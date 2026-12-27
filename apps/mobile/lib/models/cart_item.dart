@@ -3,6 +3,8 @@
 /// module's header comment for why).
 /// One price line of a basket part (Pricing > Discount rules > Rules): during a checkout hold a part can have two,
 /// the held units and the units added later at today's price.
+import 'product.dart' show FastDeliveryOffer;      // patch-fast-delivery-screens
+
 class CartPriceLine {
   final int quantity;
   final double price;
@@ -57,6 +59,8 @@ class CartItem {
   final String? quotationCar;
   // its price lines; `price` is their average, so price x quantity is still the line total
   final List<CartPriceLine> lines;
+  // patch-fast-delivery-screens: null = not offered; on = the buyer chose it (its extra is inside price)
+  final FastDeliveryOffer? fastDelivery;
 
   const CartItem({
     required this.productId,
@@ -75,6 +79,7 @@ class CartItem {
     this.quotationParty,
     this.quotationCar,
     this.lines = const [],
+    this.fastDelivery,
   });
 
   double get lineTotal => price * quantity;
@@ -101,5 +106,6 @@ class CartItem {
         quotationParty: (json['quotation'] as Map<String, dynamic>?)?['partyName'] as String?,
         quotationCar: (json['quotation'] as Map<String, dynamic>?)?['car'] as String?,
         lines: (json['lines'] as List<dynamic>? ?? const []).map((l) => CartPriceLine.fromJson(l as Map<String, dynamic>)).toList(),
+        fastDelivery: json['fastDelivery'] is Map ? FastDeliveryOffer.fromJson(Map<String, dynamic>.from(json['fastDelivery'] as Map)) : null,
       );
 }

@@ -10,6 +10,7 @@ import {
 } from "./auth";
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup, TwoStepSecurityCard } from "./TwoStep";      // patch-portals-mfa      // patch-two-step-help: TwoStepSecurityCard
+import { ShipMethodTag, ShipMethodBanner, fastWaiting, shipText } from "./ShipMethod";      // patch-fast-delivery-screens
 import { HubMenu, HubBoard, HubStepBar, HubEmptyPane, useHubShipments, menuCounts, shipmentIdFromScan } from "./HubWorkspace";      // the new frame: side menu, Board, Shipments workbench
 import ChangePasswordPage from "./ChangePasswordPage";
 import HubPayments from "./HubPayments";      // patch-shippers: Settings > Payments (what Leap owes this hub)
@@ -344,13 +345,13 @@ function TopBar() {
   );
 }
 
-const FILTER_IDS = ["all", "awaiting_receipt", "in_progress", "shipped_to_buyer", "delivered", "flagged"];
+const FILTER_IDS = ["all", "awaiting_receipt", "in_progress", "shipped_to_buyer", "delivered", "flagged", "fast"];      // patch-fast-delivery-screens: + fast (parcels the buyer paid faster delivery for)
 const IN_PROGRESS_STATUSES = ["received", "opened", "inspected", "packed"];
 // A confirmed fault whose unit has already left the hub still belongs under "Flagged" until the platform closes it.
 const FLAGGED_STATUSES = ["flagged", "returned_to_supplier", "discarded_at_hub"];
 
 // The number on a queue filter (how many shipments are in it): gold for work coming or at the hub, red for open flags, grey otherwise.
-const FILTER_TONE = { awaiting_receipt: "gold", in_progress: "gold", flagged: "red" };
+const FILTER_TONE = { awaiting_receipt: "gold", in_progress: "gold", flagged: "red", fast: "gold" };
 function FilterCount({ n, tone, active }) {
   if (!n) return null;
   const colors = tone === "red" ? [C.red, "#fff"] : tone === "gold" ? (active ? ["rgba(11,49,70,0.16)", C.onSignal] : [C.signal, C.onSignal]) : active ? ["rgba(11,49,70,0.16)", C.onSignal] : ["#EEF0F3", C.ink];
@@ -415,13 +416,14 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the number on each filter: every shipment in it, whatever is typed in the search box
-  const inFilter = (s, id) => (id === "all" ? true : id === "in_progress" ? IN_PROGRESS_STATUSES.includes(s.status) : id === "flagged" ? s.status === "flagged" && !s.resolvedAt : s.status === id);      // sent back / thrown away: under "All" (patch-hub-flagged-done)
+  const inFilter = (s, id) => (id === "fast" ? fastWaiting(s) : id === "all" ? true : id === "in_progress" ? IN_PROGRESS_STATUSES.includes(s.status) : id === "flagged" ? s.status === "flagged" && !s.resolvedAt : s.status === id);      // sent back / thrown away: under "All" (patch-hub-flagged-done)
   const countOf = (id) => shipments.filter((s) => inFilter(s, id)).length;
 
   const filtered = shipments.filter((s) => {
     if (filter === "all") { /* no status filter */ }
     else if (filter === "in_progress") { if (!IN_PROGRESS_STATUSES.includes(s.status)) return false; }
-    else if (filter === "flagged") { if (s.status !== "flagged" || s.resolvedAt) return false; } // a flag the platform has CLOSED (however) is no longer an open problem: it stays under "All"
+    else if (filter === "flagged") { if (s.status !== "flagged" || s.resolvedAt) return false; }
+    else if (filter === "fast") { if (!fastWaiting(s)) return false; }      // patch-fast-delivery-screens // a flag the platform has CLOSED (however) is no longer an open problem: it stays under "All"
     else if (s.status !== filter) return false;
 
     if (searchQuery.trim()) {
@@ -431,7 +433,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
       if (!matchesOrder && !matchesSupplier) return false;
     }
     return true;
-  });
+  }).sort((a, b) => Number(fastWaiting(b)) - Number(fastWaiting(a)));      // patch-fast-delivery-screens: faster parcels still to ship go first
 
   // patch-hub-inbound-redesign: the list in the LEAP style -- a navy band with the title and the scan/search box, the filter pills, and parcel
   // cards with a colour bar for the step and how long the parcel has waited there (red when it is late)
@@ -490,7 +492,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
               border: `1px solid ${filter === id ? "#E39F0C" : "#CFD4DB"}`, background: filter === id ? C.signal : "#fff", color: filter === id ? C.onSignal : C.ink,
               boxShadow: filter === id ? "0 1px 0 rgba(255,255,255,0.45) inset, 0 2px 4px rgba(227,159,12,0.35)" : "none",
             }}
-          >{t.filters[id]}{loadState === "ready" && <FilterCount n={countOf(id)} tone={FILTER_TONE[id]} active={filter === id} />}</button>
+          >{id === "fast" ? shipText(lang).filter : t.filters[id]}{loadState === "ready" && <FilterCount n={countOf(id)} tone={FILTER_TONE[id]} active={filter === id} />}</button>
         ))}
       </div>
 
@@ -530,6 +532,7 @@ function QueueScreen({ onOpenShipment, presetFilter = "all", selectedId = null, 
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.supplierName}</span>
                 <span style={{ flexShrink: 0, fontWeight: late ? 800 : 600, color: late ? fill.ink : fill.soft }}>{late ? "⚠ " : ""}{waitedText(s)}</span>
               </div>
+              <ShipMethodTag s={s} lang={lang} />{/* patch-fast-delivery-screens */}
               {note && <div data-testid="parcel-note" style={{ ...body, alignSelf: "flex-start", fontSize: 11.5, fontWeight: 800, color: fill.ink, background: fill.chip, borderRadius: 8, padding: "3px 8px" }}>↳ {note}</div>}
             </div>
           );
@@ -840,6 +843,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
       <div data-hub-cols="" style={{ padding: 20, display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         {/* ---------------- the work ---------------- */}
         <div data-hub-work="" style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
+          <ShipMethodBanner shipment={shipment} lang={lang} />{/* patch-fast-delivery-screens: how to ship this parcel */}
           {/* A free REPLACEMENT for a faulty unit (migration 095): handled like any other shipment, but staff are told what it is. */}
           {shipment.replacementFor && (
             <div style={{ ...body, fontSize: 13, color: C.ink, background: C.amberBg, border: `1px solid #F3D27A`, borderRadius: 12, padding: 12 }}>
@@ -1129,6 +1133,7 @@ function ShipmentDetailScreen({ shipmentId, onBack }) {
                 {shipment.items.map((item, i) => (
                   <div key={i} style={{ ...body, display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.ink }}>
                     <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{item.name} × {item.quantity}</span>
+                    {item.fast && <ShipMethodTag s={item} lang={lang} small />}{/* patch-fast-delivery-screens */}
                   </div>
                 ))}
               </div>

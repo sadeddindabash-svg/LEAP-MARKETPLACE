@@ -49,6 +49,8 @@ class Product {
   // Delivery Rules > How it works: ± days when shown as a range; deliveryHidden when no rule fits and the date is hidden.
   final int? estimatedDeliveryRange;
   final bool deliveryHidden;
+  // patch-fast-delivery-screens: a heavy part's "⚡ Faster delivery" (the extra in dollars and its days), null when not offered
+  final FastDeliveryOffer? fastDelivery;
   final List<String> images;
   final String? brand;
   // Real, new -- the same real vehicle brand's own logo (e.g. BMW,
@@ -104,6 +106,7 @@ class Product {
     required this.estimatedDeliveryDays,
     this.estimatedDeliveryRange,
     this.deliveryHidden = false,
+    this.fastDelivery,
     this.images = const [],
     this.brand,
     this.brandLogoUrl,
@@ -149,6 +152,7 @@ class Product {
         estimatedDeliveryDays: json['estimatedDeliveryDays'] as int? ?? 7,
         estimatedDeliveryRange: json['estimatedDeliveryRange'] as int?,
         deliveryHidden: json.containsKey('estimatedDeliveryDays') && json['estimatedDeliveryDays'] == null,
+        fastDelivery: json['fastDelivery'] is Map ? FastDeliveryOffer.fromJson(Map<String, dynamic>.from(json['fastDelivery'] as Map)) : null,
         images: (json['images'] as List?)?.cast<String>() ?? const [],
         brand: json['brand'] as String?,
         brandLogoUrl: json['brandLogoUrl'] as String?,
@@ -186,15 +190,36 @@ class Product {
 
   String deliveryDateLabel(bool isAr) {
     if (deliveryHidden) return isAr ? 'يُحدد لاحقًا' : 'to be confirmed';
-    String one(int days) {
-      final date = DateTime.now().add(Duration(days: days));
+    return dateLabelFor(estimatedDeliveryDays, estimatedDeliveryRange, isAr);
+  }
+
+  /// patch-fast-delivery-screens: the date for any number of days (the faster date too), the same way as deliveryDateLabel.
+  static String dateLabelFor(int days, int? range, bool isAr) {
+    String one(int d) {
+      final date = DateTime.now().add(Duration(days: d));
       if (isAr) return '${date.day} ${_monthNamesAr[date.month - 1]}';
       return '${_monthNamesEn[date.month - 1]} ${date.day}';
     }
-    final range = estimatedDeliveryRange;
-    if (range != null && range > 0) return '${one(estimatedDeliveryDays - range < 0 ? 0 : estimatedDeliveryDays - range)} – ${one(estimatedDeliveryDays + range)}';
-    return one(estimatedDeliveryDays);
+    if (range != null && range > 0) return '${one(days - range < 0 ? 0 : days - range)} – ${one(days + range)}';
+    return one(days);
   }
+}
+
+/// patch-fast-delivery-screens: what faster delivery costs (only the shipping difference) and when it arrives (calendar days). [on]: chosen in the basket.
+class FastDeliveryOffer {
+  final double extraUsd;
+  final int days;
+  final int? range;
+  final int? standardDays;
+  final bool on;
+  const FastDeliveryOffer({required this.extraUsd, required this.days, this.range, this.standardDays, this.on = false});
+  factory FastDeliveryOffer.fromJson(Map<String, dynamic> j) => FastDeliveryOffer(
+        extraUsd: (j['extraUsd'] as num?)?.toDouble() ?? 0,
+        days: (j['days'] as num?)?.toInt() ?? 0,
+        range: (j['range'] as num?)?.toInt(),
+        standardDays: (j['standardDays'] as num?)?.toInt(),
+        on: j['on'] == true,
+      );
 }
 
 /// Confirmed with the person, seeded from their own real spreadsheet:

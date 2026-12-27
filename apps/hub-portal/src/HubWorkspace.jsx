@@ -4,6 +4,7 @@ import { fetchMyShipments, getStoredToken, SessionExpiredError, API_BASE_URL } f
 import { useLang } from "./langContext";
 import { useHub } from "./hubContext";
 import { parcelFill } from "./parcelColor";      // patch-hub-parcel-colours
+import { ShipMethodTag, fastWaiting } from "./ShipMethod";      // patch-fast-delivery-screens
 
 // The hub portal's new frame (design A + B + C, confirmed with the person via mockup):
 //   the side menu (A)  Board · Shipments · Shipping costs · Flagged · Delivered · Settings, with numbers
@@ -113,6 +114,7 @@ const PER_COL = 8;
 
 export function HubBoard({ shipments, onOpen, onScan }) {
   const x = useText();
+  const { lang } = useLang();      // patch-fast-delivery-screens
   const list = shipments || [];
   const flagged = list.filter((s) => s.status === "flagged" && !s.resolvedAt);
   const attention = list.filter(isLate).length + flagged.length;
@@ -135,7 +137,7 @@ export function HubBoard({ shipments, onOpen, onScan }) {
       <div data-testid="hub-board" style={{ flex: 1, display: "grid", gridTemplateColumns: `repeat(${BOARD_COLS.length}, minmax(150px, 1fr))`, gap: 12, padding: "14px 16px", overflowX: "auto" }}>
         {BOARD_COLS.map((col) => {
           // patch-hub-newest-first: parcels waiting too long stay on top, then the newest first
-          const cards = list.filter((s) => s.status === col).sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || new Date(b.createdAt || b.updatedAt) - new Date(a.createdAt || a.updatedAt));
+          const cards = list.filter((s) => s.status === col).sort((a, b) => Number(fastWaiting(b)) - Number(fastWaiting(a)) || Number(isLate(b)) - Number(isLate(a)) ||      /* patch-fast-delivery-screens: faster first */ new Date(b.createdAt || b.updatedAt) - new Date(a.createdAt || a.updatedAt));
           return (
             <div key={col} style={{ background: "#EEF1F4", border: `1px solid ${C.line}`, borderRadius: 14, padding: 10, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, fontWeight: 800, color: C.ink, padding: "2px 2px 6px" }}>
@@ -149,6 +151,7 @@ export function HubBoard({ shipments, onOpen, onScan }) {
                     style={{ ...body, textAlign: "left", background: fill.bg, border: `1px solid ${fill.bg}`, borderRadius: 10, padding: "10px 11px", cursor: "pointer", boxShadow: "0 1px 2px rgba(11,49,70,0.10), 0 4px 12px rgba(11,49,70,0.08)" }}>
                     <div style={{ fontWeight: 800, fontSize: 13, color: fill.ink }}>{s.orderId}</div>
                     <div style={{ fontSize: 11, color: late ? fill.ink : fill.soft, marginTop: 2, fontWeight: late ? 800 : 500 }}>{s.supplierName} · {late ? "⚠ " : ""}{x.days(waitedDays(s))}</div>
+                    {s.fast && <ShipMethodTag s={s} lang={lang} small />}{/* patch-fast-delivery-screens */}
                   </button>
                 );
               })}

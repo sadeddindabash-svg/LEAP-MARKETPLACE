@@ -860,11 +860,21 @@ class ApiClient {
 
   /// Adds to whatever quantity is already in the cart for this product
   /// (the backend merges quantities on repeat adds — see that module).
-  Future<Cart> addCartItem(String cartId, String productId, int quantity, {String? token, String lang = 'en'}) async {
+  Future<Cart> addCartItem(String cartId, String productId, int quantity, {String? token, String lang = 'en', bool? fastDelivery}) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/cart/$cartId/items?lang=$lang'),
       headers: _authHeaders(token),
-      body: jsonEncode({'productId': productId, 'quantity': quantity}),
+      body: jsonEncode({'productId': productId, 'quantity': quantity, if (fastDelivery != null) 'fastDelivery': fastDelivery}),      // patch-fast-delivery-screens
+    );
+    return _decodeCart(response);
+  }
+
+  /// patch-fast-delivery-screens: turns faster delivery on or off for a heavy part in the basket.
+  Future<Cart> setCartItemFastDelivery(String cartId, String productId, bool on, {String? token, String lang = 'en'}) async {
+    final response = await _client.put(
+      Uri.parse('$baseUrl/cart/$cartId/items/$productId/fast-delivery?lang=$lang'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'on': on}),
     );
     return _decodeCart(response);
   }

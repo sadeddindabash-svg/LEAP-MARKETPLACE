@@ -14,6 +14,7 @@ import '../../models/shipment.dart';
 import '../../services/api_client.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/evidence_photo_picker.dart';
+import '../../widgets/ship_method_tag.dart';      // patch-fast-delivery-screens
 import 'shipping_cost_card.dart';
 import 'delivery_status.dart';      // after shipping: on its way, then Delivered (confirmed only with the buyer's code)
 import 'inspection_text.dart';      // the inspection list's words (migration 129)
@@ -488,6 +489,11 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
     final goBack = (_showFlagForm && !isTerminal) || onPhotosPage || onShipPage;
 
     final body = <Widget>[
+      // patch-fast-delivery-screens: how to ship this parcel (gold when the buyer paid for faster delivery)
+      if (shipment.fast || (shipment.shipMethod ?? '').isNotEmpty || (shipment.shipMethodZh ?? '').isNotEmpty) ...[
+        ShipMethodTag(fast: shipment.fast, method: shipment.shipMethod, methodZh: shipment.shipMethodZh, chinese: context.watch<LanguageState>().isChinese, banner: true),
+        const SizedBox(height: 10),
+      ],
       if (shipment.replacementFor != null) ...[
         _buildReplacementBanner(t, shipment.replacementFor!),
         const SizedBox(height: 10),

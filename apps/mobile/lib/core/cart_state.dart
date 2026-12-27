@@ -273,11 +273,19 @@ class CartState extends ChangeNotifier {
     }
   }
 
-  Future<void> addItem(String productId, int quantity) async {
+  Future<void> addItem(String productId, int quantity, {bool? fastDelivery}) async {
     if (_cartId == null) return;
     if (_unselected.remove(productId)) _saveUnselected();          // added again: ticked again
-    _applyCart(await _apiClient.addCartItem(_cartId!, productId, quantity, token: _token, lang: _language));
+    _applyCart(await _apiClient.addCartItem(_cartId!, productId, quantity, token: _token, lang: _language, fastDelivery: fastDelivery));      // patch-fast-delivery-screens: + fastDelivery
     VisitCounter.instance.count('cart', productId: productId, quantity: quantity);      // patch-visitors
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// patch-fast-delivery-screens: the basket's "⚡ Faster / Standard" switch for a heavy part.
+  Future<void> setFastDelivery(String productId, bool on) async {
+    if (_cartId == null) return;
+    _applyCart(await _apiClient.setCartItemFastDelivery(_cartId!, productId, on, token: _token, lang: _language));
     _errorMessage = null;
     notifyListeners();
   }

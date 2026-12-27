@@ -12,11 +12,16 @@ class ShipmentSummary {
   final String? replacementFor;
   final String? resolution;
   final DateTime? resolvedAt;
+  // patch-fast-delivery-screens: how the parcel is shipped (the faster method when the buyer paid for it)
+  final bool fast;
+  final String? shipMethod;
+  final String? shipMethodZh;
 
   ShipmentSummary({
     required this.id, required this.status, required this.createdAt, required this.updatedAt,
     required this.subOrderId, required this.orderId, required this.supplierName,
     this.replacementFor, this.resolution, this.resolvedAt,
+    this.fast = false, this.shipMethod, this.shipMethodZh,
   });
 
   factory ShipmentSummary.fromJson(Map<String, dynamic> json) => ShipmentSummary(
@@ -30,6 +35,9 @@ class ShipmentSummary {
         replacementFor: json['replacementFor'] as String?,
         resolution: json['resolution'] as String?,
         resolvedAt: json['resolvedAt'] == null ? null : DateTime.parse(json['resolvedAt'] as String),
+        fast: json['fast'] == true,
+        shipMethod: json['shipMethod'] as String?,
+        shipMethodZh: json['shipMethodZh'] as String?,
       );
 
   /// A flag the platform has CLOSED keeps its "flagged" status but is no longer an open problem: it reads "closed".
@@ -163,6 +171,10 @@ class ShipmentDetail {
   final DeliverySummary? delivery;
   // The evidence photos being added for a step, shared with the hub portal (migration 130): { step, flag, fault_return }. Null from an older server.
   final Map<String, List<String>>? draftPhotos;
+  // patch-fast-delivery-screens: how the parcel is shipped
+  final bool fast;
+  final String? shipMethod;
+  final String? shipMethodZh;
 
   ShipmentDetail({
     required this.id, required this.status, required this.createdAt, required this.updatedAt,
@@ -170,6 +182,7 @@ class ShipmentDetail {
     this.shipmentIndex = 1, this.totalShipments = 1, this.otherShipments = const [],
     required this.items, required this.events, this.deliveryAddress,
     this.replacementFor, this.resolution, this.resolvedAt, this.faultCase, this.deliveredAt, this.delivery, this.draftPhotos,
+    this.fast = false, this.shipMethod, this.shipMethodZh,
   });
 
   factory ShipmentDetail.fromJson(Map<String, dynamic> json) => ShipmentDetail(
@@ -196,6 +209,9 @@ class ShipmentDetail {
         draftPhotos: json['draftPhotos'] is Map
             ? (json['draftPhotos'] as Map).map((k, v) => MapEntry(k as String, (v as List<dynamic>).map((u) => u as String).toList()))
             : null,
+        fast: json['fast'] == true,
+        shipMethod: json['shipMethod'] as String?,
+        shipMethodZh: json['shipMethodZh'] as String?,
       );
 
   /// A flag the platform has CLOSED keeps its "flagged" status but is no longer an open problem: it reads "closed".

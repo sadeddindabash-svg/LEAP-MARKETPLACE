@@ -19,6 +19,7 @@ import '../../widgets/cart_merge_banner.dart';
 import '../../widgets/free_shipping.dart';
 import '../../widgets/cart_price_lines.dart';
 import '../../widgets/product_title.dart';
+import '../../widgets/fast_delivery.dart';      // patch-fast-delivery-screens
 
 /// BUY-030–031: cart holds items from multiple suppliers but presents one
 /// unified basket and total; splitting into supplier sub-orders happens at
@@ -557,6 +558,20 @@ class _CartItemRowState extends State<_CartItemRow> with SingleTickerProviderSta
                     ),
                   ],
                 ),
+                // patch-fast-delivery-screens: a heavy part's "⚡ Faster / Standard" choice, one tap to switch
+                if (item.fastDelivery != null)
+                  CartFastTag(
+                    offer: item.fastDelivery!,
+                    isAr: context.watch<LanguageState>().isArabic,
+                    onSwitch: (on) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      try {
+                        await cart.setFastDelivery(item.productId, on);
+                      } on ApiException catch (e) {
+                        messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                      }
+                    },
+                  ),
                 if (_fit != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
