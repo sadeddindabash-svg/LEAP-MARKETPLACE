@@ -403,7 +403,7 @@ class AppStrings {
     'fits_universal': {'en': 'Universal: fits all vehicles', 'ar': 'عامة: تناسب جميع المركبات'},
     // patch-model-only-fit: a part whose seller gave no years
     'fit_years_not_given': {'en': 'years not given', 'ar': 'لم تُحدد السنوات'},
-    'fit_check_oe': {'en': 'Please check that the OE number {oe} matches your car.', 'ar': 'يرجى التأكد من أن رقم OE \u200f{oe} يطابق سيارتك.'},      // patch-all-first-oe-note
+    'fit_check_oe': {'en': 'Please check that the OE number {oe} matches your car.', 'ar': 'يرجى التأكد من أن رقم القطعة \u200f{oe} يطابق سيارتك.'},      // patch-app-navy-product: «رقم القطعة», not "OE"      // patch-all-first-oe-note
     'fits_more_model_one': {'en': '+1 more model', 'ar': '+1 موديل آخر'},
     'fits_more_models': {'en': '+{n} more models', 'ar': '+{n} موديلات أخرى'},
     'fits_vehicles_in_all': {'en': '{n} vehicles in all', 'ar': '{n} مركبة إجمالاً'},

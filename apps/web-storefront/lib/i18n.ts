@@ -1927,10 +1927,10 @@ const AR: Record<DictKey, string> = {
   cart_remove_yes: "حذف",
   cart_removed_toast: "حُذفت {name}.",
   cart_bring_back: "إرجاعها",
-  fit_unconfirmed_cart: "لم يحدد البائع سنوات الصنع — تأكد أن رقم OE يناسب سيارتك {car}",      // patch-exact-fit
+  fit_unconfirmed_cart: "لم يحدد البائع سنوات الصنع — تأكد أن رقم القطعة يناسب سيارتك {car}",      // patch-exact-fit. patch-app-navy-product: «رقم القطعة», not "OE"
   fit_unconfirmed_title: "مخصصة لـ {car} · لم يحدد البائع سنوات الصنع",
-  fit_unconfirmed_check_oe: "يرجى التأكد من أن رقم OE ‏{oe} يطابق سيارتك.",
-  fit_unconfirmed_check: "يرجى التأكد من أن رقم OE يطابق سيارتك.",
+  fit_unconfirmed_check_oe: "يرجى التأكد من أن رقم القطعة ‏{oe} يطابق سيارتك.",
+  fit_unconfirmed_check: "يرجى التأكد من أن رقم القطعة يطابق سيارتك.",
   undo: "تراجع",
   address_fallback_label: "عنوان",
   order_confirmed_note: "رسالة التأكيد في طريقها إليك. يمكنك متابعة حالة طلبك من هنا.",

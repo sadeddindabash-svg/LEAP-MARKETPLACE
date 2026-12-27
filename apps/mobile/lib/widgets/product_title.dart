@@ -13,7 +13,9 @@ class ProductTitle extends StatelessWidget {
   final String name;
   final TextStyle style;
   final bool full;
-  const ProductTitle({super.key, required this.title, required this.name, required this.style, this.full = false});
+  /// patch-app-navy-product: the product page's part number as a navy pill with the number in gold
+  final bool navyPartNo;
+  const ProductTitle({super.key, required this.title, required this.name, required this.style, this.full = false, this.navyPartNo = false});
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +23,7 @@ class ProductTitle extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final toks = _titleTokens(title, name, isAr);
     // the same font the text is drawn with, so the measuring matches what is shown
-    final look = _Look(DefaultTextStyle.of(context).style.merge(style), dark);
+    final look = _Look(DefaultTextStyle.of(context).style.merge(style), dark, navy: navyPartNo);
     if (full) return Text.rich(_spans(toks, look, isAr));
     return LayoutBuilder(builder: (context, box) => _CardTitle(toks: toks, look: look, isAr: isAr, maxWidth: box.maxWidth));
   }
@@ -83,18 +85,19 @@ List<_Tok> _titleTokens(Map<String, dynamic>? t, String name, bool isAr) {
 class _Look {
   final TextStyle base;
   final bool dark;
-  const _Look(this.base, this.dark);
+  final bool navy;
+  const _Look(this.base, this.dark, {this.navy = false});
   TextStyle get name => base.copyWith(fontWeight: FontWeight.w700);
   TextStyle get fit => base.copyWith(fontWeight: FontWeight.w500);
   TextStyle get more => base.copyWith(fontWeight: FontWeight.w500, color: dark ? const Color(0xFF98A2B3) : const Color(0xFF667085));
   TextStyle get sep => base.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFFC9A24A));
   // patch-pn-chip: the part number is ONE rounded chip, as on the website (sand: light #F1ECE0 / dark #3A3222), not a strip behind each word
-  Color get chip => dark ? const Color(0xFF3A3222) : const Color(0xFFF1ECE0);
-  TextStyle get pnLabel => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, color: dark ? const Color(0xFFC9A24A) : const Color(0xFF8A7440));
+  Color get chip => navy ? const Color(0xFF0B3146) : dark ? const Color(0xFF3A3222) : const Color(0xFFF1ECE0);
+  TextStyle get pnLabel => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, color: navy ? const Color(0xFFB9C8D3) : dark ? const Color(0xFFC9A24A) : const Color(0xFF8A7440));
   // patch-product-title-fit: every line of the card title is exactly fontSize x height tall, whatever mix of fonts is in it
   // (bold name, the smaller monospace part number, Arabic, the years). Without it 2 lines came out ~2.8 px taller than their box.
   StrutStyle get strut => StrutStyle(fontSize: base.fontSize, height: base.height, forceStrutHeight: base.height != null, leading: base.height != null ? 0 : null);
-  TextStyle get pn => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, fontFamily: 'monospace', color: dark ? const Color(0xFFF3E6C2) : const Color(0xFF5B4A1D));
+  TextStyle get pn => base.copyWith(fontWeight: FontWeight.w500, fontSize: (base.fontSize ?? 14) * 0.86, fontFamily: 'monospace', color: navy ? const Color(0xFF07202F) : dark ? const Color(0xFFF3E6C2) : const Color(0xFF5B4A1D));
 }
 
 // LRI ... PDI: years and part numbers read left to right inside Arabic text
@@ -123,12 +126,23 @@ TextSpan _spans(List<_Tok> toks, _Look look, bool isAr, {bool measure = false}) 
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(color: look.chip, borderRadius: BorderRadius.circular(6)),
+              padding: EdgeInsetsDirectional.fromSTEB(look.navy ? 10 : 6, 0, look.navy ? 3 : 6, 0),
+              decoration: BoxDecoration(color: look.chip, borderRadius: BorderRadius.circular(look.navy ? 999 : 6)),
               child: Text.rich(
                 TextSpan(children: [
                   TextSpan(text: '$label\u00A0', style: look.pnLabel.copyWith(height: 1.3)),
-                  TextSpan(text: '$_lri${t.text}$_pdi', style: look.pn.copyWith(height: 1.3)),
+                  if (look.navy)      // patch-app-navy-product: the number in a gold pill inside the navy one
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                        decoration: BoxDecoration(color: const Color(0xFFF8B11B), borderRadius: BorderRadius.circular(999)),
+                        child: Text('$_lri${t.text}$_pdi', style: look.pn.copyWith(height: 1.3, fontWeight: FontWeight.w800), maxLines: 1, softWrap: false),
+                      ),
+                    )
+                  else
+                    TextSpan(text: '$_lri${t.text}$_pdi', style: look.pn.copyWith(height: 1.3)),
                 ]),
                 maxLines: 1,
                 softWrap: false,

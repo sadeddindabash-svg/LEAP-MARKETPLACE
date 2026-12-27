@@ -183,6 +183,7 @@ class _ProductScreenState extends State<ProductScreen> {
         ],
       );
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? null : const Color(0xFFEEF2F6),      // patch-app-navy-product: light navy-grey page
       body: FutureBuilder<Product>(
         future: _productFuture,
         builder: (context, snapshot) {
@@ -319,7 +320,7 @@ class _ProductDetailBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
             // patch-product-sliver-bar: the photos (and the confirmed-fit badge) are in the top bar now
-            ProductTitle(title: product.fitTitle, name: product.name, full: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: palette.ink)),
+            ProductTitle(title: product.fitTitle, name: product.name, full: true, navyPartNo: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: _dark(context) ? palette.ink : _navyInk)),      // patch-app-navy-product: dark navy title, navy part-number pill
             // patch-all-first-oe-note: the seller gave no years: one short line right under the part number (no more text: the page stays light)
             if (product.fitUnconfirmed && (product.oemNumber ?? '').trim().isNotEmpty)
               Container(
@@ -327,78 +328,59 @@ class _ProductDetailBody extends StatelessWidget {
                 width: double.infinity,
                 margin: const EdgeInsets.only(top: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                decoration: BoxDecoration(color: const Color(0xFFFFF8E5), border: Border.all(color: const Color(0xFFF0D9A0)), borderRadius: BorderRadius.circular(10)),
-                child: Text(tr(context, 'fit_check_oe').replaceAll('{oe}', product.oemNumber!.trim()), style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xFF7A4E00))),
+                decoration: BoxDecoration(color: _dark(context) ? palette.chalk : const Color(0xFFEEF3F7), border: Border.all(color: _dark(context) ? palette.line : const Color(0xFFD6E1EA)), borderRadius: BorderRadius.circular(10)),
+                // patch-app-navy-product: light navy-grey, a navy "!" circle, no gold edge
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 18,
+                      height: 18,
+                      margin: const EdgeInsetsDirectional.only(end: 8, top: 1),
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(color: _navyInk, shape: BoxShape.circle),
+                      child: const Text('!', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, height: 1)),
+                    ),
+                    Expanded(child: Text(tr(context, 'fit_check_oe').replaceAll('{oe}', product.oemNumber!.trim()), style: TextStyle(fontSize: 12.5, height: 1.4, color: _dark(context) ? palette.ink : const Color(0xFF29465B)))),
+                  ],
+                ),
               ),
             FitVersionNote(verdict: fitResult, vehicle: defaultVehicle, versionNames: product.fitVersionNames, onChooseVersion: () => context.push('/garage')),
             const SizedBox(height: 12),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: palette.gauge.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle, color: palette.gauge, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          product.stockQuantity <= 0
-                              ? (_isAr ? 'غير متوفر حاليًا' : 'Currently out of stock')
-                              // Real low-stock countdown (#8) -- only
-                              // shown when the real stock genuinely is
-                              // low (a real, chosen threshold of 5 or
-                              // fewer), using the same real
-                              // stockQuantity field already present, not
-                              // a fabricated urgency number.
-                              : product.stockQuantity <= 5
-                                  ? (_isAr ? 'متبقٍ ${product.stockQuantity} فقط · التسليم: ${shownDate(true)}' : 'Only ${product.stockQuantity} left · Delivery: ${shownDate(false)}')
-                                  : (_isAr ? 'متوفر · التسليم: ${shownDate(true)}' : 'In stock · Delivery: ${shownDate(false)}'),
-                          style: TextStyle(color: product.stockQuantity > 0 && product.stockQuantity <= 5 ? palette.torque : palette.gauge, fontWeight: product.stockQuantity > 0 && product.stockQuantity <= 5 ? FontWeight.w700 : FontWeight.w400),
-                        ),
-                      ),
-                    ],
-                  ),
+                // patch-app-navy-product: ONE navy delivery card: "Expected delivery", the glowing stock pill (A), the date large,
+                // standard or faster under it, and the faster switch inside (design C). Low stock: an amber "Only N left" pill.
+                DeliveryCard(
+                  stockQuantity: product.stockQuantity,
+                  dateText: shownDate(_isAr),
+                  isAr: _isAr,
+                  fast: fast,
+                  fastOn: fastActive,
+                  sooner: fast == null ? 0 : product.estimatedDeliveryDays - fast.days,
+                  onFastChanged: onFastChanged,
                 ),
-                // patch-fast-delivery-screens: the switch under the stock box (design C); the whole row can be tapped
-                if (fast != null)
-                  Container(
-                    key: const Key('fast-strip'),
-                    margin: const EdgeInsets.only(top: 6),
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: fastActive ? const Color(0xFFF8B11B) : palette.line),
-                    ),
-                    child: FastSwitchRow(
-                      on: fastActive,
-                      onChanged: onFastChanged,
-                      extraUsd: fast.extraUsd,
-                      sooner: product.estimatedDeliveryDays - fast.days,
-                      isAr: _isAr,
-                    ),
-                  ),
                 // Real, anonymous supplier signals (#73, #74) -- never
                 // the supplier's own name or identity.
                 if (product.isVerifiedSeller || product.shipsFromCountry != null) ...[
                   const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
+                  const SizedBox(height: 4),
+                  Wrap(      // patch-app-navy-product: soft chips: verified on gold, ships-from on mist
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       if (product.isVerifiedSeller)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        _InfoChip(
+                          gold: true,
                           children: [
-                            Icon(Icons.verified, size: 14, color: palette.signal),
+                            const Icon(Icons.verified, size: 14, color: Color(0xFFB7860F)),
                             const SizedBox(width: 4),
-                            Text(_isAr ? 'بائع موثّق' : 'Verified seller', style: TextStyle(fontSize: 11.5, color: palette.muted)),
+                            Text(_isAr ? 'بائع موثّق' : 'Verified seller', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _dark(context) ? palette.ink : const Color(0xFF6B4E00))),
                           ],
                         ),
                       if (product.shipsFromCountry != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        _InfoChip(
                           children: [
                             // the flag of the supplier's country (confirmed with the person via mockup); a country not in the list keeps the globe
                             supplierFlagIcon(product.shipsFromCountry) ?? Icon(Icons.public, size: 14, color: palette.muted),
@@ -407,7 +389,7 @@ class _ProductDetailBody extends StatelessWidget {
                               _isAr
                                   ? 'يشحن من مستودع ${_countryName(product.shipsFromCountry, product.shipsFromCountryAr)}'
                                   : 'Ships from ${product.shipsFromCountry} Warehouse',
-                              style: TextStyle(fontSize: 11.5, color: palette.muted),
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _dark(context) ? palette.muted : const Color(0xFF29465B)),
                             ),
                           ],
                         ),
@@ -416,14 +398,22 @@ class _ProductDetailBody extends StatelessWidget {
                 ],
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            // patch-app-navy-product: the price row has its label; a gold tag when faster delivery is on
+            Text(_isAr ? 'السعر' : 'Price', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.muted)),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 10,
               runSpacing: 4,
               children: [
-                Text(formatPrice(context, shownPrice), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26, color: palette.signal)),      // patch-fast-delivery-screens: + the extra when on
-                if (fastActive) Text(_isAr ? 'شامل التوصيل الأسرع' : 'incl. faster delivery', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.muted)),
+                Text(formatPrice(context, shownPrice), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26, color: _dark(context) ? palette.signal : _navyInk)),      // patch-fast-delivery-screens: + the extra when on
+                if (fastActive)
+                  Container(
+                    key: const Key('price-fast-tag'),
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0xFFFFF4D6), border: Border.all(color: const Color(0xFFF8B11B)), borderRadius: BorderRadius.circular(999)),
+                    child: Text(_isAr ? '⚡ شامل التوصيل الأسرع' : '⚡ incl. faster delivery', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF7A5300))),
+                  ),
                 if (hasDiscount) ...[
                   Text(
                     formatPrice(context, product.originalPrice!),
@@ -525,7 +515,7 @@ class _ProductDetailBody extends StatelessWidget {
           bottom: 0,
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: palette.card, border: Border(top: BorderSide(color: palette.line))),
+            decoration: BoxDecoration(color: _navyInk, borderRadius: const BorderRadius.vertical(top: Radius.circular(18)), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 16, offset: const Offset(0, -4))]),      // patch-app-navy-product: navy bar
             child: SafeArea(
               top: false,
               child: Row(
@@ -533,14 +523,14 @@ class _ProductDetailBody extends StatelessWidget {
                   // Real pill-shaped quantity stepper (new), matching
                   // the same style already used on Cart.
                   Container(
-                    decoration: Premium.cardFor(palette, radius: 999),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.10), border: Border.all(color: Colors.white.withValues(alpha: 0.18)), borderRadius: BorderRadius.circular(999)),
                     child: Row(
                       children: [
-                        IconButton(onPressed: () => onQtyChanged(qty > 1 ? qty - 1 : 1), icon: Icon(Icons.remove, size: 16, color: palette.ink), tooltip: tr(context, 'decrease_quantity')),
-                        Text('$qty', style: TextStyle(fontWeight: FontWeight.w700, color: palette.ink)),
+                        IconButton(onPressed: () => onQtyChanged(qty > 1 ? qty - 1 : 1), icon: const Icon(Icons.remove, size: 16, color: Colors.white), tooltip: tr(context, 'decrease_quantity')),
+                        Text('$qty', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
                         IconButton(
                           onPressed: qty >= product.stockQuantity ? null : () => onQtyChanged(qty + 1),
-                          icon: Icon(Icons.add, size: 16, color: qty >= product.stockQuantity ? palette.muted : palette.ink),
+                          icon: Icon(Icons.add, size: 16, color: qty >= product.stockQuantity ? Colors.white38 : Colors.white),
                           tooltip: tr(context, 'increase_quantity'),
                         ),
                       ],
@@ -1175,6 +1165,29 @@ class _PhotoGalleryState extends State<_PhotoGallery> {
           ),
         ],
       ],
+    );
+  }
+}
+
+// patch-app-navy-product: the navy of the product page, and a soft chip for the seller line
+const _navyInk = Color(0xFF07202F);
+bool _dark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+
+class _InfoChip extends StatelessWidget {
+  final bool gold;
+  final List<Widget> children;
+  const _InfoChip({required this.children, this.gold = false});
+  @override
+  Widget build(BuildContext context) {
+    final dark = _dark(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: dark ? Colors.white.withValues(alpha: 0.06) : (gold ? const Color(0xFFFFF4D6) : const Color(0xFFE6EDF3)),
+        border: Border.all(color: dark ? Colors.white12 : (gold ? const Color(0xFFF3D58A) : const Color(0xFFD6E1EA))),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }
