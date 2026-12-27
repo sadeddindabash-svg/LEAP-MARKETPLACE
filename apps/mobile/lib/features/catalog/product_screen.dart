@@ -289,8 +289,8 @@ class _ProductDetailBody extends StatelessWidget {
     // patch-fast-delivery-screens: a heavy part that can go faster (Delivery Rules > Faster delivery): the switch, its date and its price
     final FastDeliveryOffer? fast = product.fastDelivery != null && product.stockQuantity > 0 && !product.deliveryHidden ? product.fastDelivery : null;
     final fastActive = fast != null && fastOn;
-    final shownPrice = product.price + (fastActive ? fast!.extraUsd : 0);
-    String shownDate(bool isAr) => fastActive ? Product.dateLabelFor(fast!.days, fast.range, isAr) : product.deliveryDateLabel(isAr);
+    final shownPrice = product.price + (fastActive ? fast.extraUsd : 0);      // patch-fast-delivery-app-fix: no '!' (Dart knows it is set)
+    String shownDate(bool isAr) => fastActive ? Product.dateLabelFor(fast.days, fast.range, isAr) : product.deliveryDateLabel(isAr);
     final discountPercent = hasDiscount ? (((product.originalPrice! - product.price) / product.originalPrice!) * 100).round() : 0;
     // Real fitment confirmation check (new) -- only ever true when a
     // real default vehicle exists AND this real product's own real
@@ -695,7 +695,7 @@ class _ProductSliverBar extends StatelessWidget {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white)),
-                                        Text(formatPrice(context, shownPrice), maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF2CA50))),
+                                        Text(formatPrice(context, product.price), maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF2CA50))),      // patch-fast-delivery-app-fix: the small bar keeps the base price (shownPrice is only on the page)
                                       ],
                                     ),
                                   ),
