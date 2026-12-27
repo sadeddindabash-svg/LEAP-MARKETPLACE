@@ -84,15 +84,17 @@ async function resolveDestinationIsoCode(req) {
 // The first rule that fits, with its place in the list: { days, index } or null when none fits.
 // patch-simple-shipping: a rule's weight band is checked against the FEE weight (the greater of the real weight and L x W x H / divisor, the
 // same weight the shipping is charged by); a rule has no size (cm) limits any more; it goes to a country group and/or chosen countries.
-async function matchRule({ weightKg, lengthCm, widthCm, heightCm, warehouseCountry, destinationIsoCode }, divisorGiven) {
+// patch-fast-delivery: feeKgOverride matches the rule for another weight (the faster rule of a heavy part); the result carries the rule's shipping method.
+async function matchRule({ weightKg, lengthCm, widthCm, heightCm, warehouseCountry, destinationIsoCode, feeKgOverride }, divisorGiven) {
   const sized = weightKg != null && lengthCm != null && widthCm != null && heightCm != null;
   const divisor = Number(divisorGiven) || Number((await getDeliverySettings()).volumetricDivisor) || 5000;
-  const feeKg = weightKg == null ? null : sized ? Math.max(Number(weightKg), (Number(lengthCm) * Number(widthCm) * Number(heightCm)) / divisor) : Number(weightKg);
+  const feeKg = feeKgOverride != null ? Number(feeKgOverride) : weightKg == null ? null : sized ? Math.max(Number(weightKg), (Number(lengthCm) * Number(widthCm) * Number(heightCm)) / divisor) : Number(weightKg);
 
   try {
     const { rows } = await db.query(
       `SELECT COALESCE(cp.delivery_days, dr.delivery_days) AS delivery_days, (SELECT count(*)::int FROM delivery_rules x WHERE x.sort_order < dr.sort_order) AS idx,
-              dr.id AS rule_id, dr.price_cny_per_kg, cp.price_cny_per_kg AS country_price_cny_per_kg, (cp.rule_id IS NOT NULL) AS has_country
+              dr.id AS rule_id, dr.price_cny_per_kg, cp.price_cny_per_kg AS country_price_cny_per_kg, (cp.rule_id IS NOT NULL) AS has_country,
+              dr.method_name, dr.method_name_zh
        FROM delivery_rules dr
        LEFT JOIN delivery_rule_country_prices cp ON cp.rule_id = dr.id AND cp.iso_code = $3
        WHERE (dr.min_weight_kg IS NULL OR ($1::numeric IS NOT NULL AND $1 >= dr.min_weight_kg))
@@ -114,7 +116,8 @@ async function matchRule({ weightKg, lengthCm, widthCm, heightCm, warehouseCount
     if (rows.length > 0) {
       const r = rows[0];
       const num = (v) => (v === null || v === undefined ? null : Number(v));
-      return { days: r.delivery_days, index: r.idx, ruleId: r.rule_id, priceCnyPerKg: num(r.price_cny_per_kg), countryPriceCnyPerKg: num(r.country_price_cny_per_kg), countryRule: Boolean(r.has_country) };
+      return { days: r.delivery_days, index: r.idx, ruleId: r.rule_id, priceCnyPerKg: num(r.price_cny_per_kg), countryPriceCnyPerKg: num(r.country_price_cny_per_kg), countryRule: Boolean(r.has_country),
+        methodName: r.method_name || null, methodNameZh: r.method_name_zh || null };      // patch-fast-delivery
     }
   } catch (err) {
     console.error('[deliveryEstimate] Real rule matching failed (non-fatal, falling back):', err.message);

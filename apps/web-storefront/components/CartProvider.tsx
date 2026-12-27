@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
-import { Cart, CartMerge, addCartItem, applyCartPromoCode, clearCart, fetchCart, lockCartPrices, removeCartItem, setCartItemQuantity } from "@/lib/api";
+import { Cart, CartMerge, addCartItem, setCartItemFastDelivery, applyCartPromoCode, clearCart, fetchCart, lockCartPrices, removeCartItem, setCartItemQuantity } from "@/lib/api";
 import { itemCount as countOf, subtotal as subtotalOf, totals as totalsOf } from "@/lib/cart";
 import { readUnselected, selectedCart, selectedSummary as selectedSummaryOf, writeUnselected } from "@/lib/cartSelection";
 import { getAuthToken, useAuth } from "./AuthProvider";
@@ -38,7 +38,9 @@ interface CartContextValue {
   /** The sum of the lines (before any discount). `summary` has the discount and what is left to pay. */
   total: number;
   summary: ReturnType<typeof totalsOf>;
-  addItem: (productId: string, quantity: number) => Promise<void>;
+  addItem: (productId: string, quantity: number, fastDelivery?: boolean) => Promise<void>;
+  /** patch-fast-delivery */
+  setFastDelivery: (productId: string, on: boolean) => Promise<void>;
   updateQuantity: (productId: string, quantity: number) => Promise<void>;
   removeItem: (productId: string) => Promise<void>;
   /** "Order these parts" on a quotation: its parts go in the basket with its quantities, marked as that quotation's (the basket groups them under it), and only they are ticked. */
@@ -121,17 +123,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const who = useCallback(() => ({ token: getAuthToken(), lang, country: priceCountry }), [lang, priceCountry]);
 
-  const addItem = useCallback(async (productId: string, quantity: number) => {
+  const addItem = useCallback(async (productId: string, quantity: number, fastDelivery?: boolean) => {
     if (!cartId) return;
     setError(null);
     changeUnselected((cur) => { if (!cur.has(productId)) return new Set(cur); const n = new Set(cur); n.delete(productId); return n; });     // added again: ticked again
     try {
-      adopt(await addCartItem(cartId, productId, quantity, who()));
+      adopt(await addCartItem(cartId, productId, quantity, who(), fastDelivery));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add to cart");
       throw err;
     }
   }, [cartId, who, changeUnselected]);
+
+  // patch-fast-delivery: the basket's "⚡ Faster / Standard" switch
+  const setFastDelivery = useCallback(async (productId: string, on: boolean) => {
+    if (!cartId) return;
+    setError(null);
+    try {
+      adopt(await setCartItemFastDelivery(cartId, productId, on, who()));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update the basket");
+      throw err;
+    }
+  }, [cartId, who]);
 
   const updateQuantity = useCallback(async (productId: string, quantity: number) => {
     if (!cartId) return;
@@ -232,12 +246,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       cart, isLoading, error,
       itemCount: countOf(source), total: subtotalOf(source),
       summary: totalsOf({ items: source.items, appliedDiscountUsd: cart?.appliedDiscountUsd, appliedDiscountSource: cart?.appliedDiscountSource, loyaltyDiscountPercentage: cart?.loyaltyDiscountPercentage, appliedPromoCode: cart?.appliedPromoCode, shipping: cart?.shipping }),
-      addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, setPriceCountry,
+      addItem, setFastDelivery, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, setPriceCountry,
       unselected: liveUnselected, toggleSelected, setAllSelected,
       selected: chosen,
       selectedSummary: cart ? selectedSummaryOf(cart, liveUnselected) : totalsOf({ items: [] }),
     };
-  }, [cart, isLoading, error, addItem, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, liveUnselected, toggleSelected, setAllSelected]);      // setPriceCountry never changes
+  }, [cart, isLoading, error, addItem, setFastDelivery, updateQuantity, removeItem, addFromQuotation, lockPrices, applyPromo, refreshCart, clearAfterOrder, mergeNotice, dismissMergeNotice, liveUnselected, toggleSelected, setAllSelected]);      // setPriceCountry never changes
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

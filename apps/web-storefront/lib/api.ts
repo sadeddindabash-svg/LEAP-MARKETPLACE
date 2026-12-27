@@ -37,6 +37,8 @@ export interface ProductSummary {
   estimatedDeliveryDays: number | null;
   /** ± days when the delivery date is shown as a range (Delivery Rules > How it works); null = one date. */
   estimatedDeliveryRange?: number | null;
+  /** patch-fast-delivery: a heavy part's "⚡ Faster delivery" (the extra in dollars and its days), or null when not offered. */
+  fastDelivery?: FastDeliveryOffer | null;
   weightKg: number | null;
   /** The size (cm) the shipping is worked out from, and whether it is only the part's typical size (shown as approximate). */
   lengthCm?: number | null;
@@ -413,8 +415,13 @@ export interface CartPriceLine {
   originalPrice?: number | null;
 }
 
+/** patch-fast-delivery: what faster delivery costs and when it arrives (calendar days, like estimatedDeliveryDays). */
+export interface FastDeliveryOffer { extraUsd: number; days: number; range?: number | null; standardDays?: number; on?: boolean }
+
 export interface CartItem {
   productId: string;
+  /** patch-fast-delivery: null = not offered; on = the buyer chose it (its extra is inside price). */
+  fastDelivery?: FastDeliveryOffer | null;
   quantity: number;
   name: string;
   fitTitle?: FitTitle | null;
@@ -511,7 +518,9 @@ async function cartApiCall<T>(path: string, options?: RequestInit, who: CartCall
 }
 
 export const fetchCart = (cartId: string, who?: CartCallOptions) => cartApiCall<Cart>(`/${cartId}`, undefined, who);
-export const addCartItem = (cartId: string, productId: string, quantity: number, who?: CartCallOptions) => cartApiCall<Cart>(`/${cartId}/items`, { method: "POST", body: JSON.stringify({ productId, quantity }) }, who);
+export const addCartItem = (cartId: string, productId: string, quantity: number, who?: CartCallOptions, fastDelivery?: boolean) => cartApiCall<Cart>(`/${cartId}/items`, { method: "POST", body: JSON.stringify({ productId, quantity, ...(typeof fastDelivery === "boolean" ? { fastDelivery } : {}) }) }, who);
+/** patch-fast-delivery: turns faster delivery on or off for a heavy part in the basket. */
+export const setCartItemFastDelivery = (cartId: string, productId: string, on: boolean, who?: CartCallOptions) => cartApiCall<Cart>(`/${cartId}/items/${productId}/fast-delivery`, { method: "PUT", body: JSON.stringify({ on }) }, who);
 /** `quotationId`: the part comes from that quotation of the buyer's (the basket groups it under the quotation). */
 export const setCartItemQuantity = (cartId: string, productId: string, quantity: number, who?: CartCallOptions, quotationId?: string) => cartApiCall<Cart>(`/${cartId}/items/${productId}`, { method: "PATCH", body: JSON.stringify({ quantity, ...(quotationId ? { quotationId } : {}) }) }, who);
 export const removeCartItem = (cartId: string, productId: string, who?: CartCallOptions) => cartApiCall<Cart>(`/${cartId}/items/${productId}`, { method: "DELETE" }, who);

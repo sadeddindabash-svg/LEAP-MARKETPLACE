@@ -282,7 +282,7 @@ async function reassignRefused(client, { subOrderId, adminId, mapping }) {
   }
   const { rows: created } = await client.query("INSERT INTO supplier_sub_orders (order_id, supplier_id, status, hub_id) VALUES ($1, $2, 'pending', $3) RETURNING id", [old.order_id, newSupplier, old.hub_id]);
   for (const { line, alt } of picks) {
-    await client.query('INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny) VALUES ($1, $2, $3, $4, $5)', [created[0].id, alt.id, line.quantity, line.unit_price, supplierUnitPriceCny(alt)]);
+    await client.query('INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny, fast_delivery, fast_extra_usd, delivery_rule_id, ship_method, ship_method_zh) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [created[0].id, alt.id, line.quantity, line.unit_price, supplierUnitPriceCny(alt), line.fast_delivery === true, line.fast_extra_usd ?? null, line.delivery_rule_id ?? null, line.ship_method ?? null, line.ship_method_zh ?? null]);      // patch-fast-delivery: the part keeps its delivery method when it moves
     await client.query('UPDATE products SET stock_quantity = stock_quantity - $1 WHERE id = $2', [line.quantity, alt.id]);
   }
   await client.query("UPDATE supplier_sub_orders SET reassigned_to_sub_order_id = $2, refusal_handled_at = now(), refusal_handled_by = $3 WHERE id = $1", [subOrderId, created[0].id, adminId]);

@@ -291,7 +291,15 @@ async function attachDeliveryEstimate(dto, destinationIsoCode) {
   // estimatedDeliveryDays: calendar days (null = no date shown); estimatedDeliveryRange: ± days when the date is shown as a range
   // patch-supplier-holidays: the supplier's holiday days are added (the order waits for them to come back)
   const holidayDays = Number(dto.supplierHolidayDays) || 0;
-  return { ...dto, estimatedDeliveryDays: est.days == null ? est.days : est.days + holidayDays, estimatedDeliveryRange: est.range };
+  // patch-fast-delivery: a heavy part (Delivery Rules > Faster delivery) offers "⚡ Faster delivery": the extra in dollars and its days
+  let fastDelivery = null;
+  if (est.days != null) {
+    try {
+      const f = await require('../deliveryEstimate/fast').fastOffer({ weightKg: dto.weightKg, lengthCm: dto.lengthCm, widthCm: dto.widthCm, heightCm: dto.heightCm, warehouseCountry: dto.shipsFromCountry, destinationIsoCode });
+      if (f) fastDelivery = { extraUsd: f.extraUsd, days: f.days + holidayDays, range: f.range };
+    } catch (err) { console.warn('[fast-delivery] offer (non-fatal):', err.message); }
+  }
+  return { ...dto, estimatedDeliveryDays: est.days == null ? est.days : est.days + holidayDays, estimatedDeliveryRange: est.range, fastDelivery };
 }
 
 // Real Brand/Model/Year for the product page, resolved from the

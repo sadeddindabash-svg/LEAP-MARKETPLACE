@@ -6,6 +6,8 @@ import { track } from "@/lib/analytics";      // patch-seo-launch
 import { useCurrency } from "@/components/CurrencyProvider";
 import { useT } from "@/components/LangProvider";
 import { flyToCart } from "@/lib/flyToCart";
+import { useFastOn } from "@/components/FastDelivery";      // patch-fast-delivery
+import type { FastDeliveryOffer } from "@/lib/api";
 
 interface Props {
   productId: string;
@@ -14,10 +16,12 @@ interface Props {
   unitPrice?: number;
   /** How many are in stock: the quantity cannot go above it. */
   maxQuantity?: number;
+  /** patch-fast-delivery: the part's faster delivery (the switch above the price), or null */
+  fastOffer?: FastDeliveryOffer | null;
 }
 
 // Real "Add to cart" action -- a Client Component embedded inside the otherwise server-rendered product page (see app/products/[id]/page.tsx), which is fine: Server Components can render Client Components with plain, serializable props.
-export function AddToCartButton({ productId, inStock, unitPrice, maxQuantity }: Props) {
+export function AddToCartButton({ productId, inStock, unitPrice, maxQuantity, fastOffer = null }: Props) {
   const { addItem } = useCart();
   const { format } = useCurrency();
   const t = useT();
@@ -25,13 +29,17 @@ export function AddToCartButton({ productId, inStock, unitPrice, maxQuantity }: 
   const [status, setStatus] = useState<"idle" | "adding" | "added" | "error">("idle");
   const max = maxQuantity != null && maxQuantity > 0 ? maxQuantity : Infinity;
   const button = useRef<HTMLButtonElement>(null);
+  // patch-fast-delivery: with faster delivery on, one costs the extra more and the part goes into the basket with it on
+  const fastOn = useFastOn(productId);
+  const fast = fastOffer ? { on: fastOn, offer: fastOffer } : null;
+  if (unitPrice != null && fast && fast.on) unitPrice = unitPrice + fast.offer.extraUsd;
 
   // "Fly to cart": the part's photo on the page (data-fly-source, the gallery) flies to the cart while the cart is updated; with no photo, a chip from the button.
   const handleAdd = async () => {
     flyToCart(document.querySelector("[data-fly-source]") ?? button.current);
     setStatus("adding");
     try {
-      await addItem(productId, quantity);
+      if (fast) await addItem(productId, quantity, fast.on); else await addItem(productId, quantity);
       track("add_to_cart", { currency: "USD", value: unitPrice != null ? unitPrice * quantity : undefined, items: [{ item_id: productId, quantity, price: unitPrice ?? undefined }] });      // patch-seo-launch
       setStatus("added");
       setTimeout(() => setStatus("idle"), 2000);

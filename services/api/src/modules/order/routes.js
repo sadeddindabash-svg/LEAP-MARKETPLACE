@@ -301,6 +301,34 @@ router.post('/', optionalAuth, async (req, res, next) => {
     const heldPrices = await discountHold.heldPricesForOrder(client, { cartId: req.body?.cartId, userId, items, liveUnitPrices, destinationIsoCode: orderDestinationIso || null });      // patch-checkout-country
     for (const [productId, h] of Object.entries(heldPrices.byProduct)) buyerUnitPrices[productId] = h.unitPrice;
 
+    // patch-fast-delivery: each part's delivery method (the rule and its shipping method, which the hub sees). A heavy part the buyer switched to
+    // faster delivery (items[].fastDelivery, or the basket's switch) pays the shipping difference, checked again here for the order's country.
+    const shipInfo = {};
+    {
+      const fast = require('../deliveryEstimate/fast');
+      const fromBasket = new Set();
+      if (typeof req.body?.cartId === 'string' && req.body.cartId) {
+        const { rows: fc } = await client.query('SELECT product_id FROM cart_items WHERE cart_id = $1 AND fast_delivery', [req.body.cartId]);
+        fc.forEach((r) => fromBasket.add(r.product_id));
+      }
+      for (const item of items) {
+        const product = productById[item.productId];
+        if (shipInfo[item.productId] || !isEngineCurrency(product.currency_code)) continue;
+        const shipped = await withEffectiveShipping(product, client);
+        const args = { weightKg: shipped.weight_kg == null ? null : Number(shipped.weight_kg), lengthCm: shipped.length_cm == null ? null : Number(shipped.length_cm), widthCm: shipped.width_cm == null ? null : Number(shipped.width_cm), heightCm: shipped.height_cm == null ? null : Number(shipped.height_cm), supplierId: product.supplier_id, destinationIsoCode: orderDestinationIso };
+        const wants = item.fastDelivery === true || fromBasket.has(item.productId);
+        const offer = wants ? await fast.fastOffer(args).catch(() => null) : null;
+        if (offer) {
+          buyerUnitPrices[item.productId] += offer.extraUsd;
+          shippingPlannedUnitUsd[item.productId] = (shippingPlannedUnitUsd[item.productId] || 0) + offer.extraUsd;
+          shipInfo[item.productId] = { fastDelivery: true, fastExtraUsd: offer.extraUsd, deliveryRuleId: offer.ruleId, shipMethod: offer.method, shipMethodZh: offer.methodZh };
+        } else {
+          const std = await fast.standardMethod(args);
+          shipInfo[item.productId] = { fastDelivery: false, fastExtraUsd: null, deliveryRuleId: std.ruleId, shipMethod: std.method, shipMethodZh: std.methodZh };
+        }
+      }
+    }
+
     const currencyCode = 'USD'; // confirmed: buyer-facing currency is always USD for now
     const subtotal = items.reduce((sum, item) => sum + buyerUnitPrices[item.productId] * item.quantity, 0);
 
@@ -419,6 +447,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
         productId: item.productId, quantity: item.quantity, unitPrice: buyerUnitPrices[item.productId],
         supplierUnitPriceCny: supplierUnitPriceCny(productById[item.productId]), shippingPlannedUsd: shippingPlannedUnitUsd[item.productId] ?? null,
         quotationId: quotationOf[item.productId] || null,
+        ...(shipInfo[item.productId] || {}),      // patch-fast-delivery
       })),
     }));
     const supplierSubOrders = cardPayment ? [] : await card.insertSubOrders(client, orderId, lineGroups);

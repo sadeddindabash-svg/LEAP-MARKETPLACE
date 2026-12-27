@@ -526,6 +526,23 @@ async function attachEventsAndPhotos(shipmentRow) {
   return eventsWithPhotos;
 }
 
+// patch-fast-delivery: how each parcel is shipped (Delivery Rules: shipping method). A parcel with a part the buyer paid faster delivery for
+// goes by that faster method (a box cannot go two ways). -> Map(subOrderId -> { fast, shipMethod, shipMethodZh })
+async function shipMethodsFor(subOrderIds) {
+  const out = new Map();
+  if (!subOrderIds.length) return out;
+  const { rows } = await db.query(
+    `SELECT sub_order_id, fast_delivery, ship_method, ship_method_zh FROM order_line_items WHERE sub_order_id = ANY($1::int[]) ORDER BY fast_delivery DESC, id`,
+    [subOrderIds.map(Number)]);
+  for (const r of rows) {
+    const k = Number(r.sub_order_id);
+    const was = out.get(k);
+    if (!was || (r.fast_delivery && !was.fast)) out.set(k, { fast: r.fast_delivery === true, shipMethod: r.ship_method || null, shipMethodZh: r.ship_method_zh || null });
+    else if (!was.shipMethod && r.ship_method && r.fast_delivery === was.fast) out.set(k, { ...was, shipMethod: r.ship_method, shipMethodZh: r.ship_method_zh || null });
+  }
+  return out;
+}
+
 router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, res, next) => {
   try {
     const { rows } = await db.query(
@@ -539,6 +556,7 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
       [req.user.hubId]
     );
     const family = await parcelFamily(db, rows.map((r) => r.id));      // patch-hub-family-green
+    const methods = await shipMethodsFor(rows.map((r) => r.sub_order_id));      // patch-fast-delivery
     // patch-ship-together: the parcels of a "ship together" order (only orders with a parcel still at the hub are looked at)
     const togetherOf = new Map();
     for (const r of rows) {
@@ -548,6 +566,7 @@ router.get('/me/shipments', requireAuth, requireRole('hub_staff'), async (req, r
     const list = rows.map((r) => ({      // patch-hub-light-photos: the list, then its version
       ...(family.get(Number(r.id)) || {}),      // patch-hub-family-green: familyDelivered, flagOpen, replacementPending, refunded (the colours)
       together: togetherOf.get(r.order_id) || null,      // patch-ship-together: { total, here, allHere, held, released, waitingFor }
+      ...(methods.get(Number(r.sub_order_id)) || { fast: false, shipMethod: null, shipMethodZh: null }),      // patch-fast-delivery: how the parcel is shipped
       id: r.id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
       subOrderId: r.sub_order_id, orderId: r.order_id, supplierName: r.supplier_name,
       replacementFor: r.replacement_of || null, // a free REPLACEMENT for a faulty unit (migration 095): the order the buyer paid for
@@ -588,7 +607,7 @@ router.get('/me/shipments/:id', requireAuth, requireRole('hub_staff'), async (re
     if (rows.length === 0) return res.status(404).json({ error: 'Shipment not found' });
 
     const { rows: items } = await db.query(
-      `SELECT oli.product_id, oli.quantity, oli.received_quantity, oli.inspection_checks, p.name, p.part, p.position, p.oem_number
+      `SELECT oli.product_id, oli.quantity, oli.received_quantity, oli.inspection_checks, oli.fast_delivery, oli.ship_method, oli.ship_method_zh, p.name, p.part, p.position, p.oem_number
        FROM order_line_items oli JOIN products p ON p.id = oli.product_id
        WHERE oli.sub_order_id = $1`,
       [rows[0].sub_order_id]
@@ -609,6 +628,7 @@ router.get('/me/shipments/:id', requireAuth, requireRole('hub_staff'), async (re
         part: i.part,
         position: i.position,
         oemNumber: i.oem_number,
+        fast: i.fast_delivery === true, shipMethod: i.ship_method || null, shipMethodZh: i.ship_method_zh || null,      // patch-fast-delivery
         attributes: attrRows.map((a) => ({ name: a.attribute_name, value: a.attribute_value })),
         // the inspection list (migration 129): the same lines on the hub portal and the hub app, and the ones already ticked
         ...inspection.inspectionFields(i, attrRows),
@@ -677,6 +697,7 @@ router.get('/me/shipments/:id', requireAuth, requireRole('hub_staff'), async (re
         return fc[0] ? faultCases.toHubDto(db, fc[0]) : null;
       })(),
       shipmentIndex, totalShipments, otherShipments,
+      ...((await shipMethodsFor([rows[0].sub_order_id])).get(Number(rows[0].sub_order_id)) || { fast: false, shipMethod: null, shipMethodZh: null }),      // patch-fast-delivery
       items: itemsWithAttributes,
       deliveryAddress,
       replacementFor: replacementRows[0] ? replacementRows[0].replacement_of : null, // the order the buyer paid for, or null for a normal shipment

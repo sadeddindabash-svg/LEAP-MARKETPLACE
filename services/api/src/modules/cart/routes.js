@@ -119,7 +119,7 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
   const lockExpiresAt = lockActive ? new Date(new Date(checkoutLockedAt).getTime() + discountHold.holdMs(holdRules)).toISOString() : null;
 
   const { rows } = await db.query(
-    `SELECT ci.product_id, ci.quantity, ci.locked_price, ci.held_quantity, ci.extra_locked_price, ci.drop_told_at, ci.quotation_id, qt.party_name AS quotation_party, qt.vehicle AS quotation_vehicle, p.name, p.name_ar, p.price, p.currency_code, p.category, p.part, p.weight_kg, p.length_cm, p.width_cm, p.height_cm, p.stock_quantity, p.supplier_id, ${CAR_COLUMNS}
+    `SELECT ci.product_id, ci.quantity, ci.fast_delivery, ci.locked_price, ci.held_quantity, ci.extra_locked_price, ci.drop_told_at, ci.quotation_id, qt.party_name AS quotation_party, qt.vehicle AS quotation_vehicle, p.name, p.name_ar, p.price, p.currency_code, p.category, p.part, p.weight_kg, p.length_cm, p.width_cm, p.height_cm, p.stock_quantity, p.supplier_id, ${CAR_COLUMNS}
      FROM cart_items ci
      JOIN products p ON p.id = ci.product_id
      ${CAR_JOIN}
@@ -210,8 +210,24 @@ async function getFullCart(cartId, tokenBuyerId, lang) {
     // the real primary image, same definition used everywhere else in
     // this codebase.
     const { rows: imageRows } = await db.query('SELECT url FROM product_images WHERE product_id = $1 ORDER BY sort_order LIMIT 1', [r.product_id]);
+    // patch-fast-delivery: a heavy part can be switched to faster delivery in the basket; when on, its extra is inside the price (only the shipping difference)
+    let fastDelivery = null;
+    if (isEngineCurrency(r.currency_code)) {
+      try {
+        const f = await require('../deliveryEstimate/fast').fastOffer({ weightKg: effectiveWeightKg, lengthCm: shippedRow.length_cm == null ? null : Number(shippedRow.length_cm), widthCm: shippedRow.width_cm == null ? null : Number(shippedRow.width_cm), heightCm: shippedRow.height_cm == null ? null : Number(shippedRow.height_cm), supplierId: r.supplier_id });
+        if (f) fastDelivery = { on: r.fast_delivery === true, extraUsd: f.extraUsd, days: f.days, standardDays: f.standardDays, range: f.range };
+      } catch (err) { console.warn('[fast-delivery] basket (non-fatal):', err.message); }
+    }
+    const extra = fastDelivery && fastDelivery.on ? fastDelivery.extraUsd : 0;
+    if (extra > 0) {
+      price += extra;
+      if (originalPrice != null) originalPrice += extra;
+      held.lines = held.lines.map((l) => ({ ...l, price: l.price + extra, ...(l.originalPrice != null ? { originalPrice: l.originalPrice + extra } : {}) }));
+      held.total += extra * Number(r.quantity);
+    }
     return {
       productId: r.product_id,
+      fastDelivery,      // patch-fast-delivery: null = not offered; { on, extraUsd, days, standardDays, range }
       quantity: r.quantity,
       name: buyerName(r, lang),
       fitTitle: await fitTitleFor(db, r.product_id, lang),
@@ -491,9 +507,9 @@ router.post('/:cartId/items', optionalAuth, async (req, res, next) => {
     await ensureCartExists(req.params.cartId);
     const before = await rowBefore(req.params.cartId, productId);
     await db.query(
-      `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES ($1, $2, $3)
-       ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity`,
-      [req.params.cartId, productId, quantity]
+      `INSERT INTO cart_items (cart_id, product_id, quantity, fast_delivery) VALUES ($1, $2, $3, COALESCE($4, false))
+       ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity, fast_delivery = COALESCE($4, cart_items.fast_delivery)`,
+      [req.params.cartId, productId, quantity, typeof req.body.fastDelivery === 'boolean' ? req.body.fastDelivery : null]      // patch-fast-delivery: the product page's switch
     );
     await afterQuantityChange(req, productId, before, (before ? Number(before.quantity) : 0) + Number(quantity));
     res.status(201).json(await getFullCart(req.params.cartId, req.user?.sub, req.query.lang));
@@ -532,6 +548,18 @@ router.patch('/:cartId/items/:productId', optionalAuth, async (req, res, next) =
       );
       await afterQuantityChange(req, req.params.productId, before, quantity);
     }
+    res.json(await getFullCart(req.params.cartId, req.user?.sub, req.query.lang));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// patch-fast-delivery: PUT /:cartId/items/:productId/fast-delivery { on } -- the buyer turns faster delivery on or off for a heavy part
+router.put('/:cartId/items/:productId/fast-delivery', optionalAuth, async (req, res, next) => {
+  try {
+    const on = req.body && req.body.on === true;
+    const { rowCount } = await db.query('UPDATE cart_items SET fast_delivery = $3 WHERE cart_id = $1 AND product_id = $2', [req.params.cartId, req.params.productId, on]);
+    if (!rowCount) return res.status(404).json({ error: 'This part is not in the basket' });
     res.json(await getFullCart(req.params.cartId, req.user?.sub, req.query.lang));
   } catch (err) {
     next(err);

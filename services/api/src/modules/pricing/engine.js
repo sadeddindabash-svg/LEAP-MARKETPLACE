@@ -328,4 +328,4 @@ class NotSoldHereError extends MissingShippingDataError {
   constructor(message) { super(message); this.name = 'NotSoldHereError'; this.code = 'not_sold_here'; }
 }
 
-module.exports = { calculateBuyerPriceUsd, getFxRate, chargeableWeightKg, SHIPPING_VOLUMETRIC_DIVISOR, MissingShippingDataError, NotSoldHereError };
+module.exports = { calculateBuyerPriceUsd, getFxRate, chargeableWeightKg, SHIPPING_VOLUMETRIC_DIVISOR, MissingShippingDataError, NotSoldHereError, warehouseCountryOf, destinationFor };      // patch-fast-delivery: + warehouseCountryOf, destinationFor

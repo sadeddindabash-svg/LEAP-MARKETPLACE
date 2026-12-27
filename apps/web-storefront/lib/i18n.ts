@@ -252,6 +252,14 @@ const EN = {
   // product cards and pages
   add_to_cart: "Add to cart",
   rails_recent: "Recently viewed",      // patch-product-side-boxes
+  fast_title: "⚡ Faster delivery",      // patch-fast-delivery
+  fast_sub_off: "Heavy part: get it about {n} days sooner",
+  fast_sub_on: "On: it arrives about {n} days sooner",
+  fast_incl: "incl. faster delivery",
+  fast_cart_on: "⚡ Faster",
+  fast_cart_std: "Standard",
+  fast_to_std: "Standard",
+  fast_to_fast: "⚡ Faster",
   rails_for_your: "Other parts for your {car}",
   rails_for_car: "Other parts for {car}",
   rails_see_all: "See all →",
@@ -1392,6 +1400,14 @@ const AR: Record<DictKey, string> = {
   see_all_sections: "عرض كل الأقسام",
   add_to_cart: "أضف إلى السلة",
   rails_recent: "شاهدتها مؤخراً",      // patch-product-side-boxes
+  fast_title: "⚡ توصيل أسرع",      // patch-fast-delivery
+  fast_sub_off: "قطعة ثقيلة: تصلك أسرع بحوالي {n} أيام",
+  fast_sub_on: "مفعّل: تصلك أسرع بحوالي {n} أيام",
+  fast_incl: "شامل التوصيل الأسرع",
+  fast_cart_on: "⚡ أسرع",
+  fast_cart_std: "عادي",
+  fast_to_std: "عادي",
+  fast_to_fast: "⚡ أسرع",
   rails_for_your: "قطع أخرى لسيارتك {car}",
   rails_for_car: "قطع أخرى لـ {car}",
   rails_see_all: "عرض الكل ←",

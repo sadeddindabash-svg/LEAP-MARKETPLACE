@@ -40,6 +40,9 @@ function toRuleDto(row) {
     sortOrder: row.sort_order,
     // the default shipping price for all countries, RMB per chargeable kg (null = the general price) (patch-delivery-prices)
     priceCnyPerKg: row.price_cny_per_kg != null ? Number(row.price_cny_per_kg) : null,
+    // patch-fast-delivery: the shipping method the inspection hub sees for parts shipped by this rule
+    methodName: row.method_name || null,
+    methodNameZh: row.method_name_zh || null,
   };
 }
 
@@ -60,6 +63,13 @@ async function attachCountryPrices(dtos) {
 
 // Saves priceCnyPerKg (null = the general price) and countryPrices (the whole list, replacing the old one) when they are sent. Returns an error text, or null.
 async function savePrices(ruleId, body) {
+  // patch-fast-delivery: the shipping method names (English, Chinese), at most 60 characters each; empty = none
+  for (const [k, col] of [['methodName', 'method_name'], ['methodNameZh', 'method_name_zh']]) {
+    if (body[k] === undefined) continue;
+    const v = body[k] === null ? '' : String(body[k]).trim();
+    if (v.length > 60) return `${k} must be at most 60 characters`;
+    await db.query(`UPDATE delivery_rules SET ${col} = $1 WHERE id = $2`, [v || null, ruleId]);
+  }
   const price = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 10000 ? Math.round(n * 100) / 100 : undefined; };
   if (body.priceCnyPerKg !== undefined) {
     const p = body.priceCnyPerKg === null || body.priceCnyPerKg === '' ? null : price(body.priceCnyPerKg);
@@ -140,6 +150,15 @@ router.get('/settings', requireAuth, requireRole('admin'), requirePageAccess('de
 router.put('/settings', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
   try { const s = await deliverySettings.saveDeliverySettings(req.body, req.user.sub); await logAdminAction(req, 'delivery_settings_saved', 'settings', 'delivery_settings', s); res.json(s); }
   catch (err) { if (err instanceof deliverySettings.DeliverySettingsError) return res.status(400).json({ error: err.message }); next(err); }
+});
+// patch-fast-delivery: Delivery Rules > How it works > Faster delivery for heavy parts
+const fast = require('../deliveryEstimate/fast');
+router.get('/fast-settings', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
+  try { res.json(await fast.getFastSettings({ fresh: true })); } catch (err) { next(err); }
+});
+router.put('/fast-settings', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {
+  try { const f = await fast.saveFastSettings(req.body, req.user.sub); await logAdminAction(req, 'delivery_fast_settings_saved', 'settings', 'delivery_fast_settings', f); res.json(f); }
+  catch (err) { if (err instanceof fast.FastSettingsError) return res.status(400).json({ error: err.message }); next(err); }
 });
 // POST /preview { warehouseCountry, destinationIsoCode (null = unknown), weightKg, settings? }   the date a buyer would see, with unsaved settings
 router.post('/preview', requireAuth, requireRole('admin'), requirePageAccess('deliveryRules'), async (req, res, next) => {

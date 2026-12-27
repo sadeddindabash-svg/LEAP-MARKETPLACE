@@ -328,6 +328,9 @@ export const fetchDeliveryRules = (token) => deliveryRulesGet("", token);
 export const createDeliveryRule = (token, rule) => deliveryRulesMutate("POST", "", token, rule);
 export const updateDeliveryRule = (token, id, rule) => deliveryRulesMutate("PATCH", `/${id}`, token, rule);
 export const deleteDeliveryRule = (token, id) => deliveryRulesMutate("DELETE", `/${id}`, token);
+// patch-fast-delivery: Faster delivery for heavy parts
+export const fetchFastDeliverySettings = (token) => deliveryRulesGet("/fast-settings", token);
+export const saveFastDeliverySettings = (token, s) => deliveryRulesMutate("PUT", "/fast-settings", token, s);
 export const reorderDeliveryRules = (token, orderedIds) => deliveryRulesMutate("POST", "/reorder", token, { orderedIds });
 
 // ---------------- Fitment cascade management (Brand -> Model -> Generation -> Engine/Transmission) ----------------

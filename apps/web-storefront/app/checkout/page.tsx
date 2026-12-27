@@ -419,7 +419,7 @@ export default function CheckoutPage() {
             ))}
           </ul>
           {/* patch-checkout-summary-a: items and shipping, ONE soft green "You save" card, then the Total (design A) */}
-          <CheckoutSummaryA summary={summary} shipping={cart.shipping} itemCount={cart.items.reduce((n, i) => n + i.quantity, 0)} />
+          <CheckoutSummaryA summary={summary} shipping={cart.shipping} itemCount={cart.items.reduce((n, i) => n + i.quantity, 0)} fastUsd={cart.items.reduce((n, i) => n + (i.fastDelivery?.on ? i.fastDelivery.extraUsd * i.quantity : 0), 0)} />{/* patch-fast-delivery */}
           {loyaltyBeatsPromo(cart) && <p className="mt-2 text-sm text-muted">{t("loyalty_beats_promo", { amount: format(summary.discount) })}</p>}
           {cart.lockActive && <p className="mt-2 text-xs text-muted">{t("price_locked_note")}</p>}
 

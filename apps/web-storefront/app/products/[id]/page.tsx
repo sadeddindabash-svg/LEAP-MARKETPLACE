@@ -16,6 +16,7 @@ import { JsonLd } from "@/components/JsonLd";
 import StockBanner from "@/components/StockBanner";
 import SellerSignals from "@/components/SellerSignals";
 import PriceBlock from "@/components/PriceBlock";
+import { FastStockStrip, FastPriceBlock } from "@/components/FastDelivery";      // patch-fast-delivery
 import ProductNameBand, { type NameBandTitle } from "@/components/ProductNameBand";
 import DescriptionMore from "@/components/DescriptionMore";
 import UnconfirmedFitNote from "@/components/UnconfirmedFitNote";      // patch-exact-fit
@@ -166,18 +167,21 @@ export default async function ProductPage({ params }: PageProps) {
             <ProductChips product={product} lang={lang} />
           </div>
           {/* Like the mobile app: the stock box with the delivery date, who ships it, then the price (with the old price and the discount when there is one). The description is under the name here AND in the specifications card (with the part number). */}
-          <StockBanner stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />
+          {/* patch-fast-delivery: a heavy part that can go faster: the strip with the "⚡ Faster delivery" switch (design C); the price and Add to cart follow it */}
+          {product.fastDelivery && product.stockQuantity > 0 && product.estimatedDeliveryDays != null
+            ? <FastStockStrip productId={product.id} offer={product.fastDelivery} stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />
+            : <StockBanner stockQuantity={product.stockQuantity} estimatedDeliveryDays={product.estimatedDeliveryDays} estimatedDeliveryRange={product.estimatedDeliveryRange} lang={lang} />}
           {/* patch-supplier-holidays: the seller is on holiday; the date above already includes it */}
           {product.supplierHolidayUntil && product.stockQuantity > 0 && /^\d{4}-\d{2}-\d{2}$/.test(product.supplierHolidayUntil) ? (
             <p data-testid="seller-holiday" className="mt-1.5 text-xs font-semibold text-[#8a5a12]">{t(lang, "seller_holiday_note", { date: new Date(`${product.supplierHolidayUntil}T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) })}</p>
           ) : null}
           <SellerSignals isVerifiedSeller={product.isVerifiedSeller} shipsFromCountry={product.shipsFromCountry} shipsFromCountryAr={product.shipsFromCountryAr} lang={lang} localSale={product.localSale} />{/* patch-local-sales */}
-          <PriceBlock price={product.price} originalPrice={product.originalPrice} lang={lang} />
+          {product.fastDelivery && product.stockQuantity > 0 ? <FastPriceBlock productId={product.id} offer={product.fastDelivery} price={product.price} originalPrice={product.originalPrice} lang={lang} /> : <PriceBlock price={product.price} originalPrice={product.originalPrice} lang={lang} />}
           {/* the deal countdown, while a discount with an end is running (confirmed with the person via mockup, option B) */}
           {product.discountEndsAt && product.originalPrice != null && <DealCountdown endsAt={product.discountEndsAt} lang={lang} />}
 
           <div className="mt-4">
-            <AddToCartButton productId={product.id} inStock={product.stockQuantity > 0} unitPrice={product.price} maxQuantity={product.stockQuantity} />
+            <AddToCartButton productId={product.id} inStock={product.stockQuantity > 0} unitPrice={product.price} maxQuantity={product.stockQuantity} fastOffer={product.stockQuantity > 0 ? product.fastDelivery ?? null : null} />
             {product.stockQuantity === 0 && <div className="mt-3"><NotifyWhenInStock productId={product.id} /></div>}
             {/* "Add to wishlist" and Share on one line under Add to cart */}
             <div className="mt-2 flex items-stretch gap-2">

@@ -35,6 +35,7 @@ import CardPaymentMode from "./CardPaymentMode";      // patch-card-payment-test
 import ShippingCostsPanel from "./ShippingCostsPanel";
 import OrderShippingCostAlert from "./OrderShippingCostAlert";
 import RefusalDecision, { OrderRefusalAlert, requestText } from "./RefusalDecision";      // patch-refusal-requests
+import FastDeliveryCard from "./FastDeliveryCard";      // patch-fast-delivery
 import PartOfferPanel from "./PartOfferPanel";      // patch-part-offers
 import RefundsPanel from "./RefundsPanel";
 import StaffChip from "./StaffChip";      // patch-flags-simple: the hub person (photo, name, email)
@@ -4328,6 +4329,7 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
             <button onClick={() => onGoTo && onGoTo("flow")} style={{ ...body, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.1)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Try a product in “How it works” →</button>
           </div>
           <DeliveryRuleChecks rules={rules} groups={groups} countries={countries} />      {/* patch-simple-shipping: overlaps and gaps */}
+          <FastDeliveryCard rules={rules} onSessionExpired={onSessionExpired} />{/* patch-fast-delivery */}
           {rules.length === 0 && <div style={{ ...body, fontSize: 13, color: C.muted, textAlign: "center", padding: 28, border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: "#fff", marginBottom: 14 }}>No rules yet: every product gets the “no rule fits” result (How it works, step 4).</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {rules.map((rule, i) => {
@@ -4346,6 +4348,7 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
                     <span style={{ width: 30, height: 30, borderRadius: "50%", background: C.signal, color: C.navy, ...body, fontWeight: 900, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</span>
                     <span style={{ ...body, fontSize: 13.5, color: "#fff", minWidth: 0, flex: 1 }}>{sentence}</span>
                     <span style={{ ...body, fontSize: 13, fontWeight: 800, color: C.gaugeInk, background: C.gaugeBg, borderRadius: 999, padding: "4px 12px", whiteSpace: "nowrap" }}>{rule.deliveryDays} days</span>
+                    {rule.methodName && <span data-testid="rule-method-pill" style={{ ...body, fontSize: 12, fontWeight: 800, color: "#fff", border: "1px solid rgba(255,255,255,0.3)", borderRadius: 999, padding: "3px 10px", whiteSpace: "nowrap" }}>✈ {rule.methodName}</span>}{/* patch-fast-delivery */}
                     <span style={{ ...mono, fontSize: 12.5, fontWeight: 800, color: rule.priceCnyPerKg != null ? C.signal : C.onNavyMuted, whiteSpace: "nowrap" }}>{rule.priceCnyPerKg != null ? `¥${rule.priceCnyPerKg}/kg` : "general price"}</span>
                     <span style={{ display: "inline-flex", gap: 4 }}>
                       {[["up", ChevronUp, "Move up", i === 0], ["down", ChevronDown, "Move down", i === rules.length - 1]].map(([dir, Icon, title, off]) => (
@@ -4401,6 +4404,14 @@ function DeliveryRulesBody({ onSessionExpired, section = "rules", onGoTo }) {
                     <div>{label("Default price (¥ per kg)")}
                       <input type="number" min={0} step="0.5" aria-label={`Rule ${i + 1} price`} defaultValue={rule.priceCnyPerKg ?? ""} placeholder="general" title="RMB per chargeable kg for all countries; empty = the general price (How it works, step 4)" style={{ ...numBox, fontWeight: 800 }}
                         onBlur={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); if (v !== (rule.priceCnyPerKg ?? null) && (v === null || v > 0)) handleUpdateRule(rule.id, { priceCnyPerKg: v }); }} />
+                    </div>
+                    <div>{label("Shipping method (the hub sees it)")}      {/* patch-fast-delivery */}
+                      <span style={{ display: "flex", gap: 6 }}>
+                        <input aria-label={`Rule ${i + 1} shipping method`} defaultValue={rule.methodName || ""} placeholder="e.g. Air express" maxLength={60} style={{ ...box, width: "100%", minWidth: 0 }}
+                          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (rule.methodName || "")) handleUpdateRule(rule.id, { methodName: v }); }} />
+                        <input aria-label={`Rule ${i + 1} shipping method in Chinese`} defaultValue={rule.methodNameZh || ""} placeholder="空运快线" maxLength={60} style={{ ...box, width: "100%", minWidth: 0 }}
+                          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (rule.methodNameZh || "")) handleUpdateRule(rule.id, { methodNameZh: v }); }} />
+                      </span>
                     </div>
                   </div>
                   <div style={{ padding: "6px 14px 14px" }}>

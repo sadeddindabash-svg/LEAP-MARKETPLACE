@@ -30,8 +30,10 @@ async function insertSubOrders(client, orderId, groups) {
     const subOrderId = rows[0].id;
     for (const it of g.items) {
       await client.query(
-        `INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny, shipping_planned_usd, quotation_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [subOrderId, it.productId, it.quantity, it.unitPrice, it.supplierUnitPriceCny ?? null, it.shippingPlannedUsd ?? null, it.quotationId || null]);
+        `INSERT INTO order_line_items (sub_order_id, product_id, quantity, unit_price, supplier_unit_price_cny, shipping_planned_usd, quotation_id, fast_delivery, fast_extra_usd, delivery_rule_id, ship_method, ship_method_zh)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [subOrderId, it.productId, it.quantity, it.unitPrice, it.supplierUnitPriceCny ?? null, it.shippingPlannedUsd ?? null, it.quotationId || null,
+         it.fastDelivery === true, it.fastExtraUsd ?? null, it.deliveryRuleId ?? null, it.shipMethod ?? null, it.shipMethodZh ?? null]);      // patch-fast-delivery: how the part is shipped
     }
     created.push({ subOrderId, supplierId: g.supplierId, status: 'pending', items: g.items.map((it) => ({ productId: it.productId, quantity: it.quantity })) });
   }

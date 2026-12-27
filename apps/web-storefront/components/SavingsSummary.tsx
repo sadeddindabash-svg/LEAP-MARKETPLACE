@@ -78,7 +78,7 @@ const SWEEP_CSS = "@keyframes leapSweep{0%{inset-inline-start:-60%}60%,100%{inse
  * Items − savings + shipping = the Total. The yellow "Place order" button stays the only bright thing.
  */
 type SummaryA = Savings & { subtotal: number; total: number; loyaltyPercent?: number; promoCode?: string | null };
-export function CheckoutSummaryA({ summary, shipping, itemCount }: { summary: SummaryA; shipping?: CartShipping | null; itemCount: number }) {
+export function CheckoutSummaryA({ summary, shipping, itemCount, fastUsd = 0 }: { summary: SummaryA; shipping?: CartShipping | null; itemCount: number; fastUsd?: number }) {      // patch-fast-delivery: + fastUsd
   const t = useT();
   const parts = (summary.partsSaved ?? 0) > 0.004 ? summary.partsSaved ?? 0 : 0;
   const items = parts ? summary.itemsBefore ?? summary.subtotal + parts : summary.subtotal;
@@ -92,6 +92,9 @@ export function CheckoutSummaryA({ summary, shipping, itemCount }: { summary: Su
   return (
     <div data-testid="checkout-summary-a">
       <div data-testid="summary-items" className="flex justify-between border-t border-line py-2"><span>{t("summary_items", { n: itemCount })}</span><Price usd={items} /></div>
+      {fastUsd > 0.004 && (      /* patch-fast-delivery: what faster delivery adds (it is inside the items' prices above) */
+        <div data-testid="fast-row" className="flex items-center justify-between py-1 text-[13px] text-[#7a5300]"><span>{t("fast_title")} <span className="text-muted">({t("fast_incl")})</span></span><span dir="ltr">+<Price usd={fastUsd} /></span></div>
+      )}
       {shipOn && (
         <div data-testid="shipping-row" className="flex items-center justify-between py-2"><span>{t("shipping_fees")}</span>
           {summary.shippingSaved > 0.004 && shipping!.chargedUsd === 0 ? <FreeShipTag feeUsd={shipShown} /> : <span data-testid="shipping-fee"><Price usd={shipShown} /></span>}{/* patch-free-ship-tag */}

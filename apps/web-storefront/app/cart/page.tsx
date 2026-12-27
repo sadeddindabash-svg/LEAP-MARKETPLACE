@@ -7,7 +7,7 @@ import CartMergeNotice from "@/components/CartMergeNotice";
 import Link from "@/components/LocLink";
 import { useCart } from "@/components/CartProvider";
 import NotDeliveredItems from "@/components/NotDeliveredItems";      // patch-sell-rules
-import { useT } from "@/components/LangProvider";
+import { useT, useLang } from "@/components/LangProvider";      // patch-fast-delivery: + useLang
 import { useCurrency } from "@/components/CurrencyProvider";
 import { Price } from "@/components/Price";
 import { ShippingRow, FreeShippingHint, FreeShippingBadge } from "@/components/FreeShipping";
@@ -16,6 +16,7 @@ import { resolveImageUrl, type CartItem } from "@/lib/api";
 import { estimatedWeightKg, isOnSale, lineTotal, loyaltyBeatsPromo, stockHint, supplierLabel, atStockLimit } from "@/lib/cart";
 import { flyToTrash, foldAway } from "@/lib/flyToTrash";
 import { lineCarText } from "@/lib/cartLine";      // patch-cart-line-c
+import { CartFastTag } from "@/components/FastDelivery";      // patch-fast-delivery
 
 const NO_SELECTION: ReadonlySet<string> = new Set();
 const TRASH = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
@@ -44,6 +45,8 @@ function Line({ item, onChange, onRemove, busy, selected, onToggle }: { item: Ca
   const row = useRef<HTMLLIElement>(null);
   const carText = lineCarText(item.fitTitle, t("cart_all_cars"));
   const pn = item.fitTitle?.partNumber;
+  const { setFastDelivery } = useCart();      // patch-fast-delivery
+  const lang = useLang();
   return (
     <li ref={row} data-selected={selected} data-testid="cart-line" className={`border-b border-line py-3 transition-opacity last:border-b-0 lg:py-5 ${selected ? "" : "opacity-55"}`}>
       <div className="grid grid-cols-[20px_64px_minmax(0,1fr)_auto] items-start gap-2.5 lg:grid-cols-[24px_96px_minmax(0,1fr)_auto] lg:gap-4">
@@ -60,6 +63,7 @@ function Line({ item, onChange, onRemove, busy, selected, onToggle }: { item: Ca
             </p>
           )}
           <CartFitShort fit={fit} />
+          <CartFastTag offer={item.fastDelivery} lang={lang} busy={busy} onSwitch={(on) => { setFastDelivery(item.productId, on).catch(() => {}); }} />{/* patch-fast-delivery */}
           {item.priceChanged && <p role="status" className="mt-1 text-[11.5px] font-semibold text-[#7a4e00] lg:text-sm">{t("price_updated_since_added")}</p>}
           {/* during a checkout hold: the held units and the units added later can be two lines at two prices (Pricing > Discount rules > Rules) */}
           {((item.lines?.length ?? 0) > 1 || item.lines?.some((l) => l.lowered)) && (
