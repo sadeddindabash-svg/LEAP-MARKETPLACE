@@ -194,6 +194,53 @@ router.post('/products/:id/remind', ...admin, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// patch-moderation-add-photos: a product waiting for review with no photos (Photos missing) can get its photos from the admin, right in the
+// review window, instead of only asking the supplier. The photos are uploaded first through POST /uploads/product-image?purpose=product (the
+// same size rule and WebP copy as a supplier's photos; the LEAP mark is put on them when they are shown, as on every product photo).
+// PUT /catalog/products/:id/moderation-photos { images: [url, ...] }: the first is the main photo. Only while the product waits for review
+// and still misses its photos; the supplier gets a note and the admin log keeps who added them.
+const PHOTO_FILE = /\/[a-f0-9]{32}\.(webp|png|jpe?g)$/;
+function ownPhotoUrl(u) {
+  if (typeof u !== 'string' || u.length > 500 || !PHOTO_FILE.test(u)) return false;
+  if (/^\/uploads\/[a-f0-9]{32}\.(webp|png|jpe?g)$/.test(u)) return true;
+  const base = (process.env.S3_PUBLIC_URL_BASE || '').replace(/\/$/, '');
+  return Boolean(base) && u.startsWith(`${base}/`) && /^[a-f0-9]{32}\.(webp|png|jpe?g)$/.test(u.slice(base.length + 1));
+}
+router.put('/products/:id/moderation-photos', ...admin, async (req, res, next) => {
+  const client = await db.getPool().connect();
+  try {
+    const images = Array.isArray((req.body || {}).images) ? req.body.images : null;
+    if (!images || !images.length) return res.status(400).json({ error: 'Add at least one photo.' });
+    if (!images.every(ownPhotoUrl)) return res.status(400).json({ error: 'A photo was not uploaded through Leap. Please add it again.' });
+    if (new Set(images).size !== images.length) return res.status(400).json({ error: 'The same photo is in the list twice.' });
+    const { rows: [rq] } = await client.query('SELECT * FROM product_requirements WHERE id = 1');
+    const { photoLimits } = require('../supplier/productValidation');
+    const { max } = photoLimits(rq || {});
+    if (images.length > max) return res.status(400).json({ error: `At most ${max} photos.` });
+    await client.query('BEGIN');
+    const { rows: [p] } = await client.query(
+      "SELECT id, supplier_id, name, name_zh, (SELECT COUNT(*) FROM product_images i WHERE i.product_id = products.id)::int AS photos FROM products WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL FOR UPDATE",
+      [req.params.id]);
+    if (!p) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'This product is not waiting for review.' }); }
+    const before = await missingFor(p.id, client);
+    if (!before.includes('photos')) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This product already has its photos. Change them in the photo list.' }); }
+    if (p.photos + images.length > max) { await client.query('ROLLBACK'); return res.status(400).json({ error: `At most ${max} photos: it already has ${p.photos}.` }); }
+    const start = p.photos;      // photos it already has stay first
+    for (let i = 0; i < images.length; i++) {
+      await client.query('INSERT INTO product_images (product_id, url, sort_order) VALUES ($1, $2, $3)', [p.id, images[i], start + i]);
+    }
+    await client.query('COMMIT');
+    await logAdminAction(req, 'product_photos_added', 'product', p.id, { count: images.length, from: 'moderation' });
+    tellSupplier(p.supplier_id, 'Leap 已为您的产品添加照片 · Leap added photos to your product',
+      `${p.name_zh || p.name || ''}：Leap 已添加 ${images.length} 张照片。您可以在产品中更换。Leap added ${images.length} photo${images.length === 1 ? '' : 's'}; you can change them in Products.`);
+    const { rows: imgs } = await db.query('SELECT url FROM product_images WHERE product_id = $1 ORDER BY sort_order, id', [p.id]);
+    res.json({ ok: true, images: imgs.map((r) => r.url), missing: await missingFor(p.id) });
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* none open */ }
+    next(err);
+  } finally { client.release(); }
+});
+
 router.get('/asked', ...admin, async (req, res, next) => {
   try {
     const { rows } = await db.query(

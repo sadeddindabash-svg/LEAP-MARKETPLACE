@@ -3661,7 +3661,7 @@ function ModerationPage({ onSessionExpired }) {
                 <ModerationCard m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
                   onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
                   busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
-                <MissingBox m={m} onSessionExpired={onSessionExpired} onAsk={setAsking}      /* patch-moderation-everything */
+                <MissingBox m={m} onSessionExpired={onSessionExpired} onAsk={setAsking} onAddPhotos={() => openReview(m)}      /* patch-moderation-everything */      /* patch-moderation-add-photos: ＋ Photos opens the review window */
                   onChanged={(ch) => setQueue((q) => q.map((x) => (x.id === m.id ? { ...x, ...ch } : x)))} />
               </div>
             ))}

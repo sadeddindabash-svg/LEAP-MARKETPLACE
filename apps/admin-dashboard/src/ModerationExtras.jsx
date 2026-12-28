@@ -55,7 +55,7 @@ export function ModerationTags({ m }) {
 }
 
 /** Under a card that misses something: what, the category and part to fill in, and "Ask the supplier". */
-export function MissingBox({ m, onSessionExpired, onChanged, onAsk }) {
+export function MissingBox({ m, onSessionExpired, onChanged, onAsk, onAddPhotos }) {
   const missing = m.missing || [];
   const [open, setOpen] = useState(false);
   const [cats, setCats] = useState([]);
@@ -98,6 +98,7 @@ export function MissingBox({ m, onSessionExpired, onChanged, onAsk }) {
       {!open && (
         <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
           {needsClass && <button type="button" data-testid="fill-class" style={btn("ghost")} onClick={() => setOpen(true)}>Fill category and part</button>}
+          {missing.includes("photos") && onAddPhotos && <button type="button" data-testid="add-photos-open" style={btn("ghost")} onClick={() => onAddPhotos(m)}>＋ Photos</button>}      {/* patch-moderation-add-photos: opens the review window at the photo box */}
           <button type="button" data-testid="ask-supplier" style={btn("ink")} onClick={() => onAsk(m)}>Ask the supplier…</button>
         </div>
       )}
@@ -241,14 +242,15 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [adding, setAdding] = useState(false);      // patch-moderation-guess: the "Add this part to Categories" form
-  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); setAdding(false); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [photosSaved, setPhotosSaved] = useState(0);      // patch-moderation-add-photos: photos the admin just added (the box stays, green)
+  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); setAdding(false); setPhotosSaved(0); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!needsClass) return;
     fetchCategories().then((c) => setCats(Array.isArray(c) ? c : [])).catch(() => setErr("Could not load the categories."));
     call("GET", `/catalog/products/${encodeURIComponent(m.id)}/moderation-suggest`, null, onSessionExpired).then(setGuess).catch(() => setGuess(null));
   }, [m.id, needsClass]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setParts([]); if (needsClass && cat) fetchPartsForCategory(cat).then((p) => setParts(Array.isArray(p) ? p : [])).catch(() => setErr("Could not load the parts.")); }, [cat, needsClass]);
-  if (!missing.length && !setNow) return null;
+  if (!missing.length && !setNow && !photosSaved) return null;
   const save = async (category, part) => {
     if (!category || !part) return;
     setBusy(true); setErr(null);
@@ -269,7 +271,7 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   return (
     <div data-testid="review-classify" style={{ ...font, marginTop: 12, borderRadius: 10, padding: "12px 14px", border: `1px solid ${ok ? "#B7E3CC" : "#F0C9C4"}`, background: ok ? "#F1FBF5" : "#FFF7F6" }}>
       <div style={{ fontSize: 13.5, fontWeight: 800, color: ok ? K.green : K.red, marginBottom: needsClass || rest.length ? 8 : 0 }}>
-        {ok ? `✓ ${setNow ? `${catName(setNow.category)} › ${setNow.part}: nothing is missing` : "Nothing is missing"}`
+        {ok ? `✓ ${photosSaved ? `${photosSaved} photo${photosSaved === 1 ? "" : "s"} added by you: nothing is missing` : setNow ? `${catName(setNow.category)} › ${setNow.part}: nothing is missing` : "Nothing is missing"}`
           : `It still needs ${missing.map((x) => ({ price: "a price", category: "a category", part: "a part", photos: "the photos", video: "a video" }[x] || x)).join(", ")}`}
       </div>
       {needsClass && (
@@ -308,9 +310,10 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
             onSaved={(d) => { setAdding(false); setSetNow({ category: d.category, part: d.part }); onChanged({ category: d.category, part: d.part, missing: d.missing || [] }); }} />}
         </>
       )}
+      {rest.includes("photos") && <AddPhotos m={m} onSessionExpired={onSessionExpired} onSaved={(d) => { setPhotosSaved((d.images || []).length); onChanged({ images: d.images, missing: d.missing || [] }); }} />}      {/* patch-moderation-add-photos */}
       {rest.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, fontSize: 12.5, color: K.ink }}>
-          <span>The supplier must send {rest.map((x) => ({ price: "the price", photos: "the photos", video: "the video" }[x] || x)).join(", ")}.</span>
+          <span>{rest.includes("photos") ? "Or let the supplier send " : "The supplier must send "}{rest.map((x) => ({ price: "the price", photos: "the photos", video: "the video" }[x] || x)).join(", ")}.</span>
           <button type="button" data-testid="review-ask" style={{ ...btn("ink"), marginLeft: "auto" }} onClick={() => onAsk(m)}>Ask the supplier…</button>
         </div>
       )}
@@ -372,6 +375,100 @@ export function NewPartForm({ m, cats, startCat, words, onSessionExpired, onCanc
         <button type="button" style={btn("ghost")} onClick={onCancel}>Cancel</button>
         <button type="button" data-testid="add-part-save" style={btn("go")} disabled={!ready || busy} onClick={save}>{busy ? "Adding…" : "Add the part and use it"}</button>
       </div>
+    </div>
+  );
+}
+
+/** patch-moderation-add-photos: the admin adds the photos of a product that waits for review without any (design confirmed with the person via
+ *  mockup). Each photo is uploaded as soon as it is chosen (same size rule as a supplier's photos), shown small, can be moved (← →) or removed
+ *  (×); the first is the main photo. "Save photos" puts them on the product; "Missing: Photos" clears and Approve turns on. */
+const MAX_ADD_PHOTOS = 4;
+let photoKey = 0;
+async function uploadProductPhoto(file, onSessionExpired) {
+  const form = new FormData();
+  form.append("image", file);
+  const r = await fetch(`${API_BASE_URL}/uploads/product-image?purpose=product`, { method: "POST", headers: { Authorization: `Bearer ${getStoredToken()}` }, body: form });
+  if (r.status === 401) { onSessionExpired && onSessionExpired(); throw new Error("Your session has expired. Please log in again."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `Upload failed (${r.status})`);
+  return d;
+}
+const photoSrc = (u) => (/^https?:/.test(u) ? u : `${API_BASE_URL}${u}`);
+export function AddPhotos({ m, onSessionExpired, onSaved }) {
+  const [pics, setPics] = useState([]);      // { key, preview, url, err, busy }
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const inputRef = React.useRef(null);
+  const had = (m.images || []).length;      // photos it already has (when fewer than needed)
+  useEffect(() => { setPics([]); setErr(null); }, [m.id]);
+  useEffect(() => () => pics.forEach((p) => p.preview && URL.revokeObjectURL(p.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const addFiles = (list) => {
+    const files = Array.from(list || []).filter((f) => /^image\//.test(f.type));
+    if (!files.length) return;
+    setErr(null);
+    const room = MAX_ADD_PHOTOS - had - pics.length;
+    if (files.length > room) setErr(`At most ${MAX_ADD_PHOTOS} photos${had ? `: it already has ${had}` : ""}.`);
+    const added = files.slice(0, Math.max(0, room)).map((f) => ({ key: ++photoKey, file: f, preview: URL.createObjectURL(f), url: null, err: null, busy: true }));
+    if (!added.length) return;
+    setPics((cur) => [...cur, ...added]);
+    added.forEach((p) => {
+      uploadProductPhoto(p.file, onSessionExpired)
+        .then((d) => setPics((now) => now.map((x) => (x.key === p.key ? { ...x, url: d.url, busy: false } : x))))
+        .catch((e) => setPics((now) => now.map((x) => (x.key === p.key ? { ...x, err: e.message, busy: false } : x))));
+    });
+  };
+  const move = (i, d) => setPics((cur) => { const n = [...cur]; const j = i + d; if (j < 0 || j >= n.length) return cur; [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const remove = (i) => setPics((cur) => { const n = [...cur]; const [x] = n.splice(i, 1); if (x && x.preview) URL.revokeObjectURL(x.preview); return n; });
+  const uploading = pics.some((p) => p.busy);
+  const bad = pics.some((p) => p.err);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const d = await call("PUT", `/catalog/products/${encodeURIComponent(m.id)}/moderation-photos`, { images: pics.map((p) => p.url) }, onSessionExpired);
+      setPics([]);
+      onSaved(d);
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const tbtn = { ...font, border: "none", background: "#F1F4F7", borderRadius: 7, width: 30, height: 28, fontWeight: 800, color: K.ink, cursor: "pointer" };
+  return (
+    <div data-testid="add-photos" style={{ ...font, marginTop: 8 }}>
+      {had + pics.length < MAX_ADD_PHOTOS && (
+        <div data-testid="add-photos-drop"
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragEnter={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer && e.dataTransfer.files); }}
+          style={{ border: `2px dashed ${over ? K.navy : "#9FB3C4"}`, background: over ? "#F4F8FB" : "#fff", borderRadius: 12, padding: 16, textAlign: "center" }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: K.ink }}>Add the photos yourself</div>
+          <div style={{ fontSize: 12, color: K.muted, marginTop: 2 }}>Drop photos here, or choose them. JPG, PNG or WebP, up to {MAX_ADD_PHOTOS} photos. The LEAP mark is put on them automatically, as on every product photo.</div>
+          <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-testid="add-photos-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <button type="button" style={{ ...btn("ink"), marginTop: 10 }} onClick={() => inputRef.current && inputRef.current.click()}>Choose photos…</button>
+        </div>
+      )}
+      {pics.length > 0 && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", gap: 10, marginTop: 10 }}>
+            {pics.map((p, i) => (
+              <div key={p.key} data-testid="add-photo-thumb" style={{ position: "relative", border: `1px solid ${p.err ? "#F0C9C4" : K.line}`, borderRadius: 10, background: "#fff", overflow: "hidden" }}>
+                <img src={p.preview || (p.url ? photoSrc(p.url) : "")} alt="" style={{ display: "block", width: "100%", aspectRatio: "1", objectFit: "contain", background: "#F3F5F7", opacity: p.busy ? 0.5 : 1 }} />
+                {i === 0 && !p.err && <span style={{ position: "absolute", left: 6, top: 6, background: K.navy, color: K.gold, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "1px 8px" }}>Main</span>}
+                {p.busy && <span style={{ position: "absolute", right: 6, top: 6, background: "#fff", color: K.muted, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "1px 8px" }}>Uploading…</span>}
+                {p.err && <div role="alert" style={{ position: "absolute", inset: "auto 0 34px 0", background: "rgba(192,54,44,.92)", color: "#fff", fontSize: 10.5, fontWeight: 700, padding: "4px 6px" }}>{p.err}</div>}
+                <div style={{ display: "flex", justifyContent: "space-between", padding: 4 }}>
+                  <button type="button" aria-label="Move left" style={{ ...tbtn, opacity: i === 0 ? 0.35 : 1 }} disabled={i === 0 || busy} onClick={() => move(i, -1)}>←</button>
+                  <button type="button" aria-label="Remove" style={tbtn} disabled={busy} onClick={() => remove(i)}>×</button>
+                  <button type="button" aria-label="Move right" style={{ ...tbtn, opacity: i === pics.length - 1 ? 0.35 : 1 }} disabled={i === pics.length - 1 || busy} onClick={() => move(i, 1)}>→</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+            <span style={{ fontSize: 12, color: K.muted }}>{pics.length} photo{pics.length === 1 ? "" : "s"}{bad ? " · remove the photo with a problem first" : uploading ? " · uploading…" : ""}</span>
+            <button type="button" style={{ ...btn("ghost"), marginLeft: "auto" }} disabled={busy} onClick={() => { pics.forEach((p) => p.preview && URL.revokeObjectURL(p.preview)); setPics([]); }}>Remove all</button>
+            <button type="button" data-testid="add-photos-save" style={btn("go")} disabled={busy || uploading || bad || !pics.length} onClick={save}>{busy ? "Saving…" : "Save photos"}</button>
+          </div>
+        </>
+      )}
+      {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
     </div>
   );
 }
