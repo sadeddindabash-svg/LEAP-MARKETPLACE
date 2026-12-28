@@ -1,8 +1,9 @@
 // patch-moderation-filters: equal cards, the filter panel, sort, saved views and the active filters of Moderation
+// patch-moderation-cards-full: nothing on a card is cut off; the cards of a row share its rows; the panel folds
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, tagsOf, noFilter, loadBrowse, saveBrowse } from "./ModerationBrowse";
+import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, tagsOf, noFilter, loadBrowse, saveBrowse, CARD_ROWS, moderationGrid } from "./ModerationBrowse";
 
 const base = { id: "p1", nameZh: "后视镜 R", nameEn: "Mirror right", oemNumber: "B-200", supplierName: "Alpha Lamps", submittedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
   images: ["/uploads/a.jpg", "/uploads/b.jpg"], videoUrl: null, price: 300, currencyCode: "CNY", category: "cat_mir", categoryName: "Mirrors", part: "Side Mirror Assembly", missing: [], makes: ["Haval"] };
@@ -17,13 +18,30 @@ const FACETS = [
 beforeEach(() => { localStorage.clear(); });
 
 describe("Admin: Moderation card", () => {
-  it("CRITICAL: the same height with or without tags and missing items", () => {
+  it("CRITICAL: the cards of a row share its rows (same height, parts lined up), with or without tags and missing items", () => {
     const { container, rerender } = render(<ModerationCard2 m={base} apiBase="" />);
-    const h1 = container.querySelector('[data-testid="moderation-card"]').style.height;
-    rerender(<ModerationCard2 m={{ ...base, missing: ["price", "photos", "video"], supplierAnswered: { at: 1 }, textsAuto: true, autoProblems: ["Price looks high"], flags: ["New supplier"], textsCopied: { side: "Left" } }} apiBase="" />);
-    expect(container.querySelector('[data-testid="moderation-card"]').style.height).toBe(h1);
-    rerender(<ModerationCard2 m={base} apiBase="" compact />);
-    expect(container.querySelector('[data-testid="moderation-card"]').style.height).not.toBe(h1);
+    const card = () => container.querySelector('[data-testid="moderation-card"]');
+    expect(card().style.gridTemplateRows).toBe("subgrid");
+    expect(card().style.gridRow).toBe(`span ${CARD_ROWS}`);
+    expect(card().children).toHaveLength(CARD_ROWS);
+    rerender(<ModerationCard2 m={{ ...base, missing: ["price", "photos", "video"], supplierAnswered: { at: 1 }, textsAuto: true }} apiBase="" />);
+    expect(card().children).toHaveLength(CARD_ROWS);
+    expect(card().style.height).toBe("");
+    expect(moderationGrid(false).rowGap).toBe(0);
+  });
+  it("CRITICAL: nothing is cut off: every tag, the full names and each missing item show", () => {
+    const m = { ...base, nameEn: "Front Right Headlamp Rear Mounting Bracket Welded Assembly", missing: ["category", "part", "photos"], category: null, part: null,
+      textsAuto: true, autoProblems: ["3 photos (needs 4)", "No category or part chosen"], flags: ["Missing fitment data", "New supplier"], supplierAnswered: { at: 1 } };
+    render(<ModerationCard2 m={m} apiBase="" />);
+    const tags = screen.getByTestId("card-tags");
+    for (const t of ["↩ Supplier answered", "Auto · check", "⚠ 3 photos (needs 4)", "⚠ No category or part chosen", "⚠ Missing fitment data", "⚠ New supplier"]) expect(within(tags).getByText(t)).toBeTruthy();
+    expect(within(tags).queryByText(/^\+\d/)).toBeNull();
+    expect(screen.getByTestId("card-en").textContent).toBe("Front Right Headlamp Rear Mounting Bracket Welded Assembly");
+    expect(screen.getByTestId("card-en").style.whiteSpace).toBe("");
+    expect(screen.getAllByTestId("card-missing").map((e) => e.textContent)).toEqual(["✕ No category", "✕ No part", "✕ No photos"]);
+    const facts = screen.getByTestId("card-facts");
+    expect(within(facts).getByText("None")).toBeTruthy();
+    expect(within(facts).getByText("Alpha Lamps")).toBeTruthy();
   });
   it("ready: Everything is there and Approve; missing: the list and Fix N missing (both open the review)", () => {
     const review = vi.fn();
@@ -31,7 +49,7 @@ describe("Admin: Moderation card", () => {
     expect(screen.getByTestId("card-complete").textContent).toBe("✓ Everything is there");
     fireEvent.click(screen.getByTestId("card-approve"));
     rerender(<ModerationCard2 m={{ ...base, missing: ["price", "video"] }} apiBase="" onReview={review} />);
-    expect(screen.getByTestId("card-missing").textContent).toBe("✕ Missing: Price · Video");
+    expect(screen.getAllByTestId("card-missing").map((e) => e.textContent)).toEqual(["✕ No price", "✕ No video"]);
     expect(screen.getByTestId("card-fix").textContent).toBe("Fix 2 missing");
     fireEvent.click(screen.getByTestId("card-fix"));
     expect(review).toHaveBeenCalledTimes(2);
@@ -43,18 +61,18 @@ describe("Admin: Moderation card", () => {
     expect(within(card).getByText("Haval · Right")).toBeTruthy();
     expect(within(card).getByText("300.00 RMB")).toBeTruthy();
     expect(within(card).getByText("Mirrors · Side Mirror Assembly")).toBeTruthy();
+    expect(within(card).getByText("No")).toBeTruthy();
     expect(within(card).getByText("3 days")).toBeTruthy();
     rerender(<ModerationCard2 m={{ ...base, nameEn: null, price: null, makes: [] }} apiBase="" />);
     expect(screen.getByText("No English name yet")).toBeTruthy();
     expect(screen.getByText("No price")).toBeTruthy();
     expect(screen.getByText("No car yet · Right")).toBeTruthy();
   });
-  it("two tags at most, then +N; the tick selects", () => {
+  it("all tags show; the tick selects", () => {
     const toggle = vi.fn();
     render(<ModerationCard2 m={{ ...base, supplierAnswered: { at: 1 }, textsAuto: true, autoProblems: ["A", "B"] }} apiBase="" onToggle={toggle} />);
     expect(tagsOf({ ...base, supplierAnswered: { at: 1 }, textsAuto: true, autoProblems: ["A", "B"] })).toHaveLength(4);
-    expect(screen.getByTestId("supplier-answered")).toBeTruthy();
-    expect(screen.getByText("+2")).toBeTruthy();
+    expect(screen.getByTestId("card-tags").children).toHaveLength(4);
     fireEvent.click(screen.getByLabelText("Select 后视镜 R"));
     expect(toggle).toHaveBeenCalled();
   });
@@ -81,6 +99,20 @@ describe("Admin: Moderation filters", () => {
     fireEvent.change(screen.getByLabelText("Find a supplier"), { target: { value: "supplier 7" } });
     expect(screen.getByTestId("opt-supplier-s7")).toBeTruthy();
     expect(screen.queryByTestId("opt-supplier-s1")).toBeNull();
+  });
+  it("folds into a strip with the number of filters on, and opens again; open filters are remembered", () => {
+    const fold = vi.fn();
+    const { rerender } = render(<ModerationFilterPanel facets={FACETS} value={{ side: ["L", "R"], priceMin: 5 }} onChange={() => {}} onFold={fold} />);
+    fireEvent.click(screen.getByLabelText("Fold the filters"));
+    expect(fold).toHaveBeenLastCalledWith(true);
+    rerender(<ModerationFilterPanel facets={FACETS} value={{ side: ["L", "R"], priceMin: 5 }} onChange={() => {}} onFold={fold} folded />);
+    expect(screen.getByTestId("filters-on").textContent).toBe("3");
+    expect(screen.queryByTestId("opt-side-L")).toBeNull();
+    fireEvent.click(screen.getByTestId("moderation-filter-panel"));
+    expect(fold).toHaveBeenLastCalledWith(false);
+    rerender(<ModerationFilterPanel facets={FACETS} value={{}} onChange={() => {}} onFold={fold} />);
+    fireEvent.click(screen.getByTestId("filter-status"));
+    expect(JSON.parse(localStorage.getItem("leap.moderationOpenFilters"))).toEqual(["missing"]);
   });
   it("price: sent on Enter, emptied removes it", () => {
     const change = vi.fn();
@@ -136,10 +168,10 @@ describe("Admin: Moderation sort and saved views", () => {
     expect(JSON.parse(localStorage.getItem("leap.moderationViews"))).toEqual([]);
   });
   it("the last filters, sort and size are kept; broken saved data is ignored", () => {
-    saveBrowse({ f: { side: ["L"] }, sort: "newest", size: "small" });
-    expect(loadBrowse()).toEqual({ f: { side: ["L"] }, sort: "newest", size: "small" });
+    saveBrowse({ f: { side: ["L"] }, sort: "newest", size: "small", fold: true });
+    expect(loadBrowse()).toEqual({ f: { side: ["L"] }, sort: "newest", size: "small", fold: true });
     localStorage.setItem("leap.moderationBrowse", "{bad");
-    expect(loadBrowse()).toEqual({ f: {}, sort: "old", size: "big" });
+    expect(loadBrowse()).toEqual({ f: {}, sort: "old", size: "big", fold: false });
     expect(noFilter({ side: [] })).toBe(true);
     expect(noFilter({ priceMin: 0 })).toBe(false);
   });

@@ -9,6 +9,9 @@ import { sideOfZh, SIDE_WORD } from "./sideSwap";
 //  - ModerationFilterPanel: 12 kinds of filters with a count beside each choice (the counts come from the server, for the whole waiting list)
 //  - ModerationToolbar: sort, normal or compact cards, saved views (Leap's and the admin's own, kept in this browser)
 //  - ModerationActiveFilters: the filters that are on, each with ✕, and "Clear all"
+// patch-moderation-cards-full: nothing on a card is cut off (every tag, both names, supplier, car, category and part, video, each missing
+// item); the cards of one row share the same rows (CSS subgrid), so they are the same height and line up. The filter panel is narrow
+// (200 px) and folds into a thin strip; the open filters are remembered.
 
 export const MOD_SORTS = [
   ["old", "Oldest first"], ["newest", "Newest first"], ["ready", "Ready to approve first"], ["missing", "Most missing first"],
@@ -27,8 +30,8 @@ const BROWSE_KEY = "leap.moderationBrowse";
 
 /** The filters, sort and card size the admin last used (this browser only). */
 export function loadBrowse() {
-  try { const v = JSON.parse(localStorage.getItem(BROWSE_KEY) || "{}"); return { f: v.f && typeof v.f === "object" ? v.f : {}, sort: typeof v.sort === "string" ? v.sort : "old", size: v.size === "small" ? "small" : "big" }; }
-  catch { return { f: {}, sort: "old", size: "big" }; }
+  try { const v = JSON.parse(localStorage.getItem(BROWSE_KEY) || "{}"); return { f: v.f && typeof v.f === "object" ? v.f : {}, sort: typeof v.sort === "string" ? v.sort : "old", size: v.size === "small" ? "small" : "big", fold: v.fold === true }; }
+  catch { return { f: {}, sort: "old", size: "big", fold: false }; }
 }
 export function saveBrowse(v) { try { localStorage.setItem(BROWSE_KEY, JSON.stringify(v)); } catch { /* private mode */ } }
 const loadViews = () => { try { const v = JSON.parse(localStorage.getItem(VIEWS_KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.name === "string" && x.f) : []; } catch { return []; } };
@@ -59,57 +62,65 @@ export function tagsOf(m) {
   return t;
 }
 
-/** One product waiting in Moderation. All cards are the same height. */
+/** The grid of cards: the cards of one row share its rows (each card spans CARD_ROWS rows of a subgrid). */
+export const CARD_ROWS = 7;
+export const moderationGrid = (compact) => ({ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${compact ? 190 : 230}px, 1fr))`, columnGap: 14, rowGap: 0, alignItems: "stretch" });
+const fact = { ...body, fontSize: 12, lineHeight: 1.4 };
+
+/** One product waiting in Moderation. Nothing is cut off; the cards of a row are the same height and their parts line up. */
 export function ModerationCard2({ m, apiBase, picked, onToggle, onReview, onReject, busy, active, compact }) {
   usePhotoPass();
   const url = m.images && m.images[0];
   const src = url ? withPass(url.startsWith("http") ? url : `${apiBase}${url}`) : null;
   const tags = tagsOf(m);
-  const shown = tags.slice(0, 2);
   const missing = m.missing || [];
   const days = daysOf(m.submittedAt);
   const side = sideOfZh(m.nameZh);
-  const cars = (m.makes || []).join(", ");
   const name = m.nameZh || m.name;
   const ready = !missing.length;
-  const rows = compact ? "auto 24px 36px 18px 18px 26px 20px 1fr auto" : "auto 26px 38px 18px 18px 18px 28px 22px 1fr auto";
+  const photos = (m.images || []).length;
+  const chip = (bg, color) => ({ ...body, display: "inline-block", fontSize: 10.5, fontWeight: 800, lineHeight: 1.3, borderRadius: 999, padding: "3px 8px", background: bg, color });
   return (
-    <div data-testid="moderation-card" style={{ position: "relative", height: compact ? 360 : 432, display: "grid", gridTemplateRows: rows, rowGap: 4, background: "#fff", border: `1px solid ${active || picked ? C.signal : C.line}`, borderRadius: 14, overflow: "hidden", boxShadow: active || picked ? `0 0 0 2px ${C.signal}` : "0 1px 2px rgba(0,0,0,0.04)" }}>
-      <div style={{ position: "relative", aspectRatio: compact ? "16 / 11" : "4 / 3", background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+    <div data-testid="moderation-card" style={{ position: "relative", gridRow: `span ${CARD_ROWS}`, display: "grid", gridTemplateRows: "subgrid", rowGap: 6, marginBottom: 14, background: "#fff", border: `1px solid ${active || picked ? C.signal : C.line}`, borderRadius: 14, overflow: "hidden", boxShadow: active || picked ? `0 0 0 2px ${C.signal}` : "0 1px 2px rgba(0,0,0,0.04)" }}>
+      <div style={{ position: "relative", aspectRatio: compact ? "16 / 10" : "4 / 3", background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
         {src ? <img src={src} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <PackageSearch size={30} color={C.muted} />}
-        {m.oemNumber && <span style={{ ...mono, position: "absolute", left: 8, top: 8, maxWidth: "70%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10.5, fontWeight: 800, color: C.signal, background: C.navyDeep, borderRadius: 6, padding: "2px 7px" }}>OEM {m.oemNumber}</span>}
+        {m.oemNumber && <span style={{ ...mono, position: "absolute", left: 8, top: 8, maxWidth: "calc(100% - 52px)", overflowWrap: "anywhere", fontSize: 10.5, fontWeight: 800, color: C.signal, background: C.navyDeep, borderRadius: 6, padding: "2px 7px" }}>OEM {m.oemNumber}</span>}
         <span data-testid="card-age" style={{ ...body, position: "absolute", left: 8, bottom: 8, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: days > 30 ? C.redBg : C.amberBg, color: days > 30 ? C.redInk : C.amberInk }}>{days === 0 ? "Today" : `${days} day${days === 1 ? "" : "s"}`}</span>
-        <span style={{ ...body, position: "absolute", right: 8, bottom: 8, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: "rgba(7,32,47,0.75)", color: "#fff" }}>{(m.images || []).length} photo{(m.images || []).length === 1 ? "" : "s"}{m.videoUrl ? " · video" : ""}</span>
+        <span data-testid="card-media" style={{ ...body, position: "absolute", right: 8, bottom: 8, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "2px 8px", background: "rgba(7,32,47,0.75)", color: "#fff" }}>{photos} photo{photos === 1 ? "" : "s"}{m.videoUrl ? " · video" : ""}</span>
         <label title={`Select ${name}`} onClick={(e) => e.stopPropagation()} style={{ position: "absolute", right: 8, top: 8, width: 26, height: 26, borderRadius: 7, boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: picked ? C.signal : "rgba(255,255,255,0.95)", border: `1.5px solid ${picked ? C.signalDark : C.lineStrong}` }}>
           <input type="checkbox" aria-label={`Select ${name}`} checked={Boolean(picked)} onChange={onToggle} style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", margin: 0, cursor: "pointer" }} />
           {picked && <Check size={15} color={C.onSignal} strokeWidth={3} />}
         </label>
       </div>
-      <div data-testid="card-tags" title={tags.map((t) => t[0]).join("\n")} style={{ display: "flex", gap: 4, padding: "4px 12px 0", overflow: "hidden", alignItems: "center" }}>
-        {shown.length ? shown.map(([t, bg, color, id]) => <span key={id + t} data-testid={id} style={pill(bg, color)}>{t}</span>) : <span style={{ ...body, fontSize: 11, color: C.muted }}>No notes</span>}
-        {tags.length > 2 && <span style={{ ...pill(C.goldTint, "#6B4E00"), flex: "none" }}>+{tags.length - 2}</span>}
+      <div data-testid="card-tags" style={{ display: "flex", gap: 4, flexWrap: "wrap", alignContent: "flex-start", padding: "0 12px" }}>
+        {tags.length ? tags.map(([t, bg, color, id], k) => <span key={id + k} data-testid={id} style={chip(bg, color)}>{t}</span>) : <span style={{ ...body, fontSize: 11, color: C.muted }}>No notes</span>}
       </div>
-      <div title={name} style={{ ...disp, padding: "0 12px", fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{name}</div>
-      <div style={{ ...line, color: m.nameEn ? C.ink : C.redInk, fontStyle: m.nameEn ? "normal" : "italic" }}>{m.nameEn || "No English name yet"}</div>
-      <div style={line}>{m.supplierName || "—"}</div>
-      {!compact && <div style={line}>{[cars || "No car yet", side ? SIDE_WORD[side.side] : null].filter(Boolean).join(" · ")}</div>}
-      <div style={{ padding: "2px 12px 0" }}>
+      <div style={{ padding: "0 12px" }}>
+        <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.35, overflowWrap: "anywhere" }}>{name}</div>
+        <div data-testid="card-en" style={{ ...body, fontSize: 12.5, fontWeight: 600, marginTop: 3, lineHeight: 1.35, overflowWrap: "anywhere", color: m.nameEn ? C.ink : C.redInk, fontStyle: m.nameEn ? "normal" : "italic" }}>{m.nameEn || "No English name yet"}</div>
+      </div>
+      <dl data-testid="card-facts" style={{ margin: 0, padding: "0 12px", display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 8px", alignContent: "start" }}>
+        <dt style={{ ...fact, color: C.muted }}>Supplier</dt><dd style={{ ...fact, margin: 0, color: C.ink, overflowWrap: "anywhere" }}>{m.supplierName || "—"}</dd>
+        <dt style={{ ...fact, color: C.muted }}>Car</dt><dd style={{ ...fact, margin: 0, color: C.ink, overflowWrap: "anywhere" }}>{[(m.makes || []).join(", ") || "No car yet", side ? SIDE_WORD[side.side] : null].filter(Boolean).join(" · ")}</dd>
+        <dt style={{ ...fact, color: C.muted }}>Category</dt><dd style={{ ...fact, margin: 0, color: C.ink, overflowWrap: "anywhere" }}>{m.category ? (m.categoryName || m.category) : <span style={{ color: C.redInk }}>None</span>}{m.part ? ` · ${m.part}` : ""}</dd>
+        <dt style={{ ...fact, color: C.muted }}>Video</dt><dd style={{ ...fact, margin: 0, color: C.ink }}>{m.videoUrl ? "Yes" : "No"}</dd>
+      </dl>
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignContent: "flex-start", padding: "0 12px" }}>
         {ready
-          ? <span data-testid="card-complete" style={{ ...body, display: "block", fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "4px 8px", background: C.gaugeBg, color: C.gaugeInk, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.spotCheck ? "✓ Already live" : "✓ Everything is there"}</span>
-          : <span data-testid="card-missing" title={`Missing: ${missing.map((x) => MISSING_WORD[x] || x).join(", ")}`} style={{ ...body, display: "block", fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "4px 8px", background: C.redBg, color: C.redInk, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>✕ Missing: {missing.map((x) => MISSING_WORD[x] || x).join(" · ")}</span>}
+          ? <span data-testid="card-complete" style={chip(C.gaugeBg, C.gaugeInk)}>{m.spotCheck ? "✓ Already live" : "✓ Everything is there"}</span>
+          : missing.map((x) => <span key={x} data-testid="card-missing" style={chip(C.redBg, C.redInk)}>✕ No {(MISSING_WORD[x] || x).toLowerCase()}</span>)}
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "0 12px" }}>
-        <span style={{ ...disp, fontSize: 13, fontWeight: 800, color: m.price ? C.ink : C.redInk, whiteSpace: "nowrap" }}>{m.price ? money(m.price, m.currencyCode) : "No price"}</span>
-        <span style={{ ...body, fontSize: 11.5, color: C.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[m.categoryName || m.category || "No category", m.part].filter(Boolean).join(" · ")}</span>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "0 12px" }}>
+        <span style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: m.price ? C.ink : C.redInk }}>{m.price ? money(m.price, m.currencyCode) : "No price"}</span>
+        <span style={{ ...body, fontSize: 11.5, color: C.muted }}>supplier price</span>
       </div>
-      <div />
-      <div style={{ display: "flex", gap: 6, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh }}>
+      <div style={{ display: "flex", gap: 6, padding: "9px 12px", borderTop: `1px solid ${C.line}`, background: C.surfaceHigh, alignSelf: "end" }}>
         <button type="button" disabled={busy} onClick={onReview} aria-label="Review & Approve" data-testid={ready ? "card-approve" : "card-fix"}
-          style={{ ...body, flex: 1, height: 32, borderRadius: 8, border: "none", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", cursor: busy ? "default" : "pointer", background: ready ? C.gaugeBg : C.amberBg, color: ready ? C.gaugeInk : C.amberInk }}>
+          style={{ ...body, flex: 1, minHeight: 32, borderRadius: 8, border: "none", fontSize: 12, fontWeight: 800, cursor: busy ? "default" : "pointer", background: ready ? C.gaugeBg : C.amberBg, color: ready ? C.gaugeInk : C.amberInk }}>
           {ready ? "✓ Approve" : `Fix ${missing.length} missing`}
         </button>
         <button type="button" disabled={busy} onClick={onReject} aria-label="Reject"
-          style={{ ...body, flex: 1, height: 32, borderRadius: 8, border: "none", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", cursor: busy ? "default" : "pointer", background: C.redBg, color: C.redInk }}>Reject</button>
+          style={{ ...body, flex: 1, minHeight: 32, borderRadius: 8, border: "none", fontSize: 12, fontWeight: 800, cursor: busy ? "default" : "pointer", background: C.redBg, color: C.redInk }}>Reject</button>
       </div>
     </div>
   );
@@ -117,10 +128,13 @@ export function ModerationCard2({ m, apiBase, picked, onToggle, onReview, onReje
 
 const box = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14 };
 const OPEN_FIRST = ["status", "missing"];
+const OPEN_KEY = "leap.moderationOpenFilters";
+const loadOpen = () => { try { const v = JSON.parse(localStorage.getItem(OPEN_KEY)); return new Set(Array.isArray(v) ? v : OPEN_FIRST); } catch { return new Set(OPEN_FIRST); } };
 
 /** The filter panel: every filter with how many products match each choice. */
-export function ModerationFilterPanel({ facets, value, onChange }) {
-  const [open, setOpen] = useState(() => new Set(OPEN_FIRST));
+export function ModerationFilterPanel({ facets, value, onChange, folded = false, onFold }) {
+  const [open, setOpen] = useState(loadOpen);
+  useEffect(() => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open])); } catch { /* private mode */ } }, [open]);
   const [find, setFind] = useState("");
   const [price, setPrice] = useState({ min: value.priceMin ?? "", max: value.priceMax ?? "" });
   useEffect(() => { setPrice({ min: value.priceMin ?? "", max: value.priceMax ?? "" }); }, [value.priceMin, value.priceMax]);
@@ -137,11 +151,23 @@ export function ModerationFilterPanel({ facets, value, onChange }) {
     const next = f.kind === "one" ? (on ? [v] : []) : on ? [...cur, v] : cur.filter((x) => x !== v);
     onChange({ ...value, [f.id]: next });
   };
+  const onCount = Object.entries(value || {}).reduce((n, [k, v]) => n + (Array.isArray(v) ? v.length : (k === "priceMin" || k === "priceMax") && v != null ? 1 : 0), 0);
+  const foldBtn = (label, sign) => onFold && <button type="button" data-testid="filters-fold" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); onFold(!folded); }} style={{ ...body, flex: "none", width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.line}`, background: C.surfaceHigh, color: C.ink, fontWeight: 800, cursor: "pointer", padding: 0 }}>{sign}</button>;
+  if (folded) {
+    return (
+      <aside data-testid="moderation-filter-panel" aria-label="Filters" onClick={() => onFold && onFold(false)} style={{ ...box, position: "sticky", top: 12, padding: "8px 0", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, cursor: "pointer" }}>
+        {foldBtn("Open the filters", "»")}
+        <span style={{ ...disp, writingMode: "vertical-rl", transform: "rotate(180deg)", fontSize: 12.5, fontWeight: 800, color: C.ink }}>Filters</span>
+        {onCount > 0 && <span data-testid="filters-on" style={{ ...body, fontSize: 11, fontWeight: 800, background: C.navy, color: C.signal, borderRadius: 999, padding: "0 7px" }}>{onCount}</span>}
+      </aside>
+    );
+  }
   return (
-    <aside data-testid="moderation-filter-panel" aria-label="Filters" style={{ ...box, padding: "6px 0", position: "sticky", top: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px 6px" }}>
-        <span style={{ ...disp, fontSize: 14, fontWeight: 800, color: C.ink }}>Filters</span>
-        {!noFilter(value) && <button type="button" data-testid="filters-clear" onClick={() => onChange({})} style={{ ...body, border: 0, background: "none", color: C.torqueInk, fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>Clear all</button>}
+    <aside data-testid="moderation-filter-panel" aria-label="Filters" style={{ ...box, padding: "4px 0", position: "sticky", top: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px 4px" }}>
+        {foldBtn("Fold the filters", "«")}
+        <span style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.ink }}>Filters</span>
+        {!noFilter(value) && <button type="button" data-testid="filters-clear" onClick={() => onChange({})} style={{ ...body, marginLeft: "auto", border: 0, background: "none", color: C.torqueInk, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 4 }}>Clear all</button>}
       </div>
       {!facets && <div style={{ ...body, fontSize: 12.5, color: C.muted, padding: "8px 14px" }}>Loading the filters…</div>}
       {(facets || []).map((f) => {
@@ -150,9 +176,9 @@ export function ModerationFilterPanel({ facets, value, onChange }) {
         let opts = f.options || [];
         if (f.id === "supplier" && find.trim()) opts = opts.filter((o) => String(o.label).toLowerCase().includes(find.trim().toLowerCase()));
         return (
-          <div key={f.id} style={{ borderTop: `1px solid ${C.line}`, padding: "0 14px" }}>
+          <div key={f.id} style={{ borderTop: `1px solid ${C.line}`, padding: "0 10px" }}>
             <button type="button" aria-expanded={isOpen} data-testid={`filter-${f.id}`} onClick={() => toggle(f.id)}
-              style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 8, border: 0, background: "none", padding: "10px 0", fontSize: 13, fontWeight: 800, color: C.ink, cursor: "pointer", textAlign: "left" }}>
+              style={{ ...body, width: "100%", display: "flex", alignItems: "center", gap: 8, border: 0, background: "none", padding: "8px 0", fontSize: 12.5, fontWeight: 800, color: C.ink, cursor: "pointer", textAlign: "left" }}>
               <span style={{ flex: 1 }}>{f.title}</span>
               {on > 0 && <span style={{ ...body, fontSize: 11, fontWeight: 800, background: C.navy, color: C.signal, borderRadius: 999, padding: "0 7px" }}>{on}</span>}
               <span aria-hidden="true" style={{ color: C.muted }}>{isOpen ? "▾" : "▸"}</span>
@@ -175,11 +201,11 @@ export function ModerationFilterPanel({ facets, value, onChange }) {
                 {opts.map((o) => {
                   const checked = (value[f.id] || []).includes(o.value);
                   return (
-                    <label key={o.value} data-testid={`opt-${f.id}-${o.value}`} style={{ ...body, display: "flex", alignItems: "center", gap: 8, minHeight: 30, fontSize: 13, color: C.ink, cursor: "pointer", opacity: o.count || checked ? 1 : 0.45 }}>
+                    <label key={o.value} data-testid={`opt-${f.id}-${o.value}`} style={{ ...body, display: "flex", alignItems: "center", gap: 6, minHeight: 28, fontSize: 12.5, lineHeight: 1.25, color: C.ink, cursor: "pointer", opacity: o.count || checked ? 1 : 0.45 }}>
                       <input type={f.kind === "one" ? "radio" : "checkbox"} name={`mf-${f.id}`} checked={checked}
                         onChange={(e) => set(f, o.value, f.kind === "one" ? true : e.target.checked)} onClick={(e) => { if (f.kind === "one" && checked) { e.preventDefault(); set(f, o.value, false); } }}
                         style={{ width: 16, height: 16, accentColor: C.navy, flex: "none", margin: 0 }} />
-                      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={o.label}>{o.label}</span>
+                      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{o.label}</span>
                       <span style={{ fontSize: 12, color: C.muted }}>{o.count}</span>
                     </label>
                   );

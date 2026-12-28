@@ -72,7 +72,7 @@ import CategoriesTabs from "./CategoriesTabs";
 import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
 import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
 import { ProductCard } from "./ProductCards";      // patch-moderation-filters: ModerationCard2 in its place
-import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, loadBrowse, saveBrowse } from "./ModerationBrowse";      // patch-moderation-filters
+import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, loadBrowse, saveBrowse, moderationGrid } from "./ModerationBrowse";      // patch-moderation-filters      // patch-moderation-cards-full: moderationGrid
 import { fetchModerationFacets } from "./auth";      // patch-moderation-filters      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import SupplierDossier from "./SupplierDossier";
@@ -3630,8 +3630,8 @@ function ModerationPage({ onSessionExpired }) {
       {modTab === "changes" && <div style={{ padding: 24 }}><ChangesList onSessionExpired={onSessionExpired} onCount={(n) => setTabCounts((c) => ({ ...c, changes: n }))} /></div>}
       {asking && <AskDialog m={asking} onSessionExpired={onSessionExpired} onClose={() => setAsking(null)}
         onDone={(id) => { setAsking(null); setQueue((q) => q.filter((x) => x.id !== id)); setTabCounts((c) => ({ ...c, asked: c.asked == null ? undefined : c.asked + 1 })); refreshQuietly(); }} />}
-      <div style={{ padding: 24, display: modTab !== "waiting" ? "none" : "flex", gap: 18, alignItems: "flex-start" }}>      {/* patch-moderation-filters: the filters on the left */}
-        {loadState === "ready" && bulkMode === "none" && <div style={{ width: 264, flex: "none" }}><ModerationFilterPanel facets={facets && facets.filters} value={browse.f} onChange={setModF} /></div>}
+      <div style={{ padding: "20px 20px 24px", display: modTab !== "waiting" ? "none" : "flex", gap: 14, alignItems: "flex-start" }}>      {/* patch-moderation-filters: the filters on the left */}
+        {loadState === "ready" && bulkMode === "none" && <div style={{ width: browse.fold ? 48 : 200, flex: "none" }}><ModerationFilterPanel facets={facets && facets.filters} value={browse.f} onChange={setModF} folded={browse.fold} onFold={(fold) => setBrowse((b) => ({ ...b, fold }))} /></div>}      {/* patch-moderation-cards-full: narrow, folds */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading moderation queue…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load the moderation queue: {errorMessage}</div></Card>}
@@ -3727,7 +3727,7 @@ function ModerationPage({ onSessionExpired }) {
         )}
 
         {bulkMode === "none" && loadState === "ready" && queue.length > 0 && (
-          <div data-testid="moderation-grid" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${browse.size === "small" ? 180 : 230}px, 1fr))`, gap: 14 }}>      {/* patch-moderation-filters: every card the same size */}
+          <div data-testid="moderation-grid" style={moderationGrid(browse.size === "small")}>      {/* patch-moderation-cards-full: the cards of a row line up */}      {/* patch-moderation-filters: every card the same size */}
             {queue.map((m) => (
               <ModerationCard2 key={m.id} m={m} apiBase={API_BASE_URL} compact={browse.size === "small"} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
                 onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
