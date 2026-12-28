@@ -93,8 +93,8 @@ export function fetchSupplierById(token, supplierId) {
 }
 
 // patch-products-go-live: the list holds at most 100 (spot checks first, then the oldest); list.total = how many wait in all
-export async function fetchModerationQueue(token) {
-  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+export async function fetchModerationQueue(token, q) {      // patch-moderation-search: q searches every waiting product
+  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue${q ? `?q=${encodeURIComponent(q)}` : ""}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);

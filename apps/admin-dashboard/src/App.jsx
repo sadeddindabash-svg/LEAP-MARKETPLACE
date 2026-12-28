@@ -14,7 +14,7 @@ import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a f
 import { PricingPreview } from "./PricingPreview";      // patch-preview-restyle: Pricing > Preview calculator
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
-import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox } from "./ModerationExtras";      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
+import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox, ModerationSearch } from "./ModerationExtras";      // patch-moderation-search: ModerationSearch      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -3318,6 +3318,13 @@ function ModerationPage({ onSessionExpired }) {
   const [queue, setQueue] = useState([]);
   const [modTab, setModTab] = useState("waiting");      // patch-products-go-live: waiting | rules      // patch-moderation-everything: + asked | changes
   const [modFilter, setModFilter] = useState("all");      // patch-moderation-everything: all | complete | missing | answered
+  // patch-moderation-search: what is typed, and the search sent to the server (300 ms after typing stops); the list, the auto refresh and the
+  // reloads after an approval all use it, so the search stays while reviewing
+  const [modSearch, setModSearch] = useState("");
+  const [modQ, setModQ] = useState("");
+  const [modSearching, setModSearching] = useState(false);
+  const modQRef = useRef("");
+  useEffect(() => { const t = setTimeout(() => setModQ(modSearch.trim()), 300); return () => clearTimeout(t); }, [modSearch]);
   const [asking, setAsking] = useState(null);      // patch-moderation-everything: the product the "Ask the supplier" window is for
   const [tabCounts, setTabCounts] = useState({});
   const [loadState, setLoadState] = useState("loading");
@@ -3351,7 +3358,7 @@ function ModerationPage({ onSessionExpired }) {
 
   const load = () => {
     setLoadState("loading");
-    fetchModerationQueue(getStoredToken())
+    fetchModerationQueue(getStoredToken(), modQRef.current)
       .then((data) => { setQueue(data); setLoadState("ready"); })
       .catch((err) => {
         if (err instanceof SessionExpiredError) return onSessionExpired();
@@ -3360,7 +3367,18 @@ function ModerationPage({ onSessionExpired }) {
       });
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useAutoRefresh(() => fetchModerationQueue(getStoredToken()).then(setIfChanged(setQueue)), { enabled: loadState === "ready" });
+  const firstSearch = useRef(true);
+  useEffect(() => {      // patch-moderation-search: a new search loads the list again, quietly (no "loading" flash)
+    modQRef.current = modQ;
+    if (firstSearch.current) { firstSearch.current = false; return; }
+    let live = true; setModSearching(true);
+    fetchModerationQueue(getStoredToken(), modQ)
+      .then((data) => { if (live && modQRef.current === modQ) { setQueue(data); setSelectedIds(new Set()); } })
+      .catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); else setErrorMessage(err.message); })
+      .finally(() => { if (live) setModSearching(false); });
+    return () => { live = false; };
+  }, [modQ]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoRefresh(() => fetchModerationQueue(getStoredToken(), modQRef.current).then(setIfChanged(setQueue)), { enabled: loadState === "ready" });
 
   const openReview = (m) => {
     setReviewingId(m.id);
@@ -3395,7 +3413,7 @@ function ModerationPage({ onSessionExpired }) {
   // the copy changed elsewhere: load the saved one again (what was typed here is dropped)
   const reloadText = async (productId) => {
     try {
-      const list = await fetchModerationQueue(getStoredToken());
+      const list = await fetchModerationQueue(getStoredToken(), modQRef.current);
       setQueue(list);
       const m = list.find((x) => x.id === productId);
       if (m) openReview(m);
@@ -3489,7 +3507,7 @@ function ModerationPage({ onSessionExpired }) {
     if (i < 0 || queue.length < 2) return;
     openAt(queue[(i + delta + queue.length) % queue.length]);
   };
-  const refreshQuietly = () => fetchModerationQueue(getStoredToken()).then(setQueue).catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
+  const refreshQuietly = () => fetchModerationQueue(getStoredToken(), modQRef.current).then(setQueue).catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
   const nextAfter = (id) => { const i = queue.findIndex((x) => x.id === id); return i < 0 ? null : (queue[i + 1] || null); };
   useEffect(() => {
     if (!openId) return undefined;
@@ -3589,8 +3607,11 @@ function ModerationPage({ onSessionExpired }) {
       <div style={{ padding: 24, display: modTab !== "waiting" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading moderation queue…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load the moderation queue: {errorMessage}</div></Card>}
+        {loadState === "ready" && bulkMode === "none" && (queue.length > 0 || modSearch || modQ) && (      /* patch-moderation-search */
+          <ModerationSearch value={modSearch} onChange={setModSearch} q={modQ} busy={modSearching || modSearch.trim() !== modQ} shown={queue.length} total={queue.total ?? queue.length} />
+        )}
         {loadState === "ready" && queue.length === 0 && (
-          <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Nothing awaiting review right now.</div></Card>
+          <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>{modQ ? `Nothing waiting matches "${modQ}". Live products are on the Products page.` : "Nothing awaiting review right now."}</div></Card>
         )}
         {errorMessage && loadState === "ready" && (
           <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>

@@ -51,9 +51,10 @@ export function ModerationFilters({ queue, value, onChange }) {
 
 /** The labels above a card: Supplier answered, and the price. */
 export function ModerationTags({ m }) {
-  if (!m.supplierAnswered && !m.textsCopied) return null;
+  if (!m.supplierAnswered && !m.textsCopied && !m.matchedIn) return null;
   return (
     <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+      {m.matchedIn && <span data-testid="matched-in" style={pill("#FFF4CC", "#6B4E00")}>Found in: {m.matchedIn}</span>}      {/* patch-moderation-search */}
       {m.supplierAnswered && <span data-testid="supplier-answered" style={pill(K.blueBg, K.blue)}>↩ Supplier answered</span>}
       {m.textsCopied && <span data-testid="texts-copied" style={{ ...pill(K.blueBg, K.blue), whiteSpace: "normal" }}>Names copied from the {m.textsCopied.side || "other"} side · check and approve</span>}      {/* patch-side-twin */}
     </div>
@@ -582,6 +583,38 @@ export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBot
         </>
       )}
       {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
+
+/** patch-moderation-search: the search box above the Moderation list (design confirmed with the person via mockup). The search runs on the server
+ *  over every waiting product: part number (dashes and spaces do not matter), English, Arabic and Chinese names, car and supplier.
+ *  "/" anywhere on the page jumps to it; Esc clears it. */
+export function ModerationSearch({ value, onChange, q, shown, total, busy }) {
+  const ref = React.useRef(null);
+  useEffect(() => {
+    const key = (e) => {
+      const t = e.target; const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (e.key === "/" && !typing) { e.preventDefault(); ref.current && ref.current.focus(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return (
+    <div data-testid="moderation-search" style={{ ...font }}>
+      <div style={{ position: "relative" }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={K.muted} strokeWidth="2.2" aria-hidden="true" style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input ref={ref} type="search" value={value} aria-label="Search in Moderation" data-testid="moderation-search-input" autoComplete="off"
+          placeholder="Search: part number, name (English, عربي, 中文), car or supplier"
+          onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onChange(""); } }}
+          style={{ ...font, width: "100%", height: 46, border: "1.5px solid #C9D3DD", borderRadius: 12, padding: "0 44px 0 42px", fontSize: 15, background: "#fff", boxSizing: "border-box" }} />
+        {value && <button type="button" aria-label="Clear the search" onClick={() => { onChange(""); ref.current && ref.current.focus(); }}
+          style={{ ...font, position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", border: "none", background: "#EEF1F5", borderRadius: 999, width: 28, height: 28, fontWeight: 800, color: K.muted, cursor: "pointer" }}>×</button>}
+      </div>
+      <div data-testid="moderation-search-result" style={{ fontSize: 12.5, color: K.muted, marginTop: 6 }}>
+        {q ? (busy ? "Searching…" : <><b style={{ color: K.ink }}>{total}</b> waiting {total === 1 ? "product matches" : "products match"} "<b style={{ color: K.ink }}>{q}</b>"{total > shown ? ` (the first ${shown} are shown)` : ""}</>)
+          : <>Press <b>/</b> to search · <b>Esc</b> clears it</>}
+      </div>
     </div>
   );
 }

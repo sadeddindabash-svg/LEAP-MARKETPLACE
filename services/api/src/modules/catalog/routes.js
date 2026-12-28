@@ -1008,8 +1008,44 @@ async function textChanged(client, id, textVersion) {
 // description_zh) and photos, so an admin reviewer can see exactly what
 // was submitted and enter a real English translation as part of approval
 // — see PATCH .../moderate below.
+// patch-moderation-search: the search of Moderation (GET /moderation-queue?q=)
+const likeEsc = (t) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
+const normPartNo = (t) => String(t || '').toLowerCase().replace(/[\s\-_./]/g, '');
+function modSearchOf(raw) {
+  const q = typeof raw === 'string' ? raw.trim().slice(0, 100) : '';
+  if (!q) return null;
+  const n = normPartNo(q);
+  return { q, n, params: [`%${likeEsc(q)}%`, n ? `%${likeEsc(n)}%` : null] };
+}
+const MOD_SEARCH_SQL = `AND (p.name ILIKE $1 OR p.name_ar ILIKE $1 OR p.name_zh ILIKE $1 OR s.name ILIKE $1
+  OR ($2::text IS NOT NULL AND regexp_replace(lower(COALESCE(p.oem_number, '')), '[\\s\\-_./]', '', 'g') LIKE $2)
+  OR EXISTS (SELECT 1 FROM product_fitment_entries fe JOIN vehicle_generations g ON g.id = fe.generation_id JOIN vehicle_models vm ON vm.id = g.model_id
+             JOIN vehicle_brands vb ON vb.id = vm.brand_id
+             WHERE fe.product_id = p.id AND (vb.name || ' ' || vm.name ILIKE $1 OR vm.name ILIKE $1 OR vm.name_ar ILIKE $1 OR vm.name_zh ILIKE $1 OR vb.name_ar ILIKE $1 OR vb.name_zh ILIKE $1)))`;
+async function carsOf(ids) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT fe.product_id, vb.name || ' ' || vm.name AS car, vm.name_ar, vm.name_zh, vb.name_ar AS brand_ar, vb.name_zh AS brand_zh
+       FROM product_fitment_entries fe JOIN vehicle_generations g ON g.id = fe.generation_id JOIN vehicle_models vm ON vm.id = g.model_id
+       JOIN vehicle_brands vb ON vb.id = vm.brand_id WHERE fe.product_id = ANY($1)`, [ids]);
+  const m = new Map();
+  rows.forEach((r) => { if (!m.has(r.product_id)) m.set(r.product_id, []); m.get(r.product_id).push(...[r.car, r.name_ar, r.name_zh, r.brand_ar, r.brand_zh].filter(Boolean)); });
+  return m;
+}
+function matchedIn(r, s, cars) {
+  const has = (v) => typeof v === 'string' && v.toLowerCase().includes(s.q.toLowerCase());
+  if (s.n && normPartNo(r.oem_number).includes(s.n)) return 'Part no.';
+  if (has(r.name_zh)) return 'Chinese name';
+  if (has(r.name)) return 'English name';
+  if (has(r.name_ar)) return 'Arabic name';
+  if (cars.some(has)) return 'Car';
+  if (has(r.supplier_name)) return 'Supplier';
+  return null;
+}
 router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
   try {
+    // patch-moderation-search: ?q= searches every waiting product (not only the first 100): the part number (dashes, spaces, dots and
+    // slashes do not matter), the English, Arabic and Chinese names, the supplier, and the car (brand and model). Each result says where it matched.
+    const search = modSearchOf(req.query && req.query.q);
     const { rows } = await db.query(`
       SELECT
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
@@ -1023,10 +1059,12 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
       FROM products p
       LEFT JOIN suppliers s ON s.id = p.supplier_id
       WHERE (p.status = 'translating' OR (p.status = 'active' AND p.spot_check_due)) AND p.deleted_at IS NULL      -- patch-products-go-live: + spot checks
+        ${search ? MOD_SEARCH_SQL : ''}
       ORDER BY p.spot_check_due DESC, p.created_at ASC
       LIMIT 100      -- patch-products-go-live: 100 at a time (bulk approve takes 100); the count is in X-Total-Count
-    `);
-    const { rows: [waitingCount] } = await db.query("SELECT COUNT(*)::int AS n FROM products WHERE (status = 'translating' OR (status = 'active' AND spot_check_due)) AND deleted_at IS NULL");
+    `, search ? search.params : []);
+    const { rows: [waitingCount] } = await db.query(`SELECT COUNT(*)::int AS n FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE (p.status = 'translating' OR (p.status = 'active' AND p.spot_check_due)) AND p.deleted_at IS NULL ${search ? MOD_SEARCH_SQL : ''}`, search ? search.params : []);
+    const cars = search && rows.length ? await carsOf(rows.map((r) => r.id)) : new Map();      // patch-moderation-search
     res.set('X-Total-Count', String(waitingCount.n));
     // patch-products-go-live: the photos of all of them in one query (it was one query per product)
     const { rows: allImages } = rows.length ? await db.query('SELECT product_id, url FROM product_images WHERE product_id = ANY($1) ORDER BY product_id, sort_order', [rows.map((r) => r.id)]) : { rows: [] };
@@ -1062,6 +1100,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         price: r.price == null ? null : Number(r.price), currencyCode: r.currency_code || null,
         missing: r.status === 'translating' ? more.missingOf(r, images.length, reqs) : [],
         supplierAnswered: r.supplier_answered_at ? { at: r.supplier_answered_at, askedFor: r.asked_for || [] } : null,
+        matchedIn: search ? matchedIn(r, search, cars.get(r.id) || []) : null,      // patch-moderation-search
       };
     }));
     res.json(withImages);
