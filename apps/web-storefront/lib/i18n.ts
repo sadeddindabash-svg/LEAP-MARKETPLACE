@@ -710,6 +710,11 @@ const EN = {
   edit: "Edit",
   delete: "Delete",
   set_as_default: "Set as default",
+  from_old_leap: "From old LEAP",      // patch-old-customers
+  from_old_leap_check: "From old LEAP · please check",
+  from_old_leap_note: "We brought this address from the old LEAP website. Is it still right?",
+  from_old_leap_yes: "Yes, it's right",
+  from_old_leap_done: "Address confirmed.",
   default_label: "Default",
   delete_address_confirm: "Delete this address?",
   address_limit_reached: "You can save up to 3 addresses. Delete one before adding another.",
@@ -1854,6 +1859,11 @@ const AR: Record<DictKey, string> = {
   edit: "تعديل",
   delete: "حذف",
   set_as_default: "تعيين كافتراضي",
+  from_old_leap: "من ليب القديم",      // patch-old-customers
+  from_old_leap_check: "من ليب القديم · يرجى التحقق",
+  from_old_leap_note: "نقلنا هذا العنوان من موقع ليب القديم. هل ما زال صحيحًا؟",
+  from_old_leap_yes: "نعم، صحيح",
+  from_old_leap_done: "تم تأكيد العنوان.",
   default_label: "افتراضي",
   delete_address_confirm: "حذف هذا العنوان؟",
   address_limit_reached: "يمكنك حفظ ما يصل إلى 3 عناوين. احذف عنوانًا قبل إضافة آخر.",

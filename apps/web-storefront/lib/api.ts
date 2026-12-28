@@ -704,6 +704,8 @@ export interface SavedAddress {
   nationalAddress?: string | null;
   isDefault: boolean;
   createdAt: string;
+  /** patch-old-customers: brought from the old LEAP website; shown "please check" until confirmed or edited */
+  fromOldLeap?: boolean;
 }
 
 export async function fetchMyAddresses(token: string): Promise<SavedAddress[]> {
@@ -745,6 +747,8 @@ async function thenSyncCountry<T>(token: string, done: Promise<T>): Promise<T> {
 
 export const createAddress = (token: string, address: AddressPayload) => thenSyncCountry(token, authedJson<SavedAddress>(token, "/addresses/me", "POST", "Failed to save address", address));
 export const updateAddress = (token: string, id: string, updates: Partial<AddressPayload>) => thenSyncCountry(token, authedJson<SavedAddress>(token, `/addresses/me/${encodeURIComponent(id)}`, "PATCH", "Failed to update address", updates));
+/** patch-old-customers: "Yes, it's right" on an address brought from the old website (it becomes a normal address, named Home). */
+export const confirmOldAddress = (token: string, id: string) => authedJson<SavedAddress>(token, `/addresses/me/${encodeURIComponent(id)}/confirm`, "POST", "Failed to confirm the address");
 export const deleteAddress = (token: string, id: string) => thenSyncCountry(token, authedJson<void>(token, `/addresses/me/${encodeURIComponent(id)}`, "DELETE", "Failed to delete address"));
 
 // ---------------- Real saved searches (client-side calls) ----------------

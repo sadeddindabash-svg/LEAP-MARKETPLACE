@@ -385,6 +385,12 @@ class AppStrings {
     'edit_address': {'en': 'Edit address', 'ar': 'تعديل العنوان'},
     'default_label': {'en': 'Default', 'ar': 'افتراضي'},
     'set_as_default': {'en': 'Set as default', 'ar': 'تعيين كافتراضي'},
+    // patch-old-customers: an address brought from the old LEAP website
+    'from_old_leap': {'en': 'From old LEAP', 'ar': 'من ليب القديم'},
+    'from_old_leap_check': {'en': 'From old LEAP · please check', 'ar': 'من ليب القديم · يرجى التحقق'},
+    'from_old_leap_note': {'en': 'We brought this address from the old LEAP website. Is it still right?', 'ar': 'نقلنا هذا العنوان من موقع ليب القديم. هل ما زال صحيحًا؟'},
+    'from_old_leap_yes': {'en': "Yes, it's right", 'ar': 'نعم، صحيح'},
+    'from_old_leap_done': {'en': 'Address confirmed.', 'ar': 'تم تأكيد العنوان.'},
     'address_set_as_default_message': {'en': 'Set as your default address', 'ar': 'تم تعيينه كعنوانك الافتراضي'},
     'address_already_default_message': {'en': 'This is already your default address', 'ar': 'هذا هو عنوانك الافتراضي بالفعل'},
     'delete_address_confirm': {'en': 'Delete this address?', 'ar': 'حذف هذا العنوان؟'},

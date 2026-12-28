@@ -5,7 +5,7 @@ import Link from "@/components/LocLink";
 import AddressForm from "@/components/AddressFields";
 import { getAuthToken, useAuth } from "@/components/AuthProvider";
 import { useLang, useT } from "@/components/LangProvider";
-import { createAddress, deleteAddress, fetchMyAddresses, updateAddress, type SavedAddress } from "@/lib/api";
+import { confirmOldAddress, createAddress, deleteAddress, fetchMyAddresses, updateAddress, type SavedAddress } from "@/lib/api";      // patch-old-customers: confirmOldAddress
 import { MAX_ADDRESSES, EMPTY_ADDRESS, addressPayload, addressProblem, fieldsOf, type AddressFields } from "@/lib/address";
 import { countryName } from "@/lib/countries";
 import type { DictKey } from "@/lib/i18n";
@@ -119,7 +119,7 @@ export default function AddressesPage() {
                 <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#fff4d6] text-navy">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{LABEL_ICONS[labelKind(a.label)].map((d) => <path key={d} d={d} />)}</svg>
                 </span>
-                <p className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold"><bdi>{a.label}</bdi>{a.isDefault && <span className="rounded-full bg-navy px-2.5 py-0.5 text-xs font-bold text-white">{t("default_label")}</span>}</p>
+                <p className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold"><bdi>{a.fromOldLeap && a.label === "From old LEAP" ? t("from_old_leap") : a.label}</bdi>{a.isDefault && <span className="rounded-full bg-navy px-2.5 py-0.5 text-xs font-bold text-white">{t("default_label")}</span>}{a.fromOldLeap && <span data-testid="old-leap-tag" className="rounded-full bg-[#fef1d6] px-2.5 py-0.5 text-xs font-bold text-[#8a5a00]">{t("from_old_leap_check")}</span>}</p>{/* patch-old-customers */}
               </div>
               <dl className="grid grid-cols-2 gap-x-5 gap-y-3 px-4 py-4 max-md:gap-x-3 md:grid-cols-3">
                 <AddressDetail name={t("addr_recipient")} value={a.recipientName} />
@@ -131,6 +131,12 @@ export default function AddressesPage() {
                 <AddressDetail name={t("addr_postal_code")} value={a.postalCode?.trim() || "—"} />
                 {a.nationalAddress?.trim() && <AddressDetail name={t("national_address_field")} value={<span dir="ltr" className="inline-block rounded-md bg-navy px-2 py-px font-mono text-[13px] tracking-[0.08em] text-[#f3c03b]">{a.nationalAddress}</span>} />}
               </dl>
+              {a.fromOldLeap && confirmDelete !== a.id && (      /* patch-old-customers: "Is it still right?" until confirmed or edited */
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#f3d58a] bg-[#fffbeb] px-4 py-3">
+                  <span className="text-sm font-semibold text-[#6b4e00]">{t("from_old_leap_note")}</span>
+                  <button type="button" data-testid="old-leap-yes" disabled={busy} className={`${button} ms-auto !border-[#1f9d63] !bg-[#1f9d63] !text-white`} onClick={() => { const token = getAuthToken(); if (token) run(async () => { await confirmOldAddress(token, a.id); }, t("from_old_leap_done")); }}>{t("from_old_leap_yes")}</button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#eef0f3] px-4 py-3">
                 {confirmDelete === a.id ? (
                   <div className="flex flex-wrap items-center gap-2" role="alertdialog" aria-label={t("delete_address_confirm")}>

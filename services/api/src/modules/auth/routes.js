@@ -53,8 +53,10 @@ router.post('/signup', async (req, res, next) => {
       return res.status(400).json({ error: 'Password must be at least 8 characters' });
     }
 
-    const existing = await db.query('SELECT id FROM users WHERE lower(email) = $1', [email]);
+    const existing = await db.query('SELECT id, name, password_hash, legacy_import_at FROM users WHERE lower(email) = $1', [email]);
     if (existing.rows.length > 0) {
+      // patch-old-customers: a customer of the old website: the account is already here, waiting for its owner to set a password
+      if (existing.rows[0].legacy_import_at && !existing.rows[0].password_hash) { await welcomeBackLink(existing.rows[0], email); return res.status(409).json(WELCOME_BACK); }
       return res.status(409).json({ error: 'An account with this email already exists' });
     }
 
@@ -115,13 +117,14 @@ router.post('/login', async (req, res, next) => {
       return res.status(400).json({ error: 'email and password are required' });
     }
 
-    const { rows } = await db.query('SELECT id, email, name, role, password_hash, supplier_id, hub_id, is_owner, two_factor_enabled, disabled_at, must_change_password, email_verified_at FROM users WHERE lower(email) = $1', [email]);
+    const { rows } = await db.query('SELECT id, email, name, role, password_hash, supplier_id, hub_id, is_owner, two_factor_enabled, disabled_at, must_change_password, email_verified_at, legacy_import_at FROM users WHERE lower(email) = $1', [email]);
     // Deliberately identical error for "no such user" and "wrong password"
     // — do not reveal which one it was, that leaks whether an email is registered.
     const genericError = { error: 'Invalid email or password' };
 
     if (rows.length === 0) { logSecurityEvent(req, 'login_failed', { email, detail: { reason: 'no_account' } }); return res.status(401).json(genericError); }
     const user = rows[0];
+    if (!user.password_hash && user.legacy_import_at && !user.disabled_at) { await welcomeBackLink(user, email); return res.status(401).json(WELCOME_BACK); }      // patch-old-customers
     if (!user.password_hash) {
       // A guest-checkout-created user with no password set yet.
       return res.status(401).json({ error: 'This account has no password set yet. Use the account-setup link sent after your order, or sign up.' });
@@ -550,6 +553,28 @@ router.post('/2fa/disable', requireAuth, async (req, res, next) => {
 // ============================================================
 
 const RESET_TOKEN_EXPIRY_MINUTES = 60;
+
+// patch-old-customers: a customer brought from the old LEAP website signs in (or signs up) with the same email: the account is here with their name,
+// phone and addresses but no password. They get the password-reset email (the link proves the email is theirs; it also marks the email confirmed);
+// at most one a minute, as Forgot password. The answer says so, in the buyer's language (lib/serverMessages.ts, core/server_messages.dart).
+const WELCOME_BACK = { error: 'Welcome back to LEAP. We moved to a new website: we emailed you a link to set a new password. Your details are waiting for you.', code: 'old_leap_welcome' };
+async function welcomeBackLink(user, email) {
+  try {
+    const { rows: recent } = await db.query("SELECT 1 FROM password_reset_tokens WHERE user_id = $1 AND expires_at > now() + make_interval(mins => $2) LIMIT 1", [user.id, RESET_TOKEN_EXPIRY_MINUTES - 1]);
+    if (recent.length) return;
+    const token = crypto.randomBytes(32).toString('hex');
+    await db.query('INSERT INTO password_reset_tokens (token, user_id, expires_at) VALUES ($1, $2, $3)', [resetCodeFingerprint(token), user.id, new Date(Date.now() + RESET_TOKEN_EXPIRY_MINUTES * 60 * 1000)]);
+    const resetUrl = `${publicBaseUrl()}/reset-password?token=${token}`;
+    (async () => {
+      try {
+        if (!isEmailConfigured()) { console.log(`[old-customers] Set-password link for ${email}: ${resetUrl}`); return; }
+        const lang = await emailLanguageForAddress(email);
+        const { html, text } = passwordResetEmail({ recipientName: user.name, resetUrl, expiryMinutes: RESET_TOKEN_EXPIRY_MINUTES, code: token, lang });
+        await sendEmail({ to: email, subject: emailSubject('passwordReset', lang), html, text });
+      } catch (e) { console.error('[old-customers] set-password email failed (non-fatal):', e.message); }
+    })();
+  } catch (e) { console.error('[old-customers] could not make the set-password link (non-fatal):', e.message); }
+}
 
 // patch-supplier-forgot-password: a supplier asking from the supplier portal gets the portal's own page (supplier.leapautoparts.com/?reset=...)
 // and the email in Chinese and English. Everyone else keeps the page above and the email in their own language.

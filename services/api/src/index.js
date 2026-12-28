@@ -290,6 +290,7 @@ app.use('/referrals', referralsRoutes);
 app.use('/promo-codes', promoCodesRoutes);
 app.use('/admin-users', adminUsersRoutes);
 app.use('/admin/search', adminSearchRoutes);
+app.use('/admin/old-customers', require('./modules/oldCustomers/routes'));      // patch-old-customers: Settings > Old LEAP customers
 app.use('/admin/audit-log', auditRoutes);
 app.use('/admin/security-events', require('./modules/security/log').router);      // patch-security-baseline: the security log (owner)
 app.use('/admin/price-drop-alerts', priceDropAlertsRoutes);

@@ -1265,6 +1265,12 @@ class ApiClient {
     return _decodeOrThrow(response);
   }
 
+  /// patch-old-customers: "Yes, it's right" on an address brought from the old LEAP website (it becomes a normal address named Home).
+  Future<Map<String, dynamic>> confirmOldAddress(String token, String id) async {
+    final response = await _client.post(Uri.parse('$baseUrl/addresses/me/$id/confirm'), headers: _authHeaders(token));
+    return _decodeOrThrow(response);
+  }
+
   Future<void> deleteAddress(String token, String id) async {
     final response = await _client.delete(Uri.parse('$baseUrl/addresses/me/$id'), headers: _authHeaders(token));
     if (response.statusCode != 204) throw ApiException('Failed to delete address (${response.statusCode})');

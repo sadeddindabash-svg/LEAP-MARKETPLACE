@@ -23,6 +23,7 @@ export const SERVER_MESSAGES_AR: Record<string, string> = {
   "A valid email is required": "يلزم إدخال بريد إلكتروني صحيح",
   "A valid newEmail is required": "يلزم إدخال بريد إلكتروني جديد صحيح",
   "This account has no password set yet. Use the account-setup link sent after your order, or sign up.": "لم يتم تعيين كلمة مرور لهذا الحساب بعد. استخدم رابط إعداد الحساب المرسل بعد طلبك، أو أنشئ حسابًا.",
+  "Welcome back to LEAP. We moved to a new website: we emailed you a link to set a new password. Your details are waiting for you.": "أهلًا بعودتك إلى ليب. انتقلنا إلى موقع جديد: أرسلنا إلى بريدك رابطًا لتعيين كلمة مرور جديدة. بياناتك بانتظارك.",      // patch-old-customers
   "Invalid or expired reset link": "رابط إعادة التعيين غير صالح أو منتهي الصلاحية",
   "This reset link has already been used": "تم استخدام رابط إعادة التعيين هذا من قبل",
   "This reset link has expired": "انتهت صلاحية رابط إعادة التعيين هذا",

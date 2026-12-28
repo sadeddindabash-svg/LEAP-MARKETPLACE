@@ -55,6 +55,20 @@ class _AddressesScreenState extends State<AddressesScreen> {
     }
   }
 
+  // patch-old-customers: "Yes, it's right" on an address brought from the old LEAP website
+  Future<void> _confirmOld(String id) async {
+    final token = context.read<AuthState>().token!;
+    try {
+      await ApiClient().confirmOldAddress(token, id);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(trRead(context, 'from_old_leap_done'))));
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _delete(String id) async {
     final token = context.read<AuthState>().token!;
     try {
@@ -130,7 +144,8 @@ class _AddressesScreenState extends State<AddressesScreen> {
                       itemBuilder: (context, i) {
                         final a = _addresses![i] as Map<String, dynamic>;
                         final isDefault = a['isDefault'] as bool;
-                        final label = a['label'] as String;
+                        final fromOldLeap = a['fromOldLeap'] == true; // patch-old-customers
+                        final label = fromOldLeap && a['label'] == 'From old LEAP' ? tr(context, 'from_old_leap') : a['label'] as String;
                         return Material(
                           color: Colors.transparent,
                           child: InkWell(
@@ -151,7 +166,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Row(children: [
+                                  Expanded(child: Row(children: [
                                     Container(
                                       width: 40,
                                       height: 40,
@@ -159,8 +174,8 @@ class _AddressesScreenState extends State<AddressesScreen> {
                                       child: Icon(_iconForLabel(label), color: palette.signal, size: 20),
                                     ),
                                     const SizedBox(width: 12),
-                                    Text(label.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: palette.ink, letterSpacing: 0.5)),
-                                  ]),
+                                    Flexible(child: Text(label.toUpperCase(), overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: palette.ink, letterSpacing: 0.5))),
+                                  ])),
                                   PopupMenuButton<String>(
                                     icon: Icon(Icons.more_horiz, size: 20, color: palette.muted),
                                     onSelected: (action) {
@@ -197,6 +212,34 @@ class _AddressesScreenState extends State<AddressesScreen> {
                                 '${a['streetAddress']}, ${a['city']}, ${a['country']}${a['postalCode'] != null ? ' ${a['postalCode']}' : ''}',
                                 style: TextStyle(fontSize: 12, color: palette.muted),
                               ),
+                              if (fromOldLeap) ...[ // patch-old-customers: "Is it still right?" until confirmed or edited
+                                const SizedBox(height: 10),
+                                Container(
+                                  key: const Key('old-leap-box'),
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(color: const Color(0xFFFFFBEB), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFF3D58A))),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(tr(context, 'from_old_leap_check'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF8A5A00))),
+                                    const SizedBox(height: 4),
+                                    Text(tr(context, 'from_old_leap_note'), style: const TextStyle(fontSize: 12, color: Color(0xFF6B4E00))),
+                                    const SizedBox(height: 8),
+                                    Wrap(spacing: 8, children: [
+                                      FilledButton(
+                                        key: const Key('old-leap-yes'),
+                                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F9D63), visualDensity: VisualDensity.compact),
+                                        onPressed: () => _confirmOld(a['id'] as String),
+                                        child: Text(tr(context, 'from_old_leap_yes')),
+                                      ),
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                        onPressed: () => context.push('/addresses/edit', extra: a).then((_) => _load()),
+                                        child: Text(tr(context, 'edit')),
+                                      ),
+                                    ]),
+                                  ]),
+                                ),
+                              ],
                               if (isDefault) ...[
                                 const SizedBox(height: 10),
                                 Container(

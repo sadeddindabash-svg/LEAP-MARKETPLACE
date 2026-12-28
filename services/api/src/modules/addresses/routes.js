@@ -31,6 +31,7 @@ function toAddressDto(row) {
     nationalAddress: row.national_address,
     isDefault: row.is_default,
     createdAt: row.created_at,
+    fromOldLeap: Boolean(row.from_old_leap),      // patch-old-customers: brought from the old website, waits to be confirmed
   };
 }
 
@@ -118,7 +119,8 @@ router.patch('/me/:id', requireAuth, async (req, res, next) => {
          label = COALESCE($1, label), recipient_name = COALESCE($2, recipient_name),
          phone = COALESCE($3, phone), country = COALESCE($4, country), state = COALESCE($5, state), city = COALESCE($6, city),
          street_address = COALESCE($7, street_address), postal_code = COALESCE($8, postal_code),
-         national_address = COALESCE($9, national_address), is_default = COALESCE($10, is_default)
+         national_address = COALESCE($9, national_address), is_default = COALESCE($10, is_default),
+         from_old_leap = false      -- patch-old-customers: saved by its owner = confirmed
        WHERE id = $11`,
       [label, recipientName, phone, country, state, city, streetAddress, postalCode, nationalAddress, isDefault, req.params.id]
     );
@@ -132,6 +134,17 @@ router.patch('/me/:id', requireAuth, async (req, res, next) => {
   } finally {
     client.release();
   }
+});
+
+// patch-old-customers: "Yes, it's right" on an address brought from the old website: it becomes a normal address ("Home" unless renamed)
+router.post('/me/:id/confirm', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `UPDATE buyer_addresses SET from_old_leap = false, label = CASE WHEN label = 'From old LEAP' THEN 'Home' ELSE label END
+        WHERE id = $1 AND buyer_id = $2 RETURNING *`, [req.params.id, req.user.sub]);
+    if (!rows.length) return res.status(404).json({ error: 'Address not found' });
+    res.json(toAddressDto(rows[0]));
+  } catch (err) { next(err); }
 });
 
 router.delete('/me/:id', requireAuth, async (req, res, next) => {

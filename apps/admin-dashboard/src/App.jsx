@@ -14,6 +14,7 @@ import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a f
 import { PricingPreview } from "./PricingPreview";      // patch-preview-restyle: Pricing > Preview calculator
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
+import OldCustomersSection from "./OldCustomersSection";      // patch-old-customers
 import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox, ModerationSearch } from "./ModerationExtras";      // patch-moderation-search: ModerationSearch      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
@@ -12920,6 +12921,7 @@ function SupplierLanguagesSection({ onSessionExpired }) {
 const SETTINGS_TABS = [
   { id: "team", label: "Team", render: (p) => <TeamPermissionsSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
   { id: "audit", label: "Audit log", render: (p) => <AuditLogSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },
+  { id: "oldCustomers", label: "Old LEAP customers", render: (p) => <OldCustomersSection onSessionExpired={p.onSessionExpired} /> },      // patch-old-customers (the owner only)
   { id: "signInHelp", label: "Sign-in help", render: (p) => <SignInHelpSection currentUser={p.currentUser} onSessionExpired={p.onSessionExpired} /> },      // patch-two-step-help
   { id: "commission", label: "Commission", render: (p) => <CommissionRulesSection onSessionExpired={p.onSessionExpired} /> },
   { id: "returnWindow", label: "Return window", render: (p) => <ReturnWindowSection onSessionExpired={p.onSessionExpired} /> },
@@ -12942,7 +12944,7 @@ const SETTINGS_TABS = [
 // patch-settings-redesign: the Settings sections grouped in a menu on the left (with a search), and the chosen section on the right under its
 // own title card. Every section is still its own tab (role "tab", named by its label), so a link or a test can open it directly.
 const SETTINGS_GROUPS = [
-  ["People & safety", ["team", "audit", "signInHelp"]],      // patch-two-step-help
+  ["People & safety", ["team", "audit", "signInHelp", "oldCustomers"]],      // patch-old-customers      // patch-two-step-help
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
   ["Products", ["productPhotos"]],      // patch-product-photos
   ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
@@ -12953,6 +12955,7 @@ const SETTINGS_META = {
   team: [Users, "Who can use the admin, and which pages each person sees"],
   productPhotos: [ImagePlus, "Every product photo on grey: background, size, and which photos a person checks"],      // patch-product-photos
   audit: [Clock, "Every change an admin made: who, what and when"],
+  oldCustomers: [Users, "Bring the old website's customers: email, phone, name and address (no passwords)"],      // patch-old-customers
   signInHelp: [Key, "Lost phones: reset someone's two-step sign-in, after calling them back"],      // patch-two-step-help
   commission: [Calculator, "Leap's share of each sale, by category"],
   returnWindow: [RotateCcw, "How many days a buyer has to ask for a return"],
@@ -12979,7 +12982,7 @@ function SettingsPage({ currentUser, onSessionExpired }) {
   const matches = (id) => !q || byId[id].label.toLowerCase().includes(q) || (SETTINGS_META[id] || [null, ""])[1].toLowerCase().includes(q);
   // patch-team-access: only the sections this member may see (Team: the owner only)
   const settingsAccess = useAccess();
-  const mayShow = (id) => (id === "team" ? Boolean(currentUser && currentUser.isOwner) : settingsAccess.canSeeTab(id));
+  const mayShow = (id) => (id === "team" || id === "oldCustomers" ? Boolean(currentUser && currentUser.isOwner) : settingsAccess.canSeeTab(id));      // patch-old-customers: the owner only
   const firstSetting = (SETTINGS_TABS.find((t) => mayShow(t.id)) || SETTINGS_TABS[0]).id;
   useEffect(() => { if (!mayShow(tab)) setTab(firstSetting); }, [tab, firstSetting]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (settingsAccess.setActiveTab) settingsAccess.setActiveTab(tab); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
