@@ -1015,6 +1015,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
         p.name_ar, p.description, p.description_ar,      -- patch-moderation-text-sync: what is saved now
         p.texts_auto, p.auto_problems, p.spot_check_due, p.went_live_by, p.status,      -- patch-products-go-live
+        p.supplier_id, p.texts_copied_from, p.texts_copied_side,      -- patch-side-twin
         p.price, p.currency_code, p.asked_for, p.supplier_answered_at,      -- patch-moderation-everything
         s.name AS supplier_name,
         s.created_at AS supplier_created_at,
@@ -1055,6 +1056,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         supplierName: r.supplier_name,
         submittedAt: r.created_at,
         flags,
+        textsCopied: r.texts_copied_from ? { fromId: r.texts_copied_from, side: r.texts_copied_side || null } : null, supplierId: r.supplier_id,      // patch-side-twin
         textsAuto: Boolean(r.texts_auto), autoProblems: r.auto_problems || [], spotCheck: Boolean(r.spot_check_due), wentLiveBy: r.went_live_by || null,      // patch-products-go-live
         // patch-moderation-everything: what it still misses before it can be approved; the supplier sent what Leap asked for
         price: r.price == null ? null : Number(r.price), currencyCode: r.currency_code || null,
@@ -1087,7 +1089,7 @@ router.patch('/products/:id/moderation-text', requireAuth, requireRole('admin'),
     params.push(req.params.id);
     const { rows } = await db.query(`UPDATE products SET ${sets.join(', ')} WHERE id = $${params.length} AND deleted_at IS NULL RETURNING name, name_ar, description, description_ar`, params);
     if (!rows.length) return res.status(404).json({ error: 'Product not found' });
-    await db.query('UPDATE products SET texts_auto = false WHERE id = $1', [req.params.id]);      // patch-products-go-live: a person saved it
+    await db.query('UPDATE products SET texts_auto = false, texts_copied_from = NULL, texts_copied_side = NULL WHERE id = $1', [req.params.id]);      // patch-products-go-live: a person saved it      // patch-side-twin: no longer a copy
     await logAdminAction(req, 'product_text_saved', 'product', req.params.id, { from: 'moderation' });
     res.json({ nameEn: rows[0].name, nameAr: rows[0].name_ar, descriptionEn: rows[0].description, descriptionAr: rows[0].description_ar, textVersion: textVersionOf(rows[0]) });
   } catch (err) {

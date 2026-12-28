@@ -14,7 +14,7 @@ import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a f
 import { PricingPreview } from "./PricingPreview";      // patch-preview-restyle: Pricing > Preview calculator
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
-import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify } from "./ModerationExtras";      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
+import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox } from "./ModerationExtras";      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -3419,6 +3419,7 @@ function ModerationPage({ onSessionExpired }) {
       setErrorMessage(`Enter the reviewed ${missing.join(" and ")} before approving.`);
       return;
     }
+    if (twinAuto.current && twinAuto.current.productId === productId) { try { await twinAuto.current.run(); } catch { /* the approval goes on */ } }      // patch-side-twin: "Do this every time I approve"
     setActioningId(productId);
     try {
       // patch-buyer-video-muted: the approval also saves the "Buyers see it muted" tick
@@ -3439,6 +3440,25 @@ function ModerationPage({ onSessionExpired }) {
     } finally {
       setActioningId(null);
     }
+  };
+
+  // patch-side-twin: "Approve both": the other side with its copied texts, then this one (the next product opens as after any approval)
+  const twinAuto = useRef(null);
+  const approveBoth = async (productId, twinId, d) => {
+    setActioningId(productId); setErrorMessage(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/catalog/products/${twinId}/moderate`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStoredToken()}` },
+        body: JSON.stringify({ action: "approve", nameEn: d.nameEn, nameAr: d.nameAr, descriptionEn: d.descriptionEn || undefined, descriptionAr: d.descriptionAr || undefined, textVersion: d.textVersion }) });
+      if (res.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(`The other side could not be approved: ${e.error || res.status}`); }
+      setQueue((q) => q.filter((x) => x.id !== twinId));
+    } catch (err) {
+      setActioningId(null);
+      if (err instanceof SessionExpiredError) return onSessionExpired();
+      setErrorMessage(err.message); return;
+    }
+    setActioningId(null);
+    await confirmApproval(productId);
   };
 
   const handleReject = async (productId, reasons, note) => {
@@ -3796,6 +3816,9 @@ function ModerationPage({ onSessionExpired }) {
                         </div>}
                       </div>
                     )}
+                    <SideTwinBox m={m} texts={{ nameEn: nameEn.trim(), nameAr: nameAr.trim(), descriptionEn: descriptionEn.trim(), descriptionAr: descriptionAr.trim() }}      /* patch-side-twin */
+                      onSessionExpired={onSessionExpired} autoRef={twinAuto} busy={actioningId === m.id} onApproveBoth={(id, d) => approveBoth(m.id, id, d)}
+                      onCopied={(id, d) => setQueue((q) => q.map((x) => (x.id === id ? { ...x, nameEn: d.nameEn, nameAr: d.nameAr, descriptionEn: d.descriptionEn, descriptionAr: d.descriptionAr, textVersion: d.textVersion, textsCopied: d.textsCopied } : x)))} />
                     {textNote && (      /* patch-moderation-text-sync */
                       <div role={textNote.conflict ? "alert" : "status"} data-testid="moderation-text-note" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: textNote.conflict ? "#FBF0DC" : "#E3F4EC", color: textNote.conflict ? "#8A5A12" : "#13714B" }}>
                         <span>{textNote.text}</span>

@@ -241,6 +241,66 @@ router.put('/products/:id/moderation-photos', ...admin, async (req, res, next) =
   } finally { client.release(); }
 });
 
+// patch-side-twin: the other side of a part waiting in Moderation (design confirmed with the person via mockup).
+//   GET  /catalog/products/:id/side-twin -> { kind: 'LR'|'FR', side, otherSide, twins: [{ id, nameZh, oemNumber, nameEn, nameAr, descriptionEn, descriptionAr, written, missing }] }
+//        same supplier, waiting for review, the same Chinese name except the side (L/R, 左/右, or 前/后), the same category and part when both have one
+//   POST /catalog/products/:id/copy-to-twin { twinId, nameEn, nameAr, descriptionEn, descriptionAr, overwrite }
+//        the twin gets these texts with only the side words changed (Left ↔ Right, Driver-side ↔ Passenger-side, يسار ↔ يمين …); it is marked as
+//        copied and still waits for review. A twin whose texts an admin already wrote is not overwritten unless overwrite is true.
+const { sideOfZh, isTwin, swapSides, SIDE_WORD } = require('./sideSwap');
+async function twinsOf(id, q = db) {
+  const { rows: [p] } = await q.query("SELECT id, supplier_id, name_zh, category, part FROM products WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL", [id]);
+  if (!p) return null;
+  const me = sideOfZh(p.name_zh);
+  if (!me || !p.supplier_id) return { me: null, twins: [] };
+  const { rows } = await q.query(
+    `SELECT p.id, p.name_zh, p.oem_number, p.name, p.name_ar, p.description, p.description_ar, p.category, p.part, p.price, p.video_url, p.texts_copied_from,
+            (SELECT COUNT(*) FROM product_images i WHERE i.product_id = p.id)::int AS photos,
+            EXISTS (SELECT 1 FROM admin_audit_log a WHERE a.target_type = 'product' AND a.target_id = p.id AND a.action = 'product_text_saved') AS saved
+       FROM products p WHERE p.supplier_id = $1 AND p.id <> $2 AND p.status = 'translating' AND p.deleted_at IS NULL`, [p.supplier_id, p.id]);
+  const reqs = await requirementsOf(q);
+  const twins = rows.filter((r) => isTwin(p.name_zh, r.name_zh) && !(p.category && r.category && p.part && r.part && (p.category !== r.category || p.part !== r.part)))
+    .slice(0, 3)
+    .map((r) => ({ id: r.id, nameZh: r.name_zh, oemNumber: r.oem_number, nameEn: r.name || null, nameAr: r.name_ar || null, descriptionEn: r.description || null, descriptionAr: r.description_ar || null,
+      written: Boolean(r.saved) && !r.texts_copied_from, missing: missingOf(r, r.photos, reqs) }));
+  return { me, twins };
+}
+router.get('/products/:id/side-twin', ...admin, async (req, res, next) => {
+  try {
+    const t = await twinsOf(req.params.id);
+    if (!t) return res.status(404).json({ error: 'This product is not waiting for review.' });
+    if (!t.me) return res.json({ kind: null, twins: [] });
+    const other = { L: 'R', R: 'L', F: 'B', B: 'F' }[t.me.side];
+    res.json({ kind: t.me.kind, side: SIDE_WORD[t.me.side], otherSide: SIDE_WORD[other], twins: t.twins });
+  } catch (err) { next(err); }
+});
+router.post('/products/:id/copy-to-twin', ...admin, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const text = (v, max) => (typeof v === 'string' ? v.trim() : '').slice(0, max);
+    const src = { name: text(b.nameEn, 200), name_ar: text(b.nameAr, 200), description: text(b.descriptionEn, 2000), description_ar: text(b.descriptionAr, 2000) };
+    if (!src.name || !src.name_ar) return res.status(400).json({ error: 'Write the English and Arabic names first.' });
+    const t = await twinsOf(req.params.id);
+    if (!t) return res.status(404).json({ error: 'This product is not waiting for review.' });
+    const twin = t.twins.find((x) => x.id === b.twinId);
+    if (!twin) return res.status(404).json({ error: 'The other side is not waiting in Moderation any more.' });
+    if (twin.written && b.overwrite !== true) return res.status(409).json({ error: 'An admin already wrote the names of the other side. Replace them?', code: 'twin_written' });
+    const sw = (v) => (v ? swapSides(v, t.me.kind).text : null);
+    const out = { name: sw(src.name), name_ar: sw(src.name_ar), description: sw(src.description), description_ar: sw(src.description_ar) };
+    const { rows } = await db.query(
+      `UPDATE products SET name = $2, name_ar = $3, description = COALESCE($4, description), description_ar = COALESCE($5, description_ar),
+              texts_auto = false, texts_copied_from = $6, texts_copied_side = $7
+        WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL RETURNING name, name_ar, description, description_ar`,
+      [twin.id, out.name, out.name_ar, out.description, out.description_ar, req.params.id, SIDE_WORD[t.me.side]]);
+    if (!rows.length) return res.status(404).json({ error: 'The other side is not waiting in Moderation any more.' });
+    await logAdminAction(req, 'product_text_copied', 'product', twin.id, { from: req.params.id, kind: t.me.kind });
+    const r = rows[0];
+    const version = require('crypto').createHash('sha1').update(JSON.stringify([r.name || '', r.name_ar || '', r.description || '', r.description_ar || ''])).digest('hex').slice(0, 16);
+    res.json({ ok: true, twinId: twin.id, nameEn: r.name, nameAr: r.name_ar, descriptionEn: r.description, descriptionAr: r.description_ar, textVersion: version,
+      textsCopied: { fromId: req.params.id, side: SIDE_WORD[t.me.side] }, missing: twin.missing });
+  } catch (err) { next(err); }
+});
+
 router.get('/asked', ...admin, async (req, res, next) => {
   try {
     const { rows } = await db.query(

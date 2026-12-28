@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL, getStoredToken, fetchCategories, fetchPartsForCategory } from "./auth";
+import { swapSides } from "./sideSwap";      // patch-side-twin
 
 // patch-moderation-everything: every product a supplier adds waits here. A product that misses something (price, category/part, photos, video)
 // says so on its card and cannot be approved; the admin fills the category and part, or asks the supplier for the rest ("Ask the supplier":
@@ -50,8 +51,13 @@ export function ModerationFilters({ queue, value, onChange }) {
 
 /** The labels above a card: Supplier answered, and the price. */
 export function ModerationTags({ m }) {
-  if (!m.supplierAnswered) return null;
-  return <div style={{ display: "flex", gap: 5 }}><span data-testid="supplier-answered" style={pill(K.blueBg, K.blue)}>↩ Supplier answered</span></div>;
+  if (!m.supplierAnswered && !m.textsCopied) return null;
+  return (
+    <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+      {m.supplierAnswered && <span data-testid="supplier-answered" style={pill(K.blueBg, K.blue)}>↩ Supplier answered</span>}
+      {m.textsCopied && <span data-testid="texts-copied" style={{ ...pill(K.blueBg, K.blue), whiteSpace: "normal" }}>Names copied from the {m.textsCopied.side || "other"} side · check and approve</span>}      {/* patch-side-twin */}
+    </div>
+  );
 }
 
 /** Under a card that misses something: what, the category and part to fill in, and "Ask the supplier". */
@@ -466,6 +472,113 @@ export function AddPhotos({ m, onSessionExpired, onSaved }) {
             <button type="button" style={{ ...btn("ghost"), marginLeft: "auto" }} disabled={busy} onClick={() => { pics.forEach((p) => p.preview && URL.revokeObjectURL(p.preview)); setPics([]); }}>Remove all</button>
             <button type="button" data-testid="add-photos-save" style={btn("go")} disabled={busy || uploading || bad || !pics.length} onClick={save}>{busy ? "Saving…" : "Save photos"}</button>
           </div>
+        </>
+      )}
+      {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
+
+/** patch-side-twin: the other side of this part (Left ↔ Right, Front ↔ Rear) waiting in Moderation gets the same English and Arabic names and
+ *  descriptions with only the side words changed (design confirmed with the person via mockup). The swapped words are marked so they can be
+ *  checked at a glance. The copy never approves the other side by itself: it waits marked "Names copied … check and approve", or "Approve both".
+ *  "Do this every time I approve" (kept in this browser) copies on Confirm Approval when there is one twin an admin has not written. */
+const AUTO_KEY = "leap.sideTwin.auto";
+const readAuto = () => { try { return localStorage.getItem(AUTO_KEY) !== "0"; } catch { return true; } };
+function Marked({ text, kind, dir }) {
+  const { text: out, changed } = swapSides(text || "", kind);
+  const parts = []; let at = 0;
+  changed.forEach(([a, b], i) => { if (a > at) parts.push(out.slice(at, a)); parts.push(<mark key={i} style={{ background: "#FFE9A8", borderRadius: 3, padding: "0 2px", color: "inherit" }}>{out.slice(a, b)}</mark>); at = b; });
+  parts.push(out.slice(at));
+  return <div dir={dir} style={{ padding: "8px 10px", fontSize: 12.5 }}>{out ? parts : <span style={{ color: K.muted }}>(empty)</span>}</div>;
+}
+export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBoth, autoRef, busy }) {
+  const [info, setInfo] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [auto, setAuto] = useState(readAuto);
+  const [state, setState] = useState(null);      // { copied: data } | { ask: true } | { saving: true }
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let live = true; setInfo(null); setPick(null); setState(null); setErr(null);
+    call("GET", `/catalog/products/${encodeURIComponent(m.id)}/side-twin`, null, onSessionExpired)
+      .then((d) => { if (live) { setInfo(d); setPick(d.twins && d.twins.length === 1 ? d.twins[0].id : null); } }).catch(() => { if (live) setInfo(null); });
+    return () => { live = false; };
+  }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const twin = info && info.twins ? info.twins.find((t) => t.id === pick) : null;
+  const copy = async (overwrite = false) => {
+    if (!twin) return null;
+    setErr(null); setState({ saving: true });
+    try {
+      const d = await call("POST", `/catalog/products/${encodeURIComponent(m.id)}/copy-to-twin`, { twinId: twin.id, ...texts, overwrite }, onSessionExpired);
+      setState({ copied: d }); onCopied && onCopied(twin.id, d);
+      return d;
+    } catch (e) {
+      if (/already wrote/.test(e.message)) { setState({ ask: true }); return null; }
+      setErr(e.message); setState(null); return null;
+    }
+  };
+  useEffect(() => {
+    if (!autoRef) return undefined;
+    autoRef.current = { productId: m.id, run: async () => (auto && info && info.twins && info.twins.length === 1 && !info.twins[0].written && !(state && state.copied) && texts.nameEn && texts.nameAr ? copy(false) : null) };
+    return () => { if (autoRef.current && autoRef.current.productId === m.id) autoRef.current = null; };
+  });
+  if (!info || !info.kind || !info.twins || !info.twins.length) return null;
+  const copied = state && state.copied;
+  const rows = [["English name", "nameEn", "ltr"], ["English description", "descriptionEn", "ltr"], ["Arabic name", "nameAr", "rtl"], ["Arabic description", "descriptionAr", "rtl"]];
+  const cell = { padding: "8px 10px", fontSize: 12.5, borderBottom: `1px solid ${K.line}` };
+  const head = { ...cell, background: "#F7F9FB", fontWeight: 800, fontSize: 11.5, color: K.muted };
+  const twinMissing = copied ? copied.missing || [] : (twin && twin.missing) || [];
+  return (
+    <div data-testid="side-twin" style={{ ...font, marginTop: 14, borderRadius: 12, padding: 14, border: `1px solid ${copied ? "#B7E3CC" : "#BFD3EA"}`, background: copied ? "#F1FBF5" : "#F4F8FD" }}>
+      <div style={{ fontSize: 15, fontWeight: 800, color: copied ? K.green : K.navy }}>
+        {copied ? `✓ ${info.otherSide} side filled in` : `The ${info.otherSide} side is also waiting in Moderation`}
+      </div>
+      {info.twins.length > 1 && !copied && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 6, fontSize: 12.5 }}>
+          <span style={{ color: K.muted }}>Which one is the {info.otherSide.toLowerCase()} side?</span>
+          {info.twins.map((t) => (
+            <button key={t.id} type="button" onClick={() => setPick(t.id)} style={{ ...btn(pick === t.id ? "ink" : "ghost"), minHeight: 28 }}>{t.oemNumber || t.nameZh}</button>
+          ))}
+        </div>
+      )}
+      {twin && (
+        <>
+          <div style={{ fontSize: 12.5, color: K.muted, marginTop: 2 }}>{twin.nameEn || twin.nameZh} · {twin.oemNumber || "no part no."} · {twin.nameZh} · same supplier</div>
+          <div data-testid="side-twin-compare" style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr) minmax(0,1fr)", border: `1px solid ${K.line}`, borderRadius: 10, overflow: "hidden", background: "#fff", marginTop: 10 }}>
+            <div style={head} /><div style={head}>{info.otherSide} side now</div><div style={head}>{copied ? "Now (copied)" : "After copying"}</div>
+            {rows.map(([label, f, dir]) => (
+              <React.Fragment key={f}>
+                <div style={{ ...cell, fontWeight: 700, color: K.muted, fontSize: 11.5 }}>{label}</div>
+                <div dir={dir} style={{ ...cell, color: "#7B8590" }}>{twin[f] || "(empty)"}</div>
+                <div style={{ borderBottom: `1px solid ${K.line}` }}><Marked text={texts[f]} kind={info.kind} dir={dir} /></div>
+              </React.Fragment>
+            ))}
+          </div>
+          {state && state.ask && (
+            <div role="alert" style={{ marginTop: 10, fontSize: 12.5, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span>An admin already wrote the names of the {info.otherSide.toLowerCase()} side. Replace them with these?</span>
+              <button type="button" style={btn("no")} onClick={() => copy(true)}>Replace</button>
+              <button type="button" style={btn("ghost")} onClick={() => setState(null)}>Keep theirs</button>
+            </div>
+          )}
+          {!copied && !(state && state.ask) && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5 }}>
+                <input type="checkbox" data-testid="side-twin-auto" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? "1" : "0"); } catch { /* none */ } }} style={{ width: 18, height: 18 }} />
+                Do this every time I approve a part whose other side is waiting
+              </label>
+              <button type="button" data-testid="side-twin-copy" style={{ ...btn("ink"), marginLeft: "auto" }} disabled={busy || (state && state.saving) || !texts.nameEn || !texts.nameAr}
+                onClick={() => copy(false)}>{state && state.saving ? "Copying…" : `Copy to the ${info.otherSide} side`}</button>
+            </div>
+          )}
+          {copied && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10, fontSize: 12.5 }}>
+              <span style={{ color: K.green, fontWeight: 700 }}>It waits in the list as "Names copied from the {info.side} side · check and approve".</span>
+              {twinMissing.length > 0 && <span style={{ color: K.red }}>The {info.otherSide.toLowerCase()} side still needs {twinMissing.join(", ")}.</span>}
+              <button type="button" data-testid="side-twin-approve-both" style={{ ...btn("go"), marginLeft: "auto" }} disabled={busy || twinMissing.length > 0}
+                onClick={() => onApproveBoth && onApproveBoth(twin.id, copied)}>Approve both</button>
+            </div>
+          )}
         </>
       )}
       {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
