@@ -241,7 +241,7 @@ export function ChangesList({ onSessionExpired, onCount }) {
 export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   const [setNow, setSetNow] = useState(null);      // { category, part } once saved here: the box stays, green
   const missing = (m.missing || []).filter((x) => !(setNow && (x === "category" || x === "part")));      // patch-moderation-guess: green at once, before the list reloads
-  const needsClass = missing.includes("category") || missing.includes("part");
+  const missingClass = missing.includes("category") || missing.includes("part");
   const [cats, setCats] = useState([]);
   const [parts, setParts] = useState([]);
   const [cat, setCat] = useState(m.category || "");
@@ -250,21 +250,28 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
   const [err, setErr] = useState(null);
   const [adding, setAdding] = useState(false);      // patch-moderation-guess: the "Add this part to Categories" form
   const [photosSaved, setPhotosSaved] = useState(0);      // patch-moderation-add-photos: photos the admin just added (the box stays, green)
-  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); setAdding(false); setPhotosSaved(0); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // patch-category-change: the category and part always show, and "Change" corrects them even when the supplier or Leap already chose
+  const [editing, setEditing] = useState(false);
+  const [pickPart, setPickPart] = useState("");
+  const [learned, setLearned] = useState(false);
+  const needsClass = missingClass || editing;      // patch-category-change: the lists show when something is missing, or after "Change"
+  useEffect(() => { setCat(m.category || ""); setSetNow(null); setErr(null); setGuess(null); setAdding(false); setPhotosSaved(0); setEditing(false); setPickPart(""); setLearned(false); }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!needsClass) return;
     fetchCategories().then((c) => setCats(Array.isArray(c) ? c : [])).catch(() => setErr("Could not load the categories."));
     call("GET", `/catalog/products/${encodeURIComponent(m.id)}/moderation-suggest`, null, onSessionExpired).then(setGuess).catch(() => setGuess(null));
   }, [m.id, needsClass]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setParts([]); if (needsClass && cat) fetchPartsForCategory(cat).then((p) => setParts(Array.isArray(p) ? p : [])).catch(() => setErr("Could not load the parts.")); }, [cat, needsClass]);
-  if (!missing.length && !setNow && !photosSaved) return null;
+  if (!missing.length && !setNow && !photosSaved && (m.spotCheck || !m.category || !m.part)) return null;      // patch-category-change: shown for every waiting product (a spot check is already live: changed on the product page)
   const save = async (category, part) => {
     if (!category || !part) return;
     setBusy(true); setErr(null);
     try {
       const d = await call("PATCH", `/catalog/products/${encodeURIComponent(m.id)}/moderation-classify`, { category, part }, onSessionExpired);
       setSetNow({ category: d.category, part: d.part });
-      onChanged({ category: d.category, part: d.part, missing: d.missing || [] });
+      if (editing || (m.category && m.part)) setLearned(true);      // patch-category-change
+      setEditing(false); setPickPart("");
+      onChanged({ category: d.category, part: d.part, categoryName: (cats.find((c) => c.id === d.category) || {}).nameEn || undefined, missing: d.missing || [] });
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const catName = (id) => (cats.find((c) => c.id === id) || {}).nameEn || id;
@@ -281,6 +288,15 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
         {ok ? `✓ ${photosSaved ? `${photosSaved} photo${photosSaved === 1 ? "" : "s"} added by you: nothing is missing` : setNow ? `${catName(setNow.category)} › ${setNow.part}: nothing is missing` : "Nothing is missing"}`
           : `It still needs ${missing.map((x) => ({ price: "a price", category: "a category", part: "a part", photos: "the photos", video: "a video" }[x] || x)).join(", ")}`}
       </div>
+      {!missingClass && !editing && (setNow || (m.category && m.part)) && (      /* patch-category-change */
+        <div data-testid="class-now" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: K.muted }}>Category and part:</span>
+          <span data-testid="class-path" style={{ fontSize: 14, fontWeight: 800, color: K.ink }}>{setNow ? `${catName(setNow.category)} › ${setNow.part}` : `${m.categoryName || catName(m.category)} › ${m.part}`}</span>
+          <span data-testid="class-by" style={pill(setNow ? K.greenBg : K.blueBg, setNow ? K.green : K.blue)}>{setNow ? "changed by you" : "set by the supplier or Leap"}</span>
+          <button type="button" data-testid="class-change" style={{ ...btn("ghost"), marginLeft: "auto" }} onClick={() => { setCat((setNow && setNow.category) || m.category || ""); setPickPart((setNow && setNow.part) || m.part || ""); setLearned(false); setErr(null); setEditing(true); }}>Change</button>
+        </div>
+      )}
+      {learned && !editing && <div data-testid="class-learned" style={{ fontSize: 12, color: K.green, marginTop: 6 }}>Saved. Leap will choose this part next time for names like this one.</div>}
       {needsClass && (
         <>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -293,13 +309,19 @@ export function ReviewClassify({ m, onSessionExpired, onChanged, onAsk }) {
             </div>
             <div style={{ flex: 1, minWidth: 190 }}>
               <label style={label} htmlFor={`rc-part-${m.id}`}>Part</label>
-              <select id={`rc-part-${m.id}`} value="" disabled={!cat || busy} onChange={(e) => save(cat, e.target.value)} style={sel}>
+              <select id={`rc-part-${m.id}`} value={editing ? pickPart : ""} disabled={!cat || busy} onChange={(e) => (editing ? setPickPart(e.target.value) : save(cat, e.target.value))} style={sel}>      {/* patch-category-change */}
                 <option value="">{busy ? "Saving…" : "Choose a part…"}</option>
                 {parts.map((p) => <option key={p.id} value={p.nameEn}>{p.nameEn}</option>)}
               </select>
             </div>
-            {!rest.length && <button type="button" data-testid="review-ask" style={btn("ghost")} onClick={() => onAsk(m)}>Ask the supplier…</button>}
+            {!rest.length && !editing && <button type="button" data-testid="review-ask" style={btn("ghost")} onClick={() => onAsk(m)}>Ask the supplier…</button>}
           </div>
+          {editing && (      /* patch-category-change */
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
+              <button type="button" data-testid="class-cancel" style={btn("ghost")} disabled={busy} onClick={() => { setEditing(false); setPickPart(""); setAdding(false); setErr(null); }}>Cancel</button>
+              <button type="button" data-testid="class-save" style={btn("go")} disabled={busy || !cat || !pickPart} onClick={() => save(cat, pickPart)}>{busy ? "Saving…" : "Save"}</button>
+            </div>
+          )}
           {picks.length > 0 && (
             <div data-testid="review-guess" style={{ fontSize: 12, color: K.muted, marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <span>{close ? "Close match from your Categories, check it:" : "From the supplier's name, Leap suggests:"}</span>

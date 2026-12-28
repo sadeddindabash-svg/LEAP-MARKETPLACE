@@ -28,7 +28,7 @@ describe("Admin: Moderation review window, category and part", () => {
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "c_lighting" } });
     await waitFor(() => expect(screen.getByRole("option", { name: "Fog Lamp Assembly" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Part"), { target: { value: "Fog Lamp Assembly" } });
-    await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ category: "c_lighting", part: "Fog Lamp Assembly", missing: [] }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ category: "c_lighting", part: "Fog Lamp Assembly", categoryName: "Lighting", missing: [] }));      // patch-category-change: + the category name
     expect(JSON.parse(calls.find((c) => c[1].includes("classify"))[2])).toEqual({ category: "c_lighting", part: "Fog Lamp Assembly" });
   });
 
@@ -45,7 +45,7 @@ describe("Admin: Moderation review window, category and part", () => {
     vi.stubGlobal("fetch", api([], { state: "none", candidates: [] }));
     const onAsk = vi.fn();
     render(<ReviewClassify m={{ id: "p2", missing: ["photos"] }} onChanged={() => {}} onAsk={onAsk} />);
-    expect(screen.getByTestId("review-classify").textContent).toContain("The supplier must send the photos.");
+    expect(screen.getByTestId("review-classify").textContent).toContain("Or let the supplier send the photos.");      // patch-category-change: the wording since patch-moderation-add-photos
     expect(screen.queryByLabelText("Category")).toBe(null);
     fireEvent.click(screen.getByTestId("review-ask"));
     expect(onAsk).toHaveBeenCalled();
