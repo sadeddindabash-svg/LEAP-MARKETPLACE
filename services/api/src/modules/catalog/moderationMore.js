@@ -252,26 +252,30 @@ async function twinsOf(id, q = db) {
   const { rows: [p] } = await q.query("SELECT id, supplier_id, name_zh, category, part FROM products WHERE id = $1 AND status = 'translating' AND deleted_at IS NULL", [id]);
   if (!p) return null;
   const me = sideOfZh(p.name_zh);
-  if (!me || !p.supplier_id) return { me: null, twins: [] };
+  if (!me || !p.supplier_id) return { me: null, twins: [], live: [] };
   const { rows } = await q.query(
-    `SELECT p.id, p.name_zh, p.oem_number, p.name, p.name_ar, p.description, p.description_ar, p.category, p.part, p.price, p.video_url, p.texts_copied_from,
+    `SELECT p.id, p.status, p.name_zh, p.oem_number, p.name, p.name_ar, p.description, p.description_ar, p.category, p.part, p.price, p.video_url, p.texts_copied_from,
             (SELECT COUNT(*) FROM product_images i WHERE i.product_id = p.id)::int AS photos,
             EXISTS (SELECT 1 FROM admin_audit_log a WHERE a.target_type = 'product' AND a.target_id = p.id AND a.action = 'product_text_saved') AS saved
-       FROM products p WHERE p.supplier_id = $1 AND p.id <> $2 AND p.status = 'translating' AND p.deleted_at IS NULL`, [p.supplier_id, p.id]);
+       FROM products p WHERE p.supplier_id = $1 AND p.id <> $2 AND p.status IN ('translating', 'active') AND p.deleted_at IS NULL`, [p.supplier_id, p.id]);      // patch-side-live: + live ones
   const reqs = await requirementsOf(q);
-  const twins = rows.filter((r) => isTwin(p.name_zh, r.name_zh) && !(p.category && r.category && p.part && r.part && (p.category !== r.category || p.part !== r.part)))
+  const same = rows.filter((r) => isTwin(p.name_zh, r.name_zh) && !(p.category && r.category && p.part && r.part && (p.category !== r.category || p.part !== r.part)));
+  // patch-side-live: the other side already on the website: its names can fill this product (GET side-twin -> live)
+  const live = same.filter((r) => r.status === 'active').slice(0, 3)
+    .map((r) => ({ id: r.id, nameZh: r.name_zh, oemNumber: r.oem_number, nameEn: r.name || null, nameAr: r.name_ar || null, descriptionEn: r.description || null, descriptionAr: r.description_ar || null }));
+  const twins = same.filter((r) => r.status === 'translating')
     .slice(0, 3)
     .map((r) => ({ id: r.id, nameZh: r.name_zh, oemNumber: r.oem_number, nameEn: r.name || null, nameAr: r.name_ar || null, descriptionEn: r.description || null, descriptionAr: r.description_ar || null,
       written: Boolean(r.saved) && !r.texts_copied_from, missing: missingOf(r, r.photos, reqs) }));
-  return { me, twins };
+  return { me, twins, live };
 }
 router.get('/products/:id/side-twin', ...admin, async (req, res, next) => {
   try {
     const t = await twinsOf(req.params.id);
     if (!t) return res.status(404).json({ error: 'This product is not waiting for review.' });
-    if (!t.me) return res.json({ kind: null, twins: [] });
+    if (!t.me) return res.json({ kind: null, twins: [], live: [] });
     const other = { L: 'R', R: 'L', F: 'B', B: 'F' }[t.me.side];
-    res.json({ kind: t.me.kind, side: SIDE_WORD[t.me.side], otherSide: SIDE_WORD[other], twins: t.twins });
+    res.json({ kind: t.me.kind, side: SIDE_WORD[t.me.side], otherSide: SIDE_WORD[other], twins: t.twins, live: t.live });      // patch-side-live: + live
   } catch (err) { next(err); }
 });
 router.post('/products/:id/copy-to-twin', ...admin, async (req, res, next) => {

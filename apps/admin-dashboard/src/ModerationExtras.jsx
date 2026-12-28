@@ -493,7 +493,7 @@ function Marked({ text, kind, dir }) {
   parts.push(out.slice(at));
   return <div dir={dir} style={{ padding: "8px 10px", fontSize: 12.5 }}>{out ? parts : <span style={{ color: K.muted }}>(empty)</span>}</div>;
 }
-export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBoth, autoRef, busy }) {
+export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBoth, autoRef, busy, onFill }) {
   const [info, setInfo] = useState(null);
   const [pick, setPick] = useState(null);
   const [auto, setAuto] = useState(readAuto);
@@ -523,13 +523,17 @@ export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBot
     autoRef.current = { productId: m.id, run: async () => (auto && info && info.twins && info.twins.length === 1 && !info.twins[0].written && !(state && state.copied) && texts.nameEn && texts.nameAr ? copy(false) : null) };
     return () => { if (autoRef.current && autoRef.current.productId === m.id) autoRef.current = null; };
   });
-  if (!info || !info.kind || !info.twins || !info.twins.length) return null;
+  if (!info || !info.kind) return null;
+  const liveBox = info.live && info.live.length > 0 && onFill ? <LiveTwinBox key={m.id} info={info} texts={texts} onFill={onFill} /> : null;      // patch-side-live
+  if (!info.twins || !info.twins.length) return liveBox;
   const copied = state && state.copied;
   const rows = [["English name", "nameEn", "ltr"], ["English description", "descriptionEn", "ltr"], ["Arabic name", "nameAr", "rtl"], ["Arabic description", "descriptionAr", "rtl"]];
   const cell = { padding: "8px 10px", fontSize: 12.5, borderBottom: `1px solid ${K.line}` };
   const head = { ...cell, background: "#F7F9FB", fontWeight: 800, fontSize: 11.5, color: K.muted };
   const twinMissing = copied ? copied.missing || [] : (twin && twin.missing) || [];
   return (
+    <>
+    {liveBox}
     <div data-testid="side-twin" style={{ ...font, marginTop: 14, borderRadius: 12, padding: 14, border: `1px solid ${copied ? "#B7E3CC" : "#BFD3EA"}`, background: copied ? "#F1FBF5" : "#F4F8FD" }}>
       <div style={{ fontSize: 15, fontWeight: 800, color: copied ? K.green : K.navy }}>
         {copied ? `✓ ${info.otherSide} side filled in` : `The ${info.otherSide} side is also waiting in Moderation`}
@@ -584,6 +588,7 @@ export function SideTwinBox({ m, texts, onSessionExpired, onCopied, onApproveBot
       )}
       {err && <div role="alert" style={{ color: K.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
     </div>
+    </>
   );
 }
 
@@ -614,6 +619,58 @@ export function ModerationSearch({ value, onChange, q, shown, total, busy }) {
       <div data-testid="moderation-search-result" style={{ fontSize: 12.5, color: K.muted, marginTop: 6 }}>
         {q ? (busy ? "Searching…" : <><b style={{ color: K.ink }}>{total}</b> waiting {total === 1 ? "product matches" : "products match"} "<b style={{ color: K.ink }}>{q}</b>"{total > shown ? ` (the first ${shown} are shown)` : ""}</>)
           : <>Press <b>/</b> to search · <b>Esc</b> clears it</>}
+      </div>
+    </div>
+  );
+}
+
+/** patch-side-live: the other side of this part is already live on the website (design confirmed with the person via mockup): its English and Arabic
+ *  names and descriptions, with only the side words changed, can fill this window's four fields. Nothing is saved until the admin approves or
+ *  presses "Save, approve later"; "Put mine back" undoes it. */
+function LiveTwinBox({ info, texts, onFill }) {
+  const [pick, setPick] = useState(info.live[0].id);
+  const [mine, setMine] = useState(null);
+  const tw = info.live.find((x) => x.id === pick) || info.live[0];
+  const rows = [["English name", "nameEn", "ltr"], ["English description", "descriptionEn", "ltr"], ["Arabic name", "nameAr", "rtl"], ["Arabic description", "descriptionAr", "rtl"]];
+  const cell = { padding: "8px 10px", fontSize: 12.5, borderBottom: `1px solid ${K.line}` };
+  const head = { ...cell, background: "#F7F9FB", fontWeight: 800, fontSize: 11.5, color: K.muted };
+  const use = () => {
+    const out = {};
+    rows.forEach(([, f]) => { out[f] = tw[f] ? swapSides(tw[f], info.kind).text : texts[f] || ""; });
+    setMine({ ...texts }); onFill(out);
+  };
+  return (
+    <div data-testid="side-live" style={{ ...font, marginTop: 14, borderRadius: 12, padding: 14, border: "1px solid #B7E3CC", background: "#F1FBF5" }}>
+      <div style={{ fontSize: 15, fontWeight: 800, color: K.green }}>{mine ? `✓ Filled in from the ${info.otherSide} side` : `The ${info.otherSide} side is already live: use its names?`}</div>
+      {info.live.length > 1 && !mine && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 6, fontSize: 12.5 }}>
+          <span style={{ color: K.muted }}>Which one?</span>
+          {info.live.map((t) => <button key={t.id} type="button" onClick={() => setPick(t.id)} style={{ ...btn(pick === t.id ? "ink" : "ghost"), minHeight: 28 }}>{t.oemNumber || t.nameZh}</button>)}
+        </div>
+      )}
+      <div style={{ fontSize: 12.5, color: K.muted, marginTop: 2 }}>{tw.nameEn || tw.nameZh} · {tw.oemNumber || "no part no."} · {tw.nameZh} · live on the website</div>
+      <div data-testid="side-live-compare" style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr) minmax(0,1fr)", border: `1px solid ${K.line}`, borderRadius: 10, overflow: "hidden", background: "#fff", marginTop: 10 }}>
+        <div style={head} /><div style={head}>{info.otherSide} side (live)</div><div style={head}>For this {info.side} part</div>
+        {rows.map(([label, f, dir]) => (
+          <React.Fragment key={f}>
+            <div style={{ ...cell, fontWeight: 700, color: K.muted, fontSize: 11.5 }}>{label}</div>
+            <div dir={dir} style={{ ...cell, color: "#7B8590" }}>{tw[f] || "(empty)"}</div>
+            <div style={{ borderBottom: `1px solid ${K.line}` }}>{tw[f] ? <Marked text={tw[f]} kind={info.kind} dir={dir} /> : <div style={{ padding: "8px 10px", fontSize: 12.5, color: K.muted }}>(keeps yours)</div>}</div>
+          </React.Fragment>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, fontSize: 12.5 }}>
+        {!mine ? (
+          <>
+            <span style={{ color: K.muted }}>Only fills the fields above. Nothing is saved until you approve or press "Save, approve later".</span>
+            <button type="button" data-testid="side-live-use" style={{ ...btn("ink"), marginLeft: "auto" }} disabled={!tw.nameEn && !tw.nameAr} onClick={use}>Use the {info.otherSide} side's names</button>
+          </>
+        ) : (
+          <>
+            <span style={{ color: K.green, fontWeight: 700 }}>Check the fields, then approve.</span>
+            <button type="button" data-testid="side-live-undo" style={{ ...btn("ghost"), marginLeft: "auto" }} onClick={() => { onFill(mine); setMine(null); }}>Put mine back</button>
+          </>
+        )}
       </div>
     </div>
   );

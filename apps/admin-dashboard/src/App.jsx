@@ -3839,6 +3839,7 @@ function ModerationPage({ onSessionExpired }) {
                     )}
                     <SideTwinBox m={m} texts={{ nameEn: nameEn.trim(), nameAr: nameAr.trim(), descriptionEn: descriptionEn.trim(), descriptionAr: descriptionAr.trim() }}      /* patch-side-twin */
                       onSessionExpired={onSessionExpired} autoRef={twinAuto} busy={actioningId === m.id} onApproveBoth={(id, d) => approveBoth(m.id, id, d)}
+                      onFill={(t) => { setNameEn(t.nameEn); setNameAr(t.nameAr); setDescriptionEn(t.descriptionEn); setDescriptionAr(t.descriptionAr); }}      /* patch-side-live: from the live other side */
                       onCopied={(id, d) => setQueue((q) => q.map((x) => (x.id === id ? { ...x, nameEn: d.nameEn, nameAr: d.nameAr, descriptionEn: d.descriptionEn, descriptionAr: d.descriptionAr, textVersion: d.textVersion, textsCopied: d.textsCopied } : x)))} />
                     {textNote && (      /* patch-moderation-text-sync */
                       <div role={textNote.conflict ? "alert" : "status"} data-testid="moderation-text-note" style={{ ...body, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12, padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 700, background: textNote.conflict ? "#FBF0DC" : "#E3F4EC", color: textNote.conflict ? "#8A5A12" : "#13714B" }}>
