@@ -93,13 +93,33 @@ export function fetchSupplierById(token, supplierId) {
 }
 
 // patch-products-go-live: the list holds at most 100 (spot checks first, then the oldest); list.total = how many wait in all
-export async function fetchModerationQueue(token, q) {      // patch-moderation-search: q searches every waiting product
-  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue${q ? `?q=${encodeURIComponent(q)}` : ""}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+// patch-moderation-filters: opts { f (the filters), sort, offset, limit } page through the whole waiting list; data.total is how many match
+const modQuery = (q, opts = {}) => {
+  const p = new URLSearchParams();
+  if (q) p.set("q", q);
+  if (opts.f && Object.keys(opts.f).length) p.set("f", JSON.stringify(opts.f));
+  if (opts.sort && opts.sort !== "old") p.set("sort", opts.sort);
+  if (opts.offset) p.set("offset", String(opts.offset));
+  if (opts.limit) p.set("limit", String(opts.limit));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+export async function fetchModerationQueue(token, q, opts = {}) {      // patch-moderation-search: q searches every waiting product
+  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue${modQuery(q, opts)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   const total = Number(response.headers.get("X-Total-Count"));
-  if (Array.isArray(data)) data.total = Number.isFinite(total) && total > 0 ? total : data.length;
+  if (Array.isArray(data)) data.total = Number.isFinite(total) && (total > 0 || response.headers.get("X-Total-Count") != null) ? total : data.length;      // patch-moderation-filters: 0 is a real count
+  return data;
+}
+
+// patch-moderation-filters: the counts beside every filter of Moderation, for the same search and filters
+export async function fetchModerationFacets(token, q, f) {
+  const response = await fetch(`${API_BASE_URL}/catalog/moderation-queue/facets${modQuery(q, { f })}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401) throw new SessionExpiredError("Your session has expired. Please log in again.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   return data;
 }
 

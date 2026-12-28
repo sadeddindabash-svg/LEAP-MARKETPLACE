@@ -1041,29 +1041,54 @@ function matchedIn(r, s, cars) {
   if (has(r.supplier_name)) return 'Supplier';
   return null;
 }
+// patch-moderation-filters: the counts beside every filter of Moderation (for the same search and filters as the list)
+//   GET /catalog/moderation-queue/facets?q=&f={"status":["ready"],"missing":["photos"],"priceMin":10,...}
+//   -> { matched, inList, filters: [{ id, title, kind, options: [{ value, label, count }] } | { id: 'price', kind: 'range', min, max }] }
+const MF = require('./moderationFilters');
+const intOf = (v, d, lo, hi) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+router.get('/moderation-queue/facets', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
+  try {
+    const search = modSearchOf(req.query && req.query.q);
+    const f = MF.parseFilter(req.query && req.query.f);
+    const reqs = await require('./moderationMore').requirementsOf();
+    const light = await MF.loadLight(search ? { searchSql: MOD_SEARCH_SQL, params: search.params } : {});
+    const opts = { minPhotos: reqs.minPhotos };
+    res.json({ matched: MF.pick(light, f, 'old', opts).length, inList: light.length, filters: MF.facets(light, f, opts) });
+  } catch (err) { next(err); }
+});
 router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAccess('moderation'), async (req, res, next) => {
   try {
     // patch-moderation-search: ?q= searches every waiting product (not only the first 100): the part number (dashes, spaces, dots and
     // slashes do not matter), the English, Arabic and Chinese names, the supplier, and the car (brand and model). Each result says where it matched.
     const search = modSearchOf(req.query && req.query.q);
-    const { rows } = await db.query(`
+    // patch-moderation-filters: ?f= filters, ?sort= orders, ?offset= & ?limit= (1 to 500, 100 by default) page through the WHOLE waiting list;
+    // X-Total-Count is how many match. Without them it is the same list as before (spot checks first, then the oldest).
+    const mf = MF.parseFilter(req.query && req.query.f);
+    const offset = intOf(req.query && req.query.offset, 0, 0, 1e6);
+    const limit = intOf(req.query && req.query.limit, 100, 1, 500);
+    const light = await MF.loadLight(search ? { searchSql: MOD_SEARCH_SQL, params: search.params } : {});
+    const picked = MF.pick(light, mf, req.query && req.query.sort, { minPhotos: (await require('./moderationMore').requirementsOf()).minPhotos });
+    const pageIds = picked.slice(offset, offset + limit).map((r) => r.id);
+    const { rows: got } = await db.query(`
       SELECT
         p.id, p.name, p.name_zh, p.description_zh, p.category, p.part, p.position, p.oem_number, p.created_at, p.video_url, p.video_muted,
         p.name_ar, p.description, p.description_ar,      -- patch-moderation-text-sync: what is saved now
         p.texts_auto, p.auto_problems, p.spot_check_due, p.went_live_by, p.status,      -- patch-products-go-live
         p.supplier_id, p.texts_copied_from, p.texts_copied_side,      -- patch-side-twin
         p.price, p.currency_code, p.asked_for, p.supplier_answered_at,      -- patch-moderation-everything
-        s.name AS supplier_name,
+        s.name AS supplier_name, pc.name_en AS category_name,      -- patch-moderation-filters: + the category's name and the car makes
+        ARRAY(SELECT DISTINCT vb.name FROM product_fitment_entries fe JOIN vehicle_generations g ON g.id = fe.generation_id JOIN vehicle_models vm ON vm.id = g.model_id
+                JOIN vehicle_brands vb ON vb.id = vm.brand_id WHERE fe.product_id = p.id ORDER BY vb.name) AS makes,
         s.created_at AS supplier_created_at,
         (SELECT COUNT(*) FROM product_fitment_entries pfe WHERE pfe.product_id = p.id) AS fitment_count
       FROM products p
       LEFT JOIN suppliers s ON s.id = p.supplier_id
-      WHERE (p.status = 'translating' OR (p.status = 'active' AND p.spot_check_due)) AND p.deleted_at IS NULL      -- patch-products-go-live: + spot checks
-        ${search ? MOD_SEARCH_SQL : ''}
-      ORDER BY p.spot_check_due DESC, p.created_at ASC
-      LIMIT 100      -- patch-products-go-live: 100 at a time (bulk approve takes 100); the count is in X-Total-Count
-    `, search ? search.params : []);
-    const { rows: [waitingCount] } = await db.query(`SELECT COUNT(*)::int AS n FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE (p.status = 'translating' OR (p.status = 'active' AND p.spot_check_due)) AND p.deleted_at IS NULL ${search ? MOD_SEARCH_SQL : ''}`, search ? search.params : []);
+      LEFT JOIN product_categories pc ON pc.id = p.category
+      WHERE p.id = ANY($1::text[])      -- patch-moderation-filters: the page picked above (filtered and sorted over the whole list)
+    `, [pageIds]);
+    const at = new Map(pageIds.map((id, i) => [id, i]));
+    const rows = got.sort((a, b) => at.get(a.id) - at.get(b.id));
+    const waitingCount = { n: picked.length };
     const cars = search && rows.length ? await carsOf(rows.map((r) => r.id)) : new Map();      // patch-moderation-search
     res.set('X-Total-Count', String(waitingCount.n));
     // patch-products-go-live: the photos of all of them in one query (it was one query per product)
@@ -1084,7 +1109,7 @@ router.get('/moderation-queue', requireAuth, requireRole('admin'), requirePageAc
         descriptionZh: r.description_zh,
         nameEn: r.name || null, nameAr: r.name_ar || null, descriptionEn: r.description || null, descriptionAr: r.description_ar || null,      // patch-moderation-text-sync
         textVersion: textVersionOf(r),
-        category: r.category,
+        category: r.category, categoryName: r.category_name || null, makes: r.makes || [],      // patch-moderation-filters: + categoryName, makes
         part: r.part,
         position: r.position,
         oemNumber: r.oem_number,

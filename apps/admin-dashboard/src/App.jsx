@@ -7,7 +7,7 @@ import VisitorsPage from "./VisitorsPage";      // patch-visitors: Visitors (who
 import LoginPage from "./LoginPage";
 import { TwoStepSetup, needsTwoStepSetup } from "./TwoStep";      // patch-portals-mfa
 import { TwoStepPill, ResetTwoStepButton, SignInHelpSection } from "./TwoStepAdmin";      // patch-two-step-help
-import { ProductRulesCard, FlowBadges } from "./ProductRules";      // patch-products-go-live
+import { ProductRulesCard } from "./ProductRules";      // patch-products-go-live      // patch-moderation-filters: FlowBadges are on the card now
 import { SortRulesCard } from "./SortRules";      // patch-best-match: Products > Sorting
 import { SellRulesCard } from "./SellRules";      // patch-sell-rules: Delivery Rules > Where suppliers sell
 import { FeeByCountry } from "./FeeByCountry";      // patch-fee-by-country: a fee's value per supplier country
@@ -15,7 +15,7 @@ import { PricingPreview } from "./PricingPreview";      // patch-preview-restyle
 import { QuotationsSection } from "./Quotations";      // patch-admin-quotations
 import { usePhotoPass, withPass } from "./PhotoMark";      // patch-moderation-classify: photos without the Leap mark in Moderation
 import OldCustomersSection from "./OldCustomersSection";      // patch-old-customers
-import { ModerationFilters, moderationFilter, ModerationTags, MissingBox, AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox, ModerationSearch } from "./ModerationExtras";      // patch-moderation-search: ModerationSearch      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
+import { AskDialog, AskedList, ChangesList, ReviewClassify, SideTwinBox, ModerationSearch } from "./ModerationExtras";      // patch-moderation-search: ModerationSearch      // patch-side-twin: SideTwinBox      // patch-moderation-classify: ReviewClassify      // patch-moderation-everything
 import { PartVisibility, NoPartNotice, HiddenProductsBox, fetchCategoryVisibility } from "./CategoryVisibility";      // patch-category-visibility
 import { NewPassword } from "./NewPassword";      // patch-portal-password
 import { exportToExcel } from "./exportToExcel";
@@ -71,7 +71,9 @@ import CategoryInUseDialog from "./CategoryInUseDialog";
 import CategoriesTabs from "./CategoriesTabs";
 import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
 import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
-import { ProductCard, ModerationCard, productGrid } from "./ProductCards";      // patch-product-cards      // patch-categories-redesign
+import { ProductCard } from "./ProductCards";      // patch-moderation-filters: ModerationCard2 in its place
+import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, loadBrowse, saveBrowse } from "./ModerationBrowse";      // patch-moderation-filters
+import { fetchModerationFacets } from "./auth";      // patch-moderation-filters      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import SupplierDossier from "./SupplierDossier";
 import SupplierDevices from "./SupplierDevices";      // patch-supplier-devices: Suppliers > Devices
@@ -3318,7 +3320,14 @@ function ModerationPage({ onSessionExpired }) {
   const [mutedFor, setMutedFor] = useState({});      // patch-buyer-video-muted: the "Buyers see it muted" tick per product (until approved)
   const [queue, setQueue] = useState([]);
   const [modTab, setModTab] = useState("waiting");      // patch-products-go-live: waiting | rules      // patch-moderation-everything: + asked | changes
-  const [modFilter, setModFilter] = useState("all");      // patch-moderation-everything: all | complete | missing | answered
+  // patch-moderation-filters: the filters, sort and card size (kept in this browser), the counts beside the filters, and "Show more"
+  const [browse, setBrowse] = useState(loadBrowse);
+  const setModF = (f) => setBrowse((b) => ({ ...b, f }));
+  useEffect(() => { saveBrowse(browse); }, [browse]);
+  const modOptsRef = useRef(browse);
+  const [facets, setFacets] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const queueLenRef = useRef(0);
   // patch-moderation-search: what is typed, and the search sent to the server (300 ms after typing stops); the list, the auto refresh and the
   // reloads after an approval all use it, so the search stays while reviewing
   const [modSearch, setModSearch] = useState("");
@@ -3357,9 +3366,15 @@ function ModerationPage({ onSessionExpired }) {
   const [isBulkSubmitting, setIsBulkSubmitting] = useState(false);
   const [bulkResultMessage, setBulkResultMessage] = useState(null);
 
+  queueLenRef.current = queue.length;      // patch-moderation-filters
+  const listOpts = (extra) => ({ f: modOptsRef.current.f, sort: modOptsRef.current.sort, ...extra });
+  const keepLen = () => listOpts({ limit: Math.min(500, Math.max(100, queueLenRef.current)) });      // a reload keeps what "Show more" added
+  const loadFacets = () => fetchModerationFacets(getStoredToken(), modQRef.current, modOptsRef.current.f).then(setIfChanged(setFacets))
+    .catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
   const load = () => {
     setLoadState("loading");
-    fetchModerationQueue(getStoredToken(), modQRef.current)
+    loadFacets();
+    fetchModerationQueue(getStoredToken(), modQRef.current, listOpts())
       .then((data) => { setQueue(data); setLoadState("ready"); })
       .catch((err) => {
         if (err instanceof SessionExpiredError) return onSessionExpired();
@@ -3369,17 +3384,27 @@ function ModerationPage({ onSessionExpired }) {
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
   const firstSearch = useRef(true);
+  const modKey = JSON.stringify({ f: browse.f, sort: browse.sort });      // patch-moderation-filters: new filters or sort load the list again too
   useEffect(() => {      // patch-moderation-search: a new search loads the list again, quietly (no "loading" flash)
     modQRef.current = modQ;
+    modOptsRef.current = { f: browse.f, sort: browse.sort };
     if (firstSearch.current) { firstSearch.current = false; return; }
     let live = true; setModSearching(true);
-    fetchModerationQueue(getStoredToken(), modQ)
-      .then((data) => { if (live && modQRef.current === modQ) { setQueue(data); setSelectedIds(new Set()); } })
+    loadFacets();
+    fetchModerationQueue(getStoredToken(), modQ, listOpts())
+      .then((data) => { if (live && modQRef.current === modQ && JSON.stringify(modOptsRef.current) === modKey) { setQueue(data); setSelectedIds(new Set()); } })
       .catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); else setErrorMessage(err.message); })
       .finally(() => { if (live) setModSearching(false); });
     return () => { live = false; };
-  }, [modQ]); // eslint-disable-line react-hooks/exhaustive-deps
-  useAutoRefresh(() => fetchModerationQueue(getStoredToken(), modQRef.current).then(setIfChanged(setQueue)), { enabled: loadState === "ready" });
+  }, [modQ, modKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoRefresh(() => Promise.all([fetchModerationQueue(getStoredToken(), modQRef.current, keepLen()).then(setIfChanged(setQueue)), loadFacets()]), { enabled: loadState === "ready" });
+  const loadMore = () => {      // patch-moderation-filters: the next 100 of what matches
+    setMoreBusy(true);
+    fetchModerationQueue(getStoredToken(), modQRef.current, listOpts({ offset: queue.length }))
+      .then((d) => setQueue((q) => { const seen = new Set(q.map((x) => x.id)); const out = [...q, ...d.filter((x) => !seen.has(x.id))]; out.total = d.total; return out; }))
+      .catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); else setErrorMessage(err.message); })
+      .finally(() => setMoreBusy(false));
+  };
 
   const openReview = (m) => {
     setReviewingId(m.id);
@@ -3414,7 +3439,7 @@ function ModerationPage({ onSessionExpired }) {
   // the copy changed elsewhere: load the saved one again (what was typed here is dropped)
   const reloadText = async (productId) => {
     try {
-      const list = await fetchModerationQueue(getStoredToken(), modQRef.current);
+      const list = await fetchModerationQueue(getStoredToken(), modQRef.current, keepLen());      // patch-moderation-filters
       setQueue(list);
       const m = list.find((x) => x.id === productId);
       if (m) openReview(m);
@@ -3508,7 +3533,7 @@ function ModerationPage({ onSessionExpired }) {
     if (i < 0 || queue.length < 2) return;
     openAt(queue[(i + delta + queue.length) % queue.length]);
   };
-  const refreshQuietly = () => fetchModerationQueue(getStoredToken(), modQRef.current).then(setQueue).catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
+  const refreshQuietly = () => fetchModerationQueue(getStoredToken(), modQRef.current, keepLen()).then((d) => { setQueue(d); loadFacets(); })      // patch-moderation-filters.catch((err) => { if (err instanceof SessionExpiredError) onSessionExpired(); });
   const nextAfter = (id) => { const i = queue.findIndex((x) => x.id === id); return i < 0 ? null : (queue[i + 1] || null); };
   useEffect(() => {
     if (!openId) return undefined;
@@ -3605,14 +3630,22 @@ function ModerationPage({ onSessionExpired }) {
       {modTab === "changes" && <div style={{ padding: 24 }}><ChangesList onSessionExpired={onSessionExpired} onCount={(n) => setTabCounts((c) => ({ ...c, changes: n }))} /></div>}
       {asking && <AskDialog m={asking} onSessionExpired={onSessionExpired} onClose={() => setAsking(null)}
         onDone={(id) => { setAsking(null); setQueue((q) => q.filter((x) => x.id !== id)); setTabCounts((c) => ({ ...c, asked: c.asked == null ? undefined : c.asked + 1 })); refreshQuietly(); }} />}
-      <div style={{ padding: 24, display: modTab !== "waiting" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ padding: 24, display: modTab !== "waiting" ? "none" : "flex", gap: 18, alignItems: "flex-start" }}>      {/* patch-moderation-filters: the filters on the left */}
+        {loadState === "ready" && bulkMode === "none" && <div style={{ width: 264, flex: "none" }}><ModerationFilterPanel facets={facets && facets.filters} value={browse.f} onChange={setModF} /></div>}
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
         {loadState === "loading" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>Loading moderation queue…</div></Card>}
         {loadState === "error" && <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.red }}>Couldn't load the moderation queue: {errorMessage}</div></Card>}
         {loadState === "ready" && bulkMode === "none" && (queue.length > 0 || modSearch || modQ) && (      /* patch-moderation-search */
           <ModerationSearch value={modSearch} onChange={setModSearch} q={modQ} busy={modSearching || modSearch.trim() !== modQ} shown={queue.length} total={queue.total ?? queue.length} />
         )}
+        {loadState === "ready" && bulkMode === "none" && (      /* patch-moderation-filters */
+          <>
+            <ModerationToolbar sort={browse.sort} onSort={(sort) => setBrowse((b) => ({ ...b, sort }))} size={browse.size} onSize={(size) => setBrowse((b) => ({ ...b, size }))} value={browse.f} onChange={setModF} />
+            <ModerationActiveFilters facets={facets && facets.filters} value={browse.f} onChange={setModF} q={modQ} onClearSearch={() => setModSearch("")} matched={queue.total ?? queue.length} total={facets ? facets.inList : null} />
+          </>
+        )}
         {loadState === "ready" && queue.length === 0 && (
-          <Card><div style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>{modQ ? `Nothing waiting matches "${modQ}". Live products are on the Products page.` : "Nothing awaiting review right now."}</div></Card>
+          <Card><div data-testid="moderation-empty" style={{ padding: 32, textAlign: "center", ...body, fontSize: 13, color: C.muted }}>{Object.keys(browse.f).some((k) => browse.f[k] != null && (!Array.isArray(browse.f[k]) || browse.f[k].length)) ? <>Nothing waiting matches these filters. <button type="button" onClick={() => setModF({})} style={{ ...body, border: 0, background: "none", color: C.torqueInk, fontWeight: 800, cursor: "pointer" }}>Clear all filters</button></> : modQ ? `Nothing waiting matches "${modQ}". Live products are on the Products page.` : "Nothing awaiting review right now."}</div></Card>
         )}
         {errorMessage && loadState === "ready" && (
           <div style={{ ...body, fontSize: 12, color: C.red, background: C.redBg, borderRadius: 8, padding: 10 }}>{errorMessage}</div>
@@ -3621,7 +3654,6 @@ function ModerationPage({ onSessionExpired }) {
           <div style={{ ...body, fontSize: 12, color: C.gauge, background: C.gaugeBg, borderRadius: 8, padding: 10 }}>{bulkResultMessage}</div>
         )}
 
-        {loadState === "ready" && queue.length > 0 && bulkMode === "none" && <ModerationFilters queue={queue} value={modFilter} onChange={setModFilter} />}      {/* patch-moderation-everything */}
         {loadState === "ready" && queue.length > 0 && bulkMode === "none" && (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 4px" }}>
             <label style={{ ...body, display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
@@ -3695,19 +3727,19 @@ function ModerationPage({ onSessionExpired }) {
         )}
 
         {bulkMode === "none" && loadState === "ready" && queue.length > 0 && (
-          <div data-testid="moderation-grid" style={productGrid}>
-            {moderationFilter(queue, modFilter).map((m) => (
-              <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <ModerationTags m={m} />      {/* patch-moderation-everything */}
-                <FlowBadges m={m} />      {/* patch-products-go-live */}
-                <ModerationCard m={m} apiBase={API_BASE_URL} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
-                  onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
-                  busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
-                <MissingBox m={m} onSessionExpired={onSessionExpired} onAsk={setAsking} onAddPhotos={() => openReview(m)}      /* patch-moderation-everything */      /* patch-moderation-add-photos: ＋ Photos opens the review window */
-                  onChanged={(ch) => setQueue((q) => q.map((x) => (x.id === m.id ? { ...x, ...ch } : x)))} />
-              </div>
+          <div data-testid="moderation-grid" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${browse.size === "small" ? 180 : 230}px, 1fr))`, gap: 14 }}>      {/* patch-moderation-filters: every card the same size */}
+            {queue.map((m) => (
+              <ModerationCard2 key={m.id} m={m} apiBase={API_BASE_URL} compact={browse.size === "small"} picked={selectedIds.has(m.id)} onToggle={() => toggleSelected(m.id)}
+                onReview={() => openReview(m)} onReject={() => { setReviewingId(null); setRejectingId(m.id); }}
+                busy={actioningId === m.id} active={reviewingId === m.id || rejectingId === m.id} />
             ))}
           </div>
+        )}
+        {bulkMode === "none" && loadState === "ready" && queue.length < (queue.total ?? queue.length) && (      /* patch-moderation-filters */
+          <button type="button" data-testid="moderation-more" disabled={moreBusy} onClick={loadMore}
+            style={{ ...body, alignSelf: "center", padding: "10px 18px", borderRadius: 10, border: `1px solid ${C.line}`, background: "#fff", fontSize: 13, fontWeight: 800, cursor: moreBusy ? "default" : "pointer" }}>
+            {moreBusy ? "Loading…" : `Show ${Math.min(100, queue.total - queue.length)} more (${queue.total - queue.length} left)`}
+          </button>
         )}
         {bulkMode === "none" && loadState === "ready" && queue.filter((m) => m.id === reviewingId || m.id === rejectingId).map(m => {
           const isReviewing = reviewingId === m.id;
@@ -3866,6 +3898,7 @@ function ModerationPage({ onSessionExpired }) {
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );
