@@ -72,7 +72,7 @@ import CategoriesTabs from "./CategoriesTabs";
 import { CardMenu, OrderArrows, TagInput, cardStyle } from "./CatalogCards";
 import NavyProductCard, { navyProductGrid } from "./NavyProductCard";      // patch-products-navy
 import { ProductCard } from "./ProductCards";      // patch-moderation-filters: ModerationCard2 in its place
-import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, loadBrowse, saveBrowse, moderationGrid } from "./ModerationBrowse";      // patch-moderation-filters      // patch-moderation-cards-full: moderationGrid
+import { ModerationCard2, ModerationFilterPanel, ModerationToolbar, ModerationActiveFilters, loadBrowse, saveBrowse, moderationGrid, CopyName } from "./ModerationBrowse";      // patch-copy-zh-name: CopyName      // patch-moderation-filters      // patch-moderation-cards-full: moderationGrid
 import { fetchModerationFacets } from "./auth";      // patch-moderation-filters      // patch-product-cards      // patch-categories-redesign
 import SupplierPaymentTermsCard from "./SupplierPaymentTermsCard";
 import SupplierDossier from "./SupplierDossier";
@@ -3759,7 +3759,7 @@ function ModerationPage({ onSessionExpired }) {
                   <div style={{ width: 44, height: 44, borderRadius: 9, background: C.canvas, display: "flex", alignItems: "center", justifyContent: "center" }}><PackageSearch size={19} color={C.ink} /></div>
                 )}
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink }}>{isReviewing ? "Review" : "Reject"}: {m.nameZh || m.name}</div>
+                  <div style={{ ...body, fontWeight: 800, fontSize: 14, color: C.ink, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>{isReviewing ? "Review" : "Reject"}: {m.nameZh ? <CopyName text={m.nameZh} /> : m.name}</div>      {/* patch-copy-zh-name */}
                   <div style={{ ...body, fontSize: 12, color: C.muted, marginTop: 2 }}>{m.supplierName} · {m.category} · {m.part} · OEM {m.oemNumber} · submitted {new Date(m.submittedAt).toLocaleDateString()}</div>
                 </div>
                 {/* patch-review-window: switch between review and reject, move to the previous / next product, close */}

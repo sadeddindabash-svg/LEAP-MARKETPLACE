@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { PackageSearch, Check } from "lucide-react";
+import { PackageSearch, Check, Copy } from "lucide-react";
 import { C, body, disp, mono } from "./theme";
 import { usePhotoPass, withPass } from "./PhotoMark";
 import { sideOfZh, SIDE_WORD } from "./sideSwap";
@@ -12,6 +12,43 @@ import { sideOfZh, SIDE_WORD } from "./sideSwap";
 // patch-moderation-cards-full: nothing on a card is cut off (every tag, both names, supplier, car, category and part, video, each missing
 // item); the cards of one row share the same rows (CSS subgrid), so they are the same height and line up. The filter panel is narrow
 // (200 px) and folds into a thin strip; the open filters are remembered.
+
+/** patch-copy-zh-name: the product's Chinese name, copied by a click on it or on the copy button (a green tick and "Copied" for 2 seconds). */
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* no clipboard permission: the old way */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+export function CopyName({ text, size = 26, style }) {
+  const [state, setState] = useState(null);      // null | "ok" | "fail"
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!text) return null;
+  const go = async (e) => {
+    e.stopPropagation();
+    const ok = await copyText(String(text).trim());
+    setState(ok ? "ok" : "fail");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(null), 2000);
+  };
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, ...style }}>
+      <span data-testid="copy-name-text" lang="zh" title="Click to copy" onClick={go} style={{ cursor: "copy", overflowWrap: "anywhere" }}>{text}</span>
+      <button type="button" data-testid="copy-name" aria-label="Copy the Chinese name" title="Copy the Chinese name" onClick={go}
+        style={{ position: "relative", flex: "none", width: size, height: size, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0, borderRadius: 7, cursor: "pointer",
+          border: `1px solid ${state === "ok" ? C.gaugeInk : C.line}`, background: state === "ok" ? C.gaugeBg : "#fff", color: state === "ok" ? C.gaugeInk : C.muted }}>
+        {state === "ok" ? <Check size={Math.round(size * 0.55)} strokeWidth={3} /> : <Copy size={Math.round(size * 0.55)} />}
+        {state && <span role="status" style={{ ...body, position: "absolute", top: "calc(100% + 5px)", left: "50%", transform: "translateX(-50%)", zIndex: 5, background: C.ink, color: "#fff", fontSize: 11.5, fontWeight: 700, padding: "3px 8px", borderRadius: 6, whiteSpace: "nowrap", pointerEvents: "none" }}>{state === "ok" ? "Copied" : "Select and copy it"}</span>}
+      </button>
+    </span>
+  );
+}
 
 export const MOD_SORTS = [
   ["old", "Oldest first"], ["newest", "Newest first"], ["ready", "Ready to approve first"], ["missing", "Most missing first"],
@@ -96,7 +133,7 @@ export function ModerationCard2({ m, apiBase, picked, onToggle, onReview, onReje
         {tags.length ? tags.map(([t, bg, color, id], k) => <span key={id + k} data-testid={id} style={chip(bg, color)}>{t}</span>) : <span style={{ ...body, fontSize: 11, color: C.muted }}>No notes</span>}
       </div>
       <div style={{ padding: "0 12px" }}>
-        <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.35, overflowWrap: "anywhere" }}>{name}</div>
+        <div style={{ ...disp, fontSize: 13.5, fontWeight: 800, color: C.ink, lineHeight: 1.35, overflowWrap: "anywhere" }}>{m.nameZh ? <CopyName text={m.nameZh} size={22} /> : name}</div>      {/* patch-copy-zh-name */}
         <div data-testid="card-en" style={{ ...body, fontSize: 12.5, fontWeight: 600, marginTop: 3, lineHeight: 1.35, overflowWrap: "anywhere", color: m.nameEn ? C.ink : C.redInk, fontStyle: m.nameEn ? "normal" : "italic" }}>{m.nameEn || "No English name yet"}</div>
       </div>
       <dl data-testid="card-facts" style={{ margin: 0, padding: "0 12px", display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 8px", alignContent: "start" }}>
