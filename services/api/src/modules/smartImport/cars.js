@@ -92,49 +92,65 @@ function findCar(list, { texts = [], brandText = '', hint = '', years: yearsCell
   let brands = findBrands(all);
   if (!brands.length) brands = findBrands(hint);
   // the models named in the text: the longest names first, each part of the text used once ("x70plus" before "x70")
-  const ctext = compact(text.replace(/(?<!\d)\d\.\d\s*[TL]?(?![a-z])/gi, ' ').replace(/(?<!\d)(\d{2}|\d{4})\s*款/g, ' ').replace(/\((?:19|20)\d{2}[^)]*\)/g, ' ').replace(/(?<!\d)(?:19|20)\d{2}(?:\s*[-~+]\s*(?:(?:19|20)\d{2})?)?(?!\d)/g, ' '));
-  // patch-car-brand-gap: the brand's own name is taken out of the text first. Written together ("BAIC EU5" -> "baiceu5"), the brand's
-  // last letter stood right before a short model name, and the check against "l7 inside xl7x" then refused EU5, X70, H6, U5...
-  let base = ctext;
-  for (const bk of list.brandKeys.filter((x) => brands.some((b) => b.id === x.brand.id))) {
-    for (const k of [...bk.keys].sort((x, y) => y.length - x.length)) { if (k.length >= 2) base = base.split(k).join('|'.repeat(k.length)); }
-  }
-  const pick = (cands) => {
-    const first = pickIn(cands, ctext);      // as written ("Haval Jolion" is the model's own name)
-    const more = pickIn(cands, base).filter((m) => !first.some((f) => f.model.id === m.model.id));      // and without the brand ("BAIC EU5")
-    return [...first, ...more];
-  };
-  const pickIn = (cands, from) => {
-    const hits = []; let rest = from;
-    const flat = cands.flatMap((m) => m.aliases.map((a) => ({ a, m }))).sort((x, y) => y.a.length - x.a.length);
-    for (const { a, m } of flat) {
-      const at = rest.indexOf(a);
-      if (at < 0) continue;
-      // a short name must not be the middle of a longer word ("l7" inside "xl7x")
-      const before = rest[at - 1]; const after = rest[at + a.length];
-      if (a.length <= 3 && ((before && /[a-z0-9]/.test(before) && /[a-z0-9]/.test(a[0])) || (after && /[a-z0-9]/.test(after) && /[0-9]/.test(a[a.length - 1]) && /[0-9]/.test(after)))) continue;
-      if (!hits.some((h) => h.m.model.id === m.model.id)) hits.push({ a, m });
-      rest = rest.slice(0, at) + '|'.repeat(a.length) + rest.slice(at + a.length);
+  // patch-car-in-brand-cell: the models are looked for in the car cell first; a file with no car column that writes the whole car in its
+  // Brand column ("hongqi h5 2023") or only in its title or file name gets its model from there (within the brand found)
+  const search = (src, anyBrand) => {
+    const ctext = compact(src.replace(/(?<!\d)\d\.\d\s*[TL]?(?![a-z])/gi, ' ').replace(/(?<!\d)(\d{2}|\d{4})\s*款/g, ' ').replace(/\((?:19|20)\d{2}[^)]*\)/g, ' ').replace(/(?<!\d)(?:19|20)\d{2}(?:\s*[-~+]\s*(?:(?:19|20)\d{2})?)?(?!\d)/g, ' '));
+    // patch-car-brand-gap: the brand's own name is taken out of the text first. Written together ("BAIC EU5" -> "baiceu5"), the brand's
+    // last letter stood right before a short model name, and the check against "l7 inside xl7x" then refused EU5, X70, H6, U5...
+    let base = ctext;
+    for (const bk of list.brandKeys.filter((x) => brands.some((b) => b.id === x.brand.id))) {
+      for (const k of [...bk.keys].sort((x, y) => y.length - x.length)) { if (k.length >= 2) base = base.split(k).join('|'.repeat(k.length)); }
     }
-    return hits.map((h) => h.m);
+    const pick = (cands) => {
+      const first = pickIn(cands, ctext);      // as written ("Haval Jolion" is the model's own name)
+      const more = pickIn(cands, base).filter((m) => !first.some((f) => f.model.id === m.model.id));      // and without the brand ("BAIC EU5")
+      return [...first, ...more];
+    };
+    const pickIn = (cands, from) => {
+      const hits = []; let rest = from;
+      const flat = cands.flatMap((m) => m.aliases.map((a) => ({ a, m }))).sort((x, y) => y.a.length - x.a.length);
+      for (const { a, m } of flat) {
+        const at = rest.indexOf(a);
+        if (at < 0) continue;
+        // a short name must not be the middle of a longer word ("l7" inside "xl7x")
+        const before = rest[at - 1]; const after = rest[at + a.length];
+        if (a.length <= 3 && ((before && /[a-z0-9]/.test(before) && /[a-z0-9]/.test(a[0])) || (after && /[a-z0-9]/.test(after) && /[0-9]/.test(a[a.length - 1]) && /[0-9]/.test(after)))) continue;
+        if (!hits.some((h) => h.m.model.id === m.model.id)) hits.push({ a, m });
+        rest = rest.slice(0, at) + '|'.repeat(a.length) + rest.slice(at + a.length);
+      }
+      return hits.map((h) => h.m);
+    };
+    let found = [];
+    if (brands.length) found = pick(list.models.filter((m) => brands.some((b) => b.id === m.brand.id)));
+    if (!found.length && brands.length) {      // patch-car-short-models: "NETA U": the brand's name, then a one-letter or number model
+      const tokens = base.split(/\|+/).filter(Boolean);
+      const after = base.startsWith('|') || base !== ctext ? tokens : [];
+      found = list.models.filter((m) => brands.some((b) => b.id === m.brand.id) && (m.short || []).some((a) => after.includes(a)));
+    }
+    if (!found.length && anyBrand) {
+      const any = pick(list.models);
+      const byBrand = new Set(any.map((m) => m.brand.id));
+      if (byBrand.size === 1) found = any;      // only one brand has such a model ("X70" can only be Jetour)
+      else if (byBrand.size > 1) return { ok: false, reason: 'two_brands', text: text || brandText, brands: [...new Set(any.map((m) => m.brand.name))] };      // (only for the car cell)
+    }
+    return found;
   };
-  let found = [];
-  if (brands.length) found = pick(list.models.filter((m) => brands.some((b) => b.id === m.brand.id)));
-  if (!found.length && brands.length) {      // patch-car-short-models: "NETA U": the brand's name, then a one-letter or number model
-    const tokens = base.split(/\|+/).filter(Boolean);
-    const after = base.startsWith('|') || base !== ctext ? tokens : [];
-    found = list.models.filter((m) => brands.some((b) => b.id === m.brand.id) && (m.short || []).some((a) => after.includes(a)));
+  let used = text;
+  let res = search(text, true);
+  if (Array.isArray(res) && !res.length && brands.length) {
+    for (const src of [brandText, hint]) {
+      if (!compact(src)) continue;
+      const r = search(src, false);
+      if (r.length) { res = r; used = src; break; }
+    }
   }
-  if (!found.length) {
-    const any = pick(list.models);
-    const byBrand = new Set(any.map((m) => m.brand.id));
-    if (byBrand.size === 1) found = any;      // only one brand has such a model ("X70" can only be Jetour)
-    else if (byBrand.size > 1) return { ok: false, reason: 'two_brands', text: text || brandText, brands: [...new Set(any.map((m) => m.brand.name))] };
-  }
+  if (!Array.isArray(res)) return res;      // two brands have a model of this name
+  let found = res;
   if (!found.length) return { ok: false, reason: 'not_in_list', text: text || brandText };
   const brand = found[0].brand;
   found = found.filter((m) => m.brand.id === brand.id);
-  const wanted = yearsIn(`${yearsCell} ${text}`);
+  const wanted = yearsIn(`${yearsCell} ${text}${used !== text ? ` ${used}` : ''}`);      // patch-car-in-brand-cell: + the years where the model was found
   const have = new Set(found.flatMap((m) => m.years));
   const yearsFound = wanted.filter((y) => have.has(y));
   const yearsMissing = wanted.filter((y) => !have.has(y));
