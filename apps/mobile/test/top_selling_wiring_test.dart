@@ -1,4 +1,4 @@
-// patch-top-selling-app: best sellers, top brands and top models in the app
+// patch-top-selling-app (patch-top-selling-app-fix): best sellers, top brands and top models in the app
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -18,9 +18,9 @@ void main() {
       expect(api.contains("Uri.parse('\$baseUrl/top-selling/\$path')"), isTrue);
       expect(api.contains("return body is Map<String, dynamic> && body['on'] == true ? body : null;"), isTrue);
       expect(api.contains('} catch (_) {\n      return null;'), isTrue);
-      expect(widget.contains("if (parts.isEmpty) return const SizedBox.shrink();"), isTrue);
-      expect(widget.contains("if (brands.isEmpty) return const SizedBox.shrink();"), isTrue);
-      expect(widget.contains("if (models.isEmpty) return const SizedBox.shrink();"), isTrue);
+      expect(widget.contains('if (parts.isEmpty) return const SizedBox.shrink();'), isTrue);
+      expect(widget.contains('if (brands.isEmpty) return const SizedBox.shrink();'), isTrue);
+      expect(widget.contains('if (models.isEmpty) return const SizedBox.shrink();'), isTrue);
     });
 
     test('Home: the main car first, then best sellers, top brands, top models; before the Newest / My car filter', () {
@@ -39,9 +39,10 @@ void main() {
     test('the product page: the badge under the name, "also bought" before the other rows', () {
       expect(product.contains('ProductTopSelling.load(widget.productId'), isTrue);
       final title = product.indexOf('ProductTitle(title: product.fitTitle');
-      final badge = product.indexOf('ProductTopSelling.badge(context, _top)');
+      final badge = product.indexOf('ProductTopSelling.badge(context, top)');
       expect(badge, greaterThan(title));
-      final also = product.indexOf('ProductTopSelling.alsoBought(context, _top)');
+      final also = product.indexOf('ProductTopSelling.alsoBought(context, top)');
+      expect(product.contains('top: _top,      // patch-top-selling-app-fix'), isTrue);
       expect(also, greaterThan(0));
       expect(product.indexOf('AlternativesSection(productId: product.id'), greaterThan(also));
     });

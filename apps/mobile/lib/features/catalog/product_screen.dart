@@ -218,6 +218,7 @@ class _ProductScreenState extends State<ProductScreen> {
             onFastChanged: (v) => setState(() => _fast = v),      // patch-fast-delivery-screens
             photoKey: _photoKey,
             onShare: _shareProduct,
+            top: _top,      // patch-top-selling-app-fix: the body draws the badge and "also bought"
           );
         },
       ),
@@ -238,6 +239,7 @@ class _ProductDetailBody extends StatelessWidget {
   // patch-fast-delivery-screens
   final bool fastOn;
   final ValueChanged<bool> onFastChanged;
+  final Map<String, dynamic>? top;      // patch-top-selling-app-fix: the "Best seller" badge and "also bought" (null: nothing shows)
 
   const _ProductDetailBody({
     required this.product,
@@ -251,6 +253,7 @@ class _ProductDetailBody extends StatelessWidget {
     required this.onShare,
     this.fastOn = false,
     required this.onFastChanged,
+    this.top,
   });
 
   bool get _isAr => language == 'ar';
@@ -324,7 +327,7 @@ class _ProductDetailBody extends StatelessWidget {
                 children: [
             // patch-product-sliver-bar: the photos (and the confirmed-fit badge) are in the top bar now
             ProductTitle(title: product.fitTitle, name: product.name, full: true, navyPartNo: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: _dark(context) ? palette.ink : _navyInk)),      // patch-app-navy-product: dark navy title, navy part-number pill
-            ProductTopSelling.badge(context, _top),      // patch-top-selling-app
+            ProductTopSelling.badge(context, top),      // patch-top-selling-app
             // patch-all-first-oe-note: the seller gave no years: one short line right under the part number (no more text: the page stays light)
             if (product.fitUnconfirmed && (product.oemNumber ?? '').trim().isNotEmpty)
               Container(
@@ -505,7 +508,7 @@ class _ProductDetailBody extends StatelessWidget {
             OemComparisonSection(productId: product.id, isAr: _isAr),
             ReviewsSection(productId: product.id, isAr: _isAr),
             ProductPhotosSection(images: product.images, isAr: _isAr),
-            ProductTopSelling.alsoBought(context, _top),      // patch-top-selling-app
+            ProductTopSelling.alsoBought(context, top),      // patch-top-selling-app
             AlternativesSection(productId: product.id, isAr: _isAr),
             SameBrandSection(productId: product.id, isAr: _isAr),
             NewestProductsSection(productId: product.id, isAr: _isAr),
