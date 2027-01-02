@@ -529,6 +529,11 @@ const EN = {
   ts_top_brands: "Top brands",
   ts_top_brands_sub: "Tap a brand for its parts",
   ts_top_models: "Top models",
+  ts_top10_brands: "Top 10 brands",      // patch-top-selling-layout
+  ts_top10_models: "Top 10 models",
+  ts_back: "Back",
+  ts_next: "Next",
+  ts_less: "Less",
   ts_top_models_sub: "The cars most parts are bought for",
   ts_for_car: "Top parts for your {car}",
   ts_for_car_sub: "What other {car} owners bought",
@@ -1703,6 +1708,11 @@ const AR: Record<DictKey, string> = {
   ts_top_brands: "أشهر الماركات",
   ts_top_brands_sub: "اضغط على الماركة لرؤية قطعها",
   ts_top_models: "أشهر الموديلات",
+  ts_top10_brands: "أشهر 10 ماركات",      // patch-top-selling-layout
+  ts_top10_models: "أشهر 10 موديلات",
+  ts_back: "السابق",
+  ts_next: "التالي",
+  ts_less: "أقل",
   ts_top_models_sub: "السيارات التي تُشترى لها القطع أكثر",
   ts_for_car: "أكثر القطع مبيعًا لسيارتك {car}",
   ts_for_car_sub: "ما اشتراه أصحاب {car} الآخرون",

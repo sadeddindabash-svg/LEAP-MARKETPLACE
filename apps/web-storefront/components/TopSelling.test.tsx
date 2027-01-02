@@ -1,6 +1,6 @@
-// patch-top-selling-web: best sellers, top brands and top models on the website
+// patch-top-selling-web (patch-top-selling-layout): best sellers, top brands and top models on the website
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, within, cleanup } from "@testing-library/react";
+import { render, screen, within, cleanup, fireEvent } from "@testing-library/react";
 import type { ProductSummary } from "@/lib/api";
 
 vi.mock("@/components/Price", () => ({ Price: ({ usd }: { usd: number }) => <span>${usd}</span> }));
@@ -39,21 +39,59 @@ describe("website: top selling", () => {
     expect(bestTitle("ar", head)).toContain("الأكثر مبيعًا في");
     expect(scopeName("en", { scope: "JO", scopeName: "Jordan" })).toBe("Jordan");
   });
-  it("top brands link to the brand, show parts sold and \"Up 2\"", () => {
+  it("top 10 brands: round logos that link to the brand, with \"Up 2\" (no parts sold); ten at most", () => {
     render(<LangProvider lang="en"><TopBrandsGrid lang="en" brands={[{ rank: 1, id: "b1", name: "BYD", nameEn: "BYD", photoUrl: null, sold: 1200, up: 2 }, { rank: 2, id: "b 2", name: "Dongfeng", nameEn: "Dongfeng", photoUrl: "/uploads/df.png", sold: null, up: 0 }]} /></LangProvider>);
     const cards = screen.getAllByTestId("top-brand");
     expect(cards[0].getAttribute("href")).toContain("/search?brandId=b1");
     expect(cards[1].getAttribute("href")).toContain("brandId=b%202");
-    expect(cards[0].textContent).toContain("1,200 parts sold");
     expect(cards[0].textContent).toContain("Up 2");
-    expect(cards[1].textContent).not.toContain("sold");
+    expect(cards[0].textContent).not.toContain("sold");
+    expect(cards[0].querySelector(".rounded-full")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Top 10 brands" })).toBeTruthy();
+    cleanup();
+    const many = Array.from({ length: 12 }, (_, i) => ({ rank: i + 1, id: `b${i}`, name: `B${i}`, nameEn: `B${i}`, photoUrl: null, sold: null, up: 0 }));
+    render(<LangProvider lang="en"><TopBrandsGrid lang="en" brands={many} /></LangProvider>);
+    expect(screen.getAllByTestId("top-brand")).toHaveLength(10);
   });
   it("top models link to the brand and model, with the car's photo", () => {
     render(<LangProvider lang="en"><TopModelsGrid lang="en" models={[{ rank: 1, id: "m1", name: "Forthing T5 EVO", nameEn: "Forthing T5 EVO", brandId: "b1", brandName: "DONGFENG", photoUrl: "/uploads/t5.jpg", sold: 60 }]} /></LangProvider>);
     const card = screen.getByTestId("top-model");
     expect(card.getAttribute("href")).toContain("/search?brandId=b1&modelId=m1");
-    expect(card.textContent).toContain("DONGFENG · 60 parts sold");
+    expect(card.textContent).toContain("DONGFENG");
+    expect(card.textContent).not.toContain("sold");
+    expect(screen.getByRole("heading", { name: "Top 10 models" })).toBeTruthy();
     expect(card.querySelector("img")?.getAttribute("src")).toContain("t5.jpg");
+  });
+  it("CRITICAL: one row per list: it slides on a phone and a tablet, a computer shows 6 parts, 10 brands, 5 models with no scrolling by hand; no line under the titles", () => {
+    render(<LangProvider lang="en"><TopPartsRow id="top-parts" title="Best sellers" parts={[part(1), part(2)]} lang="en" /></LangProvider>);
+    const ul = screen.getByTestId("top-parts").querySelector("ul")!;
+    for (const c of ["flex", "overflow-x-auto", "snap-x", "xl:overflow-hidden", "xl:[&>li]:w-[calc((100%_-_60px)/6)]"]) expect(ul.className).toContain(c);
+    expect(screen.getByRole("heading", { name: "Best sellers" }).nextElementSibling?.tagName).toBe("DIV");      // the row right under the title, no line between
+    cleanup();
+    render(<LangProvider lang="en"><TopBrandsGrid lang="en" brands={[{ rank: 1, id: "b1", name: "BYD", nameEn: "BYD", photoUrl: null, sold: null, up: 0 }]} /></LangProvider>);
+    expect(screen.getByTestId("top-brands").querySelector("ul")!.className).toContain("xl:[&>li]:w-[calc((100%_-_144px)/10)]");
+    cleanup();
+    render(<LangProvider lang="en"><TopModelsGrid lang="en" models={[{ rank: 1, id: "m1", name: "T5", nameEn: "T5", brandId: "b1", brandName: "DF", photoUrl: null, sold: null }]} /></LangProvider>);
+    const mul = screen.getByTestId("top-models").querySelector("ul")!;
+    expect(mul.className).toContain("overflow-x-auto");
+    expect(mul.className).toContain("xl:[&>li]:w-[calc((100%_-_48px)/5)]");
+    expect(mul.className).toContain("max-md:[&>li]:w-[calc((100%_-_16px)/3.2)]");
+  });
+  it("the computer arrows: Next at the end; once moved, Back at the start; each moves a whole row", () => {
+    render(<LangProvider lang="en"><TopPartsRow id="top-parts" title="Best sellers" parts={[part(1), part(2), part(3)]} lang="en" /></LangProvider>);
+    const ul = screen.getByTestId("top-parts").querySelector("ul")!;
+    Object.defineProperty(ul, "clientWidth", { value: 600, configurable: true });
+    Object.defineProperty(ul, "scrollWidth", { value: 1800, configurable: true });
+    const scrollBy = vi.fn();
+    (ul as unknown as { scrollBy: typeof scrollBy }).scrollBy = scrollBy;
+    fireEvent.scroll(ul);
+    expect(screen.queryByTestId("top-row-back")).toBeNull();
+    fireEvent.click(screen.getByTestId("top-row-next"));
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 600 }));
+    ul.scrollLeft = 600; fireEvent.scroll(ul);
+    expect(screen.getByTestId("top-row-back").getAttribute("aria-label")).toBe("Back");
+    ul.scrollLeft = 1200; fireEvent.scroll(ul);
+    expect(screen.queryByTestId("top-row-next")).toBeNull();
   });
   it("the product badge: best seller or popular, with the country", () => {
     const { rerender } = render(<BestSellerBadge lang="en" head={head} badge={{ rank: 1, part: "Bumper Bracket", best: true }} />);

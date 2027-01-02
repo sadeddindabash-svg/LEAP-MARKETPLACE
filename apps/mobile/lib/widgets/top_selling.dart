@@ -10,6 +10,7 @@ import '../services/api_client.dart';
 import 'premium.dart';
 import 'product_card.dart';
 
+// patch-top-selling-layout: no line under the titles, less space, "Top 10 brands" and "Top 10 models", the models slide (3 in sight).
 // patch-top-selling-app: best sellers, top brands and top models of the buyer's country (design confirmed with the person via mockup), the same
 // lists as the website (services/api/src/modules/topSelling). Each piece hides itself when its list is switched off, empty, or not answered.
 
@@ -66,9 +67,9 @@ Widget _rankChip(int rank, {double size = 15}) {
 Widget _heading(BuildContext context, String title, String? subtitle) {
   final palette = LeapPalette.of(context);
   return Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 2),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.2)),
       if (subtitle != null) Text(subtitle, style: TextStyle(fontSize: 12, color: palette.muted, fontWeight: FontWeight.w600)),
     ]),
   );
@@ -89,14 +90,14 @@ class TopPartsStrip extends StatelessWidget {
     if (parts.isEmpty) return const SizedBox.shrink();
     final soldWord = tr(context, 'ts_sold');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _heading(context, title, subtitle),
         SizedBox(
           height: productCardHeightFor(140) + 10,
           child: ListView.separated(
             clipBehavior: Clip.none,
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
             scrollDirection: Axis.horizontal,
             itemCount: parts.length,
             separatorBuilder: (context, i) => const SizedBox(width: 10),
@@ -146,15 +147,16 @@ class TopBrandsRow extends StatelessWidget {
     if (brands.isEmpty) return const SizedBox.shrink();
     final palette = LeapPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _heading(context, tr(context, 'ts_top_brands'), tr(context, 'ts_top_brands_sub')),
+        _heading(context, tr(context, 'ts_top10_brands'), null),
         SizedBox(
-          height: 96,
+          height: 100,
           child: ListView.separated(
             clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
-            itemCount: brands.length,
+            padding: const EdgeInsets.only(top: 6),
+            itemCount: brands.length > 10 ? 10 : brands.length,
             separatorBuilder: (context, i) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
               final b = brands[i];
@@ -196,7 +198,7 @@ class TopBrandsRow extends StatelessWidget {
   }
 }
 
-/// Top models: dark cards with the car's photo, two in a row; a tap searches the car.
+/// Top 10 models: dark cards with the car's photo in one row that slides, three in sight; a tap searches the car.
 class TopModelsGrid extends StatelessWidget {
   final List<Map<String, dynamic>> models;
   const TopModelsGrid({super.key, required this.models});
@@ -204,46 +206,57 @@ class TopModelsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (models.isEmpty) return const SizedBox.shrink();
-    final shown = models.take(4).toList();
+    final shown = models.take(10).toList();
+    const gap = 8.0;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _heading(context, tr(context, 'ts_top_models'), tr(context, 'ts_top_models_sub')),
-        GridView.count(
-          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 1.45, padding: EdgeInsets.zero,
-          children: [
-            for (var i = 0; i < shown.length; i++)
-              Builder(builder: (context) {
+        _heading(context, tr(context, 'ts_top10_models'), null),
+        LayoutBuilder(builder: (context, box) {
+          final w = (box.maxWidth - 2 * gap) / 3;      // three in sight
+          return SizedBox(
+            height: 104,
+            child: ListView.separated(
+              key: const Key('top-models-slider'),
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(top: 6),
+              scrollDirection: Axis.horizontal,
+              itemCount: shown.length,
+              separatorBuilder: (context, i) => const SizedBox(width: gap),
+              itemBuilder: (context, i) {
                 final m = shown[i];
                 final photo = m['photoUrl'] as String?;
                 final name = (m['name'] as String?) ?? '';
-                return PressDown(
-                  child: InkWell(
-                    key: const Key('top-model'),
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => context.push('/search', extra: {'initialQuery': '${m['brandName'] ?? ''} ${m['nameEn'] ?? name}'.trim()}),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Stack(fit: StackFit.expand, children: [
-                        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A4A66), Color(0xFF07202F)]))),
-                        if (photo != null && photo.isNotEmpty) Opacity(opacity: 0.8, child: CachedNetworkImage(imageUrl: ApiClient.resolveMediaUrl(photo), fit: BoxFit.cover, errorWidget: (c, u, e) => const SizedBox.shrink())),
-                        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xFF07202F), Color(0x0007202F)]))),
-                        PositionedDirectional(start: 8, top: 8, child: _rankChip((m['rank'] as num?)?.toInt() ?? i + 1, size: 13)),
-                        PositionedDirectional(
-                          start: 10, end: 10, bottom: 8,
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
-                            Text((m['brandName'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFBFD0DC), fontSize: 11)),
-                          ]),
-                        ),
-                      ]),
+                return SizedBox(
+                  width: w,
+                  child: PressDown(
+                    child: InkWell(
+                      key: const Key('top-model'),
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => context.push('/search', extra: {'initialQuery': '${m['brandName'] ?? ''} ${m['nameEn'] ?? name}'.trim()}),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Stack(fit: StackFit.expand, children: [
+                          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1A4A66), Color(0xFF07202F)]))),
+                          if (photo != null && photo.isNotEmpty) Opacity(opacity: 0.8, child: CachedNetworkImage(imageUrl: ApiClient.resolveMediaUrl(photo), fit: BoxFit.cover, errorWidget: (c, u, e) => const SizedBox.shrink())),
+                          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xFF07202F), Color(0x0007202F)]))),
+                          PositionedDirectional(start: 6, top: 6, child: _rankChip((m['rank'] as num?)?.toInt() ?? i + 1, size: 12)),
+                          PositionedDirectional(
+                            start: 8, end: 8, bottom: 7,
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                              Text((m['brandName'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFBFD0DC), fontSize: 10.5)),
+                            ]),
+                          ),
+                        ]),
+                      ),
                     ),
                   ),
                 );
-              }),
-          ],
-        ),
+              },
+            ),
+          );
+        }),
       ]),
     );
   }
@@ -295,14 +308,12 @@ class _HomeTopSellingState extends State<HomeTopSelling> {
         TopPartsStrip(
           key: const Key('top-for-car'),
           title: _fill(tr(context, 'ts_for_car'), {'car': carName}),
-          subtitle: _fill(tr(context, 'ts_for_car_sub'), {'car': carName}),
           parts: topParts(_car), ranks: topRanks(_car), sold: topSoldList(_car),
         ),
       if (_home != null) ...[
         TopPartsStrip(
           key: const Key('top-parts'),
           title: topTitle(context, _home!),
-          subtitle: tr(context, _home!['mode'] == 'best' ? 'ts_parts_sub' : 'ts_popular_sub'),
           parts: topParts(_home), ranks: topRanks(_home), sold: topSoldList(_home),
         ),
         TopBrandsRow(brands: ((_home!['brands'] as List?) ?? const []).whereType<Map<String, dynamic>>().toList()),
@@ -380,7 +391,6 @@ class _CarTopSellingState extends State<CarTopSelling> {
     return TopPartsStrip(
       key: const Key('garage-top'),
       title: _fill(tr(context, 'ts_for_car'), {'car': name}),
-      subtitle: _fill(tr(context, 'ts_for_car_sub'), {'car': name}),
       parts: topParts(_data), ranks: topRanks(_data), sold: topSoldList(_data),
     );
   }

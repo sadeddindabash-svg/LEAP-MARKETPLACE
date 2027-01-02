@@ -11,7 +11,6 @@ import '../../core/auth_state.dart';
 import '../../core/language_state.dart';
 import '../../core/auto_refresher.dart';      // patch-gone-parts-live
 import '../../core/garage_state.dart';
-import '../../models/category.dart';
 import '../../models/product.dart';
 import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
@@ -25,28 +24,8 @@ import '../../widgets/top_selling.dart';      // patch-top-selling-app
 import '../../widgets/leap_logo_animation.dart';
 import '../../core/visit_counter.dart';      // patch-visitors
 
-/// Real, admin-managed icon per known category id — a NEW category an
-/// admin adds via the admin dashboard's Categories page (see
-/// services/api/README.md's "Category + parts reference lists" section)
-/// won't have an icon mapping here yet, so it falls back to a generic
-/// one rather than crashing or showing nothing. The backend doesn't
-/// store icon choices — that's a real, honest scope boundary, not an
-/// oversight — so this mapping is maintained here, in the one place
-/// that actually renders icons.
-IconData _iconForCategory(String categoryId) {
-  const known = {
-    'brake': Icons.album_outlined,
-    'engine': Icons.settings_outlined,
-    'electrical': Icons.electrical_services_outlined,
-    'filters': Icons.filter_alt_outlined,
-    'suspension': Icons.build_outlined,
-    'lighting': Icons.lightbulb_outline,
-  };
-  return known[categoryId] ?? Icons.category_outlined;
-}
-
 /// Confirmed exact sequence, top to bottom: search bar -> "Shopping
-/// for" -> "Shop by category" -> filter (Newest / My car) -> the real
+/// for" -> filter (Newest / My car) -> the real (patch-top-selling-layout: no "Shop by category" any more)
 /// product feed, each card showing photo, name, review stars, an
 /// add-to-cart button, stock availability, and price (see ProductCard).
 class HomeScreen extends StatefulWidget {
@@ -78,7 +57,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  late Future<List<ProductCategory>> _categoriesFuture;
   Future<List<Vehicle>>? _garageFuture;
   // Real, new -- tracks the last GarageState.version this screen has
   // already re-fetched for, so _ensureGarageLoaded can tell "the
@@ -122,7 +100,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _recentRefresher.start();      // patch-gone-parts-live
-    _categoriesFuture = ApiClient().fetchCategories();
     // Real, first-run onboarding walkthrough (new) -- shown once,
     // after the very first frame so a real BuildContext is safely
     // available to show a dialog with.
@@ -246,7 +223,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final auth = context.read<AuthState>();
     final language = context.read<LanguageState>().language;
     setState(() {
-      _categoriesFuture = ApiClient().fetchCategories();
       if (auth.isLoggedIn) {
         _garageFuture = ApiClient().fetchMyGarage(auth.token!);
         _recentShown = null;      // patch-gone-parts-live: a pull to refresh shows its own reading
@@ -254,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       }
       _loadedForFeedKey = null;
     });
-    final waits = <Future>[_categoriesFuture];
+    final waits = <Future>[];
     if (_garageFuture != null) waits.add(_garageFuture!);
     if (_recentlyViewedFuture != null) waits.add(_recentlyViewedFuture!);
     await Future.wait(waits);
@@ -417,90 +393,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             // uploaded yet, in which case an unconditional external
             // spacer would show as an unexplained extra gap.
             const BrandLogoMarquee(),
-            // 2.6. Shop by category
-            Text(isAr ? 'الأقسام' : 'Categories', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            const SizedBox(height: 10),
-            FutureBuilder<List<ProductCategory>>(
-              future: _categoriesFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator()));
-                }
-                if (snapshot.hasError) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text('${tr(context, 'could_not_load_products')}\n${snapshot.error}', style: TextStyle(color: palette.muted), textAlign: TextAlign.center),
-                  );
-                }
-                final categories = snapshot.data ?? [];
-                // Real, confirmed with the person via a rendered
-                // mockup: only the first 7 real categories show here,
-                // followed by an 8th "more" tile -- but only when
-                // there's genuinely more to see (more than 7 real
-                // categories exist); otherwise every real category
-                // already fits and the tile would be pointless.
-                // Confirmed with the person via mockup: every category in ONE row that slides sideways, the gold "All" always last (Arabic slides the other way).
-                final visibleCategories = categories;
-                // every name on ONE line (confirmed with the person via mockup): 66 px for each, and a name still too long gets a little smaller
-                return SizedBox(
-                  height: 72,
-                  child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,      // the icons' shadows show, and the row runs on to the screen's edge
-                  padding: const EdgeInsets.only(top: 2),
-                  children: [
-                    ...visibleCategories.map((c) {
-                      final label = c.displayName(isAr);
-                      return Padding(padding: const EdgeInsetsDirectional.only(end: 10), child: SizedBox(width: 66, child: PressDown(child: GestureDetector(
-                        onTap: () => context.push('/category-browse/${c.id}'),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: Premium.round(context),
-                              clipBehavior: Clip.antiAlias,
-                              // Real category photo (new) -- closes a
-                              // real gap: the backend's own real,
-                              // admin-uploaded photoUrl field existed
-                              // already, this screen just never showed
-                              // it. Falls back to the existing icon when
-                              // a real category genuinely has none yet.
-                              child: c.photoUrl != null
-                                  ? ClipOval(child: CachedNetworkImage(imageUrl: ApiClient.resolveMediaUrl(c.photoUrl!), fit: BoxFit.cover, fadeInDuration: const Duration(milliseconds: 300), errorWidget: (context, url, error) => Icon(_iconForCategory(c.id), color: palette.signal, size: 28)))
-                                  : Icon(_iconForCategory(c.id), color: palette.signal, size: 28),
-                            ),
-                            const SizedBox(height: 5),
-                            FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 10, height: 1.2), textAlign: TextAlign.center, textScaler: TextScaler.noScaling)),
-                          ],
-                        ),
-                      ))));
-                    }),
-                    SizedBox(
-                      width: 66,
-                      child: GestureDetector(
-                        onTap: () => context.go('/categories'),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              // All sections: a raised gold button with a navy arrow (light and dark mode)
-                              decoration: Premium.goldRaised(radius: 24),
-                              child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF0B3146), size: 24),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(isAr ? 'الكل' : 'All', maxLines: 1, style: const TextStyle(fontSize: 10, height: 1.2), textAlign: TextAlign.center, textScaler: TextScaler.noScaling),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
+            // patch-top-selling-layout: no Categories here any more (confirmed with the person via mockup); every section is in the Shop tab
             // 2.7. Recently viewed -- real, synced to the buyer's real
             // account (migration 032) -- logged-in buyers only.
             if (auth.isLoggedIn)

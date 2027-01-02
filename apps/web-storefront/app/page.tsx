@@ -102,7 +102,7 @@ export default async function HomePage() {
       <TabletTileBoxes
         brands={brands.map((b) => ({ id: String(b.id), href: `/search?brandId=${encodeURIComponent(String(b.id))}`, name: pickName(lang, b.name, b.nameAr), photo: b.photoUrl }))}
         sections={categories.map((c) => ({ id: String(c.id), href: `/search?category=${encodeURIComponent(c.id)}`, name: pickName(lang, c.nameEn, c.nameAr), photo: c.photoUrl }))}
-        brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "cancel")}
+        brandsTitle={t(lang, "shop_by_brand")} sectionsTitle={t(lang, "shop_by_section")} moreLabel={t(lang, "more_short")} fewerLabel={t(lang, "cancel")} lessLabel={t(lang, "ts_less")}
       />
       {categories.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pt-5 max-md:pt-2 sm:px-8 max-md:hidden md:max-lg:hidden lg:max-xl:hidden min-[1440px]:hidden" aria-labelledby="home-sections">      {/* patch-side-rails: 1440 px and up, the sections are a column beside the page */}
@@ -123,9 +123,9 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* patch-top-selling-web: the buyer's car first (the car they shop for), then the best sellers, top brands and top models of their country */}
-      {topCar && topCar.carName && <TopPartsRow id="top-for-car" title={t(lang, "ts_for_car", { car: topCar.carName })} subtitle={t(lang, "ts_for_car_sub", { car: topCar.carName })} parts={topCar.parts} lang={lang} />}
-      {top && <TopPartsRow id="top-parts" title={bestTitle(lang, top)} subtitle={t(lang, top.mode === "best" ? "ts_parts_sub" : "ts_popular_sub")} parts={top.parts} lang={lang} />}
+      {/* patch-top-selling-layout: no line under the titles. patch-top-selling-web: the buyer's car first (the car they shop for), then the best sellers, top brands and top models of their country */}
+      {topCar && topCar.carName && <TopPartsRow id="top-for-car" title={t(lang, "ts_for_car", { car: topCar.carName })} parts={topCar.parts} lang={lang} />}
+      {top && <TopPartsRow id="top-parts" title={bestTitle(lang, top)} parts={top.parts} lang={lang} />}
       {top && <TopBrandsGrid brands={top.brands} lang={lang} />}
       {top && <TopModelsGrid models={top.models} lang={lang} />}
 

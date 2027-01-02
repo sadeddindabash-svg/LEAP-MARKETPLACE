@@ -1,4 +1,4 @@
-/* patch-tablet-home + patch-more-panel: the tablet's brands and sections boxes */
+/* patch-tablet-home + patch-more-panel (patch-top-selling-layout): the tablet's brands and sections boxes */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import TabletTileBoxes from "./TabletTileBoxes";
@@ -36,5 +36,20 @@ describe("TabletTileBoxes", () => {
     fireEvent.click(within(screen.getByTestId("tablet-brands")).getByRole("button", { name: /More/ }));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("patch-top-selling-layout: held sideways, More adds one row each time, then Less goes back to one row; upright keeps the panel", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("1024"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    try {
+      show(12, 4);
+      const box = screen.getByTestId("tablet-brands");
+      expect(within(box).getAllByRole("link")).toHaveLength(4);
+      fireEvent.click(screen.getByTestId("tablet-brands-more"));
+      expect(within(box).getAllByRole("link")).toHaveLength(9);      // 2 rows of 5: 9 brands and More
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.click(screen.getByTestId("tablet-brands-more"));
+      expect(within(box).getAllByRole("link")).toHaveLength(12);     // all 12: More becomes Less
+      fireEvent.click(screen.getByTestId("tablet-brands-less"));
+      expect(within(box).getAllByRole("link")).toHaveLength(4);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

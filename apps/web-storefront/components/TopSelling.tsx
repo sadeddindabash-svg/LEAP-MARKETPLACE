@@ -1,6 +1,7 @@
 import Link from "@/components/LocLink";
 import SafeImage from "@/components/SafeImage";
 import ProductCard from "@/components/ProductCard";
+import TopRow from "@/components/TopRow";      // patch-top-selling-layout
 import { resolveImageUrl } from "@/lib/api";
 import type { TopBrand, TopHead, TopModel, TopPart } from "@/lib/topSelling";
 import { t, type Lang } from "@/lib/i18n";
@@ -10,7 +11,6 @@ import { t, type Lang } from "@/lib/i18n";
 
 const RANK = ["bg-[#F9B317] text-[#4A3500]", "bg-[#C9D1DA] text-[#1D2B36]", "bg-[#C98B58] text-[#2E1A0B]"];
 const rankClass = (n: number) => RANK[n - 1] ?? "bg-white text-[#0B3146] border border-line";
-const fmt = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar" : "en");
 
 /** The buyer's country in their language ("Saudi Arabia", "السعودية"), or null for the list of all countries. */
 export function scopeName(lang: Lang, head: Pick<TopHead, "scope" | "scopeName">): string | null {
@@ -29,77 +29,73 @@ export function bestTitle(lang: Lang, head: Pick<TopHead, "scope" | "scopeName" 
   return c ? t(lang, "ts_popular_in", { country: c }) : t(lang, "ts_popular");
 }
 
-function Heading({ id, title, subtitle }: { id: string; title: string; subtitle?: string | null }) {
-  return (
-    <div className="mb-3">
-      <h2 id={id} className="text-2xl font-extrabold tracking-tight text-navy max-md:text-xl">{title}</h2>
-      {subtitle && <p className="mt-0.5 text-sm font-semibold text-muted">{subtitle}</p>}
-    </div>
-  );
+// patch-top-selling-layout: no line under the titles, less space, one row per list on every screen (TopRow: slides on a phone and a tablet,
+// arrows on a computer), round brand logos, models that slide; "Top 10 brands" and "Top 10 models" on the home page.
+function Heading({ id, title }: { id: string; title: string }) {
+  return <h2 id={id} className="mb-0.5 text-2xl font-extrabold leading-tight tracking-tight text-navy max-md:text-xl">{title}</h2>;
 }
 
-/** A row of ranked parts that slides sideways (the same cards as everywhere, with their place and, above the admin's minimum, how many sold). */
-export function TopPartsRow({ id, title, subtitle, parts, lang, ranked = true }: { id: string; title: string; subtitle?: string | null; parts: TopPart[]; lang: Lang; ranked?: boolean }) {
+const SECTION = "mx-auto max-w-7xl px-4 pt-3 max-md:pt-2 sm:px-8";
+const ROW = "-mx-1 flex snap-x snap-mandatory overflow-x-auto px-1 pb-2 pt-2 [scrollbar-width:thin] [&>li]:flex-none [&>li]:snap-start xl:mx-0 xl:overflow-hidden xl:px-0";
+const arrows = (lang: Lang) => ({ backLabel: t(lang, "ts_back"), nextLabel: t(lang, "ts_next") });
+
+/** A row of ranked parts (the same cards as everywhere, with their place and, above the admin's minimum, how many sold). A computer shows 6. */
+export function TopPartsRow({ id, title, parts, lang, ranked = true }: { id: string; title: string; parts: TopPart[]; lang: Lang; ranked?: boolean }) {
   if (!parts.length) return null;
   return (
-    <section data-testid={id} className="mx-auto max-w-7xl px-4 pb-2 pt-6 max-md:pt-3 sm:px-8" aria-labelledby={`${id}-h`}>
-      <Heading id={`${id}-h`} title={title} subtitle={subtitle} />
-      <ul className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3 [scrollbar-width:thin] [&>li]:w-[220px] [&>li]:flex-none [&>li]:snap-start max-md:gap-2 max-md:[&>li]:w-[164px]">
+    <section data-testid={id} className={SECTION} aria-labelledby={`${id}-h`}>
+      <Heading id={`${id}-h`} title={title} />
+      <TopRow {...arrows(lang)} className={`${ROW} gap-3 max-md:gap-2 max-md:[&>li]:w-[164px] md:[&>li]:w-[220px] xl:[&>li]:w-[calc((100%_-_60px)/6)]`}>
         {parts.map((p) => <ProductCard key={p.id} product={p} lang={lang} rank={ranked ? p.topRank : undefined} sold={ranked ? p.topSold : null} />)}
-      </ul>
+      </TopRow>
     </section>
   );
 }
 
-/** Top brands: the logo, the name, the place, how many parts sold (above the minimum) and "Up 2" when it climbed. */
+/** Top 10 brands: round logos with their place and "Up 2" when a brand climbed. A computer shows 10 in a row. */
 export function TopBrandsGrid({ brands, lang }: { brands: TopBrand[]; lang: Lang }) {
   if (!brands.length) return null;
   return (
-    <section data-testid="top-brands" className="mx-auto max-w-7xl px-4 pb-2 pt-6 max-md:pt-3 sm:px-8" aria-labelledby="top-brands-h">
-      <Heading id="top-brands-h" title={t(lang, "ts_top_brands")} subtitle={t(lang, "ts_top_brands_sub")} />
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
-        {brands.map((b) => (
-          <li key={b.id} className="relative">
-            <Link href={`/search?brandId=${encodeURIComponent(b.id)}`} data-testid="top-brand" className="flex min-h-[68px] items-center gap-3 rounded-[14px] border border-line bg-white px-3 py-2.5 transition-colors hover:border-[#F9B317]">
-              <span aria-label={t(lang, "ts_rank", { n: b.rank })} className={`absolute -top-2 start-[-6px] grid min-w-6 place-items-center rounded-[8px] px-1.5 py-0.5 text-xs font-extrabold ${rankClass(b.rank)}`}>{b.rank}</span>
-              <span className="relative grid size-11 flex-none place-items-center overflow-hidden rounded-full bg-[#0B3146] text-[13px] font-extrabold text-white">
-                {b.photoUrl ? <SafeImage src={resolveImageUrl(b.photoUrl)} alt="" fill sizes="44px" className="bg-white object-contain p-1" unoptimized /> : b.nameEn.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase()}
+    <section data-testid="top-brands" className={SECTION} aria-labelledby="top-brands-h">
+      <Heading id="top-brands-h" title={t(lang, "ts_top10_brands")} />
+      <TopRow {...arrows(lang)} className={`${ROW} gap-2 md:gap-3.5 xl:gap-4 max-md:[&>li]:w-[76px] md:[&>li]:w-[88px] xl:[&>li]:w-[calc((100%_-_144px)/10)]`}>
+        {brands.slice(0, 10).map((b) => (
+          <li key={b.id} className="min-w-0">
+            <Link href={`/search?brandId=${encodeURIComponent(b.id)}`} data-testid="top-brand" className="group relative flex flex-col items-center gap-1 text-center">
+              <span aria-label={t(lang, "ts_rank", { n: b.rank })} className={`absolute start-0 top-0 z-[1] grid min-w-6 place-items-center rounded-[8px] px-1.5 py-0.5 text-xs font-extrabold shadow-sm ${rankClass(b.rank)}`}>{b.rank}</span>
+              <span className="relative grid size-[60px] place-items-center overflow-hidden rounded-full border-[1.5px] border-line bg-white text-[13px] font-black uppercase text-[#6c7c88] transition-colors group-hover:border-signal md:size-[68px] xl:size-20">
+                {b.photoUrl ? <SafeImage src={resolveImageUrl(b.photoUrl)} alt="" fill sizes="80px" className="object-cover mix-blend-multiply" unoptimized /> : b.nameEn.replace(/[^A-Za-z]/g, "").slice(0, 2)}
               </span>
-              <span className="min-w-0">
-                <span className="line-clamp-2 block font-extrabold leading-tight text-ink [overflow-wrap:anywhere]">{b.name}</span>
-                <span className="block text-xs text-muted">
-                  {b.sold ? t(lang, "ts_parts_sold", { n: fmt(b.sold, lang) }) : null}
-                  {b.up > 0 ? <b className="ms-1 font-extrabold text-[#13714B]">↑ {t(lang, "ts_climbed", { n: b.up })}</b> : null}
-                </span>
-              </span>
+              <span title={b.name} className="block w-full truncate text-xs font-bold leading-tight text-ink">{b.name}</span>
+              {b.up > 0 ? <span className="text-[11px] font-extrabold leading-none text-[#13714B]">↑ {t(lang, "ts_climbed", { n: b.up })}</span> : null}
             </Link>
           </li>
         ))}
-      </ul>
+      </TopRow>
     </section>
   );
 }
 
-/** Top models: dark cards with the car's photo (from Vehicle Data), the place and the brand. */
+/** Top 10 models: dark cards with the car's photo (from Vehicle Data), the place and the brand, in one row. A computer shows 5. */
 export function TopModelsGrid({ models, lang, id = "top-models", title }: { models: TopModel[]; lang: Lang; id?: string; title?: string }) {
   if (!models.length) return null;
   return (
-    <section data-testid={id} className="mx-auto max-w-7xl px-4 pb-4 pt-6 max-md:pt-3 sm:px-8" aria-labelledby={`${id}-h`}>
-      <Heading id={`${id}-h`} title={title ?? t(lang, "ts_top_models")} subtitle={title ? null : t(lang, "ts_top_models_sub")} />
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3 max-md:grid-cols-2 max-md:gap-2">
-        {models.map((m) => (
+    <section data-testid={id} className={`${SECTION} pb-2`} aria-labelledby={`${id}-h`}>
+      <Heading id={`${id}-h`} title={title ?? t(lang, "ts_top10_models")} />
+      <TopRow {...arrows(lang)} className={`${ROW} gap-3 max-md:gap-2 max-md:[&>li]:w-[calc((100%_-_16px)/3.2)] md:[&>li]:w-[230px] xl:[&>li]:w-[calc((100%_-_48px)/5)]`}>
+        {models.slice(0, 10).map((m) => (
           <li key={m.id}>
             <Link href={`/search?brandId=${encodeURIComponent(m.brandId)}&modelId=${encodeURIComponent(m.id)}`} data-testid="top-model"
-              className="relative flex min-h-[150px] flex-col justify-end overflow-hidden rounded-[16px] bg-gradient-to-br from-[#1A4A66] to-[#07202F] p-3.5 text-white max-md:min-h-[120px]">
-              {m.photoUrl && <SafeImage src={resolveImageUrl(m.photoUrl)} alt="" fill sizes="(max-width: 768px) 50vw, 240px" className="object-cover opacity-80" unoptimized />}
+              className="relative flex h-[140px] flex-col justify-end overflow-hidden rounded-[16px] bg-gradient-to-br from-[#1A4A66] to-[#07202F] p-3 text-white max-md:h-[100px] max-md:p-2.5 xl:h-[150px]">
+              {m.photoUrl && <SafeImage src={resolveImageUrl(m.photoUrl)} alt="" fill sizes="(max-width: 768px) 33vw, 240px" className="object-cover opacity-80" unoptimized />}
               <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#07202F] via-[#07202F]/40 to-transparent" />
-              <span aria-label={t(lang, "ts_rank", { n: m.rank })} className={`absolute start-2.5 top-2.5 grid min-w-8 place-items-center rounded-[10px] px-2 py-1 text-base font-extrabold leading-none ${rankClass(m.rank)}`}>{m.rank}</span>
-              <span className="relative block text-lg font-extrabold leading-tight max-md:text-base">{m.name}</span>
-              <span className="relative block text-[12.5px] text-[#BFD0DC]">{m.brandName}{m.sold ? ` · ${t(lang, "ts_parts_sold", { n: fmt(m.sold, lang) })}` : ""}</span>
+              <span aria-label={t(lang, "ts_rank", { n: m.rank })} className={`absolute start-2 top-2 grid min-w-7 place-items-center rounded-[9px] px-1.5 py-1 text-sm font-extrabold leading-none ${rankClass(m.rank)}`}>{m.rank}</span>
+              <span className="relative block truncate text-base font-extrabold leading-tight max-md:text-sm">{m.name}</span>
+              <span className="relative block truncate text-xs text-[#BFD0DC] max-md:text-[11px]">{m.brandName}</span>
             </Link>
           </li>
         ))}
-      </ul>
+      </TopRow>
     </section>
   );
 }

@@ -103,7 +103,7 @@ router.get('/home', optionalAuth, async (req, res, next) => {
     const v = await viewFor(req);
     if (!v.settings.showHome || !v.shown) return res.json({ on: false });
     const lang = langOf(req);
-    res.json({ ...head(v), parts: await partsOut(req, v, v.parts, 12), brands: await brandsOut(v, v.brands, 10, lang), models: await modelsOut(v, v.models, 8, lang) });
+    res.json({ ...head(v), parts: await partsOut(req, v, v.parts, 12), brands: await brandsOut(v, v.brands, 10, lang), models: await modelsOut(v, v.models, 10, lang) });      // patch-top-selling-layout: ten models (was 8)
   } catch (err) { next(err); }
 });
 

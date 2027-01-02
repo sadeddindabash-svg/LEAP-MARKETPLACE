@@ -1,4 +1,4 @@
-// patch-top-selling-app (patch-top-selling-app-fix): best sellers, top brands and top models in the app
+// patch-top-selling-app (patch-top-selling-app-fix, patch-top-selling-layout): best sellers, top brands and top models in the app
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -57,9 +57,28 @@ void main() {
       expect(widget.contains('left: 14, top: 14,'), isTrue);
     });
 
+    test('patch-top-selling-layout: no line under the titles; Top 10 brands and Top 10 models; the models slide, three in sight', () {
+      for (final key in ['ts_parts_sub', 'ts_popular_sub', 'ts_top_brands_sub', 'ts_top_models_sub', 'ts_for_car_sub']) {
+        expect(widget.contains("'$key'"), isFalse, reason: key);
+      }
+      expect(widget.contains("_heading(context, tr(context, 'ts_top10_brands'), null)"), isTrue);
+      expect(widget.contains("_heading(context, tr(context, 'ts_top10_models'), null)"), isTrue);
+      expect(widget.contains("key: const Key('top-models-slider')"), isTrue);
+      expect(widget.contains('final w = (box.maxWidth - 2 * gap) / 3;      // three in sight'), isTrue);
+      expect(widget.contains('GridView.count('), isFalse);
+      expect(widget.contains('models.take(10)'), isTrue);
+    });
+
+    test('patch-top-selling-layout: Home has no Categories any more (every section is in the Shop tab)', () {
+      expect(home.contains("isAr ? 'الأقسام' : 'Categories'"), isFalse);
+      expect(home.contains('fetchCategories()'), isFalse);
+      expect(home.contains("context.push('/category-browse/"), isFalse);
+      expect(home.contains('// 2.7. Recently viewed'), isTrue);
+    });
+
     test('every text in English and Arabic', () {
-      for (final key in ['ts_best_in', 'ts_best', 'ts_popular_in', 'ts_popular', 'ts_parts_sub', 'ts_popular_sub', 'ts_top_brands', 'ts_top_brands_sub', 'ts_top_models',
-          'ts_top_models_sub', 'ts_for_car', 'ts_for_car_sub', 'ts_sold', 'ts_climbed', 'ts_badge_best', 'ts_badge_popular', 'ts_badge_country', 'ts_also', 'ts_also_any']) {
+      for (final key in ['ts_best_in', 'ts_best', 'ts_popular_in', 'ts_popular', 'ts_top10_brands', 'ts_top10_models',
+          'ts_for_car', 'ts_sold', 'ts_climbed', 'ts_badge_best', 'ts_badge_popular', 'ts_badge_country', 'ts_also', 'ts_also_any']) {
         expect(RegExp("'$key': \\{'en': '[^']+', 'ar': '[^']+'\\}").hasMatch(strings), isTrue, reason: key);
         expect(widget.contains("'$key'"), isTrue, reason: 'used: $key');
       }

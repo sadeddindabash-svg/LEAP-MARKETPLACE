@@ -97,7 +97,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
       {top && top.parts.length > 0 && (
         <div className="-mx-2 mb-2 sm:-mx-4 lg:-mx-6 [&>section]:px-2! sm:[&>section]:px-4! lg:[&>section]:px-6!">
           <TopPartsRow id="top-here" title={modelId && top.carName ? t(lang, "ts_brand_best", { brand: top.carName }) : top.brandName ? t(lang, "ts_brand_best", { brand: top.brandName }) : t(lang, top.mode === "best" ? "ts_best" : "ts_popular")} parts={top.parts} lang={lang} />
-          {!modelId && top.models && top.models.length > 1 && <TopModelsGrid id="top-here-models" models={top.models} lang={lang} />}
+          {!modelId && top.models && top.models.length > 1 && <TopModelsGrid id="top-here-models" models={top.models} lang={lang} title={t(lang, "ts_top_models")} />}{/* patch-top-selling-layout: a brand's own models keep "Top models" */}
         </div>
       )}
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">

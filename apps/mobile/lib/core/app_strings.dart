@@ -125,6 +125,8 @@ class AppStrings {
     'ts_top_brands_sub': {'en': 'Tap a brand for its parts', 'ar': 'اضغط على الماركة لرؤية قطعها'},
     'ts_top_models': {'en': 'Top models', 'ar': 'أشهر الموديلات'},
     'ts_top_models_sub': {'en': 'The cars most parts are bought for', 'ar': 'السيارات التي تُشترى لها القطع أكثر'},
+    'ts_top10_brands': {'en': 'Top 10 brands', 'ar': 'أشهر 10 ماركات'},      // patch-top-selling-layout
+    'ts_top10_models': {'en': 'Top 10 models', 'ar': 'أشهر 10 موديلات'},
     'ts_for_car': {'en': 'Top parts for your {car}', 'ar': 'أكثر القطع مبيعًا لسيارتك {car}'},
     'ts_for_car_sub': {'en': 'What other {car} owners bought', 'ar': 'ما اشتراه أصحاب {car} الآخرون'},
     'ts_sold': {'en': '{n} sold', 'ar': 'بيع {n}'},

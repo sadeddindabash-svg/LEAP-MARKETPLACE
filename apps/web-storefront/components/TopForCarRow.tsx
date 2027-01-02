@@ -5,7 +5,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { TopPartsRow } from "@/components/TopSelling";
 import { fetchTopForCar, type TopList } from "@/lib/topSelling";
 
-/** patch-top-selling-web: in the Garage, under the buyer's cars: "Top parts for your Forthing T5 EVO" (what other owners of that car bought). */
+/** patch-top-selling-layout: no line under the title. patch-top-selling-web: in the Garage, under the buyer's cars: "Top parts for your Forthing T5 EVO" (what other owners of that car bought). */
 export default function TopForCarRow({ modelId, carName }: { modelId: string; carName: string }) {
   const lang = useLang();
   const t = useT();
@@ -19,7 +19,7 @@ export default function TopForCarRow({ modelId, carName }: { modelId: string; ca
   const name = top.carName || carName;
   return (
     <div className="-mx-4 mt-8 sm:-mx-8">
-      <TopPartsRow id="garage-top" title={t("ts_for_car", { car: name })} subtitle={t("ts_for_car_sub", { car: name })} parts={top.parts} lang={lang} />
+      <TopPartsRow id="garage-top" title={t("ts_for_car", { car: name })} parts={top.parts} lang={lang} />
     </div>
   );
 }
