@@ -10,6 +10,7 @@ import VehicleCascade, { type VehicleChoice } from "@/components/VehicleCascade"
 import { fetchVersionsForGeneration, resolveImageUrl, type GarageVehicle, type VehicleVersion } from "@/lib/api";
 import { MAX_GARAGE_VEHICLES, isGarageFull, searchHrefFor, seatsText, vehicleKey, vehicleLabel, vehicleName, vehiclePhoto } from "@/lib/garage";
 import { pickName } from "@/lib/i18n";
+import TopForCarRow from "@/components/TopForCarRow";      // patch-top-selling-web
 
 const button = "inline-flex min-h-11 items-center justify-center rounded-[10px] border-[1.5px] border-navy px-4 text-sm font-bold text-navy hover:bg-chalk disabled:opacity-50";
 
@@ -92,6 +93,7 @@ export default function GaragePage() {
   const { user, isLoading } = useAuth();
   const garage = useGarage();
   const t = useT();
+  const lang = useLang();      // patch-top-selling-web
   const [choice, setChoice] = useState<VehicleChoice | null>(null);
   const [model, setModel] = useState<{ brandId: string; modelId: string } | null>(null);      // patch-garage-optional-year: the brand and model alone can be saved
   const [busy, setBusy] = useState(false);
@@ -150,6 +152,11 @@ export default function GaragePage() {
           </section>
         )}
       </div>
+      {/* patch-top-selling-web: the best sellers for the buyer's main car (the default one, else the first) */}
+      {(() => {
+        const main = garage.vehicles.find((v) => v.isDefault) ?? garage.vehicles[0];
+        return main && main.modelId ? <TopForCarRow key={main.modelId} modelId={main.modelId} carName={[pickName(lang, main.brand, main.brandAr), pickName(lang, main.model, main.modelAr)].join(" ")} /> : null;
+      })()}
     </div>
   );
 }

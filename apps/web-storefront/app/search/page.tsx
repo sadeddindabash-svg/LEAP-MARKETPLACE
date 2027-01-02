@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "@/components/LocLink";
 import { fetchCategories, fetchPartsForCategory, fetchProductsPaginated, type CategoryPart } from "@/lib/api";
+import { fetchTopForBrand, fetchTopForCar } from "@/lib/topSelling";      // patch-top-selling-web
+import { TopPartsRow, TopModelsGrid } from "@/components/TopSelling";      // patch-top-selling-web
 import InfiniteProductGrid from "@/components/InfiniteProductGrid";
 import { pickName, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -60,6 +62,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
     part && category ? fetchPartsForCategory(category).catch((): CategoryPart[] => []) : Promise.resolve<CategoryPart[]>([]),          // only for the part's name in the page's language
   ]);
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
+  // patch-top-selling-web: a brand's or a car's page (first page, nothing else chosen): its best sellers above the results
+  const plain = pageNum === 1 && !q && !category && !part && !generationId && !versionId && !year && !Object.values(extra).some(Boolean);
+  const top = plain && brandId && modelId ? await fetchTopForCar(modelId, lang) : plain && brandId ? await fetchTopForBrand(brandId, lang) : null;
   const sectionName = category ? (() => { const c = categories.find((x) => x.id === category); return c ? pickName(lang, c.nameEn, c.nameAr) : category; })() : null;
   const current = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string"));
   // A link to another page of the SAME results: every filter is kept (search words, section, part, car, sort, price, delivery), only the page changes.
@@ -89,6 +94,12 @@ export default async function SearchPage({ searchParams }: PageProps) {
       <Suspense fallback={<div className="sr-only">{heading}</div>}>
         <SearchFilters sections={categories.map((c) => ({ id: c.id, nameEn: c.nameEn, nameAr: c.nameAr }))} heading={heading} />
       </Suspense>
+      {top && top.parts.length > 0 && (
+        <div className="-mx-2 mb-2 sm:-mx-4 lg:-mx-6 [&>section]:px-2! sm:[&>section]:px-4! lg:[&>section]:px-6!">
+          <TopPartsRow id="top-here" title={modelId && top.carName ? t(lang, "ts_brand_best", { brand: top.carName }) : top.brandName ? t(lang, "ts_brand_best", { brand: top.brandName }) : t(lang, top.mode === "best" ? "ts_best" : "ts_popular")} parts={top.parts} lang={lang} />
+          {!modelId && top.models && top.models.length > 1 && <TopModelsGrid id="top-here-models" models={top.models} lang={lang} />}
+        </div>
+      )}
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
         <div className="min-w-0 flex-1">
           {products.length === 0 ? (

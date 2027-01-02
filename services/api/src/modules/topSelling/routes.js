@@ -117,7 +117,8 @@ router.get('/brand/:brandId', optionalAuth, async (req, res, next) => {
     const { rows } = await db.query('SELECT id FROM vehicle_models WHERE brand_id = $1', [brandId]);
     const mine = new Set(rows.map((r) => r.id));
     const n = await narrowed(req, v, ([, e]) => e.brands && e.brands.has(brandId));
-    res.json({ ...head(n.v), parts: await partsOut(req, n.v, n.list, 10), models: await modelsOut(n.v, n.v.models.filter(([k]) => mine.has(k)), 6, lang) });
+    const { rows: [b] } = await db.query('SELECT name, name_ar FROM vehicle_brands WHERE id = $1', [brandId]);      // patch-top-selling-web: + the brand's name
+    res.json({ ...head(n.v), brandName: b ? (lang === 'ar' && b.name_ar ? b.name_ar : b.name) : null, parts: await partsOut(req, n.v, n.list, 10), models: await modelsOut(n.v, n.v.models.filter(([k]) => mine.has(k)), 6, lang) });
   } catch (err) { next(err); }
 });
 
@@ -128,7 +129,10 @@ router.get('/car', optionalAuth, async (req, res, next) => {
     const v = await viewFor(req);
     if (!v.settings.showCar || !v.shown) return res.json({ on: false });
     const n = await narrowed(req, v, ([, e]) => e.models && e.models.has(modelId));
-    res.json({ ...head(n.v), modelId, parts: await partsOut(req, n.v, n.list, 12) });
+    const lang = langOf(req);
+    const { rows: [m] } = await db.query('SELECT vm.name, vm.name_ar, vb.name AS brand, vb.name_ar AS brand_ar FROM vehicle_models vm JOIN vehicle_brands vb ON vb.id = vm.brand_id WHERE vm.id = $1', [modelId]);      // patch-top-selling-web: + the car's name
+    const carName = m ? `${lang === 'ar' && m.brand_ar ? m.brand_ar : m.brand} ${lang === 'ar' && m.name_ar ? m.name_ar : m.name}` : null;
+    res.json({ ...head(n.v), modelId, carName, parts: await partsOut(req, n.v, n.list, 12) });
   } catch (err) { next(err); }
 });
 

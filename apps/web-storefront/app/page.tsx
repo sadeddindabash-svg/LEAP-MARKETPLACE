@@ -11,6 +11,7 @@ import { JsonLd } from "@/components/JsonLd";
 import InfiniteProductGrid from "@/components/InfiniteProductGrid";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import { fetchAnnouncements, fetchCategories, fetchHomeBanner, fetchHomePictures, fetchHomeText, fetchProducts, fetchSiteStats, fetchVehicleBrands, resolveImageUrl } from "@/lib/api";
+import { fetchTopForMyCar, fetchTopHome } from "@/lib/topSelling";      // patch-top-selling-web
 import { homeFontStyle } from "@/lib/homeFonts";
 import HomeFontLink from "@/components/HomeFontLink";
 import { HEADLINE_SIZE_CLASS, SUBHEADLINE_SIZE_CLASS, pickHomeText } from "@/lib/homeText";
@@ -19,6 +20,7 @@ import { getLang } from "@/lib/lang";
 import { alternatesFor, websiteJsonLd } from "@/lib/seo";
 import HomeBanner from "@/components/HomeBanner";
 import { viewSlides } from "@/lib/homeBanner";
+import { TopPartsRow, TopBrandsGrid, TopModelsGrid, bestTitle } from "@/components/TopSelling";      // patch-top-selling-web
 
 export async function generateMetadata(): Promise<Metadata> {
   return { alternates: alternatesFor(await getLang(), "/") };
@@ -40,7 +42,7 @@ export default async function HomePage() {
   const lang = await getLang();
   // The banner is optional: if it cannot be read (or is not set up) the home page simply shows the headline, as it always did.
   const bannerPromise = (async () => { try { return await fetchHomeBanner(); } catch { return null; } })();
-  const [categories, products, brands, announcements, totals, pictures, homeText] = await Promise.all([fetchCategories(), fetchProducts({ sort: "newest", lang }), fetchVehicleBrands(), fetchAnnouncements(), fetchSiteStats(), fetchHomePictures(), fetchHomeText()]);
+  const [categories, products, brands, announcements, totals, pictures, homeText, top, topCar] = await Promise.all([fetchCategories(), fetchProducts({ sort: "newest", lang }), fetchVehicleBrands(), fetchAnnouncements(), fetchSiteStats(), fetchHomePictures(), fetchHomeText(), fetchTopHome(lang), fetchTopForMyCar(lang)]);      // patch-top-selling-web: + top, topCar
   const newest = products.slice(0, NEWEST_PAGE_SIZE);
   const banner = await bannerPromise;
   const bannerSlides = banner?.mode === "banner" ? viewSlides(banner, lang, resolveImageUrl) : [];
@@ -120,6 +122,12 @@ export default async function HomePage() {
           </TileRow>
         </section>
       )}
+
+      {/* patch-top-selling-web: the buyer's car first (the car they shop for), then the best sellers, top brands and top models of their country */}
+      {topCar && topCar.carName && <TopPartsRow id="top-for-car" title={t(lang, "ts_for_car", { car: topCar.carName })} subtitle={t(lang, "ts_for_car_sub", { car: topCar.carName })} parts={topCar.parts} lang={lang} />}
+      {top && <TopPartsRow id="top-parts" title={bestTitle(lang, top)} subtitle={t(lang, top.mode === "best" ? "ts_parts_sub" : "ts_popular_sub")} parts={top.parts} lang={lang} />}
+      {top && <TopBrandsGrid brands={top.brands} lang={lang} />}
+      {top && <TopModelsGrid models={top.models} lang={lang} />}
 
       {newest.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-4 pt-5 max-md:pt-2 sm:px-8" aria-labelledby="home-newest">

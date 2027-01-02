@@ -28,6 +28,8 @@ import {
   fetchProductReviews,
   resolveImageUrl,
 } from "@/lib/api";
+import { fetchTopForProduct } from "@/lib/topSelling";      // patch-top-selling-web
+import { BestSellerBadge, TopPartsRow } from "@/components/TopSelling";      // patch-top-selling-web
 import { pickName, localizePath, t } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { SITE_NAME, absoluteUrl, alternatesFor, breadcrumbJsonLd, productDescription, productJsonLd, productTitle } from "@/lib/seo";
@@ -85,11 +87,12 @@ export default async function ProductPage({ params }: PageProps) {
   const lang = await getLang();
   // The product and what the page needs at once: its reviews, the sections, the other listings of the same OEM number. The three rows of parts at the bottom (same model, same brand, newest) are NOT fetched
   // here: each one asks for itself when the buyer scrolls close to it (components/LazyProductRow.tsx).
-  const [product, reviews, categories, oemMatches] = await Promise.all([
+  const [product, reviews, categories, oemMatches, top] = await Promise.all([
     fetchProductById(id, lang),
     fetchProductReviews(id),
     fetchCategories(),
     fetchOemAlternatives(id, lang),
+    fetchTopForProduct(id, lang),      // patch-top-selling-web: the "Best seller" badge and "also bought"
   ]);
 
   if (!product) {
@@ -153,6 +156,7 @@ export default async function ProductPage({ params }: PageProps) {
           <h1 title={product.name} className="font-display shrink-0 rounded-2xl bg-[linear-gradient(160deg,#1f5574_-30%,#0b3146_45%,#07202f_100%)] px-4 py-3 text-white shadow-[0_8px_14px_-8px_rgba(11,49,70,0.45)] [overflow-wrap:anywhere] sm:px-[18px] sm:py-3.5">
             <ProductNameBand title={(product as { fitTitle?: NameBandTitle | null }).fitTitle} name={product.name} lang={lang} partNumber={product.oemNumber} />
           </h1>
+          {top && top.badge && <BestSellerBadge badge={top.badge} head={top} lang={lang} />}{/* patch-top-selling-web */}
           {/* patch-all-first-oe-note: the "check the OE number" line right under the name band with the part number */}
           {product.fitUnconfirmed && (
             <UnconfirmedFitNote lang={lang} oe={product.oemNumber} car={(product.fitGroups ?? []).map((g) => [pickName(lang, g.brand ?? "", g.brandAr), pickName(lang, g.model ?? "", g.modelAr)].filter(Boolean).join(" ")).filter(Boolean).slice(0, 3).join(", ") || [product.brand, product.model].filter(Boolean).join(" ")} />
@@ -195,6 +199,9 @@ export default async function ProductPage({ params }: PageProps) {
       </div>
 
       {/* The rows under a part, in the mobile app's order (other suppliers and reviews are in the photo column above). Each one is drawn only when it has something to show. */}
+      {top && top.also.length > 0 && (      /* patch-top-selling-web: what the owners of the same car bought most */
+        <TopPartsRow id="also-bought" title={top.modelName ? t(lang, "ts_also", { car: top.modelName }) : t(lang, "ts_also_any")} parts={top.also} lang={lang} ranked={false} />
+      )}
       {/* patch-cards-five: each row of parts shows 10 (two rows of 5) */}
       {(product.model || (product.fitCarCount ?? 0) > 0) && (
         <LazyProductRow id="model-h" title={t(lang, "more_model_parts", { name: [product.brand, product.model].filter(Boolean).join(" ") })} source={{ kind: "sameModel", productId: product.id }} pageSize={10} maxExtraPages={2} fullRows />

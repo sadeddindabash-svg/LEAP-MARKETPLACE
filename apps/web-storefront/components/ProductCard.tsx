@@ -19,7 +19,9 @@ import ProductTitle from "./ProductTitle";
  * patch-card-midnight: the "Midnight" colours: the photo fills its square edge to edge (zooms a little on hover), the info area is navy with a white name,
  * a gold part-number chip, gold price and cart, soft green / red stock badges (mockup confirmed with the person).
  */
-export default function ProductCard({ product: p, lang }: { product: ProductSummary; lang: Lang }) {
+// patch-top-selling-web: in a best-sellers list the card shows its place (1, 2, 3 in gold, silver and bronze) and, above the admin's minimum, how many sold
+const RANK_CLASS = ["bg-[#F9B317] text-[#4A3500]", "bg-[#C9D1DA] text-[#1D2B36]", "bg-[#C98B58] text-[#2E1A0B]"];
+export default function ProductCard({ product: p, lang, rank, sold }: { product: ProductSummary; lang: Lang; rank?: number; sold?: number | null }) {
   const inStock = p.stockQuantity > 0;
   const percent = cardDiscount(p.price, p.originalPrice);
   const delivery = inStock ? deliveryLine(p.estimatedDeliveryDays, lang, undefined, p.estimatedDeliveryRange) : null;
@@ -39,6 +41,12 @@ export default function ProductCard({ product: p, lang }: { product: ProductSumm
             </div>
           )}
           {p.brandLogoUrl && <BrandBadge src={resolveImageUrl(p.brandLogoUrl)} name={p.brand ?? ""} />}
+          {rank ? (      /* bottom-start: the top corners hold the brand's logo and the discount, the bottom-end the wishlist heart */
+            <span className="absolute bottom-2.5 start-2.5 z-10 flex items-center gap-1.5">
+              <span data-testid="top-rank" aria-label={t(lang, "ts_rank", { n: rank })} className={`grid min-w-9 place-items-center rounded-[10px] px-2 py-1 text-lg font-extrabold leading-none shadow-md ${RANK_CLASS[rank - 1] ?? "bg-white text-[#0B3146]"}`}>{rank}</span>
+              {sold ? <span data-testid="top-sold" className="rounded-full bg-[#FDECEA] px-2 py-0.5 text-[11.5px] font-extrabold text-[#B3261E] shadow-sm">{t(lang, "ts_sold", { n: sold.toLocaleString(lang === "ar" ? "ar" : "en") })}</span> : null}
+            </span>
+          ) : null}
           {percent !== null && <span data-testid="discount-tag" aria-label={t(lang, "percent_off", { n: percent })} className={`absolute end-2.5 top-2.5 max-md:hidden rounded-lg px-2.5 py-1 text-sm font-extrabold shadow-sm ${cardDiscountTagClasses(percent)}`}><bdi dir="ltr">-{percent}%</bdi></span>}
         </div>
         {/* a phone (confirmed with the person via mockup): every line in its own place, the same in every card: the name (2 lines), the stars, the stock box,
