@@ -284,6 +284,8 @@ app.use('/addresses', addressesRoutes);
 app.use('/wishlist', wishlistRoutes);
 app.use('/loyalty', loyaltyRoutes);
 app.use('/recently-viewed', recentlyViewedRoutes);
+app.use('/top-selling', require('./modules/topSelling/routes').router);      // patch-top-selling: best sellers, top brands and top models per country
+app.use('/admin/top-selling', require('./modules/topSelling/routes').adminRouter);      // patch-top-selling: Admin > Settings > Top selling
 app.use('/notifications', notificationsRoutes);
 app.use('/notifications', pushRoutes);
 app.use('/referrals', referralsRoutes);

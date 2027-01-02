@@ -55,6 +55,7 @@ import SupplierChatPanel from "./SupplierChatPanel";      // patch-admin-message
 import TierPhotosSection from "./TierPhotosSection";
 import HomeTextSection from "./HomeTextSection";
 import HomeBannerSection from "./HomeBannerSection";
+import TopSellingSection from "./TopSellingSection";      // patch-top-selling
 import FooterTextSection from "./FooterTextSection";
 import SocialLinksSection from "./SocialLinksSection";
 import LegalPagesSection from "./LegalPagesSection";
@@ -12965,6 +12966,7 @@ const SETTINGS_TABS = [
   { id: "tierPhotos", label: "Tiers Photos", render: (p) => <TierPhotosSection onSessionExpired={p.onSessionExpired} /> },
   { id: "homeText", label: "Home text", render: (p) => <HomeTextSection onSessionExpired={p.onSessionExpired} /> },
   { id: "homeBanner", label: "Home banner", render: (p) => <HomeBannerSection onSessionExpired={p.onSessionExpired} /> },
+  { id: "topSelling", label: "Top selling", render: (p) => <TopSellingSection onSessionExpired={p.onSessionExpired} /> },      // patch-top-selling
   { id: "footerText", label: "Footer text", render: (p) => <FooterTextSection onSessionExpired={p.onSessionExpired} /> },
   { id: "socialLinks", label: "Social links", render: (p) => <SocialLinksSection onSessionExpired={p.onSessionExpired} /> },
   { id: "legalPages", label: "Legal pages", render: (p) => <LegalPagesSection onSessionExpired={p.onSessionExpired} /> },
@@ -12980,7 +12982,7 @@ const SETTINGS_GROUPS = [
   ["People & safety", ["team", "audit", "signInHelp", "oldCustomers"]],      // patch-old-customers      // patch-two-step-help
   ["Money rules", ["commission", "returnWindow", "freeShipping"]],
   ["Products", ["productPhotos"]],      // patch-product-photos
-  ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "tierPhotos", "footerText", "socialLinks", "legalPages"]],
+  ["Website & app content", ["announcements", "homeBanner", "homePictures", "homeText", "topSelling", "tierPhotos", "footerText", "socialLinks", "legalPages"]],      // patch-top-selling: + topSelling
   ["Supplier portal", ["supplierLanguages", "supplierTexts"]],
   ["Documents & checks", ["receiptFooter", "emailTest"]],
 ];
@@ -12999,6 +13001,7 @@ const SETTINGS_META = {
   tierPhotos: [Star, "The pictures of the loyalty tiers"],
   homeText: [Pencil, "The words on the home page"],
   homeBanner: [LayoutGrid, "The big banner at the top of the home page"],
+  topSelling: [Star, "Best sellers, top brands and top models on the website and the app, per country"],      // patch-top-selling
   footerText: [Layers, "The text at the bottom of the website"],
   socialLinks: [Globe, "Leap's social media links"],
   legalPages: [CheckCircle2, "Terms, privacy and the other legal pages"],

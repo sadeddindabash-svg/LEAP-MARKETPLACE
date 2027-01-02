@@ -14,7 +14,7 @@ export const PAGE_TABS = {
   pricing: [["fx", "Exchange rates"], ["fees", "Fee components"], ["preview", "Preview calculator"], ["local", "Local sales"], ["gulf", "Saudi → Gulf"], ["discounts", "Discount rules"], ["loyalty", "Loyalty tiers"]],
   settings: [["audit", "Audit log"], ["signInHelp", "Sign-in help"], ["commission", "Commission"], ["returnWindow", "Return window"], ["freeShipping", "Free shipping"],
     ["receiptFooter", "Receipt footer"], ["announcements", "Announcements"], ["homePictures", "Home pictures"], ["tierPhotos", "Tiers Photos"], ["homeText", "Home text"],
-    ["homeBanner", "Home banner"], ["footerText", "Footer text"], ["socialLinks", "Social links"], ["legalPages", "Legal pages"], ["supplierLanguages", "Languages"],
+    ["homeBanner", "Home banner"], ["topSelling", "Top selling"] /* patch-top-selling */, ["footerText", "Footer text"], ["socialLinks", "Social links"], ["legalPages", "Legal pages"], ["supplierLanguages", "Languages"],
     ["supplierTexts", "Supplier portal texts"], ["emailTest", "Email test"], ["productPhotos", "Product photos"]],
 };
 
