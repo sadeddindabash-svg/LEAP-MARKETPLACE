@@ -21,6 +21,7 @@ import '../../widgets/skeleton.dart';
 import '../../widgets/brand_logo_marquee.dart';
 import '../../widgets/home_search_bar.dart';
 import '../../widgets/home_banner.dart';
+import '../../widgets/top_selling.dart';      // patch-top-selling-app
 import '../../widgets/leap_logo_animation.dart';
 import '../../core/visit_counter.dart';      // patch-visitors
 
@@ -534,6 +535,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   );
                 },
               ),
+            // 3.5. patch-top-selling-app: the buyer's main car first, then the best sellers, top brands and top models of their country
+            FutureBuilder<List<Vehicle>>(
+              future: _garageFuture,
+              builder: (context, snapshot) {
+                final cars = snapshot.data ?? const <Vehicle>[];
+                final main = cars.isEmpty ? null : cars.firstWhere((v) => v.isDefault, orElse: () => cars.first);
+                final carName = main == null ? null : '${isAr && (main.brandAr ?? '').isNotEmpty ? main.brandAr : main.brand} ${isAr && (main.modelAr ?? '').isNotEmpty ? main.modelAr : main.model}';
+                return HomeTopSelling(myModelId: main?.modelId, myCarName: carName);
+              },
+            ),
             // 4. Filter: Newest / My car
             Row(
               key: _filterKey,

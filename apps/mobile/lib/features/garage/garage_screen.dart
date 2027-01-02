@@ -12,6 +12,7 @@ import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
 import '../search/vehicle_filter_sheet.dart';
 import '../../widgets/skeleton.dart';
+import '../../widgets/top_selling.dart';      // patch-top-selling-app
 
 /// How many vehicles a buyer can save. The SERVER enforces the same number (services/api/src/modules/garage/routes.js); this is only so the screen can show
 /// "3 / 5" and not open the add sheet when the garage is full. A test on the website's side fails if the two ever disagree.
@@ -461,6 +462,15 @@ class _GarageScreenState extends State<GarageScreen> {
             icon: const Icon(Icons.add),
             label: Text(tr(context, 'add_a_vehicle')),
           ),
+          // patch-top-selling-app: the best sellers for the buyer's main car (the default one, else the first)
+          if (vehicles.isNotEmpty)
+            Builder(builder: (context) {
+              final main = vehicles.firstWhere((v) => v.isDefault, orElse: () => vehicles.first);
+              final id = main.modelId;
+              if (id == null || id.isEmpty) return const SizedBox.shrink();
+              final name = '${isAr && (main.brandAr ?? '').isNotEmpty ? main.brandAr : main.brand} ${isAr && (main.modelAr ?? '').isNotEmpty ? main.modelAr : main.model}';
+              return Padding(padding: const EdgeInsets.only(top: 18), child: CarTopSelling(key: ValueKey(id), modelId: id, carName: name));
+            }),
         ],
         ),
       );

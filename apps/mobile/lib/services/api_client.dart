@@ -180,6 +180,22 @@ class ApiClient {
   /// codebase ever wrote a real row into -- it silently returned
   /// nothing meaningful this whole time. Now takes generationId/year,
   /// the same real, populated filter the search vehicle picker uses.
+  /// patch-top-selling-app: best sellers, top brands and top models of the buyer's country ([path]: home, car?modelId=, product/<id>). The shop
+  /// works out the country from where the phone is, as for prices. Null when the list is switched off in the admin, empty, from an older shop,
+  /// or the shop does not answer: the screen then looks as before.
+  Future<Map<String, dynamic>?> fetchTopSelling(String path, {String lang = 'en'}) async {
+    try {
+      final base = Uri.parse('$baseUrl/top-selling/$path');
+      final uri = base.replace(queryParameters: {...base.queryParameters, 'lang': lang});
+      final response = await _client.get(uri).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body);
+      return body is Map<String, dynamic> && body['on'] == true ? body : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<Product>> fetchProducts({String? sort, String? generationId, int? year, String? modelId, String lang = 'en', int? limit, int? page}) async {
     // patch-page-cap: one answer holds at most 48 products; more than that (the garage asks for up to 200) is read page by page
     if (page == null && limit != null && limit > pageCap) {

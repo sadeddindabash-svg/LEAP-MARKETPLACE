@@ -35,6 +35,7 @@ import '../../widgets/product_photos_section.dart';
 import '../../widgets/same_brand_section.dart';
 import '../../widgets/newest_products_section.dart';
 import '../../widgets/fast_delivery.dart';      // patch-fast-delivery-screens
+import '../../widgets/top_selling.dart';      // patch-top-selling-app
 
 /// BUY-022: product detail with fitment confirmation, stock, and delivery
 /// estimate. BUY-030: adds to a cart that is later split by supplier at
@@ -74,12 +75,14 @@ class _ProductScreenState extends State<ProductScreen> {
   // shown as confirmed when that real match genuinely exists, never a
   // decorative default.
   Vehicle? _defaultVehicle;
+  Map<String, dynamic>? _top;      // patch-top-selling-app: the "Best seller" badge and "also bought"
   bool _visitCounted = false;      // patch-visitors: the product view is counted once, not again when the language changes
 
   void _ensureLoaded(String language) {
     if (_loadedForLanguage != language) {
       _loadedForLanguage = language;
       _productFuture = ApiClient().fetchProductById(widget.productId, lang: language);
+      ProductTopSelling.load(widget.productId, language == 'ar').then((d) { if (mounted) setState(() => _top = d); });      // patch-top-selling-app
       if (!_visitCounted) { _visitCounted = true; VisitCounter.instance.count('product', productId: widget.productId); }      // patch-visitors
       // Real recently viewed products (migration 032), synced to the
       // real buyer's account -- confirmed scope: logged-in buyers
@@ -321,6 +324,7 @@ class _ProductDetailBody extends StatelessWidget {
                 children: [
             // patch-product-sliver-bar: the photos (and the confirmed-fit badge) are in the top bar now
             ProductTitle(title: product.fitTitle, name: product.name, full: true, navyPartNo: true, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: _dark(context) ? palette.ink : _navyInk)),      // patch-app-navy-product: dark navy title, navy part-number pill
+            ProductTopSelling.badge(context, _top),      // patch-top-selling-app
             // patch-all-first-oe-note: the seller gave no years: one short line right under the part number (no more text: the page stays light)
             if (product.fitUnconfirmed && (product.oemNumber ?? '').trim().isNotEmpty)
               Container(
@@ -501,6 +505,7 @@ class _ProductDetailBody extends StatelessWidget {
             OemComparisonSection(productId: product.id, isAr: _isAr),
             ReviewsSection(productId: product.id, isAr: _isAr),
             ProductPhotosSection(images: product.images, isAr: _isAr),
+            ProductTopSelling.alsoBought(context, _top),      // patch-top-selling-app
             AlternativesSection(productId: product.id, isAr: _isAr),
             SameBrandSection(productId: product.id, isAr: _isAr),
             NewestProductsSection(productId: product.id, isAr: _isAr),
